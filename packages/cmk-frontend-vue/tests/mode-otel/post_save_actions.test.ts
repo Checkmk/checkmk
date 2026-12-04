@@ -13,6 +13,7 @@ import {
   type CreatedRule,
   POST_SAVE_ACTIONS,
   buildPrometheusFinalizeActions,
+  createDCDConnectorAction,
   createOTelBundleAction,
   createOTelReceiverConfigAction,
   createPrometheusScrapeConfigAction,
@@ -1008,8 +1009,11 @@ describe('createDCDConnectorAction', () => {
   const FOLDER_COLLECTION = '/domain-types/folder_config/collections/all'
   const DCD_COLLECTION = '/domain-types/dcd_telemetry_metrics/collections/all'
 
+  // Not the default, so the connector's body shows the template is the one the action was given.
+  const TEMPLATE = 'qs_$RESOURCE_ATTR.service.name$'
+
   function dcdAction() {
-    return POST_SAVE_ACTIONS.find((a) => a.key === 'createDCDConnector')!
+    return createDCDConnectorAction(TEMPLATE)
   }
 
   test('creates the telemetry folder before the connector that stores hosts in it', async () => {
@@ -1048,7 +1052,7 @@ describe('createDCDConnectorAction', () => {
         dcd_id: 'quick_setup_my-cfg',
         connector: {
           connector_type: 'telemetry_metrics',
-          host_name_lookup_rules: [{ host_name_template: '$RESOURCE_ATTR.service.name$' }],
+          host_name_lookup_rules: [{ host_name_template: TEMPLATE }],
           creation_rules: [{ folder_path: '/telemetry', delete_hosts: true }]
         }
       }

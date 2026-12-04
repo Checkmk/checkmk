@@ -30,6 +30,7 @@ function basicAuth(username: string, passwordId: string): AuthConfig {
 interface RenderProps {
   configName?: string
   siteId?: string
+  hostNameTemplate?: string
   grpcEnabled?: boolean
   httpEnabled?: boolean
   grpcAuth?: AuthConfig
@@ -53,6 +54,7 @@ function renderSummary(props: RenderProps = {}) {
   const merged = {
     configName: 'otel_cfg_1',
     siteId: 'mysite',
+    hostNameTemplate: 'k8s_$RESOURCE_ATTR.k8s.namespace.name$',
     grpcEnabled: true,
     httpEnabled: false,
     grpcAuth: NONE_AUTH,
@@ -274,5 +276,11 @@ describe('OTelConfigurationSummary', () => {
     renderSummary()
 
     expect(screen.getByText(/hosts will be created/)).toBeInTheDocument()
+  })
+
+  test('renders the host name template', () => {
+    renderSummary({ hostNameTemplate: 'k8s_$RESOURCE_ATTR.k8s.namespace.name$' })
+
+    expect(screen.getByText(/k8s_\$RESOURCE_ATTR\.k8s\.namespace\.name\$/)).toBeInTheDocument()
   })
 })

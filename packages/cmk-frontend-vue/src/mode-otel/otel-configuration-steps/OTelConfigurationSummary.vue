@@ -20,6 +20,7 @@ const { _t } = usei18n()
 const props = defineProps<{
   configName: string
   siteId: string
+  hostNameTemplate: string
   grpcEnabled: boolean
   httpEnabled: boolean
   grpcAuth: AuthConfig
@@ -103,7 +104,8 @@ const footnote = _t('The hosts will be created in the "Telemetry" folder.')
 const entries = computed<SummaryEntry[]>(() => {
   const result: SummaryEntry[] = [
     { kind: 'row', label: _t('Configuration name'), value: props.configName },
-    { kind: 'row', label: _t('Site'), value: props.siteId }
+    { kind: 'row', label: _t('Site'), value: props.siteId },
+    { kind: 'row', label: _t('Host name template'), value: props.hostNameTemplate }
   ]
   if (props.grpcEnabled) {
     result.push(

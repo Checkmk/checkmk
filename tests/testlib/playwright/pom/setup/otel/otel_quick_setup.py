@@ -276,7 +276,11 @@ class AddOTelConfiguration(CmkPage):
         self.event_console_checkbox.check()
         self.resource_attribute_textfield.fill(resource_attribute)
 
-    # --- Step 3: telemetry services ---
+    # --- Step 3: hosts and services ---
+
+    @property
+    def host_name_template_textfield(self) -> Locator:
+        return self.active_step.get_by_role("textbox", name="Host name template")
 
     @property
     def generic_services_checkbox(self) -> Locator:

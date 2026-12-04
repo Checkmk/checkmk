@@ -4,13 +4,19 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import userEvent from '@testing-library/user-event'
-import { render, screen } from '@testing-library/vue'
+import { render, screen, within } from '@testing-library/vue'
 
 import ChooseTelemetryServices from '@/mode-otel/otel-configuration-steps/ChooseTelemetryServices.vue'
 
 function renderStep(generic: boolean, red: boolean): void {
-  render(ChooseTelemetryServices, { props: { generic, red } })
+  render(ChooseTelemetryServices, { props: { generic, red, hostNameTemplate: '' } })
 }
+
+test('offers the host name template', () => {
+  renderStep(true, true)
+
+  expect(screen.getByRole('textbox', { name: /Host name template/ })).toBeInTheDocument()
+})
 
 test('offers generic and RED services, checked as given', () => {
   renderStep(true, false)
@@ -25,10 +31,19 @@ test('does not offer Azure services', () => {
   expect(screen.queryByRole('checkbox', { name: /Azure/ })).not.toBeInTheDocument()
 })
 
+test('groups the services under their own heading', () => {
+  renderStep(true, true)
+
+  expect(screen.getByRole('heading', { name: 'Telemetry services' })).toBeInTheDocument()
+  expect(
+    within(screen.getByRole('group', { name: 'Telemetry services' })).getAllByRole('checkbox')
+  ).toHaveLength(2)
+})
+
 test('reports an unchecked service', async () => {
   const onUpdateRed = vi.fn()
   render(ChooseTelemetryServices, {
-    props: { generic: true, red: true, 'onUpdate:red': onUpdateRed }
+    props: { generic: true, red: true, hostNameTemplate: '', 'onUpdate:red': onUpdateRed }
   })
 
   await userEvent.click(screen.getByRole('checkbox', { name: 'RED services' }))

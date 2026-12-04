@@ -11,6 +11,7 @@ import client, { unwrap } from 'cmk-ui-library/lib/rest-api-client/client'
 
 import { configEntityAPI } from '@/form/configuration_entity'
 
+import { DEFAULT_HOST_NAME_TEMPLATE } from './hostNameTemplate'
 import type { EventConsoleConfig } from './otelTypes'
 import type { PasswordConfig } from './password_store_password.types.ts'
 
@@ -178,7 +179,10 @@ async function createTelemetryFolderAction(): Promise<PostSaveResult> {
   }
 }
 
-async function createDCDConnector(ctx: PostSaveContext): Promise<PostSaveResult> {
+async function createDCDConnector(
+  ctx: PostSaveContext,
+  hostNameTemplate: string
+): Promise<PostSaveResult> {
   try {
     const dcdId = `quick_setup_${ctx.configName}`
     const result = await client.POST('/domain-types/dcd_telemetry_metrics/collections/all', {
@@ -189,7 +193,7 @@ async function createDCDConnector(ctx: PostSaveContext): Promise<PostSaveResult>
         dcd_id: dcdId,
         connector: {
           connector_type: 'telemetry_metrics',
-          host_name_lookup_rules: [{ host_name_template: '$RESOURCE_ATTR.service.name$' }],
+          host_name_lookup_rules: [{ host_name_template: hostNameTemplate }],
           creation_rules: [{ folder_path: '/telemetry', delete_hosts: true }]
         }
       }
@@ -214,39 +218,41 @@ async function createDCDConnector(ctx: PostSaveContext): Promise<PostSaveResult>
 /**
  * Action: create the "Telemetry" DCD telemetry metrics connector.
  *
- * Uses `service.name` as the hostname resource attribute and creates hosts in
- * the "/telemetry" folder (created by createTelemetryFolderAction). The DCD ID
+ * Names the hosts after the given host name template and creates them in the
+ * "/telemetry" folder (created by createTelemetryFolderAction). The DCD ID
  * is derived from the config name so it is stable across wizard reruns. A 409
  * Conflict means the connector already exists and can be reused, so it is
  * treated as success.
  */
-export const createDCDConnectorAction: PostSaveAction = {
-  key: 'createDCDConnector',
-  label: () => _t('Dynamic host management setup'),
-  execute: async (ctx) => {
-    const folderResult = await createTelemetryFolderAction()
-    if (!folderResult.ok) {
-      return folderResult
-    }
-    const dcdResult = await createDCDConnector(ctx)
-    if (!dcdResult.ok) {
-      // DCD failed after the folder was created — roll the folder back immediately
-      // since the state machine only calls rollbacks for actions that succeeded.
-      await folderResult.rollback?.()
-      return dcdResult
-    }
-    // Both succeeded — combine into one rollback: DCD first (it references the
-    // folder), folder second.
-    const { rollback: rollbackDcd } = dcdResult
-    const { rollback: rollbackFolder } = folderResult
-    if (!rollbackDcd && !rollbackFolder) {
-      return { ok: true }
-    }
-    return {
-      ok: true,
-      rollback: async () => {
-        await rollbackDcd?.()
-        await rollbackFolder?.()
+export function createDCDConnectorAction(hostNameTemplate: string): PostSaveAction {
+  return {
+    key: 'createDCDConnector',
+    label: () => _t('Dynamic host management setup'),
+    execute: async (ctx) => {
+      const folderResult = await createTelemetryFolderAction()
+      if (!folderResult.ok) {
+        return folderResult
+      }
+      const dcdResult = await createDCDConnector(ctx, hostNameTemplate)
+      if (!dcdResult.ok) {
+        // DCD failed after the folder was created — roll the folder back immediately
+        // since the state machine only calls rollbacks for actions that succeeded.
+        await folderResult.rollback?.()
+        return dcdResult
+      }
+      // Both succeeded — combine into one rollback: DCD first (it references the
+      // folder), folder second.
+      const { rollback: rollbackDcd } = dcdResult
+      const { rollback: rollbackFolder } = folderResult
+      if (!rollbackDcd && !rollbackFolder) {
+        return { ok: true }
+      }
+      return {
+        ok: true,
+        rollback: async () => {
+          await rollbackDcd?.()
+          await rollbackFolder?.()
+        }
       }
     }
   }
@@ -753,16 +759,15 @@ export function createOTelBundleAction(input: OTelBundleInput): PostSaveAction {
 }
 
 /**
- * Shared verify-and-add-change steps used by the OTel wizard, which builds
- * its final list as `[createReceiverConfigAction(...), ...POST_SAVE_ACTIONS]`
- * and filters per edition (cloud strips collector activation / metric
- * backend). The Prometheus wizard does not consume this list directly — it
- * composes its own ordered list via `buildPrometheusFinalizeActions`.
+ * Shared activation steps the OTel wizard runs first, filtered per edition
+ * (cloud strips collector activation / metric backend), followed by its
+ * per-run create actions. The Prometheus wizard does not consume this list
+ * directly — it composes its own ordered list via
+ * `buildPrometheusFinalizeActions`.
  */
 export const POST_SAVE_ACTIONS: readonly PostSaveAction[] = [
   enableCollectorAction,
-  enableDataBackendAction,
-  createDCDConnectorAction
+  enableDataBackendAction
 ]
 
 /**
@@ -778,7 +783,7 @@ export function buildPrometheusFinalizeActions(
     enableCollectorAction,
     enableDataBackendAction,
     createPrometheusScrapeConfigAction(input),
-    createDCDConnectorAction,
+    createDCDConnectorAction(DEFAULT_HOST_NAME_TEMPLATE),
     createOTelBundleAction({ configName: input.id, siteId: input.siteId, passwordIds: [] })
   ]
 }

@@ -26,6 +26,7 @@ import FinalizeConfiguration, {
   type FinalizeState
 } from './otel-configuration-steps/FinalizeConfiguration.vue'
 import OTelConfigurationSummary from './otel-configuration-steps/OTelConfigurationSummary.vue'
+import { DEFAULT_HOST_NAME_TEMPLATE } from './otel-configuration-steps/hostNameTemplate'
 import {
   type AuthConfig,
   type EndpointConfig,
@@ -40,6 +41,7 @@ import {
   type OTelSocketAddressInput,
   POST_SAVE_ACTIONS,
   type PostSaveAction,
+  createDCDConnectorAction,
   createOTelBundleAction,
   createOTelReceiverConfigAction,
   createTelemetryServicesRuleAction
@@ -67,6 +69,13 @@ async function validateCollector(): Promise<boolean> {
   return collectorRef.value?.validate() ?? false
 }
 
+const hostsAndServicesRef =
+  useTemplateRef<InstanceType<typeof ChooseTelemetryServices>>('hostsAndServices')
+
+async function validateHostsAndServices(): Promise<boolean> {
+  return (await hostsAndServicesRef.value?.validate()) ?? false
+}
+
 const grpcAuth = ref<AuthConfig>({
   method: props.no_auth_allowed ? 'none' : 'basicauth',
   credential: null
@@ -92,6 +101,7 @@ const httpEncryption = ref<boolean>(false)
 const grpcEventConsole = ref<EventConsoleConfig | null>(null)
 const httpEventConsole = ref<EventConsoleConfig | null>(null)
 const pendingPasswords = ref<Map<string, PasswordConfig>>(new Map())
+const hostNameTemplate = ref<string>(DEFAULT_HOST_NAME_TEMPLATE)
 // Both on by default: the rule then only switches off the Azure services, which are not offered.
 const genericServices = ref<boolean>(true)
 const redServices = ref<boolean>(true)
@@ -225,7 +235,7 @@ const finalizeActions = computed<readonly PostSaveAction[]>(() => {
     createdRule
   }
   return [
-    ...sharedActions.slice(0, -1),
+    ...sharedActions,
     createOTelReceiverConfigAction({
       id: configName.value,
       siteId: siteId.value,
@@ -247,7 +257,7 @@ const finalizeActions = computed<readonly PostSaveAction[]>(() => {
         : null,
       passwords: passwordsToSave.value
     }),
-    ...sharedActions.slice(-1),
+    createDCDConnectorAction(hostNameTemplate.value),
     createTelemetryServicesRuleAction(
       { generic: genericServices.value, red: redServices.value },
       props.telemetry_services_ruleset,
@@ -318,11 +328,12 @@ async function onSaveClick(): Promise<void> {
   // validation callbacks) are hidden, so we must validate all steps here
   // before handing off to the save actions.
   if (currentMode.value === 'overview') {
-    const [generalValid, collectorValid] = await Promise.all([
+    const [generalValid, collectorValid, hostsAndServicesValid] = await Promise.all([
       validateGeneralProperties(),
-      validateCollector()
+      validateCollector(),
+      validateHostsAndServices()
     ])
-    if (!generalValid || !collectorValid) {
+    if (!generalValid || !collectorValid || !hostsAndServicesValid) {
       overviewValidationFailed.value = true
       return
     }
@@ -405,19 +416,19 @@ async function onSaveClick(): Promise<void> {
     <CmkWizardStep :index="3" :is-completed="() => currentStep > 3">
       <template #header>
         <CmkHeading>
-          {{ _t('Choose telemetry services') }}
+          {{ _t('Choose how hosts and services are created') }}
         </CmkHeading>
-        <CmkParagraph>{{
-          _t(
-            'Choose the services Checkmk creates from the telemetry data of the hosts. The choice applies to all hosts in the Telemetry folder. You can change this later in the rule set "Enable/disable sections (Telemetry)". Custom services are not affected.'
-          )
-        }}</CmkParagraph>
       </template>
       <template #content>
-        <ChooseTelemetryServices v-model:generic="genericServices" v-model:red="redServices" />
+        <ChooseTelemetryServices
+          ref="hostsAndServices"
+          v-model:host-name-template="hostNameTemplate"
+          v-model:generic="genericServices"
+          v-model:red="redServices"
+        />
       </template>
       <template #actions>
-        <CmkWizardButton type="next" />
+        <CmkWizardButton type="next" :validation-cb="validateHostsAndServices" />
         <CmkWizardButton v-if="showBackControls" type="previous" />
       </template>
     </CmkWizardStep>
@@ -479,6 +490,7 @@ async function onSaveClick(): Promise<void> {
               v-if="siteId !== null"
               :config-name="configName"
               :site-id="siteId"
+              :host-name-template="hostNameTemplate"
               :grpc-enabled="grpcEnabled"
               :http-enabled="httpEnabled"
               :grpc-auth="grpcAuth"

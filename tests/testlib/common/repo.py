@@ -54,6 +54,7 @@ def add_python_paths() -> None:
     if is_pro_repo():
         sys.path.insert(0, os.path.join(repo_path(), "non-free", "packages", "cmk-update-agent"))
     sys.path.insert(0, os.path.join(repo_path(), "omd/packages/omd"))
+    sys.path.insert(0, os.path.join(repo_path(), "omd/packages/appliance"))
 
 
 def add_protocols_path() -> None:

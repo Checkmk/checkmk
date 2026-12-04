@@ -10,6 +10,8 @@ Each interaction test owns its own event loop via asyncio.run (no async plugin n
 """
 
 import asyncio
+import copy
+from collections.abc import Iterator
 import base64
 import urllib.parse
 import inspect
@@ -11689,6 +11691,15 @@ def test_a_targeted_refresh_reprobes_the_werk_of_a_new_patchset(monkeypatch):
         assert app._unres["mine"][7]["werk_outdated"] is None
 
     run(body)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_fake_changes() -> Iterator[None]:
+    """FAKE_CHANGES is module state some tests change in place: each test gets the original
+    back, whatever ran before it (a single process, unlike pytest-xdist, shows the leak)"""
+    saved = copy.deepcopy(gm.FAKE_CHANGES)
+    yield
+    gm.FAKE_CHANGES[:] = saved
 
 
 # --------------------------------------------------------------------------- workspaces

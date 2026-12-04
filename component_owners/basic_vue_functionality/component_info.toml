@@ -13,6 +13,8 @@ visible controls on them.
 Belongs here:
 - Developer-facing infrastructure of the modern UI codebase: dependency management,
   packaging, linting, testing
+- The npm dependencies of the pnpm workspace (pnpm-lock.yaml), on all supported
+  branches: routine updates and vulnerability findings
 - The data exchange between browser and server on modern pages: valid input being
   rejected or arriving mangled on the server
 - Modern pages failing to render at all (blank page area, errors in the browser's

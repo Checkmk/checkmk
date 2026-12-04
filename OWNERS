@@ -13,6 +13,7 @@ per-file bazel_variables.bzl=file:/component_owners/ci_platform/OWNERS_DEFINITIO
 per-file defines.make=file:/component_owners/ci_platform/OWNERS_DEFINITION
 per-file editions.yml=file:/component_owners/ci_platform/OWNERS_DEFINITION
 
+per-file .npmrc=file:/component_owners/basic_vue_functionality/OWNERS_DEFINITION
 per-file .stylelintignore=file:/component_owners/basic_vue_functionality/OWNERS_DEFINITION
 per-file .stylelintrc.mjs=file:/component_owners/basic_vue_functionality/OWNERS_DEFINITION
 per-file eslint.config.mjs=file:/component_owners/basic_vue_functionality/OWNERS_DEFINITION

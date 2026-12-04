@@ -6,7 +6,12 @@
 import pytest
 
 from cmk.livestatus_client._connection import MKLivestatusQueryError
-from cmk.livestatus_client.expressions import has_lookaround, LqSafe, LqUnsafeValueError
+from cmk.livestatus_client.expressions import (
+    has_lookaround,
+    LqSafe,
+    LqUnsafeValueError,
+    ScalarExpression,
+)
 from cmk.livestatus_client.tables import Hosts
 
 
@@ -34,3 +39,13 @@ def test_dynamic_column_whitespace_raises_lq_unsafe_value_error() -> None:
 )
 def test_has_lookaround(pattern: str, expected: bool) -> None:
     assert has_lookaround(pattern) is expected
+
+
+def test_newline_in_field_name_raises() -> None:
+    with pytest.raises(ValueError):
+        ScalarExpression("f\noo")
+
+
+def test_newline_in_field_value_raises() -> None:
+    with pytest.raises(ValueError):
+        ScalarExpression("foo") == "bar\nfoo"

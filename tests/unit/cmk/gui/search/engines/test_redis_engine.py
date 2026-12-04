@@ -19,6 +19,7 @@ from pytest_mock import MockerFixture
 from redis import Redis
 
 import cmk.gui.search._engines._redis
+import cmk.gui.search.matchers
 from cmk.automations.results import GetConfigurationResult
 from cmk.gui.background_job.job import BackgroundJobDefines, BackgroundProcessInterface
 from cmk.gui.config import Config
@@ -521,9 +522,9 @@ class TestRealisticSearch:
 
     @pytest.fixture()
     def real_index_builder(self, clean_redis_client: Redis) -> IndexBuilder:
-        from cmk.gui.search.matchers import match_item_generator_registry  # ruff: ignore[import-outside-top-level]
-
-        return IndexBuilder(match_item_generator_registry, clean_redis_client)
+        return IndexBuilder(
+            cmk.gui.search.matchers.match_item_generator_registry, clean_redis_client
+        )
 
     @pytest.mark.usefixtures(
         "with_admin_login",

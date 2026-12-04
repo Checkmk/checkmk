@@ -83,7 +83,7 @@
     },
     "relay": {
       "component": "relay",
-      "team": null
+      "team": "Donau"
     },
     "robotmk": {
       "component": "synthetic_monitoring",

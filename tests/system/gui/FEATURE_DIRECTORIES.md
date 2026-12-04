@@ -83,7 +83,7 @@ completion metrics of all GUI E2E epics can read it:
 | `plugins_azure/`          | plugins_azure                      | 1            | 0                | Ada              |
 | `plugins_gcp/`            | plugins_gcp                        | 1            | 0                | Ada              |
 | `product_usage/`          | product_usage_analytics            | 1            | 0                | -                |
-| `relay/`                  | relay                              | 0            | 4                | -                |
+| `relay/`                  | relay                              | 0            | 4                | Donau            |
 | `robotmk/`                | synthetic_monitoring               | 0            | 1                | -                |
 | `security/`               | security                           | 2            | 0                | -                |
 | `setup_ui/`               | ui_setup                           | 4            | 0                | Bug              |

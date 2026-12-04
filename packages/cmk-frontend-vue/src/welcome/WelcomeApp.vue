@@ -113,24 +113,31 @@ async function stepCompleted(stepId: StepId): Promise<void> {
   min-height: calc(100vh - 20px);
   padding-right: 10px;
   padding-bottom: 10px;
+  container-type: inline-size;
 }
 
 .welcome-app__panels {
   display: flex;
+  gap: var(--spacing);
   margin-top: var(--spacing);
 }
 
 .welcome-app__panel-left {
-  margin-right: var(--spacing);
   flex: 2;
 }
 
 .welcome-app__panel-right {
-  margin-left: auto;
   flex: 1;
 }
 
 .welcome-app__footer {
   margin-top: auto;
+}
+
+/* Matches the "l" breakpoint (961px) of cmk-ui-library on master */
+@container (width < 961px) {
+  .welcome-app__panels {
+    flex-direction: column;
+  }
 }
 </style>

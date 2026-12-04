@@ -67,15 +67,15 @@
     },
     "plugins_aws": {
       "component": "plugins_aws",
-      "team": null
+      "team": "Ada"
     },
     "plugins_azure": {
       "component": "plugins_azure",
-      "team": null
+      "team": "Ada"
     },
     "plugins_gcp": {
       "component": "plugins_gcp",
-      "team": null
+      "team": "Ada"
     },
     "product_usage": {
       "component": "product_usage_analytics",

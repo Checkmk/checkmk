@@ -79,9 +79,9 @@ completion metrics of all GUI E2E epics can read it:
 | `notifications/`          | notifications                      | 2            | 1                | -                |
 | `otel/`                   | opentelemetry_collector            | 0            | 3                | -                |
 | `piggyback/`              | piggyback                          | 1            | 0                | -                |
-| `plugins_aws/`            | plugins_aws                        | 2            | 0                | -                |
-| `plugins_azure/`          | plugins_azure                      | 1            | 0                | -                |
-| `plugins_gcp/`            | plugins_gcp                        | 1            | 0                | -                |
+| `plugins_aws/`            | plugins_aws                        | 2            | 0                | Ada              |
+| `plugins_azure/`          | plugins_azure                      | 1            | 0                | Ada              |
+| `plugins_gcp/`            | plugins_gcp                        | 1            | 0                | Ada              |
 | `product_usage/`          | product_usage_analytics            | 1            | 0                | -                |
 | `relay/`                  | relay                              | 0            | 4                | -                |
 | `robotmk/`                | synthetic_monitoring               | 0            | 1                | -                |

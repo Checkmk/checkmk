@@ -896,15 +896,18 @@ describe('createOTelBundleAction', () => {
   })
 
   test('the Prometheus Quick Setup creates no telemetry services rule', () => {
-    const actions = buildPrometheusFinalizeActions({
-      id: 'cfg',
-      siteId: 'mysite',
-      jobName: 'my_job',
-      metricsPath: '/metrics',
-      address: '10.0.0.1',
-      port: 9090,
-      encryption: false
-    })
+    const actions = buildPrometheusFinalizeActions(
+      {
+        id: 'cfg',
+        siteId: 'mysite',
+        jobName: 'my_job',
+        metricsPath: '/metrics',
+        address: '10.0.0.1',
+        port: 9090,
+        encryption: false
+      },
+      '$RESOURCE_ATTR.service.name$'
+    )
 
     expect(actions.map((a) => a.key)).not.toContain('createTelemetryServicesRule')
   })
@@ -913,15 +916,18 @@ describe('createOTelBundleAction', () => {
     const postSpy = spyOnClient('POST').mockResolvedValueOnce(
       makeOk({ extensions: { bundle_id: 'bnd-42' } })
     )
-    const bundleAction = buildPrometheusFinalizeActions({
-      id: 'cfg',
-      siteId: 'mysite',
-      jobName: 'my_job',
-      metricsPath: '/metrics',
-      address: '10.0.0.1',
-      port: 9090,
-      encryption: false
-    }).find((a) => a.key === 'createOTelBundle')!
+    const bundleAction = buildPrometheusFinalizeActions(
+      {
+        id: 'cfg',
+        siteId: 'mysite',
+        jobName: 'my_job',
+        metricsPath: '/metrics',
+        address: '10.0.0.1',
+        port: 9090,
+        encryption: false
+      },
+      '$RESOURCE_ATTR.service.name$'
+    ).find((a) => a.key === 'createOTelBundle')!
 
     await bundleAction.execute({ siteId: 'mysite', configName: 'cfg' })
 
@@ -1146,15 +1152,18 @@ describe('createDCDConnectorAction', () => {
 
 describe('buildPrometheusFinalizeActions', () => {
   test('returns the expected action order', () => {
-    const actions = buildPrometheusFinalizeActions({
-      id: 'cfg',
-      siteId: 'mysite',
-      jobName: 'my_job',
-      metricsPath: '/metrics',
-      address: '10.0.0.1',
-      port: 9090,
-      encryption: false
-    })
+    const actions = buildPrometheusFinalizeActions(
+      {
+        id: 'cfg',
+        siteId: 'mysite',
+        jobName: 'my_job',
+        metricsPath: '/metrics',
+        address: '10.0.0.1',
+        port: 9090,
+        encryption: false
+      },
+      '$RESOURCE_ATTR.service.name$'
+    )
 
     expect(actions.map((a) => a.key)).toEqual([
       'enableCollector',

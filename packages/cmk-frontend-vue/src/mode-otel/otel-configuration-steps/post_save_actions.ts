@@ -11,7 +11,6 @@ import client, { unwrap } from 'cmk-ui-library/lib/rest-api-client/client'
 
 import { configEntityAPI } from '@/form/configuration_entity'
 
-import { DEFAULT_HOST_NAME_TEMPLATE } from './hostNameTemplate'
 import type { EventConsoleConfig } from './otelTypes'
 import type { PasswordConfig } from './password_store_password.types.ts'
 
@@ -777,13 +776,14 @@ export const POST_SAVE_ACTIONS: readonly PostSaveAction[] = [
  * testable without mounting the wizard component.
  */
 export function buildPrometheusFinalizeActions(
-  input: PrometheusScrapeConfigInput
+  input: PrometheusScrapeConfigInput,
+  hostNameTemplate: string
 ): readonly PostSaveAction[] {
   return [
     enableCollectorAction,
     enableDataBackendAction,
     createPrometheusScrapeConfigAction(input),
-    createDCDConnectorAction(DEFAULT_HOST_NAME_TEMPLATE),
+    createDCDConnectorAction(hostNameTemplate),
     createOTelBundleAction({ configName: input.id, siteId: input.siteId, passwordIds: [] })
   ]
 }

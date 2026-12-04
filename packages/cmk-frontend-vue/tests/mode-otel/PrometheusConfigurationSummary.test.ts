@@ -10,6 +10,7 @@ import PrometheusConfigurationSummary from '@/mode-otel/otel-configuration-steps
 interface RenderProps {
   configName?: string
   siteId?: string
+  hostNameTemplate?: string
   jobName?: string
   metricsPath?: string
   address?: string
@@ -21,6 +22,7 @@ function renderSummary(props: RenderProps = {}) {
   const merged = {
     configName: 'prom_cfg_1',
     siteId: 'mysite',
+    hostNameTemplate: 'k8s_$RESOURCE_ATTR.k8s.namespace.name$',
     jobName: 'my_job',
     metricsPath: '/metrics',
     address: '10.0.0.1',
@@ -86,5 +88,11 @@ describe('PrometheusConfigurationSummary', () => {
     renderSummary()
 
     expect(screen.getByText(/Configuration details:/)).toBeInTheDocument()
+  })
+
+  test('renders the host name template', () => {
+    renderSummary({ hostNameTemplate: 'k8s_$RESOURCE_ATTR.k8s.namespace.name$' })
+
+    expect(screen.getByText(/k8s_\$RESOURCE_ATTR\.k8s\.namespace\.name\$/)).toBeInTheDocument()
   })
 })

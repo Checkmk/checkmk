@@ -167,7 +167,13 @@ class AddPrometheusQuickSetupConfiguration(CmkPage):
         else:
             self.encryption_checkbox.uncheck()
 
-    # --- Step 3: finalize ---
+    # --- Step 3: host names ---
+
+    @property
+    def host_name_template_textfield(self) -> Locator:
+        return self.active_step.get_by_role("textbox", name="Host name template")
+
+    # --- Step 4: finalize ---
 
     @property
     def finalize_items_list(self) -> Locator:

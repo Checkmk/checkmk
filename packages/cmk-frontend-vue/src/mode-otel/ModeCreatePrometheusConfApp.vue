@@ -22,7 +22,9 @@ import type { PrometheusScraperConfig } from './otel-configuration-steps/Configu
 import FinalizeConfiguration, {
   type FinalizeState
 } from './otel-configuration-steps/FinalizeConfiguration.vue'
+import HostNameTemplateField from './otel-configuration-steps/HostNameTemplateField.vue'
 import PrometheusConfigurationSummary from './otel-configuration-steps/PrometheusConfigurationSummary.vue'
+import { DEFAULT_HOST_NAME_TEMPLATE } from './otel-configuration-steps/hostNameTemplate'
 import {
   type PostSaveAction,
   buildPrometheusFinalizeActions
@@ -38,6 +40,7 @@ const currentStep = ref(1)
 
 const configName = ref<string>('')
 const siteId = ref<string | null>(null)
+const hostNameTemplate = ref<string>(DEFAULT_HOST_NAME_TEMPLATE)
 const scraperConfig = ref<PrometheusScraperConfig>({
   jobName: '',
   metricsPath: '',
@@ -59,6 +62,13 @@ async function validatePrometheusScraper(): Promise<boolean> {
   return prometheusScraperRef.value?.validate() ?? false
 }
 
+const hostNameTemplateRef =
+  useTemplateRef<InstanceType<typeof HostNameTemplateField>>('hostNameTemplateField')
+
+async function validateHostNameTemplate(): Promise<boolean> {
+  return (await hostNameTemplateRef.value?.validate()) ?? false
+}
+
 const finalizeRef = useTemplateRef<InstanceType<typeof FinalizeConfiguration>>('finalize')
 
 // Per-run create action plus the shared post-save list, in the order the
@@ -66,25 +76,28 @@ const finalizeRef = useTemplateRef<InstanceType<typeof FinalizeConfiguration>>('
 // so the order is testable without mounting this component.
 const finalizeActions = computed<readonly PostSaveAction[]>(() => {
   // Port is validated in Step 2 (ConfigurePrometheusScraper.validate) before
-  // the user can reach Step 3, so by the time the save button runs we can
+  // the user can reach the finalize step, so by the time the save button runs we can
   // safely assume it is defined. Guard anyway so an unexpected state surfaces
   // an empty action list rather than a request with NaN port.
   if (!siteId.value || scraperConfig.value.port === undefined) {
     return []
   }
-  return buildPrometheusFinalizeActions({
-    id: configName.value,
-    siteId: siteId.value,
-    jobName: scraperConfig.value.jobName,
-    metricsPath: scraperConfig.value.metricsPath,
-    address: scraperConfig.value.address,
-    port: scraperConfig.value.port,
-    encryption: scraperConfig.value.encryption
-  })
+  return buildPrometheusFinalizeActions(
+    {
+      id: configName.value,
+      siteId: siteId.value,
+      jobName: scraperConfig.value.jobName,
+      metricsPath: scraperConfig.value.metricsPath,
+      address: scraperConfig.value.address,
+      port: scraperConfig.value.port,
+      encryption: scraperConfig.value.encryption
+    },
+    hostNameTemplate.value
+  )
 })
 
 /**
- * State machine driving the Step 3 save button. Updated by
+ * State machine driving the finalize step's save button. Updated by
  * `FinalizeConfiguration`'s `update:state` emit:
  *   - 'idle'    : initial — label "Save Prometheus configuration"
  *   - 'running' : running post-save actions — button disabled
@@ -97,7 +110,7 @@ const saveState = ref<FinalizeState>('idle')
 // Single source of truth for the finalize-step index — also bound to the
 // matching <CmkWizardStep :index="STEP_FINALIZE"> in the template, so adding
 // or reordering steps cannot silently desynchronise the watch below.
-const STEP_FINALIZE = 3
+const STEP_FINALIZE = 4
 
 // Once the post-save actions succeed, the configs already exist on the
 // backend. Force the user back to the finalize step in guided mode so they
@@ -143,11 +156,12 @@ async function onSaveClick(): Promise<void> {
   // validation callbacks) are hidden, so we must validate all steps here
   // before handing off to the save actions.
   if (currentMode.value === 'overview') {
-    const [generalValid, scraperValid] = await Promise.all([
+    const [generalValid, scraperValid, hostNameTemplateValid] = await Promise.all([
       validateGeneralProperties(),
-      validatePrometheusScraper()
+      validatePrometheusScraper(),
+      validateHostNameTemplate()
     ])
-    if (!generalValid || !scraperValid) {
+    if (!generalValid || !scraperValid || !hostNameTemplateValid) {
       overviewValidationFailed.value = true
       return
     }
@@ -204,6 +218,20 @@ async function onSaveClick(): Promise<void> {
         <CmkWizardButton v-if="showBackControls" type="previous" />
       </template>
     </CmkWizardStep>
+    <CmkWizardStep :index="3" :is-completed="() => currentStep > 3">
+      <template #header>
+        <CmkHeading>
+          {{ _t('Choose how hosts are named') }}
+        </CmkHeading>
+      </template>
+      <template #content>
+        <HostNameTemplateField ref="hostNameTemplateField" v-model="hostNameTemplate" />
+      </template>
+      <template #actions>
+        <CmkWizardButton type="next" :validation-cb="validateHostNameTemplate" />
+        <CmkWizardButton v-if="showBackControls" type="previous" />
+      </template>
+    </CmkWizardStep>
     <CmkWizardStep :index="STEP_FINALIZE" :is-completed="() => currentStep > STEP_FINALIZE">
       <template #header>
         <CmkHeading>
@@ -228,6 +256,7 @@ async function onSaveClick(): Promise<void> {
               v-if="scraperConfig.port !== undefined && siteId !== null"
               :config-name="configName"
               :site-id="siteId"
+              :host-name-template="hostNameTemplate"
               :job-name="scraperConfig.jobName"
               :metrics-path="scraperConfig.metricsPath"
               :address="scraperConfig.address"

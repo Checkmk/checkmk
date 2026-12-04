@@ -47,10 +47,13 @@ __version__ = "3.0.0b1"
 
 import hashlib
 import os
+import shutil
 import sys
 import time
+from io import BytesIO
 from optparse import OptionParser
 from urllib.request import urlopen
+from zipfile import ZipFile
 
 
 def check_digest(data, expected):
@@ -65,10 +68,6 @@ def install():
     if os.path.exists(os.path.join(dest, "tinkerforge")):
         sys.stdout.write("already installed\n")
         return 1
-
-    import shutil  # ruff: ignore[import-outside-top-level]
-    from io import BytesIO  # ruff: ignore[import-outside-top-level]
-    from zipfile import ZipFile  # ruff: ignore[import-outside-top-level]
 
     url = "https://download.tinkerforge.com/bindings/python/tinkerforge_python_bindings_2_1_30.zip"
     # sha256sum of the downloaded file. To update:

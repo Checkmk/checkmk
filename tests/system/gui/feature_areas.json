@@ -39,7 +39,7 @@
     },
     "licensing": {
       "component": "licensing",
-      "team": null
+      "team": "Ghost"
     },
     "mkp": {
       "component": "mkp_tool",
@@ -79,7 +79,7 @@
     },
     "product_usage": {
       "component": "product_usage_analytics",
-      "team": null
+      "team": "Ghost"
     },
     "relay": {
       "component": "relay",

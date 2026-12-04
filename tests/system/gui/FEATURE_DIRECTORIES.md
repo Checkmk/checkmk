@@ -72,7 +72,7 @@ completion metrics of all GUI E2E epics can read it:
 | `getting_started/`        | getting_started                    | 1            | 0                | -                |
 | `global_search/`          | global_search                      | 1            | 0                | -                |
 | `graphing/`               | graphing_and_metrics               | 7            | 5                | -                |
-| `licensing/`              | licensing                          | 0            | 3                | -                |
+| `licensing/`              | licensing                          | 0            | 3                | Ghost            |
 | `mkp/`                    | mkp_tool                           | 0            | 1                | -                |
 | `monitoring_ui/`          | ui_monitoring                      | 8            | 1                | -                |
 | `navigation/`             | navigation_and_sidebar             | 4            | 0                | -                |
@@ -82,7 +82,7 @@ completion metrics of all GUI E2E epics can read it:
 | `plugins_aws/`            | plugins_aws                        | 2            | 0                | Ada              |
 | `plugins_azure/`          | plugins_azure                      | 1            | 0                | Ada              |
 | `plugins_gcp/`            | plugins_gcp                        | 1            | 0                | Ada              |
-| `product_usage/`          | product_usage_analytics            | 1            | 0                | -                |
+| `product_usage/`          | product_usage_analytics            | 1            | 0                | Ghost            |
 | `relay/`                  | relay                              | 0            | 4                | Donau            |
 | `robotmk/`                | synthetic_monitoring               | 0            | 1                | -                |
 | `security/`               | security                           | 2            | 0                | -                |

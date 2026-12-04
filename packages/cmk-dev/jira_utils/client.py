@@ -15,7 +15,7 @@ from urllib.parse import quote, urlparse
 
 import aiohttp
 
-from cwz.credentials import (
+from credentials_utils.credentials import (
     CredentialPrompt,
     alookup_credentials,
     aresolve_credentials,

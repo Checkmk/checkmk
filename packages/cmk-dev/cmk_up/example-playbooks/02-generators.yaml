@@ -1,11 +1,11 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # hosts and services from python expressions - one seed, one scenario, every time
-#   cmk-up doc/example-playbooks/02-generators.yaml
-#   cmk-up doc/example-playbooks/02-generators.yaml --seed 7 --keep
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/02-generators.yaml
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/02-generators.yaml --seed 7 --keep
 
 defaults:
   seed: 0

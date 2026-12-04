@@ -27,7 +27,7 @@ from jenkins import Jenkins, JenkinsException
 from pydantic import BaseModel, ConfigDict, Json, model_validator
 from trickkiste.misc import async_retry, asyncify, compact_dict, date_str, dur_str, split_params
 
-from cwz.credentials import resolve_credentials
+from credentials_utils.credentials import resolve_credentials
 
 DEFAULT_JENKINS_URL = "https://ci.lan.tribe29.com"
 
@@ -655,7 +655,7 @@ def select_credentials(cli_args: Args) -> tuple[str, str, str]:
     """Returns `(jenkins_url, username, token)` for the Jenkins instance given by @cli_args.
 
     Credentials are resolved via the shared mechanism (environment, ~/.netrc, keyring,
-    interactive prompt) - see `cwz.credentials.resolve_credentials`.
+    interactive prompt) - see `credentials_utils.credentials.resolve_credentials`.
     """
     username, password = resolve_credentials(
         service="Jenkins",

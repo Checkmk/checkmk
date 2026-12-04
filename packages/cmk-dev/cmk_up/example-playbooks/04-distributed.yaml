@@ -1,10 +1,10 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # one central, two remotes, hosts monitored from where they belong
-#   cmk-up doc/example-playbooks/04-distributed.yaml --keep --verify
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/04-distributed.yaml --keep --verify
 
 sites:
 

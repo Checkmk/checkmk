@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from cwz.cmk_components import _all_paths, parse_arguments
+from cmk_components.cli import _all_paths, parse_arguments
 
 
 def test_all_paths_are_the_files_and_their_directories() -> None:
@@ -23,7 +23,7 @@ def test_validate_config_ignores_cache_file() -> None:
     assert parse_arguments(["--cache-mode=always", "validate-config"]).cache_mode == "never"
 
 
-# from cwz.cmk_components import main
+# from cmk_components.cli import main
 
 # @pytest.mark.parametrize(
 #     "section, expected_result",
@@ -37,10 +37,6 @@ def test_validate_config_ignores_cache_file() -> None:
 if __name__ == "__main__":
     # Please keep these lines - they make TDD easy and have no effect on normal test runs.
     # Just set _PYTEST_RAISES=1 and run this file from your IDE and dive into the code.
-    source_file_path = (
-        (base := (test_file := Path(__file__)).parents[3])
-        / test_file.parent.relative_to(base / "test/unit")
-        / test_file.name[5:]  # strip "test_" prefix
-    ).as_posix()
+    source_file_path = (Path(__file__).parents[2] / "cmk_components" / "cli.py").as_posix()
     assert pytest.main(["--doctest-modules", source_file_path]) in {0, 5}
     pytest.main(["-vvsx", __file__])

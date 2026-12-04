@@ -1,11 +1,11 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # SUP-30030 in two phases: a frozen aggregation keeps the function it was frozen with
-#   cmk-up doc/example-playbooks/07-bi-phases.yaml --keep
-#   cmk-up doc/example-playbooks/07-bi-phases.yaml --list-phases
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/07-bi-phases.yaml --keep
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/07-bi-phases.yaml --list-phases
 #
 # best -> OK, worst -> CRIT, so the state alone says which function is in effect;
 # after phase 2 the configuration says worst and the aggregation still reports OK.

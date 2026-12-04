@@ -3,13 +3,13 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""Tests for cwz.memo."""
+"""Tests for gmine._memo."""
 
 import asyncio
 
 import pytest
 
-from cwz.memo import TtlMemo
+from gmine._memo import TtlMemo
 
 
 def test_concurrent_callers_share_one_load() -> None:

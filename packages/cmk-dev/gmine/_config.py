@@ -851,7 +851,7 @@ CRASH_LOG_MAX = 1_000_000
 # without authenticating — so it lives ONLY in ~/.config/gmine.toml. Never inline it
 # here: this file is pushed to a git remote. Unset = feature silently off.
 VACATION_URL = os.environ.get("GMINE_VACATION_URL", str(CFG.get("vacation_ical_url", "")))
-ABSENCE_SECRET = "gmine-absence-ical"  # the cwz.credentials secret --configure stores
+ABSENCE_SECRET = "gmine-absence-ical"  # the credentials_utils.credentials secret --configure stores
 
 
 VACATION_CACHE = os.path.expanduser("~/.cache/gmine/absence.ics")

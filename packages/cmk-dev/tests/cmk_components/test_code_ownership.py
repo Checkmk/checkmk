@@ -9,7 +9,7 @@ from pathlib import PurePosixPath
 
 import pytest
 
-from cwz.code_ownership import CodeOwnership, _matches_per_file_pattern
+from cmk_components.code_ownership import CodeOwnership, _matches_per_file_pattern
 
 _COMPONENT_INFO = 'type = "Component"\ndescription = "some component"\nmembers_required = false\n'
 

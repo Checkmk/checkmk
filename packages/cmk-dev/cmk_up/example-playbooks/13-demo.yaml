@@ -1,13 +1,13 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # a setup to watch: every command typed out, the GUI clicked through in a browser
-#   cmk-up doc/example-playbooks/13-demo.yaml                 # hybrid, as the playbook says
-#   cmk-up doc/example-playbooks/13-demo.yaml --demo=full     # rules and BI in the GUI too
-#   cmk-up doc/example-playbooks/13-demo.yaml --demo=off      # the usual, fast run
-# needs Playwright: `uv sync --group dev` in a checkout, or `uvx --with playwright ...`
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/13-demo.yaml                 # hybrid, as the playbook says
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/13-demo.yaml --demo=full     # rules and BI in the GUI too
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/13-demo.yaml --demo=off      # the usual, fast run
+# needs Playwright: the `.venv` of a check_mk checkout has it, or `uvx --with playwright ...`
 
 demo: hybrid             # showcase: REST only, the browser shows what it made
 

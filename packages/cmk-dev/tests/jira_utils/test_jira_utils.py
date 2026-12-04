@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""Tests for cwz.jira_utils against a local fake Jira REST API - no real Jira."""
+"""Tests for jira_utils against a local fake Jira REST API - no real Jira."""
 
 import asyncio
 import json
@@ -15,8 +15,8 @@ from typing import Any, ClassVar
 
 import pytest
 
-from cwz.jira_utils import client as jira_client
-from cwz.jira_utils.client import (
+from jira_utils import client as jira_client
+from jira_utils.client import (
     IssueStatus,
     JiraClient,
     alookup_token,

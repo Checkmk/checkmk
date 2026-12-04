@@ -1,10 +1,10 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # host relations (Checkmk 3.0 master, "Relations:" series): which host is whose management board
-#   cmk-up doc/example-playbooks/11-relations.yaml --keep --verify
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/11-relations.yaml --keep --verify
 # then: Monitor > All hosts, column "Relations", and a host's details
 #
 # the public REST API cannot write relations, so cmk-up drives Checkmk's own relation

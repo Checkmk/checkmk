@@ -26,11 +26,11 @@ from textual.widgets.data_table import ColumnKey
 from trickkiste import tui_widgets as trickkiste_widgets
 from trickkiste.tui_widgets import FeedbackScreen, Splitter, with_alerts
 
-from cwz import cmk_cockpit as cockpit
-from cwz.frame import FEEDBACK_GERRIT
+from incubator import cmk_cockpit as cockpit
+from cmk_up.frame import FEEDBACK_GERRIT
 
 if TYPE_CHECKING:
-    from cwz.gerrit_utils.client import GerritChange
+    from gerrit_utils.client import GerritChange
 
 ME = 1000
 

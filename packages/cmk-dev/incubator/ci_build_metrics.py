@@ -38,7 +38,7 @@ from rich.console import Console
 from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
 from trickkiste.misc import date_from, date_str, parse_age  # ,dur_str
 
-from .jenkins_utils.client import (
+from jenkins_utils.client import (
     AugmentedJenkinsClient,
     Build,
     BuildStages,

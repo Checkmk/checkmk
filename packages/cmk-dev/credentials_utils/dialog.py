@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A Textual dialog asking for a service's credentials - the TUI end of
-`cwz.credentials.CredentialPrompt` (see `aresolve_credentials`).
+`credentials_utils.credentials.CredentialPrompt` (see `aresolve_credentials`).
 
 Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
@@ -13,14 +13,14 @@ from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import Button, Checkbox, Input, Label
 
-from cwz.credentials import Credentials
+from credentials_utils.credentials import Credentials
 
 
 class CredentialsDialog(ModalScreen[None | tuple[Credentials, bool]]):
     """Modal dialog prompting for a service's username and API token.
 
     Dismisses with `((username, token), store_in_keyring)` on confirmation or `None` when
-    cancelled, so it can be used as a `cwz.credentials.CredentialPrompt` via `push_screen_wait`.
+    cancelled, so it can be used as a `credentials_utils.credentials.CredentialPrompt` via `push_screen_wait`.
     """
 
     DEFAULT_CSS = """

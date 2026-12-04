@@ -8,8 +8,8 @@
 Deselected unless asked for with `-m manual`, slow (hours: 03 and 08 install versions through
 apt), serial only:
 
-    sudo -v && uv run pytest -p no:xdist -m manual \
-        test/system/cwz/test_cmk_up_system.py -v --durations=0
+    sudo -v && pytest -p no:xdist -m manual \
+        packages/cmk-dev/tests/cmk_up/system/test_cmk_up_system.py -v --durations=0
 
 Needs root without a terminal prompt (`sudo -v` in the same terminal, or
 SUDO_ASKPASS). The times land in cmk-up-system-times.json.
@@ -26,7 +26,7 @@ from pathlib import Path
 
 import pytest
 
-from cwz import cmk_up
+from cmk_up import cli as cmk_up
 
 REPO = Path(__file__).resolve().parents[3]
 TIMES = REPO / "cmk-up-system-times.json"
@@ -94,7 +94,7 @@ def test_example_builds_verifies_and_reverts(
         [
             sys.executable,
             "-m",
-            "cwz.cmk_up",
+            "cmk_up.cli",
             str(playbook),
             "--config",
             str(config),

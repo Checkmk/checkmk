@@ -1,13 +1,13 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # a UI ticket's playbook: set the state up, then show the behaviour in the browser
-#   cmk-up doc/example-playbooks/16-tour.yaml --keep                # build it, then the tour
-#   cmk-up doc/example-playbooks/16-tour.yaml --tour-only           # the tour again, as it stands
-#   cmk-up doc/example-playbooks/16-tour.yaml --dry-run --list-phases
-# a tour implies --demo (needs Playwright: `uv sync --group dev` in a checkout, or
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/16-tour.yaml --keep                # build it, then the tour
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/16-tour.yaml --tour-only           # the tour again, as it stands
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/16-tour.yaml --dry-run --list-phases
+# a tour implies --demo (needs Playwright: the `.venv` of a check_mk checkout, or
 # `uvx --with playwright ...`); --demo=off builds the setup without it
 
 # names and a folder of its own: an existing host of the same name keeps its own

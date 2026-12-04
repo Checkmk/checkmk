@@ -22,11 +22,11 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import aiohttp
 
-from cwz.credentials import CredentialPrompt, alookup_credentials, lookup_secret
-from cwz.gerrit_utils.client import DEFAULT_GERRIT_URL, GerritClient
-from cwz.gerrit_utils.remote import GerritRemote
-from cwz.jira_utils.client import JiraClient, alookup_token, aselect_token
-from cwz.memo import TtlMemo
+from credentials_utils.credentials import CredentialPrompt, alookup_credentials, lookup_secret
+from gerrit_utils.client import DEFAULT_GERRIT_URL, GerritClient
+from gerrit_utils.remote import GerritRemote
+from jira_utils.client import JiraClient, alookup_token, aselect_token
+from gmine._memo import TtlMemo
 
 from ._absences import absence_keys, parse_absences
 from ._config import (

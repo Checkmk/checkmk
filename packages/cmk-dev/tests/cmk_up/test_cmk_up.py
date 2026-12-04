@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""Tests for cwz.cmk_up."""
+"""Tests for cmk_up.cli."""
 
 import argparse
 import asyncio
@@ -43,9 +43,11 @@ from textual.widgets import (
 from trickkiste import tui_widgets as trickkiste_widgets
 from trickkiste.base_tui_app import LockingRichLog
 
-from cwz import cmk_up, frame
+from cmk_up import cli as cmk_up
+from cmk_up import frame
 
-EXAMPLES = Path(__file__).resolve().parents[3] / "doc" / "example-playbooks"
+CMK_DEV = Path(__file__).resolve().parents[2]
+EXAMPLES = CMK_DEV / "cmk_up" / "example-playbooks"
 
 
 def test_nightly_master_without_checkout_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -69,7 +71,7 @@ def test_version_prints_and_quits(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exit_info:
         cmk_up.parse_args(["--version"])
     assert exit_info.value.code == 0
-    assert capsys.readouterr().out.startswith(f"cmk-up (cmk-werk-zeug) {cmk_up.package_version()}")
+    assert capsys.readouterr().out.startswith(f"cmk-up {cmk_up.package_version()}")
 
 
 @pytest.mark.parametrize(("key", "expected"), [("ctrl+c", [None]), ("ctrl+shift+c", [])])
@@ -1644,7 +1646,7 @@ def test_demo_without_playwright_says_how_to_get_it(
     monkeypatch.setattr(importlib.util, "find_spec", lambda _name: None)
     monkeypatch.setattr(cmk_up, "SETTINGS", cmk_up._Settings())  # noqa: SLF001
     path = _playbook(tmp_path / "a.yaml", "demo: showcase\nsites: {v300: {}}\n")
-    with pytest.raises(cmk_up.PlaybookError, match="uv sync --group dev"):
+    with pytest.raises(cmk_up.PlaybookError, match="checkout has it in its `.venv`"):
         cmk_up.prepare(_opts(path), cmk_up.Log(verbose=False))
 
 
@@ -2013,8 +2015,8 @@ def test_every_example_loads(path: Path, tmp_path: Path, monkeypatch: pytest.Mon
 
 
 def test_the_documented_schema_is_the_one_init_writes() -> None:
-    """doc/cmk-up.md shows --init's reference; they drifted apart once."""
-    doc = (EXAMPLES.parent / "cmk-up.md").read_text()
+    """docs/cmk-up.md shows --init's reference; they drifted apart once."""
+    doc = (CMK_DEV / "docs" / "cmk-up.md").read_text()
     shown = doc.split("## The playbook", 1)[1].split("```yaml\n", 1)[1].split("```", 1)[0]
     assert shown == cmk_up.INIT_BODY.strip("\n") + "\n"
 
@@ -3645,7 +3647,7 @@ def _fake_server(
             status_code=404 if text is None else 200, content=(text or "").encode()
         )
 
-    monkeypatch.setattr("cwz.cmk_up.requests.get", get)
+    monkeypatch.setattr("cmk_up.cli.requests.get", get)
     return asked
 
 
@@ -3701,7 +3703,7 @@ def test_sftp_goes_through_scp(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
         Path(argv[-1]).write_text("sites: {v300: {}}\n")
         return SimpleNamespace(returncode=0 if len(calls) == 1 else 1, stderr="Permission denied")
 
-    monkeypatch.setattr("cwz.cmk_up.subprocess.run", run)
+    monkeypatch.setattr("cmk_up.cli.subprocess.run", run)
     path = cmk_up.resolve_playbook("sftp://me@box:2222/~/books/x.yaml")
     assert calls[0][:-1] == ["scp", "-q", "-P", "2222", "me@box:books/x.yaml"]
     assert path == tmp_path / "mirror/sftp/me@box:2222/~/books/x.yaml"
@@ -3735,7 +3737,7 @@ def test_a_held_dpkg_lock_is_waited_for_and_retried(monkeypatch: pytest.MonkeyPa
     """Busy before: wait first. Taken meanwhile: wait, try once more. Nobody: fail as is."""
     setup = object.__new__(cmk_up.Setup)
     setup.log = cmk_up.Log(verbose=False)
-    monkeypatch.setattr("cwz.cmk_up.time.sleep", lambda _s: None)
+    monkeypatch.setattr("cmk_up.cli.time.sleep", lambda _s: None)
     answers: list[list[str]] = []
     monkeypatch.setattr(cmk_up, "dpkg_busy", lambda: answers.pop(0) if answers else [])
     tries: list[int] = []

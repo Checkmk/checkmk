@@ -82,11 +82,11 @@ from trickkiste.tui_widgets import (
     with_alerts,
 )
 
-from .code_ownership import CodeOwnership, Component
-from .credentials import CredentialPrompt, CredentialsError, aresolve_credentials
-from .credentials_dialog import CredentialsDialog
-from .frame import feedback_ways, tool_version
-from .gerrit_utils.client import (
+from cmk_components.code_ownership import CodeOwnership, Component
+from credentials_utils.credentials import CredentialPrompt, CredentialsError, aresolve_credentials
+from credentials_utils.dialog import CredentialsDialog
+from cmk_up.frame import feedback_ways, tool_version
+from gerrit_utils.client import (
     GerritChange,
     GerritClient,
     RemoteGerritRepo,
@@ -94,7 +94,7 @@ from .gerrit_utils.client import (
     gerrit_env_vars,
     select_credentials,
 )
-from .jira_utils.client import JiraClient, aselect_token, select_token
+from jira_utils.client import JiraClient, aselect_token, select_token
 
 if TYPE_CHECKING:
     from textual.timer import Timer
@@ -1875,7 +1875,7 @@ def filter_label(name: str, node: Mapping[str, Any]) -> str:
 
 async def aselect_credentials(cli_args: Args, prompt: CredentialPrompt) -> tuple[str, str, str]:
     """Like `select_credentials`, but obtains missing credentials via the async @prompt
-    (e.g. a TUI dialog) rather than a terminal prompt - see `cwz.credentials.aresolve_credentials`.
+    (e.g. a TUI dialog) rather than a terminal prompt - see `credentials_utils.credentials.aresolve_credentials`.
     """
     username, password = await aresolve_credentials(
         service="Gerrit",
@@ -1907,7 +1907,7 @@ class Cockpit(FramedApp, TuiBaseApp):
     """Dev dashboard TUI"""
 
     TOOL = "cmk-cockpit"
-    FEEDBACK_WAYS = feedback_ways("cmk-cockpit", "cwz/cmk_cockpit.py")
+    FEEDBACK_WAYS = feedback_ways("cmk-cockpit", "packages/cmk-dev/incubator/cmk_cockpit.py")
 
     CSS = (
         HEADER_CSS
@@ -1970,7 +1970,7 @@ class Cockpit(FramedApp, TuiBaseApp):
             logger_show_name=True,
             logger_max_lines=LOG_MAX_LINES,
         )
-        # cwz's own loggers are all "trickkiste.*": --log-level is theirs, other libraries
+        # our own loggers are all "trickkiste.*": --log-level is theirs, other libraries
         # stay at WARNING unless ALL_DEBUG
         self.set_log_levels(
             ("trickkiste", cli_args.log_level),
@@ -2375,7 +2375,7 @@ class Cockpit(FramedApp, TuiBaseApp):
         token_hint: str,
         store_default: bool,  # noqa: FBT001 - positional by `CredentialPrompt`
     ) -> tuple[tuple[str, str], bool] | None:
-        """Credential prompt (a `cwz.credentials.CredentialPrompt`) backed by a Textual modal,
+        """Credential prompt (a `credentials_utils.credentials.CredentialPrompt`) backed by a Textual modal,
         so we ask for missing credentials inside the TUI instead of on the terminal."""
         return await self.push_screen_wait(CredentialsDialog(service, token_hint, store_default))
 

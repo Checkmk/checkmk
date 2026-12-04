@@ -1,12 +1,12 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # generators beyond one-line snippets: a separate python file (reusable, and
 # doctested on its own) and a `script:` right in the playbook
-#   cmk-up doc/example-playbooks/10-advanced-scripting.yaml
-#   python3 -m doctest -v doc/example-playbooks/hostgen.py
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/10-advanced-scripting.yaml
+#   python3 -m doctest -v packages/cmk-dev/cmk_up/example-playbooks/hostgen.py
 
 imports:
   hg: ./hostgen.py           # relative to this playbook; an absolute path works too

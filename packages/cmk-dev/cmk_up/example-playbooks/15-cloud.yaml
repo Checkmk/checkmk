@@ -1,11 +1,11 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # a cloud site: it logs in through OIDC, so cmk-dev-site-mock-auth runs along (port 8089)
-#   cmk-up doc/example-playbooks/15-cloud.yaml --keep   # the mock keeps running too
-#   kill -INT -<pid>                                    # stops it later (pid in the log)
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/15-cloud.yaml --keep   # the mock keeps running too
+#   kill -INT -<pid>                                                        # stops it later (pid in the log)
 
 mock_auth: cloud-sites   # the default; created-cloud-sites | always | never
 

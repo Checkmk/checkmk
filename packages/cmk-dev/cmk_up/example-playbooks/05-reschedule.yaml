@@ -1,10 +1,10 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # CMK-38969 / werk 22458 - what "reschedule" means, one host per answer
-#   cmk-up doc/example-playbooks/05-reschedule.yaml --keep
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/05-reschedule.yaml --keep
 # then: Monitor > All hosts > <host> > Services of host, and hover the reschedule icon
 
 sites:

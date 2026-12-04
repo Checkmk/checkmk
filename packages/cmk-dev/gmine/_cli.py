@@ -12,7 +12,7 @@ import asyncio
 import os
 import sys
 
-from cwz.gerrit_utils.client import (
+from gerrit_utils.client import (
     apply_common_gerrit_cli_args,
     gerrit_env_vars,
     select_credentials,
@@ -51,7 +51,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """gmine's command line. Without an action option it starts the TUI; an unknown
     option, two actions at once, or a modifier without its action is an error
     (argparse), not a silent start."""
-    head, _, rest = (sys.modules["cwz.gmine"].__doc__ or "").partition("\n\n")
+    head, _, rest = (sys.modules["gmine"].__doc__ or "").partition("\n\n")
     parser = argparse.ArgumentParser(
         prog="gmine",
         description=head,

@@ -11,7 +11,7 @@ from typing import override
 
 import pytest
 
-from cwz.gerrit_utils.client import (
+from gerrit_utils.client import (
     CacheMode,
     GerritClient,
     RemoteGerritRepo,

@@ -593,7 +593,7 @@ def main(args: Sequence[str] | None = None) -> int:
                 cli_args=cli_args,
                 policy=policy,
                 status=stack.enter_context(console.status("start ..")),
-                tmp_dir=Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="cwz-"))),
+                tmp_dir=Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="cmk-check-plugins-"))),
                 results=results,
             )
             if cli_args.profile:

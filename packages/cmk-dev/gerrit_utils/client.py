@@ -47,7 +47,7 @@ from pydantic import (
 )
 from rich.status import Status
 
-from cwz.credentials import (
+from credentials_utils.credentials import (
     credentials_from_netrc,
     resolve_credentials,
 )
@@ -944,7 +944,7 @@ def select_credentials(cli_args: Args) -> tuple[str, str, str]:
     """Returns `(gerrit_url, username, token)` for the Gerrit instance given by @cli_args.
 
     Credentials are resolved via the shared mechanism (environment, ~/.netrc, keyring,
-    interactive prompt) - see `cwz.credentials.resolve_credentials`.
+    interactive prompt) - see `credentials_utils.credentials.resolve_credentials`.
     """
     username, password = resolve_credentials(
         service="Gerrit",

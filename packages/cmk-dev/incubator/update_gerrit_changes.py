@@ -23,7 +23,7 @@ from rich.status import Status
 from rich.table import Table
 from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
 
-from cwz.gerrit_utils.client import (
+from gerrit_utils.client import (
     GerritChange,
     GerritClient,
     apply_common_gerrit_cli_args,

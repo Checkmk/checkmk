@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from cwz.code_ownership import CodeOwnership, LocalRepo
+from cmk_components.code_ownership import CodeOwnership, LocalRepo
 
 _COMPONENT_INFO = 'type = "Component"\ndescription = "some component"\nmembers_required = false\n'
 

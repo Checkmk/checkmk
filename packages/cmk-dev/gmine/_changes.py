@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 import aiohttp
 from rich.text import Text
 
-from cwz.gerrit_utils.remote import ssh_query
+from gerrit_utils.remote import ssh_query
 
 from ._absences import UMLAUT, absence_mark
 from ._config import (
@@ -44,7 +44,7 @@ from ._sample import EXTRAS_FAKE, FAKE_CHANGES, FAKE_COMMENTS
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Sequence
 
-    from cwz.gerrit_utils.client import CodeOwner
+    from gerrit_utils.client import CodeOwner
 
 
 def lock_project() -> str:

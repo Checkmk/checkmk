@@ -45,9 +45,9 @@ if TYPE_CHECKING:
 
 
 def resource(name: str) -> Traversable:
-    """A file shipped next to gmine's code (cwz/gmine/resources): the icon, and the
+    """A file shipped next to gmine's code (gmine/resources): the icon, and the
     scripts the desktop integration writes out."""
-    return files("cwz.gmine").joinpath("resources", name)
+    return files("gmine").joinpath("resources", name)
 
 
 def _ensure_icon(path: str) -> str:
@@ -901,12 +901,12 @@ def gmine_cmd(warn: bool = False) -> list[str]:
     if os.path.basename(sys.argv[0]) == "gmine" and os.access(sys.argv[0], os.X_OK):
         cmd = [os.path.abspath(sys.argv[0])]
     else:
-        cmd = [sys.executable, "-m", "cwz.gmine"]
+        cmd = [sys.executable, "-m", "gmine"]
     if warn:
         print(
             f"warning: gmine is not installed, so the launcher runs {shlex.join(cmd)},\n"
             "         which can disappear (with uvx: when uv cleans its cache).\n"
-            "         Install it first: pipx install cmk-werk-zeug"
+            "         Install it first: uv tool install packages/cmk-dev/gmine"
         )
     return cmd
 

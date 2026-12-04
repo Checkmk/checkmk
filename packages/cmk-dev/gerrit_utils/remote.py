@@ -20,7 +20,7 @@ from pathlib import Path
 
 from pydantic import ConfigDict, Field, ValidationError
 
-from cwz.gerrit_utils.client import GerritBase
+from gerrit_utils.client import GerritBase
 
 # what a query returns per change unless the caller asks for less
 DEFAULT_QUERY_OPTIONS = (
@@ -37,7 +37,7 @@ _SSH_REMOTE = re.compile(r"ssh://(?:([^@/]+)@)?([^:/]+):(\d+)/(.+?)(?:\.git)?/?$
 
 def _log() -> logging.Logger:
     """Returns the logger instance to use here"""
-    return logging.getLogger("cwz.gerrit_utils.remote")
+    return logging.getLogger("gerrit_utils.remote")
 
 
 class GerritQueryError(RuntimeError):

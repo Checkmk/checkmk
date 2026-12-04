@@ -1,10 +1,10 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # real services, from real agent outputs and SNMP walks (staged into the site: needs sudo)
-#   cmk-up doc/example-playbooks/06-dumps.yaml --keep
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/06-dumps.yaml --keep
 # agent_dump / snmp_walk take one of three forms:
 #   a bare name       looked up (and globbed) in zeug_cmk/{agent_output,walks} like use-dump
 #   a path            anything with a slash, relative to this file, ~ allowed

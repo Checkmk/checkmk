@@ -28,7 +28,7 @@ from textual.screen import ModalScreen
 from textual.widgets import DataTable, Footer, Header, Input, Static, TabbedContent, TabPane, Tabs
 from trickkiste.tui_widgets import copy_text
 
-from cwz.credentials_dialog import CredentialsDialog
+from credentials_utils.dialog import CredentialsDialog
 
 from . import _netlog as request_log
 from . import _workspaces as ws

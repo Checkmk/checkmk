@@ -1,13 +1,13 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # every feature at once - the reference to copy from
-#   cmk-up doc/example-playbooks/08-everything.yaml --keep --verify
-#   cmk-up doc/example-playbooks/08-everything.yaml --phase break --only-site v300
-#   cmk-up doc/example-playbooks/08-everything.yaml --dry-run      # the plan, nothing changed
-#   cmk-up doc/example-playbooks/08-everything.yaml --demo=full    # watch it happen (Playwright)
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/08-everything.yaml --keep --verify
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/08-everything.yaml --phase break --only-site v300
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/08-everything.yaml --dry-run      # the plan, nothing changed
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/08-everything.yaml --demo=full    # watch it happen (Playwright)
 
 imports:
   hg: ./hostgen.py                       # your own generators, see 10-advanced-scripting.yaml

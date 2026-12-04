@@ -1,4 +1,4 @@
-"""Tests for cwz/gmine/ — run with `uv run pytest test/unit/cwz/test_gmine.py`.
+"""Tests for gmine — run with `bazel test //packages/cmk-dev:gmine_unit`.
 
 Pure-function tests need no app; interaction tests drive the real TUI headlessly via
 Textual's run_test pilot under GMINE_FAKE=1 (built-in sample data, no network).
@@ -27,9 +27,9 @@ from rich.text import Text  # noqa: E402
 from textual.color import Color  # noqa: E402
 from textual.style import Style as TStyle  # noqa: E402
 
-import cwz.gmine  # noqa: E402
-from cwz.gerrit_utils.client import CodeOwner, GerritClient  # noqa: E402
-from cwz.gmine import (  # noqa: E402
+import gmine  # noqa: E402
+from gerrit_utils.client import CodeOwner, GerritClient  # noqa: E402
+from gmine import (  # noqa: E402
     _absences as absences,
     _app as app,
     _changes as changes,
@@ -69,7 +69,7 @@ class _Gmine:
         for module in self.MODULES:
             if name in vars(module):
                 return vars(module)[name]
-        return getattr(cwz.gmine, name)
+        return getattr(gmine, name)
 
     def __setattr__(self, name, value):
         bound = [m for m in self.MODULES if name in vars(m)]
@@ -2282,7 +2282,7 @@ def test_recheck_reports_when_the_patchset_has_not_moved(monkeypatch):
 def test_gerrit_query_rows_are_the_json_gmine_keeps(monkeypatch):
     # ssh_query validates the rows into models; the rest of gmine (rows, state.json)
     # works on the JSON, so gerrit_query hands that on, spelled as the server did
-    from cwz.gerrit_utils.remote import QueryChange
+    from gerrit_utils.remote import QueryChange
 
     row = {"number": 7, "project": "p", "branch": "master", "id": "I7", "subject": "s",
            "status": "NEW", "owner": {"username": "me"}, "lastUpdated": 5,
@@ -2307,7 +2307,7 @@ def test_gerrit_query_raises_on_failure(monkeypatch):
     )
 
     async def refused(remote, query):
-        from cwz.gerrit_utils.remote import GerritQueryError
+        from gerrit_utils.remote import GerritQueryError
 
         raise GerritQueryError("gerrit query failed (255): Connection refused")
 
@@ -2487,7 +2487,7 @@ def test_gmine_cmd_prefers_the_installed_command(tmp_path, monkeypatch, capsys):
     assert gm.gmine_cmd(warn=True) == [str(exe)]
     assert "gmine is not installed" in capsys.readouterr().out
     monkeypatch.setattr(gm.sys, "argv", ["/some/pytest"])  # a checkout: python + file
-    assert gm.gmine_cmd() == [gm.sys.executable, "-m", "cwz.gmine"]
+    assert gm.gmine_cmd() == [gm.sys.executable, "-m", "gmine"]
 
 
 def test_install_desktop_launches_the_gmine_command(tmp_path, monkeypatch, capsys):
@@ -10541,13 +10541,13 @@ def test_a_setup_option_runs_and_exits_without_the_tui(monkeypatch, capsys):
 
 
 class _FakeJira:
-    """What gmine asks of cwz.jira_utils.JiraClient, recorded."""
+    """What gmine asks of jira_utils.JiraClient, recorded."""
 
     def __init__(self, token=None, missing=False):
         self.token, self.missing, self.moves = token, missing, []
 
     async def status(self, key):
-        from cwz.jira_utils.client import IssueStatus
+        from jira_utils.client import IssueStatus
 
         return IssueStatus("In Progress", f"summary of {key}", "logan.connolly")
 
@@ -10731,7 +10731,7 @@ def _configure(monkeypatch, tmp_path, answers, secrets=(), found=None, env_pat=N
 
     class Gerrit:
         async def current_account(self):
-            from cwz.gerrit_utils.client import GerritAccount
+            from gerrit_utils.client import GerritAccount
 
             return GerritAccount.model_validate({"_account_id": 1, "name": "Me", "username": "me"})
 
@@ -10847,7 +10847,7 @@ def test_ask_presets_fill_the_input_with_up_and_down():
     from textual.app import App
     from textual.widgets import Input, Static
 
-    from cwz.gmine._screens import PresetInputScreen
+    from gmine._screens import PresetInputScreen
 
     class _Host(App):
         def on_mount(self) -> None:

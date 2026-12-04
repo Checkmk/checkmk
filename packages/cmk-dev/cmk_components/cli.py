@@ -53,10 +53,10 @@ from textual.widgets import Header, Input, Label, Tree
 from trickkiste.base_tui_app import TuiBaseApp
 from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
 from trickkiste.misc import awatch_duration
+from trickkiste.tui_widgets import package_version
 
-from . import __version__
-from .code_ownership import CodeOwnership, Component, gerrit_path
-from .gerrit_utils.client import (
+from cmk_components.code_ownership import CodeOwnership, Component, gerrit_path
+from gerrit_utils.client import (
     CodeOwnersClient,
     GerritClient,
     RemoteGerritRepo,
@@ -64,6 +64,8 @@ from .gerrit_utils.client import (
     connected_gerrit_client,
     repo_from_cli_args,
 )
+
+__version__ = package_version("cmk-components", __file__)
 
 STYLE_COMPONENT_NAME = "italic spring_green1 bold"
 STYLE_COMPONENT_ID = "deep_sky_blue2"

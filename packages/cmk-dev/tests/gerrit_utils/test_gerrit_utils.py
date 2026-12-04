@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""Tests for cwz.gerrit_utils - a fake ssh and a local HTTP server, no real Gerrit."""
+"""Tests for gerrit_utils - a fake ssh and a local HTTP server, no real Gerrit."""
 
 import asyncio
 import json
@@ -18,14 +18,14 @@ import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
 
-from cwz.gerrit_utils.client import (
+from gerrit_utils.client import (
     CodeOwner,
     CodeOwnersClient,
     GerritClient,
     GerritCommitPerson,
     gerrit_time,
 )
-from cwz.gerrit_utils.remote import GerritQueryError, GerritRemote, ssh_query
+from gerrit_utils.remote import GerritQueryError, GerritRemote, ssh_query
 
 REMOTE = GerritRemote(user="me", host="review.example.com", port=29418, project="check_mk")
 SEPT_25_11_52_04_UTC = 1790337124
@@ -61,7 +61,7 @@ def test_remote_from_checkout(tmp_path: Path) -> None:
 
 
 def test_change_url_and_rest_timestamps() -> None:
-    """Web links and REST timestamps as the rest of cwz sees them; garbage raises."""
+    """Web links and REST timestamps as the other modules see them; garbage raises."""
     assert REMOTE.change_url(42) == "https://review.example.com/c/check_mk/+/42"
     assert gerrit_time("2026-09-25 11:52:04.000000000").timestamp() == SEPT_25_11_52_04_UTC
     person = {"name": "n", "email": "e", "time": "2026-09-25 11:52:04.000000000"}

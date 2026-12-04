@@ -11,7 +11,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from cwz.cmk_components import main
+from cmk_components.cli import main
 
 pytestmark = pytest.mark.manual
 

@@ -37,7 +37,7 @@ from textual.widgets import (
 )
 from trickkiste import tui_widgets as trickkiste_widgets
 
-from cwz.gerrit_utils.client import gerrit_time
+from gerrit_utils.client import gerrit_time
 
 from ._changes import (
     PATCHSET_LEVEL,

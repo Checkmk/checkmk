@@ -31,12 +31,11 @@ changes (dimmed + ⟳ while in flight); merge-conflict probes run async.
 Desktop notifications (new review/CC/comments/CI fail) + dock badge.
 
 Data: `ssh ... gerrit query` for lists; Gerrit REST for everything else, with the
-credentials cwz.credentials finds (~/.netrc, keyring, --gerrit-*-var; asked once if none).
+credentials credentials_utils.credentials finds (~/.netrc, keyring, --gerrit-*-var; asked once if none).
 Env: GMINE_FAKE=1 offline sample data · GMINE_AUTORELOAD=<s> (0=off) ·
 GMINE_DIFF_CONTEXT=<n> · GMINE_NOTIFY=0.
 Config: ~/.config/gmine.toml (gmine --config-sample prints a commented template).
-Install: part of cmk-werk-zeug — `pipx install cmk-werk-zeug` or `uv tool install
-cmk-werk-zeug`; `uvx --from cmk-werk-zeug gmine` runs it without installing. gmine
+Install: `uv tool install packages/cmk-dev/gmine` in a Checkmk checkout. gmine
 --install-desktop [--autostart] [--force] writes the launcher/autostart .desktop files
 (notifications, dock badge, app grid) from the config.
 """

@@ -1,10 +1,10 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # a cluster and its nodes, and host groups - both made of rules
-#   cmk-up doc/example-playbooks/14-clusters.yaml --keep --verify
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/14-clusters.yaml --keep --verify
 # then: Monitor > All hosts > db (the cluster's DB service), Monitor > Host groups
 
 sites:

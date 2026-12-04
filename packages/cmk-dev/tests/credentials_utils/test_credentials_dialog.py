@@ -3,15 +3,15 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""Tests for cwz.credentials_dialog, headless."""
+"""Tests for credentials_utils.dialog, headless."""
 
 import asyncio
 
 from textual.app import App
 from textual.widgets import Input
 
-from cwz.credentials import Credentials
-from cwz.credentials_dialog import CredentialsDialog
+from credentials_utils.credentials import Credentials
+from credentials_utils.dialog import CredentialsDialog
 
 
 def _answer(dialog: CredentialsDialog, **fields: str) -> tuple[Credentials, bool] | None:

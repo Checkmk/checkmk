@@ -1,13 +1,13 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # cmk-dev-install and cmk-dev-site in one file - which takes itself back afterwards
-#   cmk-up doc/example-playbooks/01-minimal.yaml
-#   cmk-up doc/example-playbooks/01-minimal.yaml --keep   # leave it standing
-#   cmk-up 01-minimal                                     # a shipped example, by name
-#   cmk-up - <<< 'sites: {v300: {}}'                      # the same, from stdin
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/01-minimal.yaml
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/01-minimal.yaml --keep   # leave it standing
+#   cmk-up 01-minimal                                                         # a shipped example, by name
+#   cmk-up - <<< 'sites: {v300: {}}'                                          # the same, from stdin
 
 sites:
   v300: {}   # the name says the version; host, agent and discovery come along

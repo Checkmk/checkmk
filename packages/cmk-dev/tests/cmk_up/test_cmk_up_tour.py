@@ -12,7 +12,7 @@ from typing import Any, cast
 
 import pytest
 
-from cwz import cmk_up
+from cmk_up import cli as cmk_up
 
 
 class FakeLocator:
@@ -477,7 +477,7 @@ def test_acknowledging_waits_only_briefly_for_what_the_core_lacks(
     runner, _sent = _runner(tmp_path, {})
     runner.spec.verify_timeout = 3600
     monkeypatch.setattr(cmk_up, "VERIFY_MISSING_GRACE", 0)
-    monkeypatch.setattr("cwz.cmk_up.time.sleep", lambda _s: None)
+    monkeypatch.setattr("cmk_up.cli.time.sleep", lambda _s: None)
     setattr(runner, "force_checks", lambda _services: None)  # noqa: B010 - a fake
     runner.demo = cast("cmk_up.Demo", SimpleNamespace(caption=lambda *_a: None))
     polls: list[int] = []

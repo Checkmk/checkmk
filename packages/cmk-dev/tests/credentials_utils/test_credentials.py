@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""Tests for cwz.credentials - never against the real keyring or ~/.netrc."""
+"""Tests for credentials_utils.credentials - never against the real keyring or ~/.netrc."""
 
 import asyncio
 import subprocess
@@ -15,7 +15,7 @@ import pytest
 import secretstorage
 from secretstorage.exceptions import SecretServiceNotAvailableException
 
-from cwz import credentials
+from credentials_utils import credentials
 
 
 class FakeItem:

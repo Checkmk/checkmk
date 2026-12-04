@@ -1,11 +1,11 @@
 #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # an incident a management board relation explains: three chassis, one board with four
 # nodes each - chassis A and C are fine, chassis B has lost its server bays
-#   cmk-up doc/example-playbooks/partner-day-2026-views-and-relations.yaml --keep --purge
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/partner-day-2026-views-and-relations.yaml --keep --purge
 # (--purge empties /relation-incident first, so a rerun starts from a clean folder; the
 # site's own host in / stays)
 #

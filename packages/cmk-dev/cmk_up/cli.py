@@ -116,7 +116,7 @@ from trickkiste.tui_widgets import (
     tool_frame,
 )
 
-from cwz.frame import feedback_ways, tool_version
+from cmk_up.frame import feedback_ways, tool_version
 
 if TYPE_CHECKING:
     from types import TracebackType
@@ -165,8 +165,8 @@ DEMO_TYPING = {"cmd": 1.0, "gui": 1.0, "auto": 6.0, "rest": 6.0, "next": 3.0}
 DEMO_AUTO = re.compile(r"<program>|\b(cmk-dev-install|cmk-dev-site|apt-get|dpkg)\b")
 PLAYWRIGHT_HINT = (
     "--demo drives a browser through Playwright, which is not installed here - "
-    "from a checkout: `uv sync --group dev`; with uvx: `uvx --with playwright "
-    '--from "cmk-werk-zeug@latest" cmk-up ...`. It uses the desktop\'s Chrome; '
+    "a check_mk checkout has it in its `.venv`; with uvx: `uvx --with playwright "
+    '--from "cmk-up@latest" cmk-up ...`. It uses the desktop\'s Chrome; '
     "without one, run `playwright install chromium` once"
 )
 EDITIONS = tuple(edition.value for edition in dev_install.Edition)
@@ -541,9 +541,9 @@ def flush_input() -> None:
 
 
 def package_version() -> str:
-    """cmk-werk-zeug's version as installed (editable in a checkout), '?' if not installed."""
+    """cmk-up's version as installed (editable in a checkout), '?' if not installed."""
     try:
-        return importlib.metadata.version("cmk-werk-zeug")
+        return importlib.metadata.version("cmk-up")
     except importlib.metadata.PackageNotFoundError:
         return "?"
 
@@ -3347,10 +3347,10 @@ def parse_tour(raw: object, where: str) -> list[TourStep]:
     {'row': 'h1', 'column': 'name'}
     >>> parse_tour([{"jump": "x"}], "tour")
     Traceback (most recent call last):
-    cwz.cmk_up.PlaybookError: tour step 1: one of caption, click, hover, key, open, pause, scroll, shot, type, wait - got jump
+    cmk_up.cli.PlaybookError: tour step 1: one of caption, click, hover, key, open, pause, scroll, shot, type, wait - got jump
     >>> parse_tour([{"type": "x"}], "tour")
     Traceback (most recent call last):
-    cwz.cmk_up.PlaybookError: tour step 1 (type): 'into' says where to type
+    cmk_up.cli.PlaybookError: tour step 1 (type): 'into' says where to type
     """
     if not isinstance(raw, list):
         raise PlaybookError(f"{where} must be a list of steps")
@@ -3660,7 +3660,7 @@ def _parse_marks(raw: Mapping[str, Any], what: str) -> Marks:
     (90, 'patching')
     >>> _parse_marks({"acked": 1}, "host 'h'")
     Traceback (most recent call last):
-    cwz.cmk_up.PlaybookError: host 'h': acked is true or the acknowledgement's comment
+    cmk_up.cli.PlaybookError: host 'h': acked is true or the acknowledgement's comment
     """
     acked, downtime, comments = (raw.get(key) for key in MARK_KEYS)
     if not isinstance(acked, bool | str | None):
@@ -4211,12 +4211,9 @@ def zeug_root(start: Path) -> Path | None:
 
 
 def example_playbooks() -> dict[str, Path]:
-    """The shipped examples by name: next to this file in a wheel, in doc/ in a checkout."""
-    here = Path(__file__).resolve().parent
-    for folder in (here / "example-playbooks", here.parent / "doc" / "example-playbooks"):
-        if folder.is_dir():
-            return {found.stem: found for found in sorted(folder.glob("*.yaml"))}
-    return {}
+    """The shipped examples by name, next to this file (in a wheel and in a checkout)."""
+    folder = Path(__file__).resolve().parent / "example-playbooks"
+    return {found.stem: found for found in sorted(folder.glob("*.yaml"))}
 
 
 URL_SCHEMES: Final = ("http", "https", "sftp")
@@ -4235,7 +4232,7 @@ def is_url(text: str) -> bool:
     >>> is_url("ftp://host/x.yaml")
     Traceback (most recent call last):
     ...
-    cwz.cmk_up.PlaybookError: ftp://host/x.yaml: only http, https, sftp URLs are supported
+    cmk_up.cli.PlaybookError: ftp://host/x.yaml: only http, https, sftp URLs are supported
     """
     scheme, sep, _rest = text.partition("://")
     if not sep or not scheme.isalpha():
@@ -4805,7 +4802,7 @@ def raw_values(value: object, where: str) -> object:
     >>> raw_values({"value_raw": "f()"}, "here")
     Traceback (most recent call last):
     ...
-    cwz.cmk_up.PlaybookError: here: value_raw is not a Python literal: f()
+    cmk_up.cli.PlaybookError: here: value_raw is not a Python literal: f()
     """
     match value:
         case {"value_raw": str(text), **rest} if not rest:
@@ -10110,7 +10107,7 @@ def print_report(rows: list[Row], log: Log) -> None:
 
 ENROLL_PASSWORD = "cmk-up-enrolled"  # noqa: S105 - deliberately known, written into the header
 # an enrolled playbook is meant to be handed around and run, not explained
-SHEBANG = '#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.5" cmk-up'
+SHEBANG = '#!/usr/bin/env -S uvx cmk-up'
 SHIPPED_RULE_COMMENT = "This rule is shipped with Checkmk."
 SHIPPED_RULE_DESCRIPTIONS = frozenset(
     {
@@ -11951,7 +11948,9 @@ FEEDBACK_WAYS: Final = [
         FEEDBACK_SLACK_CHANNEL,
         "#cmk-up",
     ),
-    *feedback_ways("cmk-up", "cwz/cmk_up.py", "doc/cmk-up.md"),
+    *feedback_ways(
+        "cmk-up", "packages/cmk-dev/cmk_up/cli.py", "packages/cmk-dev/docs/cmk-up.md"
+    ),
 ]
 
 HELP: Final = {
@@ -14312,9 +14311,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--version",
         action="version",
-        version=f"cmk-up (cmk-werk-zeug) {package_version()}"
+        version=f"cmk-up {package_version()}"
         + ("" if tool_version().startswith("v") else " (local checkout)"),
-        help="print cmk-werk-zeug's version and quit",
+        help="print cmk-up's version and quit",
     )
     parser.add_argument(
         "playbook",

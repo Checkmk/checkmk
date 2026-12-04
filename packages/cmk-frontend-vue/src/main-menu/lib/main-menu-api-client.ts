@@ -5,6 +5,7 @@
  */
 import type { AjaxResponse } from 'cmk-ui-library/lib/ajax'
 import { Api } from 'cmk-ui-library/lib/api-client'
+import { cmkFetch } from 'cmk-ui-library/lib/cmkFetch'
 
 import { getCsrfToken } from '@/lib/csrf'
 
@@ -35,7 +36,16 @@ export class MainMenuApiClient extends Api {
   }
 
   public async markMessageRead(id: string): Promise<void> {
-    await this.get(`sidebar_message_read.py?id=${id}`)
+    const response = await cmkFetch('sidebar_message_read.py', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ id, _csrf_token: getCsrfToken() }).toString()
+    })
+    await response.raiseForStatus()
+    const result = await response.response.text()
+    if (result !== 'OK') {
+      throw new Error(`Marking the message ${id} as read failed: ${result}`)
+    }
   }
 
   public async getUnacknowledgedIncompatibleWerks(): Promise<UnackIncompWerksResult> {

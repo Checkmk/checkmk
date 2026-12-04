@@ -147,6 +147,40 @@ describe('main menu service failing requests', () => {
   })
 })
 
+describe('main menu service mark message read', () => {
+  beforeEach(() => {
+    document.head.innerHTML = '<meta name="cmk-csrf-token" content="the-csrf-token">'
+  })
+
+  const answerMessageRead = (text: string) => {
+    const requested = vi.fn()
+    server.use(
+      untypedHttp.post('*/sidebar_message_read.py', async ({ request }) => {
+        requested(Object.fromEntries(new URLSearchParams(await request.text())))
+        return HttpResponse.text(text)
+      })
+    )
+    return requested
+  }
+
+  test('posts the message ID together with the CSRF token', async () => {
+    const requested = answerMessageRead('OK')
+
+    await badgedService().markMessageRead('msg-1')
+
+    expect(requested).toHaveBeenCalledWith({ id: 'msg-1', _csrf_token: 'the-csrf-token' })
+  })
+
+  test('logs the failure when the endpoint does not confirm the deletion', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    answerMessageRead('ERROR')
+
+    await badgedService().markMessageRead('msg-1')
+
+    expect(logged).toHaveBeenCalledWith('Could not mark the message as read', expect.any(Error))
+  })
+})
+
 describe('main menu service user badge', () => {
   test('clears the user badge once the message count drops to zero', async () => {
     answerUserMessages(3)

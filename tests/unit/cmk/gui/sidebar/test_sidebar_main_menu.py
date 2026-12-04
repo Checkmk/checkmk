@@ -8,6 +8,8 @@ from collections.abc import Iterable, Iterator, Sequence
 
 import pytest
 
+from cmk.ccc.exceptions import MKGeneralException
+from cmk.ccc.user import UserId
 from cmk.gui import message
 from cmk.gui.config import Config
 from cmk.gui.exceptions import MKAuthException, MKUserError
@@ -445,26 +447,57 @@ def test_create_drops_a_toggle_item_that_hides_itself(monkeypatch: pytest.Monkey
     assert config.toggles == []
 
 
-def test_message_read_confirms_the_deletion(
-    monkeypatch: pytest.MonkeyPatch, load_config: Config
+def _store_hint_message(user_id: UserId) -> str:
+    msg = message.create_message(
+        text={"content_type": "text", "content": "Hello"},
+        dest=("list", [user_id]),
+        methods=["gui_hint"],
+    )
+    message.send_message(msg, {user_id})
+    return msg["id"]
+
+
+def _stored_message_ids() -> list[str]:
+    return [msg["id"] for msg in message.get_gui_messages()]
+
+
+def _request_with_csrf_token(msg_id: str) -> None:
+    request.set_var("id", msg_id)
+    request.set_var("_csrf_token", session.session_info.csrf_token)
+
+
+def test_message_read_rejects_a_request_without_csrf_token(
+    with_user_login: UserId, load_config: Config
 ) -> None:
-    deleted: list[str] = []
-    request.set_var("id", "abc")
-    with monkeypatch.context() as m:
-        m.setattr(message, "delete_gui_message", deleted.append)
-        with output_funnel.plugged():
-            ajax_message_read(_page_context(load_config))
-            assert output_funnel.drain() == "OK"
+    msg_id = _store_hint_message(with_user_login)
+    request.set_var("id", msg_id)
 
-    assert deleted == ["abc"]
+    with pytest.raises(MKGeneralException, match="No CSRF token received"):
+        ajax_message_read(_page_context(load_config))
+
+    assert _stored_message_ids() == [msg_id]
 
 
+def test_message_read_deletes_with_a_valid_csrf_token(
+    with_user_login: UserId, load_config: Config
+) -> None:
+    msg_id = _store_hint_message(with_user_login)
+    _request_with_csrf_token(msg_id)
+
+    with output_funnel.plugged():
+        ajax_message_read(_page_context(load_config))
+        assert output_funnel.drain() == "OK"
+
+    assert _stored_message_ids() == []
+
+
+@pytest.mark.usefixtures("with_user_login")
 def test_message_read_reports_a_failure_as_text(
     monkeypatch: pytest.MonkeyPatch, load_config: Config
 ) -> None:
     """The endpoint is polled by the sidebar; a stack trace in the response would break the
     poll loop, so failures are reduced to a marker."""
-    request.set_var("id", "abc")
+    _request_with_csrf_token("abc")
     with monkeypatch.context() as m:
         m.setattr(
             message,
@@ -476,10 +509,11 @@ def test_message_read_reports_a_failure_as_text(
             assert output_funnel.drain() == "ERROR"
 
 
+@pytest.mark.usefixtures("with_user_login")
 def test_message_read_reraises_in_debug_mode(
     monkeypatch: pytest.MonkeyPatch, load_config: Config
 ) -> None:
-    request.set_var("id", "abc")
+    _request_with_csrf_token("abc")
     with monkeypatch.context() as m:
         m.setattr(
             message,

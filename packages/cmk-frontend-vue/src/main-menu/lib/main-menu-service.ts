@@ -247,7 +247,11 @@ export class MainMenuService extends ServiceBase {
   }
 
   public async markMessageRead(msgId: string) {
-    await this.api.markMessageRead(msgId)
+    try {
+      await this.api.markMessageRead(msgId)
+    } catch (error) {
+      console.error('Could not mark the message as read', error)
+    }
   }
 
   public onUserPopupMessages(callback: OnUserPopupMessagesCallback) {

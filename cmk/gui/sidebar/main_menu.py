@@ -45,6 +45,7 @@ from cmk.shared_typing.main_menu import (
     TopicItemMode,
 )
 from cmk.shared_typing.unified_search import Provider, ProviderName, UnifiedSearchProps
+from cmk.web.utils.csrf_token import check_csrf_token
 
 
 class MainMenuConfigCreator:
@@ -246,6 +247,7 @@ class MainMenuConfigCreator:
 
 
 def ajax_message_read(ctx: PageContext) -> None:
+    check_csrf_token(ctx.session, ctx.request, i18n=_)
     response.set_content_type("application/json")
     try:
         message.delete_gui_message(request.get_str_input_mandatory("id"))

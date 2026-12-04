@@ -10,6 +10,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from http import HTTPStatus
 from typing import Annotated, final, Literal
 
 from pydantic import (
@@ -24,7 +25,9 @@ from pydantic import (
 from cmk.ccc.plugin_registry import Registry
 from cmk.graphing.v1 import graphs as graphs_api
 from cmk.gui.color import Color
+from cmk.gui.exceptions import MKUserError
 from cmk.gui.i18n import _
+from cmk.gui.logged_in import user
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.utils.temperate_unit import TemperatureUnit
 
@@ -36,6 +39,7 @@ from ._graph_metric_expressions import (
     line_type_mirror,
     LineType,
     parse_graph_metric_expression,
+    QueryDataKey,
 )
 from ._graph_render_config import GraphRenderOptions
 from ._translated_metrics import TranslatedMetric
@@ -234,3 +238,21 @@ class GraphRecipe(BaseModel, frozen=True):
     @classmethod
     def parse_specification(cls, value: Mapping[str, object]) -> GraphSpecification:
         return parse_raw_graph_specification(value)
+
+
+def require_metric_backend_permission(
+    graph_recipes: Sequence[GraphRecipe], registered_metrics: Mapping[str, RegisteredMetric]
+) -> None:
+    if user.may("general.query_metric_backend_from_custom_graph_editor"):
+        return
+    if any(
+        isinstance(key, QueryDataKey)
+        for graph_recipe in graph_recipes
+        for graph_metric in graph_recipe.metrics
+        for key in graph_metric.operation.keys(registered_metrics)
+    ):
+        raise MKUserError(
+            None,
+            _("You don't have permission to access graphs with metric backend queries."),
+            status=HTTPStatus.FORBIDDEN,
+        )

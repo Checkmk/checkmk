@@ -37,6 +37,7 @@ from ._graph_specification import (
     GraphRecipe,
     GraphSpecification,
     parse_raw_graph_specification,
+    require_metric_backend_permission,
 )
 from ._graph_templates import (
     get_graph_plugin_and_single_metric_choices,
@@ -161,6 +162,7 @@ __all__ = [
     "render_graph_pdf",
     "render_graphs_from_specification_html",
     "render_plain_graph_title",
+    "require_metric_backend_permission",
     "translate_and_merge_rrd_columns",
     "translate_metrics",
     "translated_metrics_from_row",

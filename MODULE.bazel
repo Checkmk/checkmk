@@ -430,6 +430,40 @@ filegroup(
 )
 
 http_archive(
+    name = "redoc",
+    build_file_content = """
+exports_files(["LICENSE"])
+
+filegroup(
+    name = "srcs",
+    srcs = glob(
+        [
+            "LICENSE",
+            "package.json",
+            "src/**",
+        ],
+        exclude = [
+            "src/**/__tests__/**",
+            "src/setupTests.ts",
+        ],
+    ),
+    visibility = ["//visibility:public"],
+)
+""",
+    patch_args = ["-p1"],
+    patch_tool = "patch",
+    patches = [
+        "//packages/cmk-frontend-redoc:patches/0001-load-logo-from-site.patch",
+    ],
+    sha256 = "26b50014700e47ab23df4fc235a44ca734d6f9a927ea1f0517d073bf04253eb5",
+    strip_prefix = "redoc-2.5.3",
+    urls = [
+        "https://github.com/Redocly/redoc/archive/refs/tags/v2.5.3.tar.gz",
+        UPSTREAM_MIRROR_URL + "redoc-2.5.3.tar.gz",
+    ],
+)
+
+http_archive(
     # TODO: re2 is available from the central registry.  However, there seems
     # to be versioning issues with protobuf.
     name = "re2",

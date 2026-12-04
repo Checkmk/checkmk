@@ -1,0 +1,19 @@
+From: Benjamin Knapp <benjamin.knapp@checkmk.com>
+Subject: [PATCH] Load the Redocly logo from the site
+
+The side menu loads the Redocly logo from cdn.redoc.ly, which lets
+Redocly count installations and breaks offline sites. Load the
+logo-mini.svg that is served next to the API documentation instead.
+
+---
+--- a/src/components/SideMenu/Logo.tsx
++++ b/src/components/SideMenu/Logo.tsx
+@@ -12,7 +12,7 @@
+     <img
+       alt={'redocly logo'}
+       onError={() => setDisplay(false)}
+-      src={'https://cdn.redoc.ly/redoc/logo-mini.svg'}
++      src={'logo-mini.svg'}
+     />
+   ) : null;
+ }

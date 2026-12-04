@@ -49,25 +49,6 @@ js_library(
     ],
 )
 
-dependency_info(
-    name = "redoc_dependency_info",
-    package_name = "redoc",
-    license_kind = "@package_metadata//licenses/spdx:MIT",
-    license_text = "src/openapi/redoc.standalone.js.LICENSE.txt",
-    purl_namespace = None,
-    purl_type = "npm",
-    version = "2.5.3",
-)
-
-copy_to_bin(
-    name = "redoc",
-    srcs = [
-        "src/openapi/redoc.standalone.js",
-        "src/openapi/redoc.standalone.js.LICENSE.txt",
-    ],
-    package_metadata = [":redoc_dependency_info"],
-)
-
 copy_to_directory(
     name = "swagger-ui-dist",
     srcs = [":node_modules/swagger-ui-dist/dir"],
@@ -112,6 +93,12 @@ copy_to_bin(
     package_metadata = [":colorpicker_dependency_info"],
 )
 
+copy_file(
+    name = "redoc",
+    src = "//packages/cmk-frontend-redoc:redoc.js",
+    out = "src/openapi/redoc.js",
+)
+
 SRCS = glob(
     [
         # TODO: tsconfig.json is missing
@@ -124,8 +111,6 @@ SRCS = glob(
     ],
     exclude = [
         "src/js/modules/colorpicker.js",
-        "src/openapi/redoc.standalone.js",
-        "src/openapi/redoc.standalone.js.LICENSE.txt",
     ],
 ) + [
     ":colorpicker",

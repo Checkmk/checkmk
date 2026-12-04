@@ -3,6 +3,7 @@ packages:
     - 'bazel/tools'
     - 'non-free/packages/cmk-support-service-webapp'
     - 'packages/cmk-frontend'
+    - 'packages/cmk-frontend-redoc'
     - 'packages/cmk-frontend-vue'
     - 'packages/cmk-profiling'
     - 'packages/cmk-shared-typing'

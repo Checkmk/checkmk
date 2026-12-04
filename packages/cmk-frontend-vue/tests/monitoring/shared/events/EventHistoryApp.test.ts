@@ -3,7 +3,7 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import { render, screen } from '@testing-library/vue'
+import { fireEvent, render, screen } from '@testing-library/vue'
 import { renderDateAndTime } from 'cmk-ui-library/lib/renderTime'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 import { nextTick } from 'vue'
@@ -84,7 +84,7 @@ test('an event is listed with its icon, event, service, state information and ou
 
   expect(screen.getByRole('img', { name: 'Service alert' })).toBeInTheDocument()
   expect(screen.getByTitle('SERVICE ALERT')).toBeInTheDocument()
-  expect(screen.getByTitle('CPU load')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'CPU load' })).toBeInTheDocument()
   expect(screen.getByTitle('OK - CRITICAL')).toBeInTheDocument()
   expect(screen.getByText('CRIT - load average: 12.0')).toBeInTheDocument()
 })
@@ -152,7 +152,7 @@ test('the service column is dropped for a service, whose rows would all repeat i
   mountTab({ events: [makeEvent()] }, 'service')
   await flushVirtualizer()
 
-  expect(screen.queryByTitle('CPU load')).not.toBeInTheDocument()
+  expect(screen.queryByText('CPU load')).not.toBeInTheDocument()
   expect(screen.getByTitle('SERVICE ALERT')).toBeInTheDocument()
 })
 
@@ -199,10 +199,20 @@ test('a service event links its service cell to the legacy service event history
   mountTab({ events: [makeEvent()] })
   await flushVirtualizer()
 
-  const link = screen.getByTitle('CPU load').closest('a')
+  const link = screen.getByRole('link', { name: 'CPU load' })
 
   expect(link).toHaveAttribute('href', SERVICE_LINK)
   expect(link).toHaveAttribute('target', '_top')
+  expect(link).toHaveClass('cmk-link')
+})
+
+test('a service name that fits its cell is not repeated as a tooltip on hover', async () => {
+  mountTab({ events: [makeEvent()] })
+  await flushVirtualizer()
+
+  await fireEvent.mouseEnter(screen.getByText('CPU load'))
+
+  expect(screen.queryByTitle('CPU load')).not.toBeInTheDocument()
 })
 
 test('an event of the host itself is not linked: it has no service to navigate to', async () => {

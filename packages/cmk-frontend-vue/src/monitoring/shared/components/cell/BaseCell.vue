@@ -6,6 +6,7 @@ conditions defined in the file COPYING, which is part of this source code packag
 <script setup lang="ts">
 import CmkMultitoneIcon from 'cmk-ui-library/components/CmkIcon/CmkMultitoneIcon.vue'
 import CmkIconLink from 'cmk-ui-library/components/CmkIconLink.vue'
+import CmkLink from 'cmk-ui-library/components/CmkLink.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 import { type CSSProperties, computed, inject, useSlots } from 'vue'
@@ -28,7 +29,13 @@ import type { CellHighlight } from './base/highlight'
 export interface CellLink {
   href: string
   target: '_self' | '_blank' | string | undefined
-  variant?: 'inline' | 'icon' | undefined
+  /**
+   * How the link shows: `inline` (the default) underlines its content like the links of the
+   * classic views, `cmk-link` makes it a CmkLink like the other links of the slide-ins, and
+   * `icon` adds a link icon after it. A `cmk-link` link is meant for plain text, not for a
+   * cell with a highlight: its hover underline would keep the link's colour.
+   */
+  variant?: 'inline' | 'cmk-link' | 'icon' | undefined
 }
 
 export type CellVerticalAlign = 'top' | 'middle'
@@ -175,6 +182,19 @@ const highlightStyle = computed<CSSProperties>(() =>
         />
       </button>
     </div>
+    <CmkLink
+      v-else-if="linkedTo && linkedTo.variant === 'cmk-link'"
+      class="monitoring-base-cell__link monitoring-base-cell__link--cmk-link"
+      :href="linkedTo.href"
+      :target="linkedTo.target"
+    >
+      <div v-if="highlight" :class="highlightClasses" :style="highlightStyle">
+        <slot :name="activeSlot" />
+      </div>
+      <div v-else class="monitoring-base-cell__plain">
+        <slot :name="activeSlot" />
+      </div>
+    </CmkLink>
     <a
       v-else-if="linkedTo && linkedTo.variant !== 'icon'"
       class="monitoring-base-cell__link"
@@ -219,7 +239,9 @@ const highlightStyle = computed<CSSProperties>(() =>
   text-align: v-bind(effectiveJustify);
   background-color: var(--ux-theme-2);
 
-  a {
+  /* A CmkLink brings its own look. `:where` keeps the rules below for a highlighted link
+     winning by their specificity rather than by their order. */
+  a:where(:not(.monitoring-base-cell__link--cmk-link)) {
     text-decoration: underline;
     color: var(--font-color) !important;
 
@@ -241,6 +263,11 @@ const highlightStyle = computed<CSSProperties>(() =>
     align-items: flex-start;
     min-height: 31px;
     justify-content: v-bind(justifyContent);
+  }
+
+  /* Keeps the cell's line height rather than CmkLink's own, as the other links of a cell do. */
+  .monitoring-base-cell__link--cmk-link {
+    line-height: inherit;
   }
 
   .monitoring-base-cell__wrapper {

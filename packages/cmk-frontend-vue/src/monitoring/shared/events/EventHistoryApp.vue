@@ -94,7 +94,9 @@ function iconsOf(event: EventEntry): MonitoringIcon[] {
 
 // Undefined for an event of the host itself, which StringCell reads as "no link".
 function serviceLinkOf(event: EventEntry): CellLink | undefined {
-  return event.service_link ? { href: event.service_link, target: '_top' } : undefined
+  return event.service_link
+    ? { href: event.service_link, target: '_top', variant: 'cmk-link' }
+    : undefined
 }
 </script>
 
@@ -136,6 +138,7 @@ function serviceLinkOf(event: EventEntry): CellLink | undefined {
             :value="row.service_name ?? undefined"
             :empty-label="_t('Host')"
             :linked-to="serviceLinkOf(row)"
+            title-only-when-cut
           />
           <StringCell column-id="state_info" :value="row.state_info" />
           <StringCell

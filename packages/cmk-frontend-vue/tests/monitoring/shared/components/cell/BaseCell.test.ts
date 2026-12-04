@@ -13,7 +13,10 @@ import {
   type CellBreakpoints,
   type ColumnLayoutInfo
 } from '@/monitoring/shared/components/MonitoringTableContext'
-import BaseCell, { type CellVerticalAlign } from '@/monitoring/shared/components/cell/BaseCell.vue'
+import BaseCell, {
+  type CellLink,
+  type CellVerticalAlign
+} from '@/monitoring/shared/components/cell/BaseCell.vue'
 
 import { markText, pastDoubleClick, userOnFakeClock } from '../../deferredClick'
 
@@ -26,6 +29,7 @@ type CellProps = {
   onClick?: (payload: MouseEvent) => void
   verticalAlign?: CellVerticalAlign
   noWrap?: boolean
+  linkedTo?: CellLink
 }
 
 const TEST_COLUMN_ID = 'col'
@@ -287,6 +291,23 @@ test('centers the content vertically with verticalAlign middle', async () => {
 test('suppresses line wrapping with noWrap', async () => {
   const { container } = await mountCell({ noWrap: true }, { cellWidth: 500 })
   expect(container.querySelector('td')).toHaveClass('monitoring-base-cell--no-wrap')
+})
+
+test('links its content to the given target', async () => {
+  const { getByRole } = await mountCell({ linkedTo: { href: '/view.py', target: '_top' } })
+  const link = getByRole('link', { name: 'cell content' })
+  expect(link).toHaveAttribute('href', '/view.py')
+  expect(link).toHaveAttribute('target', '_top')
+})
+
+test('makes a cmk-link link a CmkLink, like the other links of the slide-ins', async () => {
+  const { getByRole } = await mountCell({
+    linkedTo: { href: '/view.py', target: '_top', variant: 'cmk-link' }
+  })
+  const link = getByRole('link', { name: 'cell content' })
+  expect(link).toHaveClass('cmk-link')
+  expect(link).toHaveAttribute('href', '/view.py')
+  expect(link).toHaveAttribute('target', '_top')
 })
 
 test('skips named slots that the consumer did not provide', async () => {

@@ -6,7 +6,10 @@
 # ATTENTION. Template file from which config builds host check.
 # ATTENTION. Relative imports are strictly _forbidden_.
 
+import os
+import py_compile
 import sys
+import traceback
 from contextlib import suppress
 
 import cmk.utils.log
@@ -47,12 +50,8 @@ CONFIG = HostCheckConfig(
 
 def _self_compile(src: str, dst: str) -> None:
     """replace symlink with precompiled python-code, if we are run for the first time"""
-    import os  # ruff: ignore[import-outside-top-level]
-
     if not os.path.islink(dst):
         return
-
-    import py_compile  # ruff: ignore[import-outside-top-level]
 
     os.remove(dst)
     py_compile.compile(src, dst, dst, True)
@@ -170,8 +169,6 @@ def main() -> int:
             sys.stderr.flush()
         return 1
     except Exception as e:
-        import traceback  # ruff: ignore[import-outside-top-level]
-
         sys.stdout.write(
             # status output message
             f"UNKNOWN - Exception in precompiled check: {e} (details in long output)\n"

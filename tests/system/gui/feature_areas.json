@@ -3,7 +3,7 @@
   "feature_areas": {
     "agent_bakery": {
       "component": "agent_bakery_updater",
-      "team": null
+      "team": "Main"
     },
     "ai_features": {
       "component": "explain_with_ai",

@@ -28,10 +28,9 @@ from cmk.cli.internal import GlobalOptions as CLIGlobalOptions
 from cmk.cli.internal import no_options as cli_no_options
 from cmk.cli.internal import Reader as CLIReader
 from cmk.cli.internal import Value as CLIValue
-
-from ._commands import command_with, HANDED_IN
-from ._console import FakeRunPager, FakeTerminal
-from ._logger import null_logger
+from tests.unit._commands import command_with, HANDED_IN
+from tests.unit._console import FakeRunPager, FakeTerminal
+from tests.unit._logger import null_logger
 
 _CRASH_MESSAGE = "Boom: it broke - please submit a crash report! (Crash-ID: 42)"
 

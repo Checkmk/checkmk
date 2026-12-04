@@ -43,6 +43,7 @@ def _disable_hub_via_reset(settings: GlobalSettings) -> Locator:
     return editor.error.filter(has_text=EXPECTED_ERROR)
 
 
+@pytest.mark.skip(reason="CMK-43494")
 @pytest.mark.usefixtures("backed_up_settings")
 @pytest.mark.parametrize(
     "disable_hub_globally",

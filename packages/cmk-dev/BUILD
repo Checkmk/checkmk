@@ -360,7 +360,7 @@ py_requirements_test(
     name = "requirements-test",
     dev_requirements_in = "dev-requirements.in",
     known_undeclared = [
-        # this package's own flat modules
+        # this package's own modules
         "cmk-components",
         "cmk-dev-site",
         "cmk-up",

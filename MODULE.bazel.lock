@@ -5870,14 +5870,6 @@
             "https://files.pythonhosted.org/packages/fa/c4/f2ac40366ab75af5e5468b2927f6ee980a77aaebb022fc23160a530d18df/clickhouse_connect-1.13.0-cp314-cp314-musllinux_1_2_aarch64.whl": "sha256:83427b4d1e684e9ea5c3e3cd68524690a51bc2756329b6c549fcb85cb4f0cc3d",
             "https://files.pythonhosted.org/packages/fd/8b/4656b920f85b8c55e6adf46bce9dbce3611d62ed8b59651df7c12a79498f/clickhouse_connect-1.13.0-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl": "sha256:938a78962e3714f3a9667dbb03104e14e6b02821f0ed8836f85104abcf0ef5df"
           },
-          "cmk-dev-site": {
-            "https://files.pythonhosted.org/packages/c2/a9/47fdfcf1e26a155e47023c9c1d6e39b0771d07a9402c5be5462510505990/cmk_dev_site-1.25.0-py3-none-any.whl": "sha256:bdacf3ef48124c6fd5c92e044f50c20bd1a10068d070014de124a28449dcae28",
-            "https://files.pythonhosted.org/packages/cf/75/96ac40c96dc1cfeb83032723dca17f30b6bdb36024adec497ab463657b66/cmk_dev_site-1.25.0.tar.gz": "sha256:ae858056eddd9408be9eaf2eab10911f5792f5c197e5c863965b7cc304752ad1"
-          },
-          "cmk-werk-zeug": {
-            "https://files.pythonhosted.org/packages/6b/46/353e608af78e4aab84c8eb7f36795ace2ca1297006b62501e8048a366cf7/cmk_werk_zeug-0.4.19-py3-none-any.whl": "sha256:e2fbc2d08aec52fdb8d92eef09a83d7a93ca44da01366c337ec6dc21e603889c",
-            "https://files.pythonhosted.org/packages/dd/96/8021044121bcdd7d502ec09599dfe9cd76340e01a7bf38c1ce788f8d88df/cmk_werk_zeug-0.4.19.tar.gz": "sha256:f41121993cf9611379b9290881801d5251b4b4a7f4242a17274d48f6da67ae29"
-          },
           "colorama": {
             "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl": "sha256:4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
             "https://files.pythonhosted.org/packages/d8/53/6f443c9a4a8358a93a6792e2acffb9d9d5cb0a5cfd8802644b7b1c9a02e4/colorama-0.4.6.tar.gz": "sha256:08695f5cb7ed6e0531a20572697297273c47b8cae5a63ffc6d6ed5c201be6e44"

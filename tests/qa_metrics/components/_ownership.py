@@ -6,7 +6,7 @@
 """Resolve repository paths to the components that own them.
 
 Ownership is declared by the repository's ``OWNERS`` files, read from a local
-checkout through ``cwz``'s ``LocalRepo`` and ``CodeOwnership``. This module wraps
+checkout through ``cmk_components``' ``LocalRepo`` and ``CodeOwnership``. This module wraps
 them so callers get a plain immutable mapping and deal with no async or
 ``", "``-joined component strings.
 
@@ -15,9 +15,8 @@ it matches whatever else a caller reads from the same tree. Data that loaded but
 attributes nothing is refused rather than returned, so no caller has to tell a
 broken checkout from a repository owned by no one.
 
-It is the only place touching ``cwz``'s library API, which is not stable across
-releases -- 0.4.8 moved ownership out of ``CodeOwnersClient`` -- so a version bump
-is one edit here.
+It is the only place touching ``cmk_components``' library API, so a change of
+that API is one edit here.
 """
 
 import asyncio
@@ -26,7 +25,7 @@ from dataclasses import dataclass
 from difflib import get_close_matches
 from pathlib import Path, PurePosixPath
 
-from cwz.code_ownership import CodeOwnership, LocalRepo
+from cmk_components.code_ownership import CodeOwnership, LocalRepo
 
 
 class OwnershipUnavailableError(RuntimeError):

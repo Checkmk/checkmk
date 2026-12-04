@@ -301,6 +301,8 @@ compile_requirements_in(
         "//cmk:requirements.in",
         "//tests:dev-requirements.in",
         "//packages:python_requirements",
+        # create_venv installs the commands of the cmk-dev tools in every venv
+        "//packages/cmk-dev:requirements.in",
     ],
 )
 

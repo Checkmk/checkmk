@@ -768,7 +768,9 @@ class ModeAjaxServiceDiscovery(AjaxPage):
             ) % {
                 "job_title": job_title,
                 "duration_txt": duration_txt,
-                "error": "\n".join(discovery_result.job_status["loginfo"]["JobException"]),
+                "error": HTML.with_escaping(
+                    "\n".join(discovery_result.job_status["loginfo"]["JobException"])
+                ),
             }, "error"
 
         messages = []
@@ -788,9 +790,14 @@ class ModeAjaxServiceDiscovery(AjaxPage):
             )
 
         progress_update_log = discovery_result.job_status["loginfo"]["JobProgressUpdate"]
+        # Both can carry text from the monitored host, such as service names and items.
         warnings = [
-            *(f"<br>{line}" for line in progress_update_log if line.startswith("WARNING")),
-            *(f"<br>{line}" for line in discovery_result.config_warnings),
+            *(
+                f"<br>{HTML.with_escaping(line)}"
+                for line in progress_update_log
+                if line.startswith("WARNING")
+            ),
+            *(f"<br>{HTML.with_escaping(line)}" for line in discovery_result.config_warnings),
         ]
 
         if discovery_result.job_status["state"] == JobStatusStates.FINISHED and not warnings:
@@ -817,7 +824,7 @@ class ModeAjaxServiceDiscovery(AjaxPage):
                 indent=False,
             ):
                 html.open_div(class_="log_output", style="height: 400px;", id_="progress_log")
-                html.pre("\n".join(progress_update_log))
+                html.pre(HTML.with_escaping("\n".join(progress_update_log)))
                 html.close_div()
             messages.append(output_funnel.drain())
 

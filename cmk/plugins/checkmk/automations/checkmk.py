@@ -1056,16 +1056,14 @@ def _warn_service_name_conflicts(host_name: HostName, check_preview: CheckPrevie
     for description, entries in conflicts.items():
         if len(entries) < 2:
             continue
-        items = "".join(
-            f"<li>{e.check_plugin_name}"
-            + (f" (item: {e.item!r})" if e.item is not None else "")
-            + "</li>"
+        items = ", ".join(
+            e.check_plugin_name + (f" (item: {e.item!r})" if e.item is not None else "")
             for e in entries
         )
         config_warnings.warn(
             _(
-                "Duplicate service name <b>%(description)s</b> for host <b>%(host_name)s</b>."
-                " Only one of the following services can be monitored at a time:<ul>%(items)s</ul>"
+                "Duplicate service name %(description)s for host %(host_name)s."
+                " Only one of the following services can be monitored at a time: %(items)s."
             )
             % {"description": repr(description), "host_name": repr(host_name), "items": items}
         )

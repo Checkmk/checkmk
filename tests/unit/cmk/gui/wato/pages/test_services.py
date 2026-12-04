@@ -8,7 +8,7 @@ import json
 import os
 import re
 import shutil
-from collections.abc import Generator, Mapping
+from collections.abc import Generator, Mapping, Sequence
 from functools import partial
 
 import pytest
@@ -17,14 +17,15 @@ from livestatus import SiteConfigurations
 
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.site import SiteId
-from cmk.ccc.version import omd_version
+from cmk.ccc.version import Edition, omd_version
 from cmk.checkengine.discovery import CheckPreviewEntry
+from cmk.gui.background_job.job import JobStatusStates
 from cmk.gui.form_specs.unstable.legacy_converter import (
     TransformDataForLegacyFormatOrRecomposeFunction,
 )
 from cmk.gui.logged_in import LoggedInSuperUser
 from cmk.gui.rule_specs.legacy_converter import convert_to_legacy_valuespec
-from cmk.gui.wato.pages.services import DiscoveryPageRenderer
+from cmk.gui.wato.pages.services import DiscoveryPageRenderer, ModeAjaxServiceDiscovery
 from cmk.gui.watolib.hosts_and_folders import Folder, FolderTree, Host
 from cmk.gui.watolib.pending_changes import NoopPendingChangesStore, PendingChanges
 from cmk.gui.watolib.rulespec_groups import RulespecGroupCheckParametersApplications
@@ -290,3 +291,90 @@ class TestDiscoveryPageRendererDatasources:
 
         assert rendered is not None
         assert re.search(r'<td class="agent_hint">\s*<cmk-agent-download ', rendered)
+
+
+_MARKUP = "<img src=x onerror=alert(1)>"
+
+
+def _discovery_result_of_job(
+    state: str,
+    *,
+    progress_update: Sequence[str] = (),
+    exception: Sequence[str] = (),
+    config_warnings: Sequence[str] = (),
+) -> DiscoveryResult:
+    return DiscoveryResult(
+        job_status={
+            "state": state,
+            "is_active": False,
+            "started": 0.0,
+            "duration": 1.0,
+            "loginfo": {
+                "JobProgressUpdate": list(progress_update),
+                "JobException": list(exception),
+                "JobResult": [],
+            },
+        },
+        check_table_created=0,
+        check_table=[],
+        nodes_check_table={},
+        host_labels={},
+        new_labels={},
+        vanished_labels={},
+        changed_labels={},
+        labels_by_host={},
+        sources=[(0, "Success")],
+        config_warnings=list(config_warnings),
+    )
+
+
+def _status_message(discovery_result: DiscoveryResult) -> str:
+    message, _message_type = ModeAjaxServiceDiscovery(Edition.COMMUNITY)._get_status_message(  # noqa: SLF001
+        previous_discovery_result=None,
+        discovery_result=discovery_result,
+        performed_action=DiscoveryAction.NONE,
+        initial_action=None,
+        host_name=HostName("my_host"),
+    )
+    return message
+
+
+class TestStatusMessage:
+    """Text from the monitored host must not become markup in the status message (CMK-43495)."""
+
+    def test_configuration_warning_is_shown_as_text(self) -> None:
+        result = _discovery_result_of_job(JobStatusStates.FINISHED, config_warnings=[_MARKUP])
+
+        message = _status_message(result)
+
+        assert message == "&lt;img src=x onerror=alert(1)&gt;"
+
+    @pytest.mark.usefixtures("request_context", "with_admin_login", "patch_theme")
+    def test_warning_from_the_job_log_is_shown_as_text(self) -> None:
+        result = _discovery_result_of_job(
+            JobStatusStates.FINISHED, progress_update=[f"WARNING: {_MARKUP}"]
+        )
+
+        message = _status_message(result)
+
+        assert "<br>WARNING: &lt;img src=x onerror=alert(1)&gt;" in message
+        assert _MARKUP not in message
+
+    @pytest.mark.usefixtures("request_context", "with_admin_login", "patch_theme")
+    def test_job_log_is_shown_as_text(self) -> None:
+        link = '<a href="https://example.com">x</a>'
+        result = _discovery_result_of_job(
+            JobStatusStates.FINISHED, progress_update=[f"WARNING: {link}"]
+        )
+
+        message = _status_message(result)
+
+        assert link not in message
+
+    def test_job_exception_is_shown_as_text(self) -> None:
+        result = _discovery_result_of_job(JobStatusStates.EXCEPTION, exception=[_MARKUP])
+
+        message = _status_message(result)
+
+        assert ": &lt;img src=x onerror=alert(1)&gt; (see <tt>var/log/web.log</tt>" in message
+        assert _MARKUP not in message

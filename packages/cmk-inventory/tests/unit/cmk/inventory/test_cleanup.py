@@ -23,8 +23,7 @@ from cmk.inventory.config import (
     InvCleanupParamsOfHosts,
 )
 from cmk.inventory.host_names import HostNamesCollector
-
-from ._logger import null_logger
+from tests.unit._logger import null_logger
 
 
 def test_matches_the_host_name() -> None:

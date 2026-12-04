@@ -13,9 +13,8 @@ import pytest
 
 import cmk.ccc.store
 from cmk.inventory.transformation.__main__ import run
-
-from ._fixtures import raw_tree
-from ._logger import null_logger
+from tests.component._fixtures import raw_tree
+from tests.component._logger import null_logger
 
 
 @dataclass(frozen=True)

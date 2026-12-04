@@ -8,5 +8,6 @@ py_cmk_test(
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-ccc:resulttype",
         "//packages/cmk-inventory:inventory",
+        "//packages/cmk-inventory/tests",
     ],
 )

@@ -12,8 +12,7 @@ from cmk.ccc.hostaddress import HostName
 from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.paths import ArchivedTree, TreePath
 from cmk.inventory.tree_store import TreeStore
-
-from ._fixtures import (
+from tests.component._fixtures import (
     file_names,
     gzipped_repr,
     raw_tree,

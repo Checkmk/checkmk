@@ -21,8 +21,7 @@ from cmk.inventory.tree_store import TreeStore
 from cmk.plugins.inventory.diagnostics.checkmk_overview import (
     diagnostics_plugin_checkmk_overview,
 )
-
-from ._logger import null_logger
+from tests.component._logger import null_logger
 
 
 def _make_context(

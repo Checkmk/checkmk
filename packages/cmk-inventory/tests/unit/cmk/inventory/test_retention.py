@@ -17,8 +17,7 @@ from cmk.inventory.trees import (
     SDNodeName,
     SDPath,
 )
-
-from ._fixtures import immutable_tree
+from tests.unit._fixtures import immutable_tree
 
 _RETENTION_PATH = (SDNodeName("path"), SDNodeName("to"), SDNodeName("node"))
 

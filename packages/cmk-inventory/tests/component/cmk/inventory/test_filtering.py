@@ -14,8 +14,7 @@ from cmk.inventory.filtering import (
     SDFilterChoice,
 )
 from cmk.inventory.trees import ImmutableTree, SDKey, SDNodeName
-
-from ._fixtures import sample_tree_store
+from tests.component._fixtures import sample_tree_store
 
 
 def _size(tree: ImmutableTree | ImmutableDeltaTree, *names: str) -> int:

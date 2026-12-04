@@ -19,8 +19,7 @@ from cmk.inventory.history_store import History, HistoryStore
 from cmk.inventory.serialization import SDRawDeltaTree, SDRawTree
 from cmk.inventory.tree_store import TreeStore
 from cmk.inventory.trees import SDKey, SDNodeName
-
-from ._fixtures import gzipped_repr, raw_tree
+from tests.component._fixtures import gzipped_repr, raw_tree
 
 
 def _save_legacy_archive_and_current_tree(tmp_path: Path) -> None:

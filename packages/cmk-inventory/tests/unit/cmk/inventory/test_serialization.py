@@ -34,8 +34,7 @@ from cmk.inventory.trees import (
     SDKey,
     SDNodeName,
 )
-
-from ._fixtures import (
+from tests.unit._fixtures import (
     empty_immutable_tree,
     empty_mutable_tree,
     filled_delta_tree,

@@ -9,8 +9,7 @@ import pytest
 
 from cmk.ccc.hostaddress import HostName
 from cmk.inventory.trees import SDNodeName
-
-from ._fixtures import sample_tree_store
+from tests.component._fixtures import sample_tree_store
 
 
 def test_real_tree_order() -> None:

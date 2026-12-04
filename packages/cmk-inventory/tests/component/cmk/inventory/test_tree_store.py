@@ -34,8 +34,7 @@ from cmk.inventory.trees import (
     SDKey,
     SDNodeName,
 )
-
-from ._fixtures import (
+from tests.component._fixtures import (
     file_names,
     gzipped_json,
     gzipped_repr,

@@ -23,8 +23,7 @@ from cmk.inventory.config import (
 from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.paths import InventoryPaths, TreePath, TreePathGz
 from cmk.inventory.tree_store import TreeStore
-
-from ._logger import null_logger
+from tests.component._logger import null_logger
 
 type _FileOf = Callable[[TreePath | TreePathGz], Path]
 

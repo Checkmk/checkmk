@@ -19,8 +19,7 @@ from cmk.inventory.trees import (
     SDValue,
     sort_missing_values_first,
 )
-
-from ._fixtures import (
+from tests.unit._fixtures import (
     empty_immutable_tree,
     filled_immutable_tree,
     filled_mutable_tree,

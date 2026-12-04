@@ -22,15 +22,14 @@ from cmk.inventory.transformation.tree_files import (
     TransformationResultsStore,
 )
 from cmk.inventory.tree_store import TreeStore
-
-from ._fixtures import (
+from tests.component._fixtures import (
     file_names,
     gzipped_repr,
     raw_tree,
     TABLE_RETENTIONS,
     tree_with_table_retentions,
 )
-from ._logger import null_logger
+from tests.component._logger import null_logger
 
 
 class FakeClock:

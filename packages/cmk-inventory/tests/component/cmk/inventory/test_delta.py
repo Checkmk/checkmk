@@ -7,8 +7,7 @@ import pytest
 
 from cmk.ccc.hostaddress import HostName
 from cmk.inventory.delta import compare_trees
-
-from ._fixtures import sample_tree_store
+from tests.component._fixtures import sample_tree_store
 
 
 @pytest.mark.parametrize(

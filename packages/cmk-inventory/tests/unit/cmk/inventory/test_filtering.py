@@ -18,8 +18,7 @@ from cmk.inventory.filtering import (
     SDFilterChoice,
 )
 from cmk.inventory.trees import ImmutableTree, SDKey, SDNodeName, SDPath
-
-from ._fixtures import (
+from tests.unit._fixtures import (
     filled_delta_tree,
     filled_immutable_tree,
     filled_mutable_tree,

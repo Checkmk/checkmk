@@ -10,8 +10,7 @@ import pytest
 from cmk.inventory.delta import compare_trees, ImmutableDeltaTable, SDDeltaValue
 from cmk.inventory.serialization import deserialize_tree
 from cmk.inventory.trees import ImmutableTree, MutableTree, SDKey, SDNodeName
-
-from ._fixtures import (
+from tests.unit._fixtures import (
     empty_immutable_tree,
     filled_immutable_tree,
     immutable_tree,

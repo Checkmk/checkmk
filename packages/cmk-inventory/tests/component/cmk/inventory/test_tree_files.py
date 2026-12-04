@@ -10,8 +10,7 @@ from pathlib import Path
 import cmk.ccc.store
 from cmk.ccc.hostaddress import HostName
 from cmk.inventory.tree_files import rename
-
-from ._fixtures import (
+from tests.component._fixtures import (
     gzipped_json,
     gzipped_repr,
     raw_tree,

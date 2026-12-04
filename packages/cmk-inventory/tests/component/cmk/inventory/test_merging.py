@@ -10,8 +10,7 @@ import pytest
 from cmk.ccc.hostaddress import HostName
 from cmk.inventory.merging import merge_trees
 from cmk.inventory.trees import ImmutableTree, SDNodeName
-
-from ._fixtures import sample_tree_store
+from tests.component._fixtures import sample_tree_store
 
 
 def _is_filled(tree: ImmutableTree, kind: str, path: Sequence[str]) -> bool:

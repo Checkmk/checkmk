@@ -17,6 +17,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple, override, TYPE_CHECKING
 
+import watchdog.version
 from bazel_devserver.errors import DevServerError
 from watchdog.events import (
     DirCreatedEvent,
@@ -176,7 +177,6 @@ def _patch_watchdog() -> None:
     change the code they replace, so constraints.txt holds watchdog back. Another version gets a
     warning instead, and the tests show whether it still needs them.
     """
-    import watchdog.version  # ruff: ignore[import-outside-top-level]
     from watchdog.observers.inotify import InotifyWatchGroup
 
     if watchdog.version.VERSION_STRING != "7.0.0":

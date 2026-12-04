@@ -26,6 +26,7 @@ from typing import cast
 import pytest
 
 from cmk.gui.watolib.hosts_and_folders import FolderTree
+from cmk.maps.backend.connections.livestatus import _folder_info_from_entry
 from cmk.maps.backend.core.config import settings as daemon_settings
 from cmk.maps.backend.integrations import checkmk_folders
 from cmk.maps.gui import _folders
@@ -105,8 +106,6 @@ def test_missing_file_means_no_skeleton(shared_omd_root: Path) -> None:
 
 def test_daemon_converts_loaded_entries_to_folder_infos(shared_omd_root: Path) -> None:
     # The reader's entries feed the daemon's FolderInfo conversion unchanged.
-    from cmk.maps.backend.connections.livestatus import _folder_info_from_entry  # ruff: ignore[import-outside-top-level]
-
     _folders.write_folder_skeleton(_fake_tree([_FakeFolder("dc", "Datacenters", "dc-id", ["ops"])]))
 
     (entry,) = checkmk_folders.load_folder_perms().folders

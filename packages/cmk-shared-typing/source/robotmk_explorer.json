@@ -3,6 +3,11 @@
   "title": "ExplorerApp",
   "type": "object",
   "properties": {
+    "title": { "type": "string" },
+    "breadcrumb": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/explorer_breadcrumb_item" }
+    },
     "global_time_picker": { "$ref": "global_time_picker.json#" },
     "sites": {
       "description": "The sites the user may see, one column each, in display order.",
@@ -17,6 +22,8 @@
     "docs_url_backend_setup": { "type": "string" }
   },
   "required": [
+    "title",
+    "breadcrumb",
     "global_time_picker",
     "sites",
     "mock_data",
@@ -24,6 +31,15 @@
     "docs_url_backend_setup"
   ],
   "$defs": {
+    "explorer_breadcrumb_item": {
+      "title": "ExplorerBreadcrumbItem",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "link": { "type": ["string", "null"] }
+      },
+      "required": ["title", "link"]
+    },
     "explorer_site": {
       "title": "ExplorerSite",
       "type": "object",

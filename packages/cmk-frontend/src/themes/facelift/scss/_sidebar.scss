@@ -151,8 +151,13 @@ body.side.main {
 }
 
 #content_area:has(cmk-custom-graph-designer),
-#content_area:has(cmk-dashboard) {
+#content_area:has(cmk-dashboard),
+#content_area:has(cmk-robotmk-explorer) {
   padding-left: 0;
+}
+
+#content_area div.robotmk-explorer-license {
+  padding: 0 var(--dimension-6);
 }
 
 #content_area:has(cmk-global-settings) {

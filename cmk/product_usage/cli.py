@@ -43,6 +43,12 @@ from cmk.product_usage.schedule import (
 from cmk.product_usage.transmission import transmit_data
 from cmk.utils import paths
 
+# Building the base app and loading the base config is expensive and pulls in cmk.base (and
+# its transitive `import livestatus`). It is only needed to read the configured HTTP proxies
+# for the upload, so we import it lazily and call this only on the upload path. This keeps
+# disabled and not-due runs cheap and free of cmk.base imports.
+lazy from cmk.base.config import load
+
 
 @dataclass(frozen=True, kw_only=True)
 class ProductUsageRequest:
@@ -54,12 +60,6 @@ class ProductUsageRequest:
 
 
 def resolve_proxy_config(proxy_setting: ProxySetting) -> ProxyConfig:
-    # Building the base app and loading the base config is expensive and pulls in cmk.base (and
-    # its transitive `import livestatus`). It is only needed to read the configured HTTP proxies
-    # for the upload, so we import it lazily and call this only on the upload path. This keeps
-    # disabled and not-due runs cheap and free of cmk.base imports.
-    from cmk.base.config import load  # ruff: ignore[import-outside-top-level]
-
     base_config = load(validate_hosts=True, omd_root=paths.omd_root, debug=False)
 
     return get_proxy_config(

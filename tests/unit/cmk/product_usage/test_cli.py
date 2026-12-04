@@ -33,7 +33,7 @@ def test_resolve_proxy_config_falls_back_to_environment_when_no_proxies(
     # fall back to the environment proxy instead of raising.
     mock_base_config = MagicMock()
     mock_base_config.loaded_config.http_proxies = {}
-    monkeypatch.setattr("cmk.base.config.load", MagicMock(return_value=mock_base_config))
+    monkeypatch.setattr(product_usage_cli, "load", MagicMock(return_value=mock_base_config))
     monkeypatch.setattr("cmk.base.app.make_app", MagicMock())
 
     proxy_config = product_usage_cli.resolve_proxy_config(("global", "missing"))

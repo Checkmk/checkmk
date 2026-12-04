@@ -119,3 +119,20 @@ or you might fall back to use `apt purge`.
 If you'd like to make contributions to the tool, check out our
 [development documentation](https://github.com/Checkmk/cmk-dev-site/blob/main/DEVELOPMENT.md).
 Here you'll see steps on how to setup your environment for local development.
+
+## The other tools in this package
+
+cmk-dev also holds the tools that came from cmk-werk-zeug: cmk-up,
+cmk-components, gmine and the incubator (cmk-cockpit and others). Their
+documentation is in [docs/](docs/). Only cmk-up is on PyPI
+(`uv tool install cmk-up`, `uvx cmk-up`).
+
+In a check_mk checkout every tool runs as `.venv/bin/<command>` after
+`bazel run //:create_venv`, or installed for your user:
+
+```
+uv tool install [--editable] packages/cmk-dev/<module>   # cmk_up, cmk_components, gmine, incubator
+```
+
+With `--editable` the tool runs the checkout's code; without it, it is a copy
+that needs `--reinstall` after a change.

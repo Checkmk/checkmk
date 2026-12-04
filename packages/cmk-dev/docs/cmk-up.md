@@ -9,8 +9,9 @@ keep it. The playbook is the thing you attach to a ticket: a colleague runs it
 and gets the same setup, down to the service summaries.
 
 It was written to reproduce support cases (SUP-23138, SUP-30030) and to try
-features out without clicking through the GUI. One file, `cmk_up.py`,
-published as the `cmk-up` command of the `cmk-werk-zeug` package.
+features out without clicking through the GUI. It started as one file,
+`cmk_up.py`, in the `cmk-werk-zeug` package and is a package of its own now,
+`cmk-up`.
 `cmk-setup` is a second name for the same entry point.
 
 ## Notable features
@@ -77,24 +78,30 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 
 **Engineering**
 
-- One module of the `cmk-werk-zeug` package, run as `cmk-up` or `uvx --from cmk-werk-zeug cmk-up`; imports nothing from the checkout, so it is not branch specific; installed versions only.
+- A package of its own, `cmk-up`, run as `cmk-up` or `uvx cmk-up`; imports nothing from the checkout, so it is not branch specific; installed versions only.
 - Identity anchors: the `/cmk-up` folder and the `cmk-up:` rule markers are how re-runs find their own objects.
 
 ## Quick start
 
 **Needs:** a Debian-based Linux with `apt-get`, `dpkg`, `getent`; `sudo` (a password is
-asked once); `uv`. uv brings Python 3.12 or newer and the dependencies
+asked once); `uv`. uv brings Python 3.14 or newer and the dependencies
 (`cmk-dev-site`, `pyyaml`, `requests`, `rich`, `textual`). `omd` is optional:
 the first install brings it. Sites are reached at
 `http://localhost/<site>/check_mk/api/1.0/`.
 
-**Three ways to run it:**
+**Ways to run it:**
 
 ```
-uvx --from "cmk-werk-zeug>=0.4.5" cmk-up scenario.yaml   # installed
-uv run cmk-up scenario.yaml                               # from a cmk-werk-zeug checkout
-./scenario.yaml                                           # playbooks from --init/--enroll are executable
+uvx cmk-up scenario.yaml          # from PyPI, without installing
+cmk-up scenario.yaml              # installed, see below
+.venv/bin/cmk-up scenario.yaml    # from a check_mk checkout
+./scenario.yaml                   # playbooks from --init/--enroll are executable
 ```
+
+**Install:** `uv tool install cmk-up`, or from a check_mk checkout
+`uv tool install [--editable] packages/cmk-dev/cmk_up`. With `--editable` the
+installed command runs the checkout's code; without it, it is a copy that needs
+`--reinstall` after a change.
 
 **First run:**
 
@@ -109,7 +116,7 @@ cmk-up 01-minimal                    # a shipped example, by name
 paste into a terminal, a ticket or a chat:
 
 ```
-uvx --from "cmk-werk-zeug@latest" cmk-up - --verify <<'EOF'
+uvx cmk-up - --verify <<'EOF'
 sites:
   v300:
     hosts:
@@ -134,7 +141,7 @@ current directory; the Status box has no editor link.
 ```
 cmk-up https://example.com/cases/SUP-12345.yaml --keep
 cmk-up sftp://me@buildbox/~/cases/SUP-12345.yaml     # ~/: the home on buildbox
-uvx --from "cmk-werk-zeug@latest" cmk-up https://example.com/cases/SUP-12345.yaml
+uvx cmk-up https://example.com/cases/SUP-12345.yaml
 ```
 
 What it refers to relatively - `include:`, `imports:`, `agent_dump:` and
@@ -499,8 +506,8 @@ pointer moves, types and clicks in it.
 
 The browser comes from Playwright, a dev dependency, loaded only for `--demo`:
 
-- from a checkout: `uv sync --group dev`;
-- with uvx: `uvx --with playwright --from "cmk-werk-zeug@latest" cmk-up ... --demo`.
+- from a check_mk checkout: its `.venv` has it;
+- with uvx: `uvx --with playwright --from "cmk-up@latest" cmk-up ... --demo`.
 
 It drives the desktop's Chrome. Without one, run `playwright install chromium` once.
 
@@ -735,8 +742,8 @@ keeps it testable on its own, e.g. with doctests seeded by `random.Random(0)`:
 `python3 -m doctest -v hostgen.py`. An alias must be an identifier and may not
 hide a snippet name (`random`, `math`, the builtins above, ...). A failure in
 the file names it and the line. See
-[`10-advanced-scripting.yaml`](example-playbooks/10-advanced-scripting.yaml) and
-[`hostgen.py`](example-playbooks/hostgen.py).
+[`10-advanced-scripting.yaml`](../cmk_up/example-playbooks/10-advanced-scripting.yaml) and
+[`hostgen.py`](../cmk_up/example-playbooks/hostgen.py).
 
 #### Script
 
@@ -941,7 +948,7 @@ The error under `fail` names the value and the layer that set it.
 | `--from-crash SOURCE`                                        | with `--enroll`: a crash directory, the support tarball, or a `crash.info`                                                                                                                                                                                                                                                                                                                                                               |
 | `--all`                                                      | `--enroll`: include what a fresh site ships                                                                                                                                                                                                                                                                                                                                                                                              |
 | `--user`, `--secret`                                         | `--enroll`: REST credentials for every site, default `cmkadmin` / `cmk`                                                                                                                                                                                                                                                                                                                                                                  |
-| `--version`                                                  | print cmk-werk-zeug's version (`(local checkout)` when run from one) and quit                                                                                                                                                                                                                                                                                                                                                            |
+| `--version`                                                  | print cmk-up's version (`(local checkout)` when run from one) and quit                                                                                                                                                                                                                                                                                                                                                                   |
 | `--init [FILE]`                                              | write a playbook to start from; default `scenario.yaml`                                                                                                                                                                                                                                                                                                                                                                                  |
 | `--rm sites\|all`, `--hauweg`                                | wipe the machine, see below; `--hauweg` is `--rm=all`                                                                                                                                                                                                                                                                                                                                                                                    |
 
@@ -1070,8 +1077,8 @@ count, and nothing is timed with `--demo` (it types). `--no-complain`, or
 off; plain mode has the log lines only.
 
 A **feedback** button at the right end of the header opens a dialog with three
-ways to reach us: the Slack channel #cmk-up, a Gerrit change for cmk-werk-zeug
-(read AGENTS.md first) and @Frans on Slack. A plain click opens a link; Esc or
+ways to reach us: the Slack channel #cmk-up, a Gerrit change for check_mk
+(read `packages/cmk-dev/AGENTS.md` first) and @Frans on Slack. A plain click opens a link; Esc or
 **close** shuts the dialog.
 
 Dialogs: between phases a pause dialog offers **continue** (as Enter) and **not
@@ -1406,31 +1413,32 @@ never reverted.
 
 ## Example playbooks
 
-Every file in [`doc/example-playbooks/`](example-playbooks/) is executable and starts
-with the uvx shebang. The wheel ships them too (under `cwz/example-playbooks/`), so any
+Every file in [`cmk_up/example-playbooks/`](../cmk_up/example-playbooks/) is executable and starts
+with the uvx shebang. The wheel ships them too (under `cmk_up/example-playbooks/`), so any
 install runs one by name: `cmk-up 01-minimal`, or a unique prefix, `cmk-up 01`. A file of
 that name in the current directory wins. Paths work as before:
-`cmk-up doc/example-playbooks/01-minimal.yaml`, or `./doc/example-playbooks/01-minimal.yaml`.
+`cmk-up packages/cmk-dev/cmk_up/example-playbooks/01-minimal.yaml`, or
+`./packages/cmk-dev/cmk_up/example-playbooks/01-minimal.yaml`.
 
-| File                                                                                                       | Shows                                                                                                                                   | Try                                                        |
-| ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| [`01-minimal.yaml`](example-playbooks/01-minimal.yaml)                                                     | cmk-dev-install and cmk-dev-site in one file that takes itself back                                                                     | plain, or `--keep`                                         |
-| [`02-generators.yaml`](example-playbooks/02-generators.yaml)                                               | hosts and services from Python expressions, one seed, one scenario                                                                      | `--seed 7 --keep`                                          |
-| [`03-versions.yaml`](example-playbooks/03-versions.yaml)                                                   | three versions side by side, 2.4 to master, and a date bound (`disabled`)                                                               | `--keep`, or `--dry-run` for the plan                      |
-| [`04-distributed.yaml`](example-playbooks/04-distributed.yaml)                                             | one central, two remotes, hosts monitored from where they belong                                                                        | `--keep --verify`                                          |
-| [`05-reschedule.yaml`](example-playbooks/05-reschedule.yaml)                                               | CMK-38969 / werk 22458: what "reschedule" means, one host per answer                                                                    | `--keep`, then hover the reschedule icon                   |
-| [`06-dumps.yaml`](example-playbooks/06-dumps.yaml)                                                         | real services from the agent outputs and walks `use-dump` installs                                                                      | `--keep` (needs sudo)                                      |
-| [`07-bi-phases.yaml`](example-playbooks/07-bi-phases.yaml)                                                 | SUP-30030 in two phases: a frozen aggregation keeps its function                                                                        | `--keep`, `--list-phases`                                  |
-| [`08-everything.yaml`](example-playbooks/08-everything.yaml)                                               | every feature once, commented: the reference to copy from                                                                               | `--keep --verify`, or `--phase break --only-site v300`     |
-| [`09-service-kinds.yaml`](example-playbooks/09-service-kinds.yaml)                                         | `transport: custom_check`, `state: P` from perfdata levels, passive with `freshness`, a rule with `conditions`, `verify_timeout`        | `--keep --verify`                                          |
-| [`10-advanced-scripting.yaml`](example-playbooks/10-advanced-scripting.yaml)                               | generators from a separate, doctested Python file ([`hostgen.py`](example-playbooks/hostgen.py)) and an inline `script:`                | `--dry-run`, then `python3 -m doctest -v hostgen.py`       |
-| [`11-relations.yaml`](example-playbooks/11-relations.yaml)                                                 | host relations: board and OS host from either side, one board for several hosts, across sites, a second board, and what Checkmk refuses | `--keep --verify`                                          |
-| [`12-include.yaml`](example-playbooks/12-include.yaml)                                                     | `include:` of another example, a host of it `disabled`, one added                                                                       | `--keep --verify`, or `cmk-up 09-service-kinds 12-include` |
-| [`13-demo.yaml`](example-playbooks/13-demo.yaml)                                                           | a setup to watch: `demo:` in the playbook, groups, a user, hosts and BI in the GUI                                                      | plain, `--demo=full`, or `--demo=off`                      |
-| [`14-clusters.yaml`](example-playbooks/14-clusters.yaml)                                                   | a cluster of two nodes and a host group, both made of rules                                                                             | `--keep --verify`                                          |
-| [`15-cloud.yaml`](example-playbooks/15-cloud.yaml)                                                         | a cloud site, with cmk-dev-site-mock-auth running along                                                                                 | `--keep`                                                   |
-| [`16-tour.yaml`](example-playbooks/16-tour.yaml)                                                           | a UI ticket: acknowledgements, a downtime, comments, a service group, then a tour of All hosts                                          | `--keep`, then `--tour-only`                               |
-| [`partner-day-2026-views-and-relations.yaml`](example-playbooks/partner-day-2026-views-and-relations.yaml) | a showcase: three chassis, one with a failing board, relations added live                                                               | `--keep --purge`                                           |
+| File                                                                                                                 | Shows                                                                                                                                   | Try                                                        |
+| -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| [`01-minimal.yaml`](../cmk_up/example-playbooks/01-minimal.yaml)                                                     | cmk-dev-install and cmk-dev-site in one file that takes itself back                                                                     | plain, or `--keep`                                         |
+| [`02-generators.yaml`](../cmk_up/example-playbooks/02-generators.yaml)                                               | hosts and services from Python expressions, one seed, one scenario                                                                      | `--seed 7 --keep`                                          |
+| [`03-versions.yaml`](../cmk_up/example-playbooks/03-versions.yaml)                                                   | three versions side by side, 2.4 to master, and a date bound (`disabled`)                                                               | `--keep`, or `--dry-run` for the plan                      |
+| [`04-distributed.yaml`](../cmk_up/example-playbooks/04-distributed.yaml)                                             | one central, two remotes, hosts monitored from where they belong                                                                        | `--keep --verify`                                          |
+| [`05-reschedule.yaml`](../cmk_up/example-playbooks/05-reschedule.yaml)                                               | CMK-38969 / werk 22458: what "reschedule" means, one host per answer                                                                    | `--keep`, then hover the reschedule icon                   |
+| [`06-dumps.yaml`](../cmk_up/example-playbooks/06-dumps.yaml)                                                         | real services from the agent outputs and walks `use-dump` installs                                                                      | `--keep` (needs sudo)                                      |
+| [`07-bi-phases.yaml`](../cmk_up/example-playbooks/07-bi-phases.yaml)                                                 | SUP-30030 in two phases: a frozen aggregation keeps its function                                                                        | `--keep`, `--list-phases`                                  |
+| [`08-everything.yaml`](../cmk_up/example-playbooks/08-everything.yaml)                                               | every feature once, commented: the reference to copy from                                                                               | `--keep --verify`, or `--phase break --only-site v300`     |
+| [`09-service-kinds.yaml`](../cmk_up/example-playbooks/09-service-kinds.yaml)                                         | `transport: custom_check`, `state: P` from perfdata levels, passive with `freshness`, a rule with `conditions`, `verify_timeout`        | `--keep --verify`                                          |
+| [`10-advanced-scripting.yaml`](../cmk_up/example-playbooks/10-advanced-scripting.yaml)                               | generators from a separate, doctested Python file ([`hostgen.py`](../cmk_up/example-playbooks/hostgen.py)) and an inline `script:`      | `--dry-run`, then `python3 -m doctest -v hostgen.py`       |
+| [`11-relations.yaml`](../cmk_up/example-playbooks/11-relations.yaml)                                                 | host relations: board and OS host from either side, one board for several hosts, across sites, a second board, and what Checkmk refuses | `--keep --verify`                                          |
+| [`12-include.yaml`](../cmk_up/example-playbooks/12-include.yaml)                                                     | `include:` of another example, a host of it `disabled`, one added                                                                       | `--keep --verify`, or `cmk-up 09-service-kinds 12-include` |
+| [`13-demo.yaml`](../cmk_up/example-playbooks/13-demo.yaml)                                                           | a setup to watch: `demo:` in the playbook, groups, a user, hosts and BI in the GUI                                                      | plain, `--demo=full`, or `--demo=off`                      |
+| [`14-clusters.yaml`](../cmk_up/example-playbooks/14-clusters.yaml)                                                   | a cluster of two nodes and a host group, both made of rules                                                                             | `--keep --verify`                                          |
+| [`15-cloud.yaml`](../cmk_up/example-playbooks/15-cloud.yaml)                                                         | a cloud site, with cmk-dev-site-mock-auth running along                                                                                 | `--keep`                                                   |
+| [`16-tour.yaml`](../cmk_up/example-playbooks/16-tour.yaml)                                                           | a UI ticket: acknowledgements, a downtime, comments, a service group, then a tour of All hosts                                          | `--keep`, then `--tour-only`                               |
+| [`partner-day-2026-views-and-relations.yaml`](../cmk_up/example-playbooks/partner-day-2026-views-and-relations.yaml) | a showcase: three chassis, one with a failing board, relations added live                                                               | `--keep --purge`                                           |
 
 `repro-SUP-23138.yaml` and `repro-SUP-30030.yaml` in the project root are the
 two support-case reproductions the tool was built for. They are not in this
@@ -1480,7 +1488,8 @@ repository.
   liveproxyd, ...) are refused.
 - Open in `ideas.md`: fix permissions using ACL where possible; Assertions
   (per phase); "fix: --verify"; "fix: auto-discovery". The shebang of written
-  playbooks pins `cmk-werk-zeug>=0.4.5` (raise it when the schema grows).
+  playbooks pins no version (`uvx cmk-up`); pin `cmk-up>=` when the schema
+  grows.
 - Roadmap from the assessment against "automated site-provisioning
   playbooks": A dependencies outside the site (OpenLDAP, a mail sink, Samba AD
   in podman); C `vars:` / `--var`, `extends:`, `--diff`; D full
@@ -1502,10 +1511,10 @@ repository.
 
 ## Development
 
-- One file, `cwz/cmk_up.py`, about 13,000 lines (plus the shared frame in
-  `cwz/frame.py`, the frame and widgets from `trickkiste.tui_widgets`), run with `uv run cmk-up` from
-  this checkout. No optional or lazy imports. Line width 100. Checked by
-  `ci/run-change-validation.sh` (ruff, mypy, yamllint, tests), like CI does.
+- One file, `cmk_up/cli.py` (plus the shared frame in `cmk_up/frame.py`, the
+  frame and widgets from `trickkiste.tui_widgets`), run with `.venv/bin/cmk-up`
+  from a check_mk checkout. No optional or lazy imports. Line width 100.
+  Checked by Bazel like the rest of the repo (see `packages/cmk-dev/AGENTS.md`).
 - Conventions: never rename the identity anchors; playbook keys use
   underscores; version keys are quoted; the term is "phases", not "stages";
   mode switches (`--dry-run`, `--verify-only`, `--all`, `--list-phases`) have
@@ -1513,10 +1522,10 @@ repository.
   removal unticks a box in the revert; "deleted" is `--rm`'s verb.
 - History: `plan.md` holds the design notes and the Checkmk findings made on
   the way, `worklog.md` every prompt with its questions and answers,
-  `prompts.md` the prompts alone, `ideas.md` the owner's list. `plan.md`,
-  `prompts.md` and `ideas.md` are not in this repository.
-- Tests: `test/unit/cwz/test_cmk_up.py` (pytest, run by
-  `ci/run-change-validation.sh`). The older sixteen scratch suites (about 600
+  `prompts.md` the prompts alone, `ideas.md` the owner's list. None of them is
+  in this repository.
+- Tests: `tests/cmk_up/test_cmk_up.py` (pytest, run by
+  `bazel test //packages/cmk-dev:cmk_up_unit`). The older sixteen scratch suites (about 600
   checks: demos, visible output, TUI, enroll, flapping, revert of versions,
   dev-site steps, service classes, distributed, stopped sites, flags, crash
   reports, init, rm, prepare, site windows) lived in a session scratchpad and are

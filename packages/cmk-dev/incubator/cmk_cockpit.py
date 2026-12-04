@@ -2305,7 +2305,7 @@ class Cockpit(FramedApp, TuiBaseApp):
 
     def compose(self) -> ComposeResult:
         """Set up the UI"""
-        yield from tool_frame("cmk-cockpit", tool_version())
+        yield from tool_frame("cmk-cockpit", tool_version("cmk-dev-incubator"))
         search = Input(
             placeholder="search ticket ids, summaries, statuses, components, people, comments, changes,"
             " subjects - Esc ends it",

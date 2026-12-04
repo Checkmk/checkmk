@@ -1,4 +1,4 @@
-#!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
+#!/usr/bin/env -S uvx cmk-up
 #
 # hint: to run the development version, run this file with the cmk-up of a
 #  check_mk checkout: .venv/bin/cmk-up <this file>

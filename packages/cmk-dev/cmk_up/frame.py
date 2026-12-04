@@ -10,9 +10,9 @@ FEEDBACK_GERRIT = "https://review.lan.tribe29.com/plugins/gitiles/check_mk/"
 FEEDBACK_SLACK_FRANS = "https://checkmk.slack.com/team/DS24Y5P5Z"
 
 
-def tool_version() -> str:
-    """What is running: the installed package, or the file you are editing."""
-    return package_version("cmk-up", __file__)
+def tool_version(distribution: str) -> str:
+    """What is running: the installed @distribution, or the file you are editing."""
+    return package_version(distribution, __file__)
 
 
 def feedback_ways(tool: str, source: str, docs: str = "") -> list[FeedbackWay]:

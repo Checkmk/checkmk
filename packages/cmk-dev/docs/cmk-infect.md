@@ -66,7 +66,7 @@ Options (the tool has no help texts):
   `.py` (2.4, 2.5); notification scripts (`notifications/`, or
   `packages/cmk-notification-plugins/notifications/*.py` without the `.py`) to
   `share/check_mk/notifications/`; `agents/plugins/` and the agent updater to
-  `share/check_mk/agents/plugins/`. See `SPECIAL_PATHS` in `cwz/cmk_infect.py`.
+  `share/check_mk/agents/plugins/`. See `SPECIAL_PATHS` in `incubator/cmk_infect.py`.
 - `--mkp`: the same path below the site's `local/`, with site-packages as `lib/python3`.
   Python goes anywhere below `local/lib/python3`: the site puts it first on `sys.path` and
   `cmk` is a namespace package, so a package copied there whole (which `--mkp` does) hides

@@ -12,11 +12,11 @@ Built for Checkmk's Gerrit but [configurable](#configuration) for any Gerrit ins
 
 ## Requirements
 
-- **The `cmk-werk-zeug` package** (Python ≥ 3.12), which brings the `gmine` command and
-  its dependencies — see _Quick start_.
+- **The `gmine` package from a check_mk checkout** (Python ≥ 3.14), which brings the
+  `gmine` command and its dependencies — see _Quick start_. It is not on PyPI.
 - **SSH access to Gerrit** — used for the change queries (`gerrit query`).
 - **The Gerrit HTTP password**, for the REST API (diffs, comments, votes, …), found
-  the same way as by the package's other tools (see [credentials.md](credentials.md)):
+  the same way as by the other cmk-dev tools (see [credentials.md](credentials.md)):
   `--gerrit-username-var` / `--gerrit-api-token-var`, `~/.netrc`, or the desktop
   keyring. With none of them gmine asks once in the terminal before it starts
   (`--store-credentials yes` keeps the answer in the keyring).
@@ -28,15 +28,19 @@ Built for Checkmk's Gerrit but [configurable](#configuration) for any Gerrit ins
 ## Quick start
 
 ```sh
-GMINE_FAKE=1 uvx --from cmk-werk-zeug gmine   # try it on sample data, no Gerrit needed
-pipx install cmk-werk-zeug              # install (or: uv tool install cmk-werk-zeug)
-gmine --configure                       # connection, tokens, key preset, desktop
-gmine                                   # run it
+uv tool install [--editable] packages/cmk-dev/gmine   # in a check_mk checkout
+GMINE_FAKE=1 gmine      # try it on sample data, no Gerrit needed
+gmine --configure       # connection, tokens, key preset, desktop
+gmine                   # run it
 ```
+
+With `--editable` the command runs the checkout's code; without it, it is a copy
+that needs `--reinstall` after a change. `.venv/bin/gmine` works as well, after
+`bazel run //:create_venv`.
 
 `gmine --configure` checks the Gerrit connection (one ssh query, one REST call) and
 gets what is missing with the same lookups gmine uses at startup
-([cwz.credentials](credentials.md), like the package's other tools): the Gerrit HTTP
+([credentials_utils](credentials.md), like the other cmk-dev tools): the Gerrit HTTP
 token (`--gerrit-*-var`, `~/.netrc` or the keyring, else a prompt that stores it in the
 keyring), the Jira personal access token (`jira_token_cmd`, `~/.netrc` or the
 keyring; a `$JIRA_PAT` that only your shell has is offered for the keyring, since a
@@ -492,7 +496,7 @@ prefixes may be closed is a separate, narrower list than `ticket_pattern`
 (`jira_close_projects`, default `["CMK"]`): `SUP-` tickets belong to the supporter who
 opened them, not to a merge. An already-closed ticket is skipped with a note instead of
 being asked about (an In-Acceptance one is still offered — it can still be resolved).
-Auth is a Jira personal access token, looked up by cwz.jira_utils: `$JIRA_PAT`,
+Auth is a Jira personal access token, looked up by jira_utils: `$JIRA_PAT`,
 then `jira_token_cmd` (for launchers started outside the login shell), then `~/.netrc`
 and the keyring for the Jira host, else a dialog asks for it once (and may keep it in the
 keyring); unreachable Jira (no VPN,
@@ -1121,7 +1125,7 @@ These were reverse-engineered the hard way; they matter if notifications/badge m
   (`gmine-tui`) and a matching `StartupWMClass` for correct window grouping; without
   foot it falls back to `gnome-terminal`, where badge and grouping may not attach.
   `gmine` is the installed command on `$PATH` (so it survives package upgrades; from a
-  checkout it falls back to `python -m cwz.gmine` on the current interpreter). The
+  checkout it falls back to `python -m gmine` on the current interpreter). The
   autostart entry waits 8 s before it starts. Run it from the installed `gmine`, not
   from `uvx`, whose environment is a throwaway cache (it warns).
 
@@ -1390,18 +1394,18 @@ another host's traffic into them would make the numbers lie.
 
 `GMINE_FAKE=1 gmine` runs against built-in sample data with no network.
 
-`test/unit/cwz/test_gmine.py` is a pytest suite (pure helpers + headless `run_test`
+`tests/gmine/test_gmine.py` is a pytest suite (pure helpers + headless `run_test`
 pilot flows; it sets `GMINE_FAKE=1` itself). Run it with
-`uv run pytest test/unit/cwz/test_gmine.py -n auto`, or a single test with `-k`. It is
-part of `ci/run-change-validation.sh unit`.
+`bazel test //packages/cmk-dev:gmine_unit`, or a single test with
+`--test_arg=-k --test_arg=<name>`.
 The suite reads and patches gmine through one namespace (`gm`, see `_Gmine` at its
 top): `monkeypatch.setattr(gm, "X", ...)` rebinds `X` in every module of the package
 that imported it.
 
 ## Code layout
 
-`cwz/gmine/` is a package, one private module per concern, each importing only the ones
-above it. `cwz.gmine.main` (the entry point, `gmine = cwz.gmine:main`) is the only public
+`gmine/` is a package, one private module per concern, each importing only the ones
+above it. `gmine.main` (the entry point, `gmine = gmine:main`) is the only public
 name; it imports `_cli` only when it is called, so importing one module (say `_config` or
 `_sample`) doesn't load the app:
 

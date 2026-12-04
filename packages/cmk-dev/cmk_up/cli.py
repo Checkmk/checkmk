@@ -544,11 +544,16 @@ def flush_input() -> None:
 
 
 def package_version() -> str:
-    """cmk-up's version as installed (editable in a checkout), '?' if not installed."""
-    try:
+    """cmk-up's version: as installed, or the one of the checkout it runs from, else '?'."""
+    with suppress(importlib.metadata.PackageNotFoundError):
         return importlib.metadata.version("cmk-up")
-    except importlib.metadata.PackageNotFoundError:
-        return "?"
+    with suppress(OSError, KeyError, tomllib.TOMLDecodeError):
+        return str(
+            tomllib.loads(Path(__file__).with_name("pyproject.toml").read_text())["project"][
+                "version"
+            ]
+        )
+    return "?"
 
 
 CONFLICT_PREVIEW = 5  # existing objects named in a conflict error
@@ -13077,7 +13082,7 @@ class CmkUpApp(FramedApp):
     def compose(self) -> ComposeResult:
         yield from tool_frame(
             "cmk-up",
-            tool_version(),
+            tool_version("cmk-up"),
             marked(HELP["feedback"]),
             f"[@click=app.toggle_help]{escape('[h] or [?] for help')}[/]",
         )
@@ -14322,7 +14327,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--version",
         action="version",
         version=f"cmk-up {package_version()}"
-        + ("" if tool_version().startswith("v") else " (local checkout)"),
+        + ("" if tool_version("cmk-up").startswith("v") else " (local checkout)"),
         help="print cmk-up's version and quit",
     )
     parser.add_argument(

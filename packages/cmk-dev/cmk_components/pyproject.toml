@@ -1,0 +1,46 @@
+# cmk-components is its own distribution with its own version (ADR-0008):
+#   uv tool install [--editable] packages/cmk-dev/cmk_components    install it for your user
+#   uv build --wheel packages/cmk-dev/cmk_components                build the wheel
+# It is not on PyPI.
+[project]
+name = "cmk-components"
+version = "0.5.0"
+description = "Checkmk components and code owners from Gerrit's code-owners plugin"
+requires-python = ">=3.14" # the repo's formatter writes PEP 758 syntax
+license = "GPL-2.0-only"
+authors = [{ name = "Checkmk GmbH" }]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+]
+dependencies = [
+  "aiohttp",
+  "argcomplete",
+  "jeepney",
+  "pydantic>=2",
+  "pyyaml>=6",
+  "rich",
+  "secretstorage",
+  "textual>=8,<9",
+  "trickkiste>=0.3.10",
+  "vcrpy",
+]
+
+[project.scripts]
+cmk-components = "cmk_components.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Checkmk/checkmk/tree/master/packages/cmk-dev"
+
+[build-system]
+requires = ["pdm-backend"]
+build-backend = "pdm.backend"
+
+# The project directory is the module itself: package-dir is one level up, and the
+# wheel takes the module and the shared modules it imports from there. Wheels only, no sdist.
+[tool.pdm.build]
+package-dir = ".."
+includes = ["../cmk_components", "../credentials_utils", "../gerrit_utils"]
+excludes = ["../cmk_components/pyproject.toml", "../cmk_components/dist"]

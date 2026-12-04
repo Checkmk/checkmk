@@ -1085,7 +1085,7 @@ async def _fn_tui(cli_args: Args, status: Status) -> None:
             for i in count():
                 if (i % 10 == 0) or self.ongoing_tasks:
                     always = (
-                        f"{len(asyncio.all_tasks())} async tasks │ CmkComponents v{__version__}"
+                        f"{len(asyncio.all_tasks())} async tasks │ CmkComponents {__version__}"
                         f" │ logged in as [bold blue]{self.own_mail}[/]"
                         f" │ commit: [bold blue]{self.repo.commit_id[:6] if self.repo else 'n/a'}[/]"
                     )

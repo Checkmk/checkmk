@@ -1,7 +1,7 @@
 # Credentials
 
 `cmk-components`, `update-gerrit-changes` and `cmk-cockpit` talk to Gerrit, `ci-build-metrics` talks
-to Jenkins. All of them find a username/token pair the same way (`cwz/credentials.py`).
+to Jenkins. All of them find a username/token pair the same way (`credentials_utils/credentials.py`).
 
 ## Lookup order
 

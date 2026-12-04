@@ -11,8 +11,10 @@
 # This script creates a nifty HTML email in multipart format with
 # attached graphs and such neat stuff. Sweet!
 
+import smtplib
 import socket
 import sys
+import types
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from email.message import Message
@@ -292,8 +294,6 @@ class TemplateRenderer:
 def send_mail_smtp(
     message: Message, target: MailString, from_address: MailString, context: dict[str, str]
 ) -> int:
-    import smtplib  # ruff: ignore[import-outside-top-level]
-
     host_index = 1
 
     retry_possible = False
@@ -384,9 +384,6 @@ def send_mail_smtp_impl(
     from_address: MailString,
     context: dict[str, str],
 ) -> None:
-    import smtplib  # ruff: ignore[import-outside-top-level]
-    import types  # ruff: ignore[import-outside-top-level]
-
     def getreply_wrapper(self: smtplib.SMTP) -> tuple[int, bytes]:
         # We introduce those attributes...
         self.last_code, self.last_repl = smtplib.SMTP.getreply(self)  # type: ignore[attr-defined]

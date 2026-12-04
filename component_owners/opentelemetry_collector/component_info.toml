@@ -6,5 +6,7 @@ members_required = 1
 tier = 2
 product_managers = ["david.lechevalier@checkmk.com"]
 description = """
--
+- The OpenTelemetry collector built in non-free/packages/otel-collector
+- Its Go dependencies in the root go.mod and go.sum, on all supported branches:
+  routine updates and vulnerability findings
 """

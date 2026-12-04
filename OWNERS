@@ -35,6 +35,9 @@ per-file relay_supported_plugins.bzl=file:/component_owners/relay/OWNERS_DEFINIT
 
 per-file SECURITY.md=file:/component_owners/security/OWNERS_DEFINITION
 
+per-file go.mod=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
+per-file go.sum=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
+
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead
 #  - don't add folder-wide owners here: every OWNERS file without `set noparent` would inherit them

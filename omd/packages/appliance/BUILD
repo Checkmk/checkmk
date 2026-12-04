@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@rules_pkg//:pkg.bzl", "pkg_tar")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
+load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 
 pkg_files(
     name = "cma_conf",
@@ -92,6 +93,13 @@ py_library(
         "//cmk/gui/sidebar",
         "//packages/cmk-ccc:version",
     ],
+)
+
+py_cmk_test(
+    name = "unit",
+    size = "small",
+    srcs = glob(["tests/*.py"]),
+    data = ["post-install"],
 )
 
 # Lets shellcheck see these scripts. Nothing depends on this target.

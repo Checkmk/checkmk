@@ -5,9 +5,9 @@
 """Top-level marker for the ``tests`` package.
 
 Kept as a regular package so this directory wins against the unrelated
-``tests/`` packages bundled inside individual cmk packages (e.g.
-``non-free/packages/cmk-bakery/tests/``) which would otherwise be picked
-up first by namespace-package resolution.
+``tests/`` directories of individual cmk packages (e.g.
+``non-free/packages/cmk-bakery/tests/``): they are namespace portions,
+and Python imports a regular package before any namespace portion.
 
 Sub-packages (``tests.testlib``, ``tests.testlib.unit``, ...) are PEP 420
 namespace packages so contributions from ``non-free/tests/...`` merge

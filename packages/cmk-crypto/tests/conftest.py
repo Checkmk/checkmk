@@ -17,7 +17,7 @@ from cmk.crypto.certificate import (
 from cmk.crypto.keys import PlaintextPrivateKeyPEM, PrivateKey
 
 
-@pytest.fixture(name="self_signed_cert", scope="package")
+@pytest.fixture(name="self_signed_cert", scope="session")
 def fixture_self_signed() -> CertificateWithPrivateKey:
     """
     Return a self-signed RSA certificate.
@@ -34,7 +34,7 @@ def fixture_self_signed() -> CertificateWithPrivateKey:
         )
 
 
-@pytest.fixture(name="self_signed_ec_cert", scope="package")
+@pytest.fixture(name="self_signed_ec_cert", scope="session")
 def fixture_self_signed_ec() -> CertificateWithPrivateKey:
     """
     A self-signed elliptic curve certificate with a SECP256R1 key.
@@ -78,7 +78,7 @@ vuhIXzJWXvYn+UTN0FxAaBtHz3/qGiuAUBpbiB1kgh15kEEbEK/icxJY
     )
 
 
-@pytest.fixture(name="self_signed_ed25519_cert", scope="package")
+@pytest.fixture(name="self_signed_ed25519_cert", scope="session")
 def fixture_self_signed_ed25519() -> CertificateWithPrivateKey:
     """
     A self-signed certificate with an ed25519 key.

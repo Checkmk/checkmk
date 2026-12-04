@@ -1864,6 +1864,15 @@ class Site:
             )
         return services
 
+    def get_init_status(self, service: str) -> int:
+        """Return the exit code of the service's init script for "status".
+
+        Unlike 'omd status --bare', this also reports 5 (unused), which omd leaves out.
+        """
+        return self.run(
+            [(self.root / "etc/init.d" / service).as_posix(), "status"], check=False
+        ).returncode
+
     def is_stopped(self) -> bool:
         # 0 -> fully running
         # 1 -> fully stopped

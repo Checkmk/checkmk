@@ -67,11 +67,11 @@ completion metrics of all GUI E2E epics can read it:
 | `ai_features/`            | explain_with_ai                    | 0            | 1                | Loire            |
 | `bi/`                     | business_intelligence              | 1            | 0                | Rogue            |
 | `dashboards/`             | dashboards                         | 6            | 3                | Rubicon          |
-| `diagnostics/`            | diagnostics                        | 1            | 0                | -                |
+| `diagnostics/`            | diagnostics                        | 1            | 0                | Yukon            |
 | `distributed_monitoring/` | distributed_monitoring_liveproxyd  | 1            | 1                | Nile             |
 | `getting_started/`        | getting_started                    | 1            | 0                | Rogue            |
 | `global_search/`          | global_search                      | 1            | 0                | Rogue            |
-| `graphing/`               | graphing_and_metrics               | 7            | 5                | -                |
+| `graphing/`               | graphing_and_metrics               | 7            | 5                | Yukon            |
 | `licensing/`              | licensing                          | 0            | 3                | Ghost            |
 | `mkp/`                    | mkp_tool                           | 0            | 1                | -                |
 | `monitoring_ui/`          | ui_monitoring                      | 8            | 1                | Rogue            |
@@ -85,10 +85,10 @@ completion metrics of all GUI E2E epics can read it:
 | `product_usage/`          | product_usage_analytics            | 1            | 0                | Ghost            |
 | `quick_setup/`            | quick_setup                        | 0            | 0                | Rubicon          |
 | `relay/`                  | relay                              | 0            | 4                | Donau            |
-| `robotmk/`                | synthetic_monitoring               | 0            | 1                | -                |
+| `robotmk/`                | synthetic_monitoring               | 0            | 1                | Yukon            |
 | `security/`               | security                           | 2            | 0                | Security         |
 | `setup_ui/`               | ui_setup                           | 4            | 0                | Bug              |
-| `site_management/`        | site_management_omd                | 1            | 0                | -                |
+| `site_management/`        | site_management_omd                | 1            | 0                | Yukon            |
 | `telemetry/`              | telemetry                          | 0            | 4                | Nile             |
 | `user_management/`        | user_management_and_authentication | 5            | 1                | Security         |
 | `werks/`                  | cmk_werks                          | 1            | 0                | Bug              |

@@ -19,7 +19,7 @@
     },
     "diagnostics": {
       "component": "diagnostics",
-      "team": null
+      "team": "Yukon"
     },
     "distributed_monitoring": {
       "component": "distributed_monitoring_liveproxyd",
@@ -35,7 +35,7 @@
     },
     "graphing": {
       "component": "graphing_and_metrics",
-      "team": null
+      "team": "Yukon"
     },
     "licensing": {
       "component": "licensing",
@@ -91,7 +91,7 @@
     },
     "robotmk": {
       "component": "synthetic_monitoring",
-      "team": null
+      "team": "Yukon"
     },
     "security": {
       "component": "security",
@@ -103,7 +103,7 @@
     },
     "site_management": {
       "component": "site_management_omd",
-      "team": null
+      "team": "Yukon"
     },
     "telemetry": {
       "component": "telemetry",

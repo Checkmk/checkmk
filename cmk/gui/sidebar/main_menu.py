@@ -40,6 +40,7 @@ from cmk.gui.type_defs import DynamicIcon, DynamicIconName, IconNames, IconSizes
 from cmk.gui.user_sites import activation_sites
 from cmk.gui.userdb.store import load_custom_attr
 from cmk.gui.utils import validate_uuid_str
+from cmk.gui.utils.csrf_token import check_csrf_token
 from cmk.gui.utils.html import HTML
 from cmk.gui.utils.loading_transition import loading_transition
 from cmk.gui.utils.output_funnel import output_funnel
@@ -295,6 +296,7 @@ class MainMenuRenderer:
 
 
 def ajax_message_read(ctx: PageContext) -> None:
+    check_csrf_token()
     response.set_content_type("application/json")
     try:
         message.delete_gui_message(request.get_str_input_mandatory("id"))

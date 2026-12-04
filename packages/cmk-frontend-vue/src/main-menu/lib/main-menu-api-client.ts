@@ -4,6 +4,7 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { Api } from '@/lib/api-client'
+import { cmkFetch } from '@/lib/cmkFetch'
 
 import type { AjaxResponse, UnackIncompWerksResult, UserMessagesResult } from './type-defs'
 
@@ -35,7 +36,16 @@ export class MainMenuApiClient extends Api {
   }
 
   public async markMessageRead(id: string): Promise<void> {
-    await this.get(`sidebar_message_read.py?id=${id}`)
+    const response = await cmkFetch('sidebar_message_read.py', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ id, _csrf_token: global_csrf_token }).toString()
+    })
+    await response.raiseForStatus()
+    const result = await response.response.text()
+    if (result !== 'OK') {
+      throw new Error(`Marking the message ${id} as read failed: ${result}`)
+    }
   }
 
   public async getUnacknowledgedIncompatibleWerks(): Promise<UnackIncompWerksResult> {

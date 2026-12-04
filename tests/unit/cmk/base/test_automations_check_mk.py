@@ -691,14 +691,18 @@ class TestWarnServiceNameConflicts:
     """Unit tests for _warn_service_name_conflicts."""
 
     def _make_entry(
-        self, description: str, check_plugin_name: str, check_source: str = "unchanged"
+        self,
+        description: str,
+        check_plugin_name: str,
+        check_source: str = "unchanged",
+        item: str | None = None,
     ) -> CheckPreviewEntry:
         return CheckPreviewEntry(
             check_source=check_source,
             check_plugin_name=check_plugin_name,
             ruleset_name=None,
             discovery_ruleset_name=None,
-            item=None,
+            item=item,
             old_discovered_parameters={},
             new_discovered_parameters={},
             effective_parameters={},
@@ -805,6 +809,25 @@ class TestWarnServiceNameConflicts:
         warnings = config_warnings.get_configuration(additional_warnings=())
         assert len(warnings) == 1
         assert "Check_MK Agent" in warnings[0]
+
+    def test_warning_is_plain_text(self) -> None:
+        """The warning goes to the console as well as to the GUI, which escapes it (CMK-43495)."""
+        config_warnings.initialize()
+        preview = self._make_preview(
+            [
+                self._make_entry("Disk", "local", "new", item="Disk"),
+                self._make_entry("Disk", "mrpe", "new", item="Disk"),
+            ]
+        )
+
+        check_mk._warn_service_name_conflicts(HostName("my_host"), preview)
+
+        assert config_warnings.get_configuration(additional_warnings=()) == [
+            (
+                "Duplicate service name 'Disk' for host 'my_host'. Only one of the following"
+                " services can be monitored at a time: local (item: 'Disk'), mrpe (item: 'Disk')."
+            )
+        ]
 
 
 _FOREIGN_REPLIES_ONLY = """\

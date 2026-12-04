@@ -31,7 +31,7 @@ from cmk.graphing_engine import (
     Unit,
 )
 from cmk.graphing_engine._data._timeseries import constant_time_series
-from tests._fixtures import _FakeRRDFetchData
+from tests.unit._fixtures import _FakeRRDFetchData
 
 _UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 

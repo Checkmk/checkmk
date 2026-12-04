@@ -42,7 +42,7 @@ from cmk.graphing_engine import (
     VerticalRangeKind,
 )
 from cmk.graphing_engine._evaluation._graph_evaluation import _evaluate_graph, _resolve_series_title
-from tests._fixtures import _data, _FakeRRDFetchData, _fetched, _metric, _time_series, _TR
+from tests.unit._fixtures import _data, _FakeRRDFetchData, _fetched, _metric, _time_series, _TR
 
 _STACKED = AreaLayout(base="previous_area", inverse=False)
 _STACKED_MIRRORED = AreaLayout(base="previous_area", inverse=True)

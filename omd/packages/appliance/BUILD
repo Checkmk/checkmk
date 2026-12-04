@@ -1,4 +1,6 @@
+load("@aspect_rules_py//py:defs.bzl", "py_pytest_main", "py_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@cmk_requirements//:requirements.bzl", "requirement")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
 load("//bazel/rules:pkg.bzl", "pkg_tar")
 
@@ -86,3 +88,20 @@ pkg_files(
         "ultimatemt",
     ]
 ]
+
+py_pytest_main(
+    name = "__test__",
+    deps = [requirement("pytest")],
+)
+
+py_test(
+    name = "unit",
+    size = "small",
+    srcs = ["__test__.py"] + glob(["tests/*.py"]),
+    data = ["post-install"],
+    main = "__test__.py",
+    deps = [
+        ":__test__",
+        requirement("pytest"),
+    ],
+)

@@ -23,6 +23,7 @@ from tests.testlib.common.utils2 import get_cmk_download_credentials
 from tests.testlib.common.version import (
     CMKEdition,
     CMKPackageInfo,
+    CMKVersion,
     edition_from_env,
     package_hash_path,
     TypeCMKEdition,
@@ -425,8 +426,6 @@ class PackageManagerCMA(PackageManagerDEB):
 
 
 def package_info_from_path(package_path: Path) -> CMKPackageInfo:
-    from tests.testlib.common.version import CMKVersion  # ruff: ignore[import-outside-top-level]
-
     if package_path.suffix != ".gz":
         pkg_manager = ABCPackageManager.from_package(package_path)
         edition = pkg_manager.get_edition(package_path)

@@ -474,7 +474,7 @@ def _map_admin_states(
     container: Mapping[str, set[str]],
     descriptions: Mapping[str, str],
     sensor_if_map: Sequence[Sequence[str]],
-) -> Mapping[str, str | None]:
+) -> Mapping[str, list[str | None]]:
     if len(sensor_if_map) == 0:  # fallback if entAliasMapping is not provided
         return _map_admin_states_exact_name(admin_states, descriptions)
 

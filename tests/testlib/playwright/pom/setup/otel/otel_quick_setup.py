@@ -78,8 +78,9 @@ class EditOTelConfiguration(CmkPage):
     """Represent the OpenTelemetry Quick Setup configuration edit page.
 
     Reached via the 'Edit' button on the `OTelQuickSetup` overview (`mode=edit_otel_config`).
-    It renders the bundle component tiles ('OpenTelemetry Collector', 'Dynamic host management')
-    on top of the configuration properties form.
+    It renders the bundle component tiles ('OpenTelemetry Collector', 'Dynamic host management'
+    and, if the configuration has its rule, 'Telemetry services') on top of the configuration
+    properties form.
     """
 
     page_title = "Edit configuration"
@@ -118,6 +119,10 @@ class EditOTelConfiguration(CmkPage):
     @property
     def dynamic_host_management_tile(self) -> Locator:
         return self._tiles.get_by_role("link").filter(has_text="Dynamic host management")
+
+    @property
+    def telemetry_services_tile(self) -> Locator:
+        return self._tiles.get_by_role("link").filter(has_text="Telemetry services")
 
 
 class AddOTelConfiguration(CmkPage):

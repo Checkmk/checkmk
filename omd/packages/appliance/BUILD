@@ -86,6 +86,8 @@ py_library(
     srcs = [
         "webconf_snapin.py",
     ],
+    imports = ["."],
+    visibility = ["//tests/unit/cmk/gui:__pkg__"],
     deps = [
         "//cmk/gui:config",
         "//cmk/gui:core_toolkit",

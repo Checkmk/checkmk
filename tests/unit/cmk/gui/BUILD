@@ -205,6 +205,7 @@ py_cmk_test(
         "//cmk/plugins/checkmk/automations",
         "//cmk/server_side_calls_backend",
         "//cmk/utils",
+        "//omd/packages/appliance:omd_appliance_py",
         "//packages/cmk-ccc:exceptions",
         "//packages/cmk-ccc:site",
         "//packages/cmk-ccc:user",

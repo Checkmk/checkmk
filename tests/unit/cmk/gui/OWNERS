@@ -10,6 +10,8 @@ per-file test_login_unit.py=set noparent
 
 per-file test_valuespec.py=file:/component_owners/ui_setup/OWNERS_DEFINITION
 per-file test_valuespec.py=set noparent
+per-file utils/test_htpasswd.py=file:/component_owners/web_application_framework/OWNERS_DEFINITION
+per-file utils/test_htpasswd.py=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

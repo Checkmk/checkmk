@@ -33,7 +33,7 @@ active_checks = locals().setdefault('active_checks', {})
 active_checks.setdefault('disk_smb', [])
 
 active_checks['disk_smb'] = [
-{'id': '50de4259-dbfd-4232-a037-9c057bab3e3b', 'value': {'share': 'example', 'host': ('define_host', 'example'), 'levels': ('fixed', (85.0, 95.0))}, 'condition': {}, 'options': {'disabled': False}},
+{'id': '50de4259-dbfd-4232-a037-9c057bab3e3b', 'value': {'endpoints': [{'service_name': {'prefix': 'auto', 'name': '$SHARE$'}, 'share': 'example'}], 'standard_settings': {'host': ('define_host', 'example'), 'levels': ('fixed', (85.0, 95.0))}}, 'condition': {}, 'options': {'disabled': False}},
 ] + active_checks['disk_smb']
 
 

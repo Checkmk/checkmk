@@ -10,6 +10,7 @@ from typing import override
 
 from cmk.gui import forms, message
 from cmk.gui.breadcrumb import Breadcrumb, make_simple_page_breadcrumb
+from cmk.gui.exceptions import MKUserError
 from cmk.gui.htmllib.header import make_header
 from cmk.gui.htmllib.html import html
 from cmk.gui.http import request
@@ -245,8 +246,11 @@ class AjaxUserMessageAction(AjaxPage):
 
     @override
     def page(self, ctx: PageContext) -> PageResult:
+        check_csrf_token()
         request_body = json.loads(request.get_ascii_input_mandatory("request"))
         msg_id = request_body.get("msg_id")
+        if not isinstance(msg_id, str) or not msg_id:
+            raise MKUserError("msg_id", _("Missing the ID of the message."))
         match request_body.get("action_type"):
             case "acknowledge":
                 message.acknowledge_gui_message(msg_id)

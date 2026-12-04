@@ -97,7 +97,27 @@
       "component": "security",
       "team": "Security"
     },
-    "setup_ui": {
+    "setup_activation": {
+      "component": "ui_setup",
+      "team": "Bug"
+    },
+    "setup_analyze_configuration": {
+      "component": "ui_setup",
+      "team": "Bug"
+    },
+    "setup_global_settings": {
+      "component": "ui_setup",
+      "team": "Bug"
+    },
+    "setup_hosts": {
+      "component": "ui_setup",
+      "team": "Bug"
+    },
+    "setup_roles": {
+      "component": "ui_setup",
+      "team": "Bug"
+    },
+    "setup_rulesets": {
       "component": "ui_setup",
       "team": "Bug"
     },
@@ -478,8 +498,8 @@
     },
     {
       "path": "tests/system/gui/setup_ui/test_activate_changes_slideout.py",
-      "target": "tests/system/gui/navigation/test_activate_changes_slideout.py",
-      "feature_area": "navigation",
+      "target": "tests/system/gui/setup_activation/test_activate_changes_slideout.py",
+      "feature_area": "setup_activation",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"
@@ -662,24 +682,24 @@
     },
     {
       "path": "tests/system/gui/setup_ui/settings/test_global_settings.py",
-      "target": "tests/system/gui/setup_ui/settings/test_global_settings.py",
-      "feature_area": "setup_ui",
+      "target": "tests/system/gui/setup_global_settings/test_global_settings.py",
+      "feature_area": "setup_global_settings",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"
     },
     {
       "path": "tests/system/gui/setup_ui/test_analyze_configuration.py",
-      "target": "tests/system/gui/setup_ui/test_analyze_configuration.py",
-      "feature_area": "setup_ui",
+      "target": "tests/system/gui/setup_analyze_configuration/test_analyze_configuration.py",
+      "feature_area": "setup_analyze_configuration",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"
     },
     {
       "path": "tests/system/gui/setup_ui/test_hosts.py",
-      "target": "tests/system/gui/setup_ui/test_hosts.py",
-      "feature_area": "setup_ui",
+      "target": "tests/system/gui/setup_hosts/test_hosts.py",
+      "feature_area": "setup_hosts",
       "non_free": false,
       "also_touches": ["ui_monitoring"],
       "status": "split",
@@ -690,8 +710,8 @@
     },
     {
       "path": "tests/system/gui/setup_ui/test_rules.py",
-      "target": "tests/system/gui/setup_ui/test_rules.py",
-      "feature_area": "setup_ui",
+      "target": "tests/system/gui/setup_rulesets/test_rules.py",
+      "feature_area": "setup_rulesets",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"

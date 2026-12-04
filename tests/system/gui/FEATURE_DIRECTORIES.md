@@ -21,7 +21,7 @@ staging step towards `tests/system/<feature>/` (see
   Feature directories are not nested. Below a feature directory there are only
   `nonfree/<edition>/` and helper packages of that feature.
 - Feature directories use the same names as in the other buckets
-  (`singlesite/`, `multisite/`), for example `monitoring_ui/`, `setup_ui/` and
+  (`singlesite/`, `multisite/`), for example `monitoring_ui/`, `navigation/` and
   `otel/`.
 - Each feature directory belongs to one component. Its `OWNERS` file references
   the `component_owners/<component>/OWNERS_DEFINITION` of that component, so the
@@ -63,43 +63,62 @@ completion metrics of all GUI E2E epics can read it:
 - `split`: for a split module, each test that leaves it, with the module it
   moves to. The other tests go to the module's `target`.
 
-| Feature dir               | Component                          | Free modules | Non-free modules | Responsible team |
-| ------------------------- | ---------------------------------- | ------------ | ---------------- | ---------------- |
-| `agent_bakery/`           | agent_bakery_updater               | 1            | 1                | Main             |
-| `ai_features/`            | explain_with_ai                    | 0            | 1                | Loire            |
-| `bi/`                     | business_intelligence              | 1            | 0                | Rogue            |
-| `dashboards/`             | dashboards                         | 6            | 3                | Rubicon          |
-| `diagnostics/`            | diagnostics                        | 1            | 0                | Yukon            |
-| `distributed_monitoring/` | distributed_monitoring_liveproxyd  | 1            | 1                | Nile             |
-| `getting_started/`        | getting_started                    | 1            | 0                | Rogue            |
-| `global_search/`          | global_search                      | 1            | 0                | Rogue            |
-| `graphing/`               | graphing_and_metrics               | 7            | 5                | Yukon            |
-| `licensing/`              | licensing                          | 0            | 3                | Ghost            |
-| `mkp/`                    | mkp_tool                           | 0            | 1                | -                |
-| `monitoring_ui/`          | ui_monitoring                      | 8            | 1                | Rogue            |
-| `navigation/`             | navigation_and_sidebar             | 4            | 0                | Rogue            |
-| `notifications/`          | notifications                      | 2            | 1                | Rogue            |
-| `otel/`                   | opentelemetry_collector            | 0            | 3                | Nile             |
-| `piggyback/`              | piggyback                          | 1            | 0                | Nile             |
-| `plugins_aws/`            | plugins_aws                        | 2            | 0                | Ada              |
-| `plugins_azure/`          | plugins_azure                      | 1            | 0                | Ada              |
-| `plugins_gcp/`            | plugins_gcp                        | 1            | 0                | Ada              |
-| `product_usage/`          | product_usage_analytics            | 1            | 0                | Ghost            |
-| `quick_setup/`            | quick_setup                        | 0            | 0                | Rubicon          |
-| `relay/`                  | relay                              | 0            | 4                | Donau            |
-| `robotmk/`                | synthetic_monitoring               | 0            | 1                | Yukon            |
-| `security/`               | security                           | 2            | 0                | Security         |
-| `setup_ui/`               | ui_setup                           | 4            | 0                | Bug              |
-| `site_management/`        | site_management_omd                | 1            | 0                | Yukon            |
-| `telemetry/`              | telemetry                          | 0            | 4                | Nile             |
-| `user_management/`        | user_management_and_authentication | 5            | 1                | Security         |
-| `werks/`                  | cmk_werks                          | 1            | 0                | Bug              |
+| Feature dir                    | Component                          | Free modules | Non-free modules | Responsible team |
+| ------------------------------ | ---------------------------------- | ------------ | ---------------- | ---------------- |
+| `agent_bakery/`                | agent_bakery_updater               | 1            | 1                | Main             |
+| `ai_features/`                 | explain_with_ai                    | 0            | 1                | Loire            |
+| `bi/`                          | business_intelligence              | 1            | 0                | Rogue            |
+| `dashboards/`                  | dashboards                         | 6            | 3                | Rubicon          |
+| `diagnostics/`                 | diagnostics                        | 1            | 0                | Yukon            |
+| `distributed_monitoring/`      | distributed_monitoring_liveproxyd  | 1            | 1                | Nile             |
+| `getting_started/`             | getting_started                    | 1            | 0                | Rogue            |
+| `global_search/`               | global_search                      | 1            | 0                | Rogue            |
+| `graphing/`                    | graphing_and_metrics               | 7            | 5                | Yukon            |
+| `licensing/`                   | licensing                          | 0            | 3                | Ghost            |
+| `mkp/`                         | mkp_tool                           | 0            | 1                | -                |
+| `monitoring_ui/`               | ui_monitoring                      | 8            | 1                | Rogue            |
+| `navigation/`                  | navigation_and_sidebar             | 3            | 0                | Rogue            |
+| `notifications/`               | notifications                      | 2            | 1                | Rogue            |
+| `otel/`                        | opentelemetry_collector            | 0            | 3                | Nile             |
+| `piggyback/`                   | piggyback                          | 1            | 0                | Nile             |
+| `plugins_aws/`                 | plugins_aws                        | 2            | 0                | Ada              |
+| `plugins_azure/`               | plugins_azure                      | 1            | 0                | Ada              |
+| `plugins_gcp/`                 | plugins_gcp                        | 1            | 0                | Ada              |
+| `product_usage/`               | product_usage_analytics            | 1            | 0                | Ghost            |
+| `quick_setup/`                 | quick_setup                        | 0            | 0                | Rubicon          |
+| `relay/`                       | relay                              | 0            | 4                | Donau            |
+| `robotmk/`                     | synthetic_monitoring               | 0            | 1                | Yukon            |
+| `security/`                    | security                           | 2            | 0                | Security         |
+| `setup_activation/`            | ui_setup                           | 1            | 0                | Bug              |
+| `setup_analyze_configuration/` | ui_setup                           | 1            | 0                | Bug              |
+| `setup_global_settings/`       | ui_setup                           | 1            | 0                | Bug              |
+| `setup_hosts/`                 | ui_setup                           | 1            | 0                | Bug              |
+| `setup_roles/`                 | ui_setup                           | 0            | 0                | Bug              |
+| `setup_rulesets/`              | ui_setup                           | 1            | 0                | Bug              |
+| `site_management/`             | site_management_omd                | 1            | 0                | Yukon            |
+| `telemetry/`                   | telemetry                          | 0            | 4                | Nile             |
+| `user_management/`             | user_management_and_authentication | 5            | 1                | Security         |
+| `werks/`                       | cmk_werks                          | 1            | 0                | Bug              |
+
+UI Setup is not one feature but the platform that other features build on.
+Its tests are split into the platform features that Compass names for
+`ui_setup`: host and folder management (`setup_hosts/`), ruleset handling
+(`setup_rulesets/`), the global settings framework
+(`setup_global_settings/`), change activation (`setup_activation/`), and
+roles and permission management (`setup_roles/`). Each smaller concern of
+`ui_setup` gets its own directory named after it, so far
+`setup_analyze_configuration/`. All of them belong to `ui_setup`. A test of a
+feature that only uses one of these platforms goes to the directory of that
+feature, not to one of these directories. For example, the piggyback hub
+settings go to `piggyback/`, and the telemetry metrics permission goes to
+`telemetry/`.
 
 `quick_setup/` stays for the tests of the quick setup framework itself; its
 AWS, Azure and GCP tests move to their plugin directories.
-`distributed_monitoring/`, `piggyback/` and the three `plugins_*/` directories
-do not exist yet; each is created with its `OWNERS` file when its first module
-moves in.
+`distributed_monitoring/`, `piggyback/`, the three `plugins_*/` directories
+and the `setup_*/` directories do not exist yet; each is created with its
+`OWNERS` file when its first module moves in. `setup_ui/` goes away once its
+modules have moved.
 
 ## Alignment with the QA mapping (CMK-32394)
 
@@ -114,17 +133,18 @@ the tests that span many components. This mapping serves both tickets:
 - **Tests spanning several components.** Each test goes to the component whose
   page it drives and checks:
   - `test_hosts`: the reschedule and host label filter tests check monitoring
-    views and go to `monitoring_ui/`; the other seven stay in `setup_ui/`.
+    views and go to `monitoring_ui/`; the other seven go to `setup_hosts/`.
   - `test_services`: the eight graph tests go to `graphing/`; only the
     reschedule test stays in `monitoring_ui/`.
   - `test_data_backend_graph_source`: the graph designer test goes to
     `graphing/`; the custom service test stays in `telemetry/`.
   - `test_rules` is not split. Its predictive levels tests fill in the levels
     form of the rule editor and check the rule table, they show no graph. All
-    of it stays in `setup_ui/`.
+    of it goes to `setup_rulesets/`.
 
-  `test_activate_changes_slideout` goes to navigation only, as it validates
-  the slideout.
+  `test_activate_changes_slideout` goes to `setup_activation/`: its tests
+  activate single, bulk and distributed changes, so they check change
+  activation rather than the navigation.
 
 - **Plugin quick setups.** The AWS, Azure and GCP quick setup tests belong to
   their plugin components (`plugins_aws/`, `plugins_azure/`, `plugins_gcp/`),
@@ -144,10 +164,10 @@ the tests that span many components. This mapping serves both tickets:
 2. **Uncertain placements.** The placements that were open are agreed as
    proposed: signature keys → agent_bakery, backup → site_management,
    piggyback hub settings → piggyback, telemetry alerts, custom services and
-   the metrics permission → telemetry,
-   data-backend graph source → graphing, activate-changes slideout →
-   navigation. The user menu stays in navigation, as the menu is part of the
-   navigation.
+   the metrics permission → telemetry, data-backend graph source → graphing.
+   The activate-changes slideout first went to navigation; with the split of
+   UI Setup it goes to change activation (`setup_activation/`). The user menu
+   stays in navigation, as the menu is part of the navigation.
 3. **Small directories.** Every component keeps its own directory, also with a
    single module. A small directory shows the component owners where test
    coverage may be missing.
@@ -178,5 +198,6 @@ the tests that span many components. This mapping serves both tickets:
   fixtures (for example `created_host`, `service_graphs`,
   `combined_graphs_page`) with the tests that use them.
 - `test_piggyback_hub_conf` uses the `backed_up_settings` fixture and the
-  `settings_files` helpers of `setup_ui/settings/`. Moving it to `piggyback/`
+  `settings_files` helpers of the global settings tests, which move to
+  `setup_global_settings/`. Moving it to `piggyback/`
   means sharing them first.

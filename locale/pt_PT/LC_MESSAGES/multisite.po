@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Checkmk user interface translation 0.1\n"
 "Report-Msgid-Bugs-To: martin.hirschvogel@checkmk.com\n"
 "POT-Creation-Date: 2011-05-13 09:42+0200\n"
-"PO-Revision-Date: 2026-12-02 18:38+0000\n"
+"PO-Revision-Date: 2026-12-04 15:22+0000\n"
 "Language-Team: Portuguese (Portugal) <https://translate.checkmk.com/projects/"
 "checkmk/stable/pt_PT/>\n"
 "Language: pt_PT\n"
@@ -1064,6 +1064,9 @@ msgstr "(sem relatório)"
 msgid "(no title)"
 msgstr "(sem título)"
 
+msgid "(no winperf section is generated)"
+msgstr ""
+
 msgid "(none)"
 msgstr "(nenhuma)"
 
@@ -1560,11 +1563,12 @@ msgid ""
 "to Checkmk's central telemetry collector, so we can understand how the "
 "assistant is used and improve it.<br><br>We collect: which AI provider and "
 "model the assistant uses, which of its actions and tools are used, how long "
-"they take and whether they fail, the tokens used per question, and the "
-"Checkmk version and edition.<br><br>We do not collect: your site name, host "
-"names, the assistant instructions, or the content of your prompts and the "
-"assistant's answers.<br><br>For the full list of fields, see "
-"LINK_PLACEHOLDER."
+"they take and whether they fail, the tokens used per question, the Checkmk "
+"version and edition, pseudonymous IDs of your site and its users, and your "
+"site's ID from product usage analytics, if it has one.<br><br>We do not "
+"collect: your site name, host names, the assistant instructions, or the "
+"content of your prompts and the assistant's answers.<br><br>For the full "
+"list of fields, see LINK_PLACEHOLDER."
 msgstr ""
 
 msgid ""
@@ -17661,6 +17665,10 @@ msgstr ""
 "Contra-taxas de parâmetros DNS para aparelhos de balanceamento de carga "
 "Citrix Netscaler"
 
+#, fuzzy
+msgid "Counter-object handling"
+msgstr "Nome ou número do contra-objecto"
+
 msgid "Counter-object name or number"
 msgstr "Nome ou número do contra-objecto"
 
@@ -21863,6 +21871,10 @@ msgstr "Desativar notificações de serviço"
 
 msgid "Disable the login timeout"
 msgstr "Desativar o timeout de login"
+
+#, fuzzy
+msgid "Disable this counter-object"
+msgstr "Desabilitar este teste"
 
 msgid "Disable this package"
 msgstr "Desactivar este pacote"
@@ -55825,6 +55837,10 @@ msgstr "Modo de Implementação do Processador"
 msgid "Processor max. capacity"
 msgstr "Processador Max. Capacidade"
 
+#, fuzzy
+msgid "Produce winperf section"
+msgstr "Seleção de Pasta"
+
 msgid "Product"
 msgstr "Produto"
 
@@ -70512,6 +70528,15 @@ msgstr ""
 "casos."
 
 msgid ""
+"The agent excludes the specified performance counter object from data "
+"collection and does not send its corresponding agent section.<br><br>Use "
+"this option to disable one of the performance counter objects collected by "
+"default: <tt>234</tt> (phydisk), <tt>510</tt> (if), or <tt>238</tt> "
+"(processor).<br><br>Specify the counter object name or number exactly as it "
+"appears in the agent configuration. Otherwise, the entry will have no effect."
+msgstr ""
+
+msgid ""
 "The agent installation path configuration now simplifies to one single "
 "directory, which can be configured with the new <i>Customize agent package</"
 "i> rule set.<br>When configuring <i>Customize agent package</i>, matching "
@@ -70869,6 +70894,9 @@ msgstr ""
 
 msgid ""
 "The certificate is verified against the CAs trusted by the monitored host."
+msgstr ""
+
+msgid "The change log for Checkmk Cloud is published on the Werks page:"
 msgstr ""
 
 #, python-format
@@ -97377,8 +97405,19 @@ msgid "The time span cannot be negative."
 msgstr "A fonte de dados de uma visão não pode ser alterada."
 
 #, fuzzy
+msgid "Dashboard not cloned"
+msgstr "Elemento de tablier"
+
+#, fuzzy
+msgid "Dashboard cloned as responsive"
+msgstr "Elemento de tablier"
+
+#, fuzzy
 msgid "Dashboard cloned."
 msgstr "Elemento de tablier"
+
+msgid "Review the layout and adjust any shifted or resized widgets if needed."
+msgstr ""
 
 #, fuzzy
 msgid "Review applied filters."
@@ -97549,6 +97588,10 @@ msgstr "Propriedades do painel de controlo"
 
 #, fuzzy
 msgid "Clone dashboard"
+msgstr "Clonar o painel de controlo incorporado"
+
+#, fuzzy
+msgid "Clone as responsive dashboard"
 msgstr "Clonar o painel de controlo incorporado"
 
 #, fuzzy
@@ -97874,14 +97917,14 @@ msgstr "Use aqui apenas letras minúsculas, dígitos e sublinhados."
 msgid "This Unique ID is already in use. Please choose another one."
 msgstr "Esta identificação já está em uso. Por favor, escolha outro."
 
-#, fuzzy
-msgid "Dashboard layout"
-msgstr "Elemento de tablier"
-
 msgid ""
 "You can choose between a fixed layout or a responsive, scrollable grid "
 "layout. By default, the responsive grid layout is selected."
 msgstr ""
+
+#, fuzzy
+msgid "Dashboard layout"
+msgstr "Elemento de tablier"
 
 #, fuzzy
 msgid "Responsive"
@@ -98478,6 +98521,16 @@ msgstr "Clonar gráfico personalizado"
 msgid "Select a custom graph"
 msgstr "Clonar gráfico personalizado"
 
+msgid ""
+"You can choose between a fixed layout or a responsive, scrollable grid "
+"layout."
+msgstr ""
+
+msgid ""
+"Widget positions and sizes may shift when converting to responsive. Review "
+"after cloning."
+msgstr ""
+
 #, fuzzy
 msgid "Enter description"
 msgstr "Descrição do uso"
@@ -98983,6 +99036,10 @@ msgstr "Editar propriedades"
 #, fuzzy
 msgid "Add widget to dashboard"
 msgstr "Ligação ao tablier"
+
+msgid ""
+"The current layout could not be measured. Reload the page and try again."
+msgstr ""
 
 #, fuzzy
 msgid "Saving"

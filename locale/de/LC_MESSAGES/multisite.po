@@ -1076,6 +1076,9 @@ msgstr "(kein Bericht)"
 msgid "(no title)"
 msgstr "(kein Titel)"
 
+msgid "(no winperf section is generated)"
+msgstr ""
+
 msgid "(none)"
 msgstr "(keine)"
 
@@ -1568,11 +1571,12 @@ msgid ""
 "to Checkmk's central telemetry collector, so we can understand how the "
 "assistant is used and improve it.<br><br>We collect: which AI provider and "
 "model the assistant uses, which of its actions and tools are used, how long "
-"they take and whether they fail, the tokens used per question, and the "
-"Checkmk version and edition.<br><br>We do not collect: your site name, host "
-"names, the assistant instructions, or the content of your prompts and the "
-"assistant's answers.<br><br>For the full list of fields, see "
-"LINK_PLACEHOLDER."
+"they take and whether they fail, the tokens used per question, the Checkmk "
+"version and edition, pseudonymous IDs of your site and its users, and your "
+"site's ID from product usage analytics, if it has one.<br><br>We do not "
+"collect: your site name, host names, the assistant instructions, or the "
+"content of your prompts and the assistant's answers.<br><br>For the full "
+"list of fields, see LINK_PLACEHOLDER."
 msgstr ""
 
 msgid ""
@@ -17179,6 +17183,10 @@ msgid ""
 msgstr ""
 "Zählerraten der DNS-Parameter für Citrix Netscaler Load Balancer Appliances"
 
+#, fuzzy
+msgid "Counter-object handling"
+msgstr "Zählerobjektname oder -nummer"
+
 msgid "Counter-object name or number"
 msgstr "Zählerobjektname oder -nummer"
 
@@ -21201,6 +21209,10 @@ msgstr "Schalte Service-Benachrichtigungen ab"
 
 msgid "Disable the login timeout"
 msgstr "Login-Timeout deaktivieren"
+
+#, fuzzy
+msgid "Disable this counter-object"
+msgstr "Diesen Test deaktiveren"
 
 msgid "Disable this package"
 msgstr "Dieses Paket deaktivieren"
@@ -53631,6 +53643,10 @@ msgstr "Prozessor-Implementierungsmodus"
 msgid "Processor max. capacity"
 msgstr "Prozessor max. Kapazität"
 
+#, fuzzy
+msgid "Produce winperf section"
+msgstr "Ordnerauswahl"
+
 msgid "Product"
 msgstr "Produkt"
 
@@ -67912,6 +67928,15 @@ msgstr ""
 "unverschlüsselte Daten über das Netzwerk gesendet werden."
 
 msgid ""
+"The agent excludes the specified performance counter object from data "
+"collection and does not send its corresponding agent section.<br><br>Use "
+"this option to disable one of the performance counter objects collected by "
+"default: <tt>234</tt> (phydisk), <tt>510</tt> (if), or <tt>238</tt> "
+"(processor).<br><br>Specify the counter object name or number exactly as it "
+"appears in the agent configuration. Otherwise, the entry will have no effect."
+msgstr ""
+
+msgid ""
 "The agent installation path configuration now simplifies to one single "
 "directory, which can be configured with the new <i>Customize agent package</"
 "i> rule set.<br>When configuring <i>Customize agent package</i>, matching "
@@ -68290,6 +68315,9 @@ msgstr ""
 
 msgid ""
 "The certificate is verified against the CAs trusted by the monitored host."
+msgstr ""
+
+msgid "The change log for Checkmk Cloud is published on the Werks page:"
 msgstr ""
 
 #, python-format
@@ -94322,8 +94350,19 @@ msgstr "Millisekunden"
 msgid "The time span cannot be negative."
 msgstr "Die Zeitspanne darf nicht negativ sein."
 
+#, fuzzy
+msgid "Dashboard not cloned"
+msgstr "Dashboard wurde geklont."
+
+#, fuzzy
+msgid "Dashboard cloned as responsive"
+msgstr "Dashboard wurde geklont."
+
 msgid "Dashboard cloned."
 msgstr "Dashboard wurde geklont."
+
+msgid "Review the layout and adjust any shifted or resized widgets if needed."
+msgstr ""
 
 msgid "Review applied filters."
 msgstr "Angewendete Filter prüfen."
@@ -94483,6 +94522,10 @@ msgid "Dashboard settings"
 msgstr "Dashboard-Einstellungen"
 
 msgid "Clone dashboard"
+msgstr "Dashboard klonen"
+
+#, fuzzy
+msgid "Clone as responsive dashboard"
 msgstr "Dashboard klonen"
 
 msgid "Dashboard user guide"
@@ -94750,9 +94793,6 @@ msgid "This Unique ID is already in use. Please choose another one."
 msgstr ""
 "Diese eindeutige ID wird bereits verwendet. Bitte wählen Sie eine andere."
 
-msgid "Dashboard layout"
-msgstr "Dashboard-Layout"
-
 msgid ""
 "You can choose between a fixed layout or a responsive, scrollable grid "
 "layout. By default, the responsive grid layout is selected."
@@ -94760,6 +94800,9 @@ msgstr ""
 "Sie können zwischen einem festen Layout und einem responsiven, scrollbaren "
 "Rasterlayout wählen. Standardmäßig ist das responsive Rasterlayout "
 "ausgewählt."
+
+msgid "Dashboard layout"
+msgstr "Dashboard-Layout"
 
 msgid "Responsive"
 msgstr "Responsiv"
@@ -95313,6 +95356,20 @@ msgstr "Es muss ein benutzerdefinierter Graph ausgewählt werden"
 msgid "Select a custom graph"
 msgstr "Einen benutzerdefinierten Graph auswählen"
 
+#, fuzzy
+msgid ""
+"You can choose between a fixed layout or a responsive, scrollable grid "
+"layout."
+msgstr ""
+"Sie können zwischen einem festen Layout und einem responsiven, scrollbaren "
+"Rasterlayout wählen. Standardmäßig ist das responsive Rasterlayout "
+"ausgewählt."
+
+msgid ""
+"Widget positions and sizes may shift when converting to responsive. Review "
+"after cloning."
+msgstr ""
+
 msgid "Enter description"
 msgstr "Beschreibung eingeben"
 
@@ -95758,6 +95815,10 @@ msgstr "Widget-Eigenschaften bearbeiten"
 
 msgid "Add widget to dashboard"
 msgstr "Widget zum Dashboard hinzufügen"
+
+msgid ""
+"The current layout could not be measured. Reload the page and try again."
+msgstr ""
 
 msgid "Saving"
 msgstr "Wird gespeichert"

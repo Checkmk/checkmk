@@ -1055,6 +1055,9 @@ msgstr "(レポートなし)"
 msgid "(no title)"
 msgstr "(タイトルなし)"
 
+msgid "(no winperf section is generated)"
+msgstr ""
+
 msgid "(none)"
 msgstr "(無し)"
 
@@ -1531,11 +1534,12 @@ msgid ""
 "to Checkmk's central telemetry collector, so we can understand how the "
 "assistant is used and improve it.<br><br>We collect: which AI provider and "
 "model the assistant uses, which of its actions and tools are used, how long "
-"they take and whether they fail, the tokens used per question, and the "
-"Checkmk version and edition.<br><br>We do not collect: your site name, host "
-"names, the assistant instructions, or the content of your prompts and the "
-"assistant's answers.<br><br>For the full list of fields, see "
-"LINK_PLACEHOLDER."
+"they take and whether they fail, the tokens used per question, the Checkmk "
+"version and edition, pseudonymous IDs of your site and its users, and your "
+"site's ID from product usage analytics, if it has one.<br><br>We do not "
+"collect: your site name, host names, the assistant instructions, or the "
+"content of your prompts and the assistant's answers.<br><br>For the full "
+"list of fields, see LINK_PLACEHOLDER."
 msgstr ""
 "<b>実験的機能。</b> この機能を有効にすると、CheckmkはMCPリクエストの使用状況"
 "を収集し、Checkmkの中央Telemetryコレクターに転送します。これにより、MCPサー"
@@ -16667,6 +16671,10 @@ msgid ""
 msgstr ""
 "Citrix NetscalerLoadbalancerアプライアンスのDNSパラメーターのカウンターレート"
 
+#, fuzzy
+msgid "Counter-object handling"
+msgstr "カウンターオブジェクトの名前または番号"
+
 msgid "Counter-object name or number"
 msgstr "カウンターオブジェクトの名前または番号"
 
@@ -20645,6 +20653,10 @@ msgstr "サービス通知を無効にする"
 
 msgid "Disable the login timeout"
 msgstr "ログインタイムアウトを無効にする"
+
+#, fuzzy
+msgid "Disable this counter-object"
+msgstr "このテストを無効にする"
 
 msgid "Disable this package"
 msgstr "このパッケージを無効にする"
@@ -52668,6 +52680,10 @@ msgstr "プロセッサ実装モード"
 msgid "Processor max. capacity"
 msgstr "プロセッサー最大容量"
 
+#, fuzzy
+msgid "Produce winperf section"
+msgstr "フォルダの選択"
+
 msgid "Product"
 msgstr "製品"
 
@@ -66735,6 +66751,15 @@ msgstr ""
 "ん。"
 
 msgid ""
+"The agent excludes the specified performance counter object from data "
+"collection and does not send its corresponding agent section.<br><br>Use "
+"this option to disable one of the performance counter objects collected by "
+"default: <tt>234</tt> (phydisk), <tt>510</tt> (if), or <tt>238</tt> "
+"(processor).<br><br>Specify the counter object name or number exactly as it "
+"appears in the agent configuration. Otherwise, the entry will have no effect."
+msgstr ""
+
+msgid ""
 "The agent installation path configuration now simplifies to one single "
 "directory, which can be configured with the new <i>Customize agent package</"
 "i> rule set.<br>When configuring <i>Customize agent package</i>, matching "
@@ -67101,6 +67126,9 @@ msgstr ""
 msgid ""
 "The certificate is verified against the CAs trusted by the monitored host."
 msgstr "証明書は、監視対象のホストが信頼するCAに対して検証されます。"
+
+msgid "The change log for Checkmk Cloud is published on the Werks page:"
+msgstr ""
 
 #, python-format
 msgid "The character <tt>%s</tt> is not allowed here."
@@ -92385,8 +92413,19 @@ msgstr "秒"
 msgid "The time span cannot be negative."
 msgstr "ビューのデータソースは変更できません。"
 
+#, fuzzy
+msgid "Dashboard not cloned"
+msgstr "ダッシュボードが複製されました。"
+
+#, fuzzy
+msgid "Dashboard cloned as responsive"
+msgstr "ダッシュボードが複製されました。"
+
 msgid "Dashboard cloned."
 msgstr "ダッシュボードが複製されました。"
+
+msgid "Review the layout and adjust any shifted or resized widgets if needed."
+msgstr ""
 
 msgid "Review applied filters."
 msgstr "適用されているフィルターを確認してください。"
@@ -92568,6 +92607,10 @@ msgstr "ダッシュボードのプロパティ"
 
 #, fuzzy
 msgid "Clone dashboard"
+msgstr "組み込みダッシュボードを複製する"
+
+#, fuzzy
+msgid "Clone as responsive dashboard"
 msgstr "組み込みダッシュボードを複製する"
 
 #, fuzzy
@@ -92878,16 +92921,16 @@ msgstr "ここでは、小文字、数字、およびアンダースコアのみ
 msgid "This Unique ID is already in use. Please choose another one."
 msgstr "このIDはすでに使用されています。別のものを選択してください。"
 
-#, fuzzy
-msgid "Dashboard layout"
-msgstr "ダッシュボード要素"
-
 msgid ""
 "You can choose between a fixed layout or a responsive, scrollable grid "
 "layout. By default, the responsive grid layout is selected."
 msgstr ""
 "固定レイアウトとレスポンシブなスクロール可能なグリッドレイアウトから選択でき"
 "ます。デフォルトではレスポンシブグリッドレイアウトが選択されています。"
+
+#, fuzzy
+msgid "Dashboard layout"
+msgstr "ダッシュボード要素"
 
 #, fuzzy
 msgid "Responsive"
@@ -93512,6 +93555,19 @@ msgid "Select a custom graph"
 msgstr "カスタムグラフのクローンを作成する"
 
 #, fuzzy
+msgid ""
+"You can choose between a fixed layout or a responsive, scrollable grid "
+"layout."
+msgstr ""
+"固定レイアウトとレスポンシブなスクロール可能なグリッドレイアウトから選択でき"
+"ます。デフォルトではレスポンシブグリッドレイアウトが選択されています。"
+
+msgid ""
+"Widget positions and sizes may shift when converting to responsive. Review "
+"after cloning."
+msgstr ""
+
+#, fuzzy
 msgid "Enter description"
 msgstr "説明を使用する"
 
@@ -94013,6 +94069,10 @@ msgstr "プロパティを編集する"
 #, fuzzy
 msgid "Add widget to dashboard"
 msgstr "ダッシュボードに追加"
+
+msgid ""
+"The current layout could not be measured. Reload the page and try again."
+msgstr ""
 
 #, fuzzy
 msgid "Saving"

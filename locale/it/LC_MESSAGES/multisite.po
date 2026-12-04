@@ -1070,6 +1070,9 @@ msgstr "(nessun rapporto)"
 msgid "(no title)"
 msgstr "(nessun titolo)"
 
+msgid "(no winperf section is generated)"
+msgstr ""
+
 msgid "(none)"
 msgstr "(nessuno)"
 
@@ -1555,11 +1558,12 @@ msgid ""
 "to Checkmk's central telemetry collector, so we can understand how the "
 "assistant is used and improve it.<br><br>We collect: which AI provider and "
 "model the assistant uses, which of its actions and tools are used, how long "
-"they take and whether they fail, the tokens used per question, and the "
-"Checkmk version and edition.<br><br>We do not collect: your site name, host "
-"names, the assistant instructions, or the content of your prompts and the "
-"assistant's answers.<br><br>For the full list of fields, see "
-"LINK_PLACEHOLDER."
+"they take and whether they fail, the tokens used per question, the Checkmk "
+"version and edition, pseudonymous IDs of your site and its users, and your "
+"site's ID from product usage analytics, if it has one.<br><br>We do not "
+"collect: your site name, host names, the assistant instructions, or the "
+"content of your prompts and the assistant's answers.<br><br>For the full "
+"list of fields, see LINK_PLACEHOLDER."
 msgstr ""
 
 msgid ""
@@ -17461,6 +17465,10 @@ msgid ""
 msgstr ""
 "Contatori di parametri DNS per Citrix Netscaler Loadbalancer Appliances"
 
+#, fuzzy
+msgid "Counter-object handling"
+msgstr "Nome o numero del contro-oggetto"
+
 msgid "Counter-object name or number"
 msgstr "Nome o numero del contro-oggetto"
 
@@ -21659,6 +21667,10 @@ msgstr "Disattivare le notifiche di servizio"
 
 msgid "Disable the login timeout"
 msgstr "Disattivare il timeout di login"
+
+#, fuzzy
+msgid "Disable this counter-object"
+msgstr "Disattivare questo test"
 
 msgid "Disable this package"
 msgstr "Disattivare questo pacchetto"
@@ -55593,6 +55605,10 @@ msgstr "Modalità di implementazione del processore"
 msgid "Processor max. capacity"
 msgstr "Processore Max. Capacità"
 
+#, fuzzy
+msgid "Produce winperf section"
+msgstr "Selezione della cartella"
+
 msgid "Product"
 msgstr "Prodotto"
 
@@ -70247,6 +70263,15 @@ msgstr ""
 "attraverso la rete."
 
 msgid ""
+"The agent excludes the specified performance counter object from data "
+"collection and does not send its corresponding agent section.<br><br>Use "
+"this option to disable one of the performance counter objects collected by "
+"default: <tt>234</tt> (phydisk), <tt>510</tt> (if), or <tt>238</tt> "
+"(processor).<br><br>Specify the counter object name or number exactly as it "
+"appears in the agent configuration. Otherwise, the entry will have no effect."
+msgstr ""
+
+msgid ""
 "The agent installation path configuration now simplifies to one single "
 "directory, which can be configured with the new <i>Customize agent package</"
 "i> rule set.<br>When configuring <i>Customize agent package</i>, matching "
@@ -70600,6 +70625,9 @@ msgstr ""
 
 msgid ""
 "The certificate is verified against the CAs trusted by the monitored host."
+msgstr ""
+
+msgid "The change log for Checkmk Cloud is published on the Werks page:"
 msgstr ""
 
 #, python-format
@@ -97236,8 +97264,19 @@ msgid "The time span cannot be negative."
 msgstr "Il datasource di una vista non può essere cambiato."
 
 #, fuzzy
+msgid "Dashboard not cloned"
+msgstr "Elemento del cruscotto"
+
+#, fuzzy
+msgid "Dashboard cloned as responsive"
+msgstr "Elemento del cruscotto"
+
+#, fuzzy
 msgid "Dashboard cloned."
 msgstr "Elemento del cruscotto"
+
+msgid "Review the layout and adjust any shifted or resized widgets if needed."
+msgstr ""
 
 #, fuzzy
 msgid "Review applied filters."
@@ -97408,6 +97447,10 @@ msgstr "Proprietà del cruscotto"
 
 #, fuzzy
 msgid "Clone dashboard"
+msgstr "Clonare il cruscotto integrato"
+
+#, fuzzy
+msgid "Clone as responsive dashboard"
 msgstr "Clonare il cruscotto integrato"
 
 #, fuzzy
@@ -97732,14 +97775,14 @@ msgstr "Usa solo lettere minuscole, cifre e caratteri di sottolineatura qui."
 msgid "This Unique ID is already in use. Please choose another one."
 msgstr "Questo ID è già in uso. Per favore, sceglietene un altro."
 
-#, fuzzy
-msgid "Dashboard layout"
-msgstr "Elemento del cruscotto"
-
 msgid ""
 "You can choose between a fixed layout or a responsive, scrollable grid "
 "layout. By default, the responsive grid layout is selected."
 msgstr ""
+
+#, fuzzy
+msgid "Dashboard layout"
+msgstr "Elemento del cruscotto"
 
 #, fuzzy
 msgid "Responsive"
@@ -98337,6 +98380,16 @@ msgstr "Clonare un grafico personalizzato"
 msgid "Select a custom graph"
 msgstr "Clonare un grafico personalizzato"
 
+msgid ""
+"You can choose between a fixed layout or a responsive, scrollable grid "
+"layout."
+msgstr ""
+
+msgid ""
+"Widget positions and sizes may shift when converting to responsive. Review "
+"after cloning."
+msgstr ""
+
 #, fuzzy
 msgid "Enter description"
 msgstr "Descrizione dell'uso"
@@ -98840,6 +98893,10 @@ msgstr "Modifica delle proprietà"
 #, fuzzy
 msgid "Add widget to dashboard"
 msgstr "Aggiungi al cruscotto"
+
+msgid ""
+"The current layout could not be measured. Reload the page and try again."
+msgstr ""
 
 #, fuzzy
 msgid "Saving"

@@ -1070,6 +1070,9 @@ msgstr "(nici un raport)"
 msgid "(no title)"
 msgstr "(fără titlu)"
 
+msgid "(no winperf section is generated)"
+msgstr ""
+
 msgid "(none)"
 msgstr "(nimic)"
 
@@ -1571,11 +1574,12 @@ msgid ""
 "to Checkmk's central telemetry collector, so we can understand how the "
 "assistant is used and improve it.<br><br>We collect: which AI provider and "
 "model the assistant uses, which of its actions and tools are used, how long "
-"they take and whether they fail, the tokens used per question, and the "
-"Checkmk version and edition.<br><br>We do not collect: your site name, host "
-"names, the assistant instructions, or the content of your prompts and the "
-"assistant's answers.<br><br>For the full list of fields, see "
-"LINK_PLACEHOLDER."
+"they take and whether they fail, the tokens used per question, the Checkmk "
+"version and edition, pseudonymous IDs of your site and its users, and your "
+"site's ID from product usage analytics, if it has one.<br><br>We do not "
+"collect: your site name, host names, the assistant instructions, or the "
+"content of your prompts and the assistant's answers.<br><br>For the full "
+"list of fields, see LINK_PLACEHOLDER."
 msgstr ""
 
 msgid ""
@@ -17697,6 +17701,10 @@ msgstr ""
 "Ratele de contorizare a parametrilor DNS pentru dispozitivele Citrix "
 "Netscaler Loadbalancer Appliances"
 
+#, fuzzy
+msgid "Counter-object handling"
+msgstr "Denumirea sau numărul obiectului de contorizare"
+
 msgid "Counter-object name or number"
 msgstr "Denumirea sau numărul obiectului de contorizare"
 
@@ -21915,6 +21923,10 @@ msgstr "Dezactivarea notificărilor de serviciu"
 
 msgid "Disable the login timeout"
 msgstr "Dezactivați expirarea timpului de conectare"
+
+#, fuzzy
+msgid "Disable this counter-object"
+msgstr "Dezactivați acest test"
 
 msgid "Disable this package"
 msgstr "Dezactivați acest pachet"
@@ -55957,6 +55969,10 @@ msgstr "Modul de implementare a procesorului"
 msgid "Processor max. capacity"
 msgstr "Procesor Max. Capacitate"
 
+#, fuzzy
+msgid "Produce winperf section"
+msgstr "Selecție de dosare"
+
 msgid "Product"
 msgstr "Produs"
 
@@ -70721,6 +70737,15 @@ msgstr ""
 "rețea în toate cazurile."
 
 msgid ""
+"The agent excludes the specified performance counter object from data "
+"collection and does not send its corresponding agent section.<br><br>Use "
+"this option to disable one of the performance counter objects collected by "
+"default: <tt>234</tt> (phydisk), <tt>510</tt> (if), or <tt>238</tt> "
+"(processor).<br><br>Specify the counter object name or number exactly as it "
+"appears in the agent configuration. Otherwise, the entry will have no effect."
+msgstr ""
+
+msgid ""
 "The agent installation path configuration now simplifies to one single "
 "directory, which can be configured with the new <i>Customize agent package</"
 "i> rule set.<br>When configuring <i>Customize agent package</i>, matching "
@@ -71081,6 +71106,9 @@ msgstr ""
 
 msgid ""
 "The certificate is verified against the CAs trusted by the monitored host."
+msgstr ""
+
+msgid "The change log for Checkmk Cloud is published on the Werks page:"
 msgstr ""
 
 #, python-format
@@ -97942,8 +97970,19 @@ msgid "The time span cannot be negative."
 msgstr "Sursa de date a unei vizualizări nu poate fi modificată."
 
 #, fuzzy
+msgid "Dashboard not cloned"
+msgstr "Element de tablou de bord"
+
+#, fuzzy
+msgid "Dashboard cloned as responsive"
+msgstr "Element de tablou de bord"
+
+#, fuzzy
 msgid "Dashboard cloned."
 msgstr "Element de tablou de bord"
+
+msgid "Review the layout and adjust any shifted or resized widgets if needed."
+msgstr ""
 
 #, fuzzy
 msgid "Review applied filters."
@@ -98114,6 +98153,10 @@ msgstr "Proprietățile tabloului de bord"
 
 #, fuzzy
 msgid "Clone dashboard"
+msgstr "Clonarea tabloului de bord încorporat"
+
+#, fuzzy
+msgid "Clone as responsive dashboard"
 msgstr "Clonarea tabloului de bord încorporat"
 
 #, fuzzy
@@ -98440,14 +98483,14 @@ msgstr "Folosiți aici numai litere mici, cifre și caractere de subliniere."
 msgid "This Unique ID is already in use. Please choose another one."
 msgstr "Acest ID este deja utilizat. Vă rugăm să alegeți altul."
 
-#, fuzzy
-msgid "Dashboard layout"
-msgstr "Element de tablou de bord"
-
 msgid ""
 "You can choose between a fixed layout or a responsive, scrollable grid "
 "layout. By default, the responsive grid layout is selected."
 msgstr ""
+
+#, fuzzy
+msgid "Dashboard layout"
+msgstr "Element de tablou de bord"
 
 #, fuzzy
 msgid "Responsive"
@@ -99048,6 +99091,16 @@ msgstr "Clonarea graficului personalizat"
 msgid "Select a custom graph"
 msgstr "Clonarea graficului personalizat"
 
+msgid ""
+"You can choose between a fixed layout or a responsive, scrollable grid "
+"layout."
+msgstr ""
+
+msgid ""
+"Widget positions and sizes may shift when converting to responsive. Review "
+"after cloning."
+msgstr ""
+
 #, fuzzy
 msgid "Enter description"
 msgstr "Descrierea utilizării"
@@ -99555,6 +99608,10 @@ msgstr "Editați proprietățile"
 #, fuzzy
 msgid "Add widget to dashboard"
 msgstr "Adăugați la tabloul de bord"
+
+msgid ""
+"The current layout could not be measured. Reload the page and try again."
+msgstr ""
 
 #, fuzzy
 msgid "Saving"

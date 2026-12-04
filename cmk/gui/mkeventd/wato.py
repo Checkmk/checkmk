@@ -222,6 +222,11 @@ from cmk.web.utils.urls import (
     makeuri_contextless_rulespec_group,
 )
 
+# The import is lazy: the MIB compiler adds about 4 MB to every process importing it, and
+# every process loading the GUI imports this module. This way it is only loaded when an
+# uploaded MIB gets compiled.
+lazy from cmk.ec.mib_compiler import MibCompiler  # astrein: disable=module-layers
+
 from ._rulespecs import RulespecLogwatchEC
 from .config_domain import ConfigDomainEventConsole
 from .defines import syslog_facilities, syslog_priorities
@@ -4000,11 +4005,6 @@ class ModeEventConsoleUploadMIBs(ABCEventConsoleMode):
 
 
 def _make_compile_mib() -> CompileMib:
-    # The import is deliberately done here and not at module level: the MIB compiler adds about 4 MB
-    # to every process importing it, and every process loading the GUI imports this module. This way
-    # it is only loaded when an uploaded MIB gets compiled.
-    from cmk.ec.mib_compiler import MibCompiler  # astrein: disable=module-layers  # ruff: ignore[import-outside-top-level]
-
     # upload_mibs() compiles all MIBs of a zip file with it, so the parser is built only once.
     return MibCompiler().compile
 

@@ -51,6 +51,7 @@ from cmk.shared_typing.main_menu import NavItemTopic
 from cmk.shared_typing.sidebar import SidebarConfig
 from cmk.shared_typing.sidebar import SidebarSnapin as SidebarSnapinConfig
 from cmk.web.utils.csrf_token import check_csrf_token
+from cmk.web.utils.escaping import escape_text
 from cmk.web.utils.html import HTML
 
 from . import _snapin
@@ -926,7 +927,7 @@ class AjaxGetAvialableSnapins(AjaxPage):
                     open=True,
                     show_more_active=user.get_show_more_setting("sidebar_snapin_%s" % name),
                     content=get_snapin_content(name),
-                    description=snapin_class.description(),
+                    description=escape_text(snapin_class.description(), escape_links=True),
                 )
             )
             for name, snapin_class in sorted(all_snapins().items())

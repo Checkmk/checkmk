@@ -97,6 +97,31 @@ class QuietSnapin(SidebarSnapin):
         html.write_text_permissive("quiet body")
 
 
+class MarkupSnapin(SidebarSnapin):
+    """A snap-in whose description carries markup, like a published custom sidebar element."""
+
+    text = ""
+
+    @classmethod
+    @override
+    def type_name(cls) -> str:
+        return "markup"
+
+    @classmethod
+    @override
+    def title(cls) -> str:
+        return "Markup"
+
+    @classmethod
+    @override
+    def description(cls) -> str:
+        return cls.text
+
+    @override
+    def show(self, config: Config) -> None:
+        html.write_text_permissive("markup body")
+
+
 class CachedSnapin(SidebarSnapin):
     @classmethod
     @override
@@ -163,7 +188,14 @@ def fixture_permissive_user(
 @pytest.fixture(name="extra_snapins")
 def fixture_extra_snapins() -> Iterator[None]:
     """Registers the local test snap-ins and removes them again, including permissions."""
-    for snapin in (NoisySnapin, QuietSnapin, CachedSnapin, OtherCachedSnapin, VariantCachedSnapin):
+    for snapin in (
+        NoisySnapin,
+        QuietSnapin,
+        MarkupSnapin,
+        CachedSnapin,
+        OtherCachedSnapin,
+        VariantCachedSnapin,
+    ):
         sidebar.snapin_registry.register(snapin)
     try:
         yield
@@ -171,6 +203,7 @@ def fixture_extra_snapins() -> Iterator[None]:
         for snapin in (
             NoisySnapin,
             QuietSnapin,
+            MarkupSnapin,
             CachedSnapin,
             OtherCachedSnapin,
             VariantCachedSnapin,
@@ -826,6 +859,59 @@ def test_available_snapins_preview_a_failing_snapin(
     assert isinstance(available, list)
     noisy = next(entry for entry in available if entry["name"] == "noisy")
     assert "snapinexception" in str(noisy["content"])
+
+
+def _available_description(
+    monkeypatch: pytest.MonkeyPatch, config: Config, description: str
+) -> str:
+    with monkeypatch.context() as m:
+        m.setattr(MarkupSnapin, "text", description)
+        m.setattr("cmk.gui.sidebar.all_snapins", lambda: {"markup": MarkupSnapin})
+        m.setattr(
+            sidebar.UserSidebarConfig,
+            "_user_config",
+            lambda self: {"fold": False, "snapins": []},  # noqa: ARG005
+        )
+        available = sidebar.AjaxGetAvialableSnapins().page(_page_context(config))
+
+    assert isinstance(available, list)
+    rendered: str = available[0]["description"]
+    return rendered
+
+
+@pytest.mark.usefixtures("patch_theme", "extra_snapins")
+def test_available_snapins_escape_script_in_a_description(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    description = _available_description(monkeypatch, load_config, '<img src=x onerror="alert(1)">')
+
+    assert description == "&lt;img src=x onerror=&quot;alert(1)&quot;&gt;"
+
+
+@pytest.mark.usefixtures("patch_theme", "extra_snapins")
+def test_available_snapins_keep_simple_formatting_in_a_description(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    description = _available_description(monkeypatch, load_config, "Use <b>this</b><br>")
+
+    assert description == "Use <b>this</b><br>"
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        pytest.param('<a href="https://example.com">site</a>', id="https"),
+        pytest.param('<a href="javascript:alert(1)">site</a>', id="javascript"),
+    ],
+)
+@pytest.mark.usefixtures("patch_theme", "extra_snapins")
+def test_available_snapins_show_a_link_in_a_description_as_text(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config, link: str
+) -> None:
+    description = _available_description(monkeypatch, load_config, link)
+
+    assert "<a" not in description
+    assert "&lt;a href=" in description
 
 
 @pytest.mark.usefixtures("extra_snapins")

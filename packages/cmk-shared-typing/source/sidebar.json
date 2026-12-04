@@ -22,7 +22,10 @@
         "open": { "type": "boolean" },
         "show_more_active": { "type": "boolean" },
         "content": { "type": "string" },
-        "description": { "type": "string" }
+        "description": {
+          "type": "string",
+          "description": "Escaped HTML: the frontend renders it as markup, so producers must escape it and may keep only simple formatting tags."
+        }
       },
       "required": ["name", "title"]
     }

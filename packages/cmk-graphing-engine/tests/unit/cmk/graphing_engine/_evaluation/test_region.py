@@ -15,7 +15,8 @@ from cmk.graphing_engine import (
     RRDMetric,
     Unit,
 )
-from tests.unit._fixtures import _FakeRRDFetchData, _metric, _time_series, _TR
+
+from .._fixtures import _FakeRRDFetchData, _metric, _time_series, _TR
 
 _UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 _ATTRIBUTES = CurveAttributes(title="confidence interval", unit=_UNIT, color="#F4E750")

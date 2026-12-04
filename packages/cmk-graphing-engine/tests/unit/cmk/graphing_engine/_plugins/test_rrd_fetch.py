@@ -24,7 +24,8 @@ from cmk.graphing_engine import (
     TimeSeries,
     TimeSeriesWithEdgeNeighbours,
 )
-from tests.unit._fixtures import (
+
+from .._fixtures import (
     _DAY,
     _FakeRRDWithOneArchive,
     _FIVE_MINUTES,

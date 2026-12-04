@@ -32,7 +32,8 @@ from cmk.cli.internal import OptionalArgument as CLIOptionalArgument
 from cmk.cli.internal import Reader as CLIReader
 from cmk.cli.internal import Value as CLIValue
 from cmk.cli.internal import Values as CLIValues
-from tests.unit._commands import command_with, HANDED_IN
+
+from ._commands import command_with, HANDED_IN
 
 
 def _unreachable(_context: CLIContext, _request: object) -> NoReturn:

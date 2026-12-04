@@ -9,7 +9,8 @@ from collections.abc import Iterator, Mapping
 import pytest
 
 from cmk.cli.engine.output import Console as CLIConsole
-from tests.unit._console import FakeRunPager, FakeTerminal
+
+from ._console import FakeRunPager, FakeTerminal
 
 
 def _console(

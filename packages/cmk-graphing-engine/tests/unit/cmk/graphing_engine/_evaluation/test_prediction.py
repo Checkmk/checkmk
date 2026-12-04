@@ -23,7 +23,8 @@ from cmk.graphing_engine import (
     TimeSeries,
     Unit,
 )
-from tests.unit._fixtures import _time_series, _TR
+
+from .._fixtures import _time_series, _TR
 
 _UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 

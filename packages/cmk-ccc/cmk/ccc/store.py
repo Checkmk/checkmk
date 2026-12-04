@@ -24,6 +24,10 @@ from cmk.ccc import fileio
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.i18n import _
 
+# Lazy, so that importing this module does not pull OpenTelemetry into every process, e.g. the
+# fetchers, but only loading or saving a file does.
+lazy from cmk.trace import get_tracer
+
 if TYPE_CHECKING:
     from cmk.trace import Tracer
 
@@ -45,8 +49,6 @@ class LazyTracer:
     ) -> AbstractContextManager[object, bool | None]:
         with self._lock:
             if self._tracer is None:
-                from cmk.trace import get_tracer  # ruff: ignore[import-outside-top-level]
-
                 self._tracer = get_tracer()
         return cast(
             AbstractContextManager[object, bool | None],

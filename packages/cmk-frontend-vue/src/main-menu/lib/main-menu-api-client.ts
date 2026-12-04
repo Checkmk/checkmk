@@ -3,9 +3,8 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import type { AjaxResponse } from 'cmk-ui-library/lib/ajax'
+import { type AjaxResponse, cmkAjax } from 'cmk-ui-library/lib/ajax'
 import { Api } from 'cmk-ui-library/lib/api-client'
-import { cmkFetch } from 'cmk-ui-library/lib/cmkFetch'
 
 import { getCsrfToken } from '@/lib/csrf'
 
@@ -36,16 +35,11 @@ export class MainMenuApiClient extends Api {
   }
 
   public async markMessageRead(id: string): Promise<void> {
-    const response = await cmkFetch('sidebar_message_read.py', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ id, _csrf_token: getCsrfToken() }).toString()
+    await cmkAjax('ajax_user_message_action.py', {
+      action_type: 'delete',
+      msg_id: id,
+      _csrf_token: getCsrfToken()
     })
-    await response.raiseForStatus()
-    const result = await response.response.text()
-    if (result !== 'OK') {
-      throw new Error(`Marking the message ${id} as read failed: ${result}`)
-    }
   }
 
   public async getUnacknowledgedIncompatibleWerks(): Promise<UnackIncompWerksResult> {

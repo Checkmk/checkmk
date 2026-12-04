@@ -152,28 +152,32 @@ describe('main menu service mark message read', () => {
     document.head.innerHTML = '<meta name="cmk-csrf-token" content="the-csrf-token">'
   })
 
-  const answerMessageRead = (text: string) => {
+  const answerMessageRead = (answer: object) => {
     const requested = vi.fn()
     server.use(
-      untypedHttp.post('*/sidebar_message_read.py', async ({ request }) => {
-        requested(Object.fromEntries(new URLSearchParams(await request.text())))
-        return HttpResponse.text(text)
+      untypedHttp.post('*/ajax_user_message_action.py', async ({ request }) => {
+        requested(JSON.parse(new URLSearchParams(await request.text()).get('request')!))
+        return HttpResponse.json(answer)
       })
     )
     return requested
   }
 
-  test('posts the message ID together with the CSRF token', async () => {
-    const requested = answerMessageRead('OK')
+  test('deletes the message with the CSRF token', async () => {
+    const requested = answerMessageRead({ result_code: 0, result: {} })
 
     await badgedService().markMessageRead('msg-1')
 
-    expect(requested).toHaveBeenCalledWith({ id: 'msg-1', _csrf_token: 'the-csrf-token' })
+    expect(requested).toHaveBeenCalledWith({
+      action_type: 'delete',
+      msg_id: 'msg-1',
+      _csrf_token: 'the-csrf-token'
+    })
   })
 
-  test('logs the failure when the endpoint does not confirm the deletion', async () => {
+  test('logs the failure when the endpoint rejects the request', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
-    answerMessageRead('ERROR')
+    answerMessageRead({ result_code: 1, result: 'No CSRF token received', severity: 'error' })
 
     await badgedService().markMessageRead('msg-1')
 

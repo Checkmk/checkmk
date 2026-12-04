@@ -12,8 +12,7 @@ from typing import override, TypedDict
 
 from cmk.gui import message
 from cmk.gui.exceptions import MKAuthException, MKUserError
-from cmk.gui.htmllib.html import html
-from cmk.gui.http import Request, request, response
+from cmk.gui.http import Request
 from cmk.gui.i18n import _, ungettext
 from cmk.gui.icon_helpers import migrate_to_dynamic_icon
 from cmk.gui.logged_in import user
@@ -45,7 +44,6 @@ from cmk.shared_typing.main_menu import (
     TopicItemMode,
 )
 from cmk.shared_typing.unified_search import Provider, ProviderName, UnifiedSearchProps
-from cmk.web.utils.csrf_token import check_csrf_token
 
 
 class MainMenuConfigCreator:
@@ -244,18 +242,6 @@ class MainMenuConfigCreator:
                 self.search_config = dataclasses.replace(self.search_config, providers=providers)
             case _:
                 pass
-
-
-def ajax_message_read(ctx: PageContext) -> None:
-    check_csrf_token(ctx.session, ctx.request, i18n=_)
-    response.set_content_type("application/json")
-    try:
-        message.delete_gui_message(request.get_str_input_mandatory("id"))
-        html.write_text_permissive("OK")
-    except Exception:
-        if ctx.config.debug:
-            raise
-        html.write_text_permissive("ERROR")
 
 
 class PageAjaxSidebarChangesMenu(AjaxPage):

@@ -11,7 +11,7 @@
     },
     "bi": {
       "component": "business_intelligence",
-      "team": null
+      "team": "Rogue"
     },
     "dashboards": {
       "component": "dashboards",
@@ -27,11 +27,11 @@
     },
     "getting_started": {
       "component": "getting_started",
-      "team": null
+      "team": "Rogue"
     },
     "global_search": {
       "component": "global_search",
-      "team": null
+      "team": "Rogue"
     },
     "graphing": {
       "component": "graphing_and_metrics",
@@ -47,15 +47,15 @@
     },
     "monitoring_ui": {
       "component": "ui_monitoring",
-      "team": null
+      "team": "Rogue"
     },
     "navigation": {
       "component": "navigation_and_sidebar",
-      "team": null
+      "team": "Rogue"
     },
     "notifications": {
       "component": "notifications",
-      "team": null
+      "team": "Rogue"
     },
     "otel": {
       "component": "opentelemetry_collector",

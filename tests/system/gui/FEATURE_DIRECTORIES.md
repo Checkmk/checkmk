@@ -64,7 +64,7 @@ completion metrics of all GUI E2E epics can read it:
 | Feature dir               | Component                          | Free modules | Non-free modules | Responsible team |
 | ------------------------- | ---------------------------------- | ------------ | ---------------- | ---------------- |
 | `agent_bakery/`           | agent_bakery_updater               | 1            | 1                | -                |
-| `ai_features/`            | explain_with_ai                    | 0            | 1                | -                |
+| `ai_features/`            | explain_with_ai                    | 0            | 1                | Loire            |
 | `bi/`                     | business_intelligence              | 1            | 0                | -                |
 | `dashboards/`             | dashboards                         | 6            | 3                | -                |
 | `diagnostics/`            | diagnostics                        | 1            | 0                | -                |

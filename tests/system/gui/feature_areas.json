@@ -7,7 +7,7 @@
     },
     "ai_features": {
       "component": "explain_with_ai",
-      "team": null
+      "team": "Loire"
     },
     "bi": {
       "component": "business_intelligence",

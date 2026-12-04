@@ -132,6 +132,12 @@ from .snmp import SNMPTrapParser, trap_error_text
 from .syslog import SyslogFacility, SyslogPriority
 from .timeperiod import TimePeriods
 
+# Lazy, so that only the configured history backend is imported, as e.g. importing
+# pymongo takes long.
+lazy from .history_file import FileHistory
+lazy from .history_mongo import MongoDBHistory
+lazy from .history_sqlite import SQLiteHistory, SQLiteSettings
+
 
 def open_log(log_file_path: Path) -> None:
     try:
@@ -277,16 +283,10 @@ def create_history_raw(
     """
     match config["archive_mode"]:
         case "file":
-            from .history_file import FileHistory  # ruff: ignore[import-outside-top-level]
-
             return FileHistory(settings, config, logger, event_columns, history_columns)
         case "mongodb":
-            from .history_mongo import MongoDBHistory  # ruff: ignore[import-outside-top-level]
-
             return MongoDBHistory(settings, config, logger, event_columns, history_columns)
         case "sqlite":
-            from .history_sqlite import SQLiteHistory, SQLiteSettings  # ruff: ignore[import-outside-top-level]
-
             return SQLiteHistory(
                 SQLiteSettings.from_settings(
                     settings=settings,

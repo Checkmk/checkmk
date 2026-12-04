@@ -42,6 +42,7 @@ import {
   type DateFormatId,
   type DisplayOptions,
   type RequestedLimit,
+  TEXT_WRAPPINGS,
   type TimestampFormatId
 } from '@/monitoring/shared/types'
 
@@ -186,7 +187,10 @@ export function sanitizeDisplayOptions(stored: unknown): DisplayOptions {
   )
     ? (entries['timestampFormat'] as TimestampFormatId)
     : DEFAULT_DISPLAY_OPTIONS.timestampFormat
-  return { dateFormat, timestampFormat }
+  const textWrapping =
+    TEXT_WRAPPINGS.find((choice) => choice === entries['textWrapping']) ??
+    DEFAULT_DISPLAY_OPTIONS.textWrapping
+  return { dateFormat, timestampFormat, textWrapping }
 }
 
 /**

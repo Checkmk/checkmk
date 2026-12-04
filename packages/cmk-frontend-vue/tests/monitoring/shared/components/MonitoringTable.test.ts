@@ -24,10 +24,12 @@ import MonitoringTable from '@/monitoring/shared/components/MonitoringTable.vue'
 import {
   COLUMN_LAYOUT_KEY,
   MONITORING_SERVICE,
-  TABLE_BORDER_SPACING
+  TABLE_BORDER_SPACING,
+  WRAPS_TEXT
 } from '@/monitoring/shared/components/MonitoringTableContext'
 import { fitColumnsToContent } from '@/monitoring/shared/components/contentColumns'
 import type { FetchState, MonitoringService } from '@/monitoring/shared/services/MonitoringService'
+import type { TextWrapping } from '@/monitoring/shared/types'
 
 const originalOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')
 const originalOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
@@ -168,6 +170,7 @@ function mountTable(overrides: {
   onFilterUpdate?: (value: ColumnFiltersState) => void
   getRowKey?: (row: Row, index: number) => string | number
   columnPinning?: ColumnPinningState
+  textWrapping?: TextWrapping
   row?: RowSlot
 }) {
   const rows = overrides.rows ?? makeRows(3)
@@ -180,6 +183,7 @@ function mountTable(overrides: {
   const onFilterUpdate = overrides.onFilterUpdate ?? (() => {})
   const getRowKey = overrides.getRowKey
   const columnPinning = overrides.columnPinning
+  const textWrapping = overrides.textWrapping
   const rowSlot = overrides.row ?? defaultRow
   const mockService = makeMockService(
     overrides.sortState,
@@ -204,7 +208,8 @@ function mountTable(overrides: {
             filterState,
             onFilterUpdate,
             getRowKey,
-            columnPinning
+            columnPinning,
+            textWrapping
           }
         },
         render() {
@@ -219,6 +224,7 @@ function mountTable(overrides: {
               filterState: this.filterState,
               ...(this.getRowKey ? { getRowKey: this.getRowKey } : {}),
               ...(this.columnPinning ? { columnPinning: this.columnPinning } : {}),
+              ...(this.textWrapping ? { textWrapping: this.textWrapping } : {}),
               'onUpdate:filterState': this.onFilterUpdate,
               onRetry: this.onRetry
             },
@@ -253,6 +259,24 @@ test('renders one row per item via the row slot', async () => {
   expect(screen.getByTestId('row-row-0')).toHaveTextContent('0:host-0')
   expect(screen.getByTestId('row-row-1')).toHaveTextContent('1:host-1')
   expect(screen.getByTestId('row-row-2')).toHaveTextContent('2:host-2')
+})
+
+const wrapProbe = defineComponent({
+  setup() {
+    const wrapsText = inject(WRAPS_TEXT, null)
+    return () => h('td', { 'data-testid': 'wrap-probe' }, String(wrapsText?.value))
+  }
+})
+
+test.each([
+  [undefined, 'false'],
+  ['clip' as const, 'false'],
+  ['wrap' as const, 'true']
+])('tells its cells whether text wraps for %s', async (textWrapping, wraps) => {
+  mountTable({ ...(textWrapping ? { textWrapping } : {}), row: () => [h(wrapProbe)] })
+  await flushVirtualizer()
+
+  expect(screen.getAllByTestId('wrap-probe')[0]).toHaveTextContent(wraps)
 })
 
 test('sortable headers render as buttons; non-sortable headers do not', () => {

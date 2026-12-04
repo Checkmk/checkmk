@@ -107,6 +107,7 @@ async function onCommand(row: T, command: RowCommand<Target>): Promise<void> {
       :columns="columns"
       :column-pinning="columnPinning"
       :filter-state="[]"
+      :text-wrapping="displayOptions.textWrapping"
       :get-row-key="(row: T) => descriptor.rowKey(row)"
       :open-row="readOnly ? undefined : (row: T) => open(descriptor.rowSubject(row))"
     >

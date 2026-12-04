@@ -26,11 +26,11 @@ import type { MonitoringActionRegistry } from '@/monitoring/shared/components/ac
 import type { ActionOutcome } from '@/monitoring/shared/components/action/types'
 import type { CellAction } from '@/monitoring/shared/components/cell/ActionsCell.vue'
 import { ACTION_REFRESH_DELAY_MS } from '@/monitoring/shared/constants'
-import type { DisplayOptions } from '@/monitoring/shared/types'
+import { DEFAULT_DISPLAY_OPTIONS, type DisplayOptions } from '@/monitoring/shared/types'
 
 import { makeListingService } from '../../shared/services/testHelpers'
 
-const DISPLAY_OPTIONS: DisplayOptions = { dateFormat: '%Y-%m-%d', timestampFormat: 'abs' }
+const DISPLAY_OPTIONS: DisplayOptions = { ...DEFAULT_DISPLAY_OPTIONS, timestampFormat: 'abs' }
 
 const HOST: HostRef = { site_id: 'local', name: 'web-server-01' }
 

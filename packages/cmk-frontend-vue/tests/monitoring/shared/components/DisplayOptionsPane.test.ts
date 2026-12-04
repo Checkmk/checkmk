@@ -9,7 +9,11 @@ import { render, screen } from '@testing-library/vue'
 import DisplayOptionsPane from '@/monitoring/shared/components/DisplayOptionsPane.vue'
 import type { DisplayOptions } from '@/monitoring/shared/types'
 
-const MODEL_VALUE: DisplayOptions = { dateFormat: '%Y-%m-%d', timestampFormat: 'mixed' }
+const MODEL_VALUE: DisplayOptions = {
+  dateFormat: '%Y-%m-%d',
+  timestampFormat: 'mixed',
+  textWrapping: 'clip'
+}
 
 test('picking a date format closes its dropdown', async () => {
   render(DisplayOptionsPane, { props: { modelValue: MODEL_VALUE } })
@@ -29,13 +33,25 @@ test('picking a timestamp format closes its dropdown', async () => {
   expect(screen.queryAllByRole('option')).toHaveLength(0)
 })
 
-test('reset returns to mixed timestamps and ISO dates', async () => {
+test('submits wrapped text once picked', async () => {
+  const { emitted } = render(DisplayOptionsPane, { props: { modelValue: MODEL_VALUE } })
+
+  await userEvent.click(screen.getByRole('combobox', { name: 'Text wrapping' }))
+  await userEvent.click(screen.getByRole('option', { name: 'Wrap' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
+
+  expect(emitted('submit')).toEqual([[{ ...MODEL_VALUE, textWrapping: 'wrap' }]])
+})
+
+test('reset returns to mixed timestamps, ISO dates and clipped text', async () => {
   const { emitted } = render(DisplayOptionsPane, {
-    props: { modelValue: { dateFormat: '%d.%m.%Y', timestampFormat: 'abs' } }
+    props: { modelValue: { dateFormat: '%d.%m.%Y', timestampFormat: 'abs', textWrapping: 'wrap' } }
   })
 
   await userEvent.click(screen.getByRole('button', { name: 'Reset' }))
   await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
 
-  expect(emitted('submit')).toEqual([[{ dateFormat: '%Y-%m-%d', timestampFormat: 'mixed' }]])
+  expect(emitted('submit')).toEqual([
+    [{ dateFormat: '%Y-%m-%d', timestampFormat: 'mixed', textWrapping: 'clip' }]
+  ])
 })

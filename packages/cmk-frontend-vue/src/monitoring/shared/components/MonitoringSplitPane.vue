@@ -33,6 +33,7 @@ import type { CellAction } from '@/monitoring/shared/components/cell/ActionsCell
 import { ACTION_PANE_MIN_WIDTH } from '@/monitoring/shared/constants'
 import type { MonitoringService } from '@/monitoring/shared/services/MonitoringService'
 import { useMonitoringActions } from '@/monitoring/shared/services/useMonitoringActions'
+import type { TextWrapping } from '@/monitoring/shared/types'
 import { unreachableSitesHeading, unreachableSitesHint } from '@/monitoring/shared/unreachableSites'
 
 const props = withDefaults(
@@ -68,6 +69,7 @@ const props = withDefaults(
      * because their default values need no input.
      */
     immediateActionIds?: readonly string[]
+    textWrapping?: TextWrapping | undefined
   }>(),
   { bulkActions: () => [], moreActions: () => [], immediateActionIds: () => [] }
 )
@@ -314,6 +316,7 @@ function onRightPaneCollapse(collapsed: boolean): void {
           :column-pinning="columnPinning"
           :get-row-key="getRowKey"
           :open-row="openRow"
+          :text-wrapping="textWrapping"
           @update:filter-state="service.onColumnFiltersUpdate($event)"
           @retry="service.retry()"
         >

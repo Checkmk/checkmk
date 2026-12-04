@@ -1710,23 +1710,38 @@ describe('display options storage', () => {
   })
 
   it('restores a stored choice', () => {
-    expect(sanitizeDisplayOptions({ dateFormat: '%d.%m.%Y', timestampFormat: 'abs' })).toEqual({
-      dateFormat: '%d.%m.%Y',
-      timestampFormat: 'abs'
-    })
+    expect(
+      sanitizeDisplayOptions({
+        dateFormat: '%d.%m.%Y',
+        timestampFormat: 'abs',
+        textWrapping: 'wrap'
+      })
+    ).toEqual({ dateFormat: '%d.%m.%Y', timestampFormat: 'abs', textWrapping: 'wrap' })
   })
 
   it('falls back to the default date format when storage holds one that is no longer offered', () => {
-    expect(sanitizeDisplayOptions({ dateFormat: 'yyyy/mm/dd', timestampFormat: 'abs' })).toEqual({
-      dateFormat: '%Y-%m-%d',
-      timestampFormat: 'abs'
+    expect(
+      sanitizeDisplayOptions({
+        dateFormat: 'yyyy/mm/dd',
+        timestampFormat: 'abs',
+        textWrapping: 'wrap'
+      })
+    ).toEqual({ dateFormat: '%Y-%m-%d', timestampFormat: 'abs', textWrapping: 'wrap' })
+  })
+
+  it('clips text when storage predates the text wrapping choice', () => {
+    expect(sanitizeDisplayOptions({ dateFormat: '%d.%m.%Y', timestampFormat: 'abs' })).toEqual({
+      dateFormat: '%d.%m.%Y',
+      timestampFormat: 'abs',
+      textWrapping: 'clip'
     })
   })
 
   it('falls back to the defaults when storage holds something unusable', () => {
     expect(sanitizeDisplayOptions(['abs'])).toEqual({
       dateFormat: '%Y-%m-%d',
-      timestampFormat: 'mixed'
+      timestampFormat: 'mixed',
+      textWrapping: 'clip'
     })
   })
 })

@@ -62,8 +62,8 @@ const isEmpty = computed(
 .monitoring-rich-text-cell__content {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+  -webkit-line-clamp: var(--monitoring-table-line-clamp, 3);
+  line-clamp: var(--monitoring-table-line-clamp, 3);
   width: 100%;
   min-width: 0;
   box-sizing: border-box;

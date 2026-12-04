@@ -446,6 +446,7 @@ const { CmkErrorBoundary } = useCmkErrorBoundary()
       </MonitoringToolbar>
       <MonitoringExportFeedback v-model="exportFeedback" />
       <MonitoringSplitPane
+        :text-wrapping="displayOptions.textWrapping"
         :service="hostServicesService"
         :actions="serviceListing.registry"
         :bulk-actions="serviceListing.permittedActions"

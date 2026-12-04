@@ -10,7 +10,7 @@ import usei18n from 'cmk-ui-library/lib/i18n'
 import { computed, inject, nextTick, onMounted, ref, watch } from 'vue'
 
 import ItemTag from '../ItemTag.vue'
-import { COLUMN_LAYOUT_KEY } from '../MonitoringTableContext'
+import { COLUMN_LAYOUT_KEY, WRAPS_TEXT } from '../MonitoringTableContext'
 import BaseCell from './BaseCell.vue'
 import { type ItemAction, type LabelCellItem, labelItemText } from './labelCellItem'
 
@@ -27,9 +27,12 @@ defineEmits<{ select: [item: LabelCellItem] }>()
 
 const { _t } = usei18n()
 
+/** Wrapping shows every entry on as many lines as it takes, so there is nothing to measure. */
+const wrapsText = inject(WRAPS_TEXT, () => ref(false), true)
+
 const row = ref<HTMLElement | null>(null)
 const expanded = ref(false)
-const measuring = ref(true)
+const measuring = ref(!wrapsText.value)
 const itemEnds = ref<number[]>([])
 const overflowReserve = ref(0)
 const measuredRowWidth = ref(0)
@@ -75,7 +78,9 @@ const fittingCount = computed(() => {
 
 const hasOverflow = computed(() => fittingCount.value < props.items.length)
 const visibleItems = computed(() =>
-  expanded.value || measuring.value ? props.items : props.items.slice(0, fittingCount.value)
+  wrapsText.value || expanded.value || measuring.value
+    ? props.items
+    : props.items.slice(0, fittingCount.value)
 )
 const hiddenCount = computed(() => props.items.length - fittingCount.value)
 
@@ -94,6 +99,9 @@ const overflowLabel = computed(() =>
  * a width the entry could shrink to, and the measurement is after the width it wants.
  */
 const tagMaxWidth = computed(() => {
+  if (wrapsText.value) {
+    return '100%'
+  }
   if (measuring.value) {
     return 'none'
   }
@@ -111,10 +119,14 @@ function isLaidOut(element: HTMLElement, items: DOMRect[]): boolean {
 }
 
 async function measure(): Promise<void> {
+  if (wrapsText.value) {
+    measuring.value = false
+    return
+  }
   measuring.value = true
   await nextTick()
   const element = row.value
-  if (!element) {
+  if (!element || wrapsText.value) {
     return
   }
   const rowLeft = element.getBoundingClientRect().left
@@ -157,6 +169,11 @@ watch(
   }
 )
 
+watch(wrapsText, () => {
+  expanded.value = false
+  void measure()
+})
+
 // The width the table hands down can arrive after the row mounted, and the inset the measurement
 // takes off it is only right once it has. A later change of that width `fittingCount` follows on
 // its own; the first one has to be measured against.
@@ -175,7 +192,8 @@ watch(columnWidth, (width, previous) => {
         class="monitoring-label-cell__row"
         :class="{
           'monitoring-label-cell__row--measuring': measuring,
-          'monitoring-label-cell__row--expanded': expanded && !measuring
+          'monitoring-label-cell__row--expanded': expanded && !measuring,
+          'monitoring-label-cell__row--wrap': wrapsText
         }"
       >
         <ItemTag
@@ -191,7 +209,7 @@ watch(columnWidth, (width, previous) => {
           @select="$emit('select', $event)"
         />
         <CmkButton
-          v-if="measuring || (hasOverflow && !expanded)"
+          v-if="!wrapsText && (measuring || (hasOverflow && !expanded))"
           data-label-cell-overflow
           class="monitoring-label-cell__overflow"
           size="small"
@@ -230,7 +248,8 @@ watch(columnWidth, (width, previous) => {
   visibility: hidden;
 }
 
-.monitoring-label-cell__row--expanded {
+.monitoring-label-cell__row--expanded,
+.monitoring-label-cell__row--wrap {
   flex-flow: row wrap;
   overflow: visible;
 }
@@ -247,6 +266,12 @@ watch(columnWidth, (width, previous) => {
   white-space: nowrap;
   text-overflow: ellipsis;
   line-height: normal;
+}
+
+.monitoring-label-cell__row--wrap .monitoring-label-cell__tag {
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .monitoring-label-cell__row--measuring .monitoring-label-cell__tag {

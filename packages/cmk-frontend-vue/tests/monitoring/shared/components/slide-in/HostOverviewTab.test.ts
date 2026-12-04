@@ -13,11 +13,11 @@ import {
 } from '@/monitoring/shared/components/MonitoringTableContext'
 import HostOverviewTab from '@/monitoring/shared/components/slide-in/HostOverviewTab.vue'
 import type { ColumnCondition } from '@/monitoring/shared/services/MonitoringService'
-import type { DisplayOptions } from '@/monitoring/shared/types'
+import { DEFAULT_DISPLAY_OPTIONS, type DisplayOptions } from '@/monitoring/shared/types'
 
 import { makeListingService } from '../../../shared/services/testHelpers'
 
-const DISPLAY_OPTIONS: DisplayOptions = { dateFormat: '%Y-%m-%d', timestampFormat: 'abs' }
+const DISPLAY_OPTIONS: DisplayOptions = { ...DEFAULT_DISPLAY_OPTIONS, timestampFormat: 'abs' }
 
 function makeData(overrides: Partial<HostOverview> = {}): HostOverview {
   return {

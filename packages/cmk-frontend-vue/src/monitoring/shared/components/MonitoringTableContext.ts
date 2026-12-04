@@ -93,6 +93,9 @@ export const AFTER_NARROW: InjectionKey<() => void> = Symbol('AfterNarrow')
 export const NARROW_TARGET: InjectionKey<(condition: ColumnCondition) => string> =
   Symbol('NarrowTarget')
 
+/** Whether the cells show their whole text, their row growing to fit it, rather than clip it. */
+export const WRAPS_TEXT: InjectionKey<Readonly<Ref<boolean>>> = Symbol('WrapsText')
+
 export interface MonitoringTableState {
   readonly sortState: Ref<SortingState>
   readonly columnVisibility: Ref<VisibilityState>

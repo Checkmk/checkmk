@@ -17,6 +17,7 @@ import { dashboardAPI } from '@/dashboard/utils'
 import type { ActionOutcome } from '@/monitoring/shared/components/action/types'
 import { ACTION_REFRESH_DELAY_MS } from '@/monitoring/shared/constants'
 import { ACTION_FEEDBACK_STACK } from '@/monitoring/shared/services/useActionFeedbackStack'
+import { DEFAULT_DISPLAY_OPTIONS } from '@/monitoring/shared/types'
 import { unreachableSitesHint } from '@/monitoring/shared/unreachableSites'
 import MonitoringTableWidget from '@/monitoring/table-widget/MonitoringTableWidget.vue'
 import { WidgetTableState } from '@/monitoring/table-widget/WidgetTableState'
@@ -150,7 +151,8 @@ function truncatedHint(value: ComputedMonitoringTable): string {
           :table-state="tableState"
           :display-options="{
             dateFormat: content.date_format,
-            timestampFormat: content.timestamp_format
+            timestampFormat: content.timestamp_format,
+            textWrapping: DEFAULT_DISPLAY_OPTIONS.textWrapping
           }"
           :actions="actions"
           :read-only="readOnly"

@@ -32,3 +32,14 @@ export function timestampFormatChoices(): Suggestions {
     ]
   }
 }
+
+export function textWrappingChoices(): Suggestions {
+  const { _t } = usei18n()
+  return {
+    type: 'fixed',
+    suggestions: [
+      { name: 'clip', title: _t('Clip') },
+      { name: 'wrap', title: _t('Wrap') }
+    ]
+  }
+}

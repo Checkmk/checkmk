@@ -18,13 +18,13 @@ import { MONITORING_SERVICE } from '@/monitoring/shared/components/MonitoringTab
 import type { CellAction } from '@/monitoring/shared/components/cell/ActionsCell.vue'
 import type { MonitoringService } from '@/monitoring/shared/services/MonitoringService'
 import { columnId } from '@/monitoring/shared/tableState/schema'
-import type { DisplayOptions } from '@/monitoring/shared/types'
+import { DEFAULT_DISPLAY_OPTIONS, type DisplayOptions } from '@/monitoring/shared/types'
 
 import { makeListingService } from '../../shared/services/testHelpers'
 
 // 'abs' keeps assertions comparable to plain `renderDateAndTime`, independent of how old
 // a fixture's timestamp happens to be relative to the real clock the test runs under.
-const DISPLAY_OPTIONS: DisplayOptions = { dateFormat: '%Y-%m-%d', timestampFormat: 'abs' }
+const DISPLAY_OPTIONS: DisplayOptions = { ...DEFAULT_DISPLAY_OPTIONS, timestampFormat: 'abs' }
 
 function makeHost(overrides: Partial<HostEntry> = {}): HostEntry {
   return {

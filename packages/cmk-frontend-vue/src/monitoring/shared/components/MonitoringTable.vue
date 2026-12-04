@@ -22,6 +22,7 @@ import { type ComponentPublicInstance, computed, inject, nextTick, provide, ref,
 
 import TableSkeleton from '@/loading-transition/TableSkeleton.vue'
 import type { FetchState } from '@/monitoring/shared/services/MonitoringService'
+import type { TextWrapping } from '@/monitoring/shared/types'
 
 import {
   COLUMN_LAYOUT_KEY,
@@ -32,6 +33,7 @@ import {
   MONITORING_TABLE_STATE,
   TABLE_BORDER_SPACING,
   TABLE_BORDER_SPACING_PX,
+  WRAPS_TEXT,
   resolveUpdater
 } from './MonitoringTableContext'
 import MonitoringTableHeader from './MonitoringTableHeader.vue'
@@ -60,6 +62,8 @@ const props = defineProps<{
   filterState: ColumnFiltersState
   getRowKey?: (row: T, index: number) => string | number
   columnPinning?: ColumnPinningState
+  /** Clips a cell's text after three lines unless it is `'wrap'`. */
+  textWrapping?: TextWrapping | undefined
 }>()
 
 const emit = defineEmits<{
@@ -364,6 +368,9 @@ const columnInfos = computed<Map<string, ColumnLayoutInfo>>(() => {
 })
 provide(COLUMN_LAYOUT_KEY, columnInfos)
 
+const wrapsText = computed(() => props.textWrapping === 'wrap')
+provide(WRAPS_TEXT, wrapsText)
+
 const leafColumnCount = computed(() => columnMetrics.value.length)
 
 function rowKeyOf(index: number): string | number {
@@ -380,6 +387,9 @@ const rowVirtualizer = useVirtualizer(
     getItemKey: rowKeyOf
   }))
 )
+
+// Heights measured under the other choice no longer hold for rows out of view.
+watch(wrapsText, () => rowVirtualizer.value.measure())
 
 // A row the page asked to reveal - a detail panel restored from the URL, whose
 // row may be far down the listing. Waits a tick so the virtualizer has measured
@@ -432,7 +442,12 @@ function tableRowAt(index: number): Row<T> {
 </script>
 
 <template>
-  <div ref="wrapperRef" class="monitoring-table" :aria-busy="fetchState !== 'idle'">
+  <div
+    ref="wrapperRef"
+    class="monitoring-table"
+    :class="{ 'monitoring-table--wrap': wrapsText }"
+    :aria-busy="fetchState !== 'idle'"
+  >
     <CmkAlert
       v-if="loadFailed"
       class="monitoring-table__load-error"
@@ -496,6 +511,11 @@ function tableRowAt(index: number): Row<T> {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+}
+
+/* Read by the text cells, which clip after three lines where it is unset. */
+.monitoring-table--wrap {
+  --monitoring-table-line-clamp: none;
 }
 
 .monitoring-table__load-error {

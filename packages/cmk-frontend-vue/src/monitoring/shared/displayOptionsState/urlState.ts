@@ -9,6 +9,8 @@ import {
   DEFAULT_DISPLAY_OPTIONS,
   type DateFormatId,
   type DisplayOptions,
+  TEXT_WRAPPINGS,
+  type TextWrapping,
   type TimestampFormatId
 } from '@/monitoring/shared/types'
 import { readUrlState } from '@/monitoring/shared/urlState/readUrlState'
@@ -18,9 +20,14 @@ const NAME = 'display options'
 
 const DATE_FORMAT_KEY = 'date_format'
 const TIMESTAMP_FORMAT_KEY = 'timestamp_format'
+const TEXT_WRAPPING_KEY = 'text_wrapping'
 
 /** Every param this slice claims, for `useUrlSync` to settle ownership with. */
-export const DISPLAY_OPTIONS_KEYS: readonly string[] = [DATE_FORMAT_KEY, TIMESTAMP_FORMAT_KEY]
+export const DISPLAY_OPTIONS_KEYS: readonly string[] = [
+  DATE_FORMAT_KEY,
+  TIMESTAMP_FORMAT_KEY,
+  TEXT_WRAPPING_KEY
+]
 
 const DATE_FORMAT_IDS: readonly DateFormatId[] = [
   '%Y-%m-%d',
@@ -43,17 +50,20 @@ const TIMESTAMP_FORMAT_IDS: readonly TimestampFormatId[] = ['mixed', 'abs', 'rel
 export interface PartialDisplayOptions {
   dateFormat: DateFormatId | undefined
   timestampFormat: TimestampFormatId | undefined
+  textWrapping: TextWrapping | undefined
 }
 
 interface RawDisplayOptions {
   dateFormat: string | undefined
   timestampFormat: string | undefined
+  textWrapping: string | undefined
 }
 
 function decode(params: URLSearchParams): RawDisplayOptions {
   return {
     dateFormat: params.get(DATE_FORMAT_KEY) ?? undefined,
-    timestampFormat: params.get(TIMESTAMP_FORMAT_KEY) ?? undefined
+    timestampFormat: params.get(TIMESTAMP_FORMAT_KEY) ?? undefined,
+    textWrapping: params.get(TEXT_WRAPPING_KEY) ?? undefined
   }
 }
 
@@ -82,7 +92,8 @@ function reconcile(raw: RawDisplayOptions): { state: PartialDisplayOptions; prob
       TIMESTAMP_FORMAT_IDS,
       TIMESTAMP_FORMAT_KEY,
       problems
-    )
+    ),
+    textWrapping: reconcileField(raw.textWrapping, TEXT_WRAPPINGS, TEXT_WRAPPING_KEY, problems)
   }
   return { state, problems }
 }
@@ -103,7 +114,12 @@ function encode(state: PartialDisplayOptions): Record<string, string | null> {
       state.timestampFormat === undefined ||
       state.timestampFormat === DEFAULT_DISPLAY_OPTIONS.timestampFormat
         ? null
-        : state.timestampFormat
+        : state.timestampFormat,
+    [TEXT_WRAPPING_KEY]:
+      state.textWrapping === undefined ||
+      state.textWrapping === DEFAULT_DISPLAY_OPTIONS.textWrapping
+        ? null
+        : state.textWrapping
   }
 }
 
@@ -136,7 +152,8 @@ export function seedDisplayOptions(
 ): DisplayOptions {
   return {
     dateFormat: fromUrl.dateFormat ?? fromStorage.dateFormat,
-    timestampFormat: fromUrl.timestampFormat ?? fromStorage.timestampFormat
+    timestampFormat: fromUrl.timestampFormat ?? fromStorage.timestampFormat,
+    textWrapping: fromUrl.textWrapping ?? fromStorage.textWrapping
   }
 }
 

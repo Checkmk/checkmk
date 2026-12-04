@@ -33,16 +33,23 @@ function makeUrlSync(search = ''): { urlSync: UrlSync; replaceUrl: ReturnType<ty
 }
 
 describe('readDisplayOptionsFromUrl', () => {
-  it('decodes both fields when the URL names them', () => {
-    const state = readDisplayOptionsFromUrl('?date_format=%d.%m.%Y&timestamp_format=epoch')
-    expect(state).toEqual({ dateFormat: '%d.%m.%Y', timestampFormat: 'epoch' })
+  it('decodes every field the URL names', () => {
+    const state = readDisplayOptionsFromUrl(
+      '?date_format=%d.%m.%Y&timestamp_format=epoch&text_wrapping=wrap'
+    )
+    expect(state).toEqual({
+      dateFormat: '%d.%m.%Y',
+      timestampFormat: 'epoch',
+      textWrapping: 'wrap'
+    })
   })
 
   it('leaves an unnamed field undefined - "no opinion", not "default"', () => {
     expect(readDisplayOptionsFromUrl('?date_format=%d.%m.%Y').timestampFormat).toBeUndefined()
     expect(readDisplayOptionsFromUrl('')).toEqual({
       dateFormat: undefined,
-      timestampFormat: undefined
+      timestampFormat: undefined,
+      textWrapping: undefined
     })
   })
 
@@ -59,38 +66,60 @@ describe('readDisplayOptionsFromUrl', () => {
 describe('displayOptionsFormat.codec.encode', () => {
   const encode = displayOptionsFormat.codec.encode
 
-  it('omits both keys at the default', () => {
+  it('omits every key at the default', () => {
     expect(encode(DEFAULT_DISPLAY_OPTIONS)).toEqual({
       date_format: null,
-      timestamp_format: null
+      timestamp_format: null,
+      text_wrapping: null
     })
   })
 
   it('spells out a field that differs from the default', () => {
-    const state: DisplayOptions = { dateFormat: '%d.%m.%Y', timestampFormat: 'epoch' }
-    expect(encode(state)).toEqual({ date_format: '%d.%m.%Y', timestamp_format: 'epoch' })
+    const state: DisplayOptions = {
+      dateFormat: '%d.%m.%Y',
+      timestampFormat: 'epoch',
+      textWrapping: 'wrap'
+    }
+    expect(encode(state)).toEqual({
+      date_format: '%d.%m.%Y',
+      timestamp_format: 'epoch',
+      text_wrapping: 'wrap'
+    })
   })
 
   it('treats "no opinion" the same as "at the default"', () => {
-    expect(encode({ dateFormat: undefined, timestampFormat: undefined })).toEqual({
+    expect(
+      encode({ dateFormat: undefined, timestampFormat: undefined, textWrapping: undefined })
+    ).toEqual({
       date_format: null,
-      timestamp_format: null
+      timestamp_format: null,
+      text_wrapping: null
     })
   })
 })
 
 describe('seedDisplayOptions', () => {
-  const stored: DisplayOptions = { dateFormat: '%m/%d/%Y', timestampFormat: 'abs' }
+  const stored: DisplayOptions = {
+    dateFormat: '%m/%d/%Y',
+    timestampFormat: 'abs',
+    textWrapping: 'clip'
+  }
 
   it('prefers the URL field when it has an opinion', () => {
     expect(
-      seedDisplayOptions({ dateFormat: '%d.%m.%Y', timestampFormat: undefined }, stored)
-    ).toEqual({ dateFormat: '%d.%m.%Y', timestampFormat: 'abs' })
+      seedDisplayOptions(
+        { dateFormat: '%d.%m.%Y', timestampFormat: undefined, textWrapping: 'wrap' },
+        stored
+      )
+    ).toEqual({ dateFormat: '%d.%m.%Y', timestampFormat: 'abs', textWrapping: 'wrap' })
   })
 
   it('falls back to storage per field when the URL says nothing', () => {
     expect(
-      seedDisplayOptions({ dateFormat: undefined, timestampFormat: undefined }, stored)
+      seedDisplayOptions(
+        { dateFormat: undefined, timestampFormat: undefined, textWrapping: undefined },
+        stored
+      )
     ).toEqual(stored)
   })
 })
@@ -110,7 +139,7 @@ describe('displayOptionsWriter', () => {
     const { urlSync, replaceUrl } = makeUrlSync()
 
     useUrlSync([displayOptionsWriter(displayOptions)], { urlSync })
-    displayOptions.value = { dateFormat: '%d.%m.', timestampFormat: 'abs' }
+    displayOptions.value = { dateFormat: '%d.%m.', timestampFormat: 'abs', textWrapping: 'clip' }
     await nextTick()
 
     expect(replaceUrl).toHaveBeenCalledTimes(1)
@@ -125,7 +154,7 @@ describe('displayOptionsWriter', () => {
     const { urlSync, replaceUrl } = makeUrlSync()
 
     useUrlSync([displayOptionsWriter(displayOptions)], { urlSync })
-    displayOptions.value = { dateFormat: '%d.%m.', timestampFormat: 'abs' }
+    displayOptions.value = { dateFormat: '%d.%m.', timestampFormat: 'abs', textWrapping: 'clip' }
     await nextTick()
     displayOptions.value = { ...DEFAULT_DISPLAY_OPTIONS }
     await nextTick()

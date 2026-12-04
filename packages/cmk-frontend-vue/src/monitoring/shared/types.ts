@@ -10,13 +10,20 @@ export type DateFormatId = '%Y-%m-%d' | '%d.%m.%Y' | '%m/%d/%Y' | '%d.%m.' | '%m
 
 export type TimestampFormatId = 'mixed' | 'abs' | 'rel' | 'both' | 'epoch'
 
-/** How `last_check` / `last_state_change` timestamps render, set via the "Modify display options" pane. */
+/** Whether a cell cuts its text after three lines or grows its row to show all of it. */
+export type TextWrapping = 'clip' | 'wrap'
+
+export const TEXT_WRAPPINGS: readonly TextWrapping[] = ['clip', 'wrap']
+
+/** How the table renders its cells, set via the "Modify display options" pane. */
 export interface DisplayOptions {
   dateFormat: DateFormatId
   timestampFormat: TimestampFormatId
+  textWrapping: TextWrapping
 }
 
 export const DEFAULT_DISPLAY_OPTIONS: DisplayOptions = {
   dateFormat: '%Y-%m-%d',
-  timestampFormat: 'mixed'
+  timestampFormat: 'mixed',
+  textWrapping: 'clip'
 }

@@ -20,14 +20,14 @@ import {
   MONITORING_SERVICE
 } from '@/monitoring/shared/components/MonitoringTableContext'
 import type { MonitoringService } from '@/monitoring/shared/services/MonitoringService'
-import type { DisplayOptions } from '@/monitoring/shared/types'
+import { DEFAULT_DISPLAY_OPTIONS, type DisplayOptions } from '@/monitoring/shared/types'
 
 import { pastDoubleClick, userOnFakeClock } from '../../shared/deferredClick'
 import { makeListingService } from '../../shared/services/testHelpers'
 
 // 'abs' keeps assertions comparable to plain `renderDateAndTime`, independent of how old
 // a fixture's timestamp happens to be relative to the real clock the test runs under.
-const DISPLAY_OPTIONS: DisplayOptions = { dateFormat: '%Y-%m-%d', timestampFormat: 'abs' }
+const DISPLAY_OPTIONS: DisplayOptions = { ...DEFAULT_DISPLAY_OPTIONS, timestampFormat: 'abs' }
 
 const HOST: HostRef = { site_id: 'local', name: 'web-server-01' }
 

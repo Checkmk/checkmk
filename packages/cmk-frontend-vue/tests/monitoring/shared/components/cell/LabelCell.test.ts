@@ -8,7 +8,10 @@ import { render, screen, waitFor } from '@testing-library/vue'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 import { computed, defineComponent, h, nextTick, ref } from 'vue'
 
-import { COLUMN_LAYOUT_KEY } from '@/monitoring/shared/components/MonitoringTableContext'
+import {
+  COLUMN_LAYOUT_KEY,
+  WRAPS_TEXT
+} from '@/monitoring/shared/components/MonitoringTableContext'
 import LabelCell from '@/monitoring/shared/components/cell/LabelCell.vue'
 import type { LabelCellItem } from '@/monitoring/shared/components/cell/labelCellItem'
 
@@ -60,14 +63,15 @@ function makeItems(count: number): LabelCellItem[] {
   }))
 }
 
-async function mountCell(items: LabelCellItem[], rowWidth: number) {
+async function mountCell(items: LabelCellItem[], rowWidth: number, wrapsText = ref(false)) {
   stubLayout(rowWidth)
   const rendered = render(
     defineComponent({
       render() {
         return h('table', [h('tbody', [h('tr', [h(LabelCell, { items, columnId: 'labels' })])])])
       }
-    })
+    }),
+    { global: { provide: { [WRAPS_TEXT as symbol]: wrapsText } } }
   )
   await nextTick()
   await nextTick()
@@ -108,6 +112,23 @@ test('collapses again via "show less"', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'show less' }))
 
   expect(visibleTags(container)).toHaveLength(2)
+})
+
+test('shows every entry without a "+X" button when text wraps', async () => {
+  const { container } = await mountCell(makeItems(5), 250, ref(true))
+
+  expect(visibleTags(container)).toHaveLength(5)
+  expect(screen.queryByRole('button', { name: /Show all|show less/ })).not.toBeInTheDocument()
+})
+
+test('collapses the entries that do not fit once text is clipped again', async () => {
+  const wrapsText = ref(true)
+  const { container } = await mountCell(makeItems(5), 250, wrapsText)
+
+  wrapsText.value = false
+
+  await waitFor(() => expect(visibleTags(container)).toHaveLength(2))
+  expect(screen.getByRole('button', { name: 'Show all 5 entries' })).toHaveTextContent('+3')
 })
 
 test('keeps one entry rendered when not even that one fits, with the full text as its tooltip', async () => {

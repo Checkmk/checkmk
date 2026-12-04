@@ -360,6 +360,7 @@ const { CmkErrorBoundary } = useCmkErrorBoundary()
       />
       <MonitoringExportFeedback v-model="exportFeedback" />
       <MonitoringSplitPane
+        :text-wrapping="displayOptions.textWrapping"
         :service="hostService"
         :actions="actionRegistry"
         :bulk-actions="hostActions"

@@ -14,7 +14,12 @@ import {
   useTimestampColumnWidth
 } from '@/monitoring/shared/components/timestampColumns'
 import { formatDisplayTimestamp } from '@/monitoring/shared/formatTimestamp'
-import type { DateFormatId, DisplayOptions, TimestampFormatId } from '@/monitoring/shared/types'
+import {
+  DEFAULT_DISPLAY_OPTIONS,
+  type DateFormatId,
+  type DisplayOptions,
+  type TimestampFormatId
+} from '@/monitoring/shared/types'
 
 interface Row {
   last_check?: number | null
@@ -67,7 +72,9 @@ function columnWidth(options: DisplayOptions, textWidth: TextWidth = proportiona
 
 test.each(
   TIMESTAMP_FORMATS.flatMap((timestampFormat) =>
-    DATE_FORMATS.map((dateFormat) => ({ timestampFormat, dateFormat }))
+    DATE_FORMATS.map(
+      (dateFormat): DisplayOptions => ({ ...DEFAULT_DISPLAY_OPTIONS, timestampFormat, dateFormat })
+    )
   )
 )('the column fits every text $timestampFormat with $dateFormat renders', (options) => {
   const width = columnWidth(options)
@@ -79,7 +86,7 @@ test.each(
 })
 
 test('the column fits ten of the widest digit for unix timestamps', () => {
-  expect(columnWidth({ dateFormat: '%Y-%m-%d', timestampFormat: 'epoch' })).toBe(
+  expect(columnWidth({ ...DEFAULT_DISPLAY_OPTIONS, timestampFormat: 'epoch' })).toBe(
     10 * 8 + 1 + CELL_PADDING
   )
 })
@@ -87,7 +94,7 @@ test('the column fits ten of the widest digit for unix timestamps', () => {
 test('the column follows the font once it changes', () => {
   const textWidth = shallowRef<TextWidth>(() => 5)
   const width = useTimestampColumnWidth(
-    () => ({ dateFormat: '%Y-%m-%d', timestampFormat: 'epoch' }),
+    () => ({ ...DEFAULT_DISPLAY_OPTIONS, timestampFormat: 'epoch' }),
     textWidth
   )
   expect(width.value).toBe(5 + 1 + CELL_PADDING)
@@ -99,7 +106,7 @@ test('the column follows the font once it changes', () => {
 
 test('the column has no width while text cannot be measured', () => {
   const width = useTimestampColumnWidth(
-    () => ({ dateFormat: '%Y-%m-%d', timestampFormat: 'both' }),
+    () => ({ ...DEFAULT_DISPLAY_OPTIONS, timestampFormat: 'both' }),
     shallowRef(null)
   )
 

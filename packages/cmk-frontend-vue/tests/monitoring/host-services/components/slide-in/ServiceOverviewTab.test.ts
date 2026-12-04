@@ -10,11 +10,11 @@ import { describe, expect, it } from 'vitest'
 import ServiceOverviewTab from '@/monitoring/host-services/components/slide-in/ServiceOverviewTab.vue'
 import type { ServiceOverview } from '@/monitoring/shared/api/types'
 import { MONITORING_SERVICE } from '@/monitoring/shared/components/MonitoringTableContext'
-import type { DisplayOptions } from '@/monitoring/shared/types'
+import { DEFAULT_DISPLAY_OPTIONS, type DisplayOptions } from '@/monitoring/shared/types'
 
 import { makeListingService } from '../../../shared/services/testHelpers'
 
-const DISPLAY_OPTIONS: DisplayOptions = { dateFormat: '%Y-%m-%d', timestampFormat: 'abs' }
+const DISPLAY_OPTIONS: DisplayOptions = { ...DEFAULT_DISPLAY_OPTIONS, timestampFormat: 'abs' }
 
 const HOST_LINK = 'view.py?view_name=hoststatus&site=local&host=web-server-01'
 const SERVICE_LINK = 'view.py?view_name=service&site=local&host=web-server-01&service=CPU+load'

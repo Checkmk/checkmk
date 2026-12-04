@@ -10,8 +10,16 @@ import CmkIconButton from 'cmk-ui-library/components/CmkIconButton.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
 import { computed, ref } from 'vue'
 
-import { dateFormatChoices, timestampFormatChoices } from '@/monitoring/shared/displayOptionChoices'
-import { DEFAULT_DISPLAY_OPTIONS, type DisplayOptions } from '@/monitoring/shared/types'
+import {
+  dateFormatChoices,
+  textWrappingChoices,
+  timestampFormatChoices
+} from '@/monitoring/shared/displayOptionChoices'
+import {
+  DEFAULT_DISPLAY_OPTIONS,
+  type DisplayOptions,
+  TEXT_WRAPPINGS
+} from '@/monitoring/shared/types'
 
 const props = defineProps<{
   modelValue: DisplayOptions
@@ -30,6 +38,8 @@ const dateFormatOptions = dateFormatChoices()
 
 const timestampFormatOptions = timestampFormatChoices()
 
+const textWrappingOptions = textWrappingChoices()
+
 const dateFormat = computed<string | null>({
   get: () => draft.value.dateFormat,
   set: (value) => {
@@ -44,6 +54,16 @@ const timestampFormat = computed<string | null>({
   set: (value) => {
     if (value !== null) {
       draft.value = { ...draft.value, timestampFormat: value as DisplayOptions['timestampFormat'] }
+    }
+  }
+})
+
+const textWrapping = computed<string | null>({
+  get: () => draft.value.textWrapping,
+  set: (value) => {
+    const picked = TEXT_WRAPPINGS.find((choice) => choice === value)
+    if (picked !== undefined) {
+      draft.value = { ...draft.value, textWrapping: picked }
     }
   }
 })
@@ -91,6 +111,14 @@ function cancel(): void {
           v-model="timestampFormat"
           :options="timestampFormatOptions"
           :label="_t('Timestamp format')"
+        />
+      </div>
+      <div class="monitoring-display-options-pane__field">
+        <span class="monitoring-display-options-pane__label">{{ _t('Text wrapping') }}</span>
+        <CmkDropdown
+          v-model="textWrapping"
+          :options="textWrappingOptions"
+          :label="_t('Text wrapping')"
         />
       </div>
     </div>

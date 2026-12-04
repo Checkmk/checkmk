@@ -397,6 +397,7 @@ def test_update_user_auth_options(
     assert serial_count_after == expected_serial_count
 
 
+@managedtest
 @pytest.mark.parametrize(
     "auth_option",
     [

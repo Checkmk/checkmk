@@ -50,6 +50,7 @@ import pytest
 from cmk.agent_based.v2 import Result, State, StringTable
 from cmk.plugins.hyperv_cluster.agent_based.hyperv_vm_nic import (
     check_hyperv_vm_nic,
+    hyperv_vm_nic_default_params,
     NicParams,
     parse_hyperv_vm_nic,
     Section,
@@ -441,8 +442,6 @@ def test_check_hyperv_vm_nic_empty_section() -> None:
 
 
 def test_check_hyperv_vm_nic_with_default_params() -> None:
-    from cmk.plugins.hyperv_cluster.agent_based.hyperv_vm_nic import hyperv_vm_nic_default_params  # ruff: ignore[import-outside-top-level]
-
     section: Section = {
         "test-nic": {
             "nic.name": "Test Default Params",

@@ -26,6 +26,10 @@ withDefaults(
     size?: StateTagSize
     /** Renders the state as no longer backed by a fresh check result. */
     stale?: boolean | undefined
+    /** Follows the label in regular weight, such as a count. */
+    detail?: TranslatedString | undefined
+    /** Lets a longer text widen the tag beyond the width of its size. */
+    grow?: boolean | undefined
   }>(),
   { size: 'default' }
 )
@@ -38,9 +42,10 @@ withDefaults(
       `cmk-state-tag--${tone}`,
       `cmk-state-tag--${kind}`,
       `cmk-state-tag--size-${size}`,
-      { 'cmk-state-tag--stale': stale }
+      { 'cmk-state-tag--stale': stale, 'cmk-state-tag--grow': grow }
     ]"
-    >{{ label }}</span
+    >{{ label
+    }}<span v-if="detail !== undefined" class="cmk-state-tag__detail">{{ detail }}</span></span
   >
 </template>
 
@@ -54,6 +59,7 @@ withDefaults(
   width: var(--state-tag-width);
   align-items: center;
   justify-content: center;
+  gap: var(--dimension-2);
   overflow: hidden;
   margin: 0;
   padding: 0 var(--dimension-4);
@@ -80,6 +86,11 @@ withDefaults(
   padding: 0 var(--dimension-3);
 }
 
+.cmk-state-tag--grow {
+  width: auto;
+  min-width: var(--state-tag-width);
+}
+
 /*
  * Sized by its own text rather than by the line it sits in: a cell sets a line
  * height for the row, and a flex badge inheriting that grows well past the small
@@ -91,6 +102,10 @@ withDefaults(
 
   padding: 0 var(--dimension-3);
   font-size: 9px;
+}
+
+.cmk-state-tag__detail {
+  font-weight: var(--font-weight-default);
 }
 
 .cmk-state-tag--stale {

@@ -26,6 +26,14 @@ defineProps<{ screenshotMode: boolean }>()
   <StateTag label="OK" tone="ok" kind="host" size="compact" />
   <StateTag label="OK" tone="ok" kind="host" size="inline" />
 
+  <h1>Grow</h1>
+  <StateTag label="PARTIAL FAIL" tone="critical" kind="service" />
+  <StateTag label="PARTIAL FAIL" tone="critical" kind="service" grow />
+
+  <h1>Detail</h1>
+  <StateTag label="PASS" tone="ok" kind="service" detail="(6)" grow />
+  <StateTag label="PARTIAL FAIL" tone="critical" kind="service" detail="(5 of 11)" grow />
+
   <h1>Stale</h1>
   <StateTag label="OK" tone="ok" kind="host" :stale="true" />
 </template>

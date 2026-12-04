@@ -54,6 +54,16 @@ export const panelConfig = {
     type: 'boolean' as const,
     title: 'Stale',
     initialState: false
+  },
+  detail: {
+    type: 'string' as const,
+    title: 'Detail',
+    initialState: ''
+  },
+  grow: {
+    type: 'boolean' as const,
+    title: 'Grow',
+    initialState: false
   }
 } satisfies PanelConfigFor<typeof StateTag>
 </script>
@@ -89,6 +99,8 @@ const propState = new PanelStateCreator<typeof StateTag>().createRef(panelConfig
         :kind="propState.kind"
         :size="propState.size"
         :stale="propState.stale"
+        :detail="propState.detail === '' ? undefined : propState.detail"
+        :grow="propState.grow"
       />
 
       <template #properties>

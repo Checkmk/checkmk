@@ -470,7 +470,10 @@ the branch, and preserved through the swap. CMK-38599 is the live case and the t
 **—** rows before the swap so its verification is not confounded; CMK-38591 and CMK-38596 were cheap
 and have landed since (werks 22416 and 22451), as have CMK-38599 (werk 22396) and §10.3 and §10.4
 (werks 22134 and 22135). Werk 22416 changed `_get_table_target` and `_case_clustered` in
-`services.py`, so the swap has to keep its handling of `clustered_ignored`. CMK-38597 (§10.15) belongs
+`services.py`, so the swap has to keep its handling of `clustered_ignored`. Werk 22825 made a node's
+page skip the rows of its cluster's services, a slice of DM §6.1 Gate 0 without the rejection. The
+swap has to keep that a node's page writes none of them, and the Gate 0 werk must not re-announce it.
+CMK-38597 (§10.15) belongs
 to the Nagios config writer and should be re-parented off this epic.
 
 Ten owned a strict-xfail guardrail when this plan was written, deleted with the fix when a ticket is

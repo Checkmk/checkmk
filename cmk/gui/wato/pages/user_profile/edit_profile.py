@@ -39,7 +39,7 @@ from cmk.web.utils.language_cookie import set_language_cookie
 from .page_menu import user_profile_page_menu
 
 
-def _get_input(valuespec: ValueSpec, varprefix: str) -> Any:
+def _get_input(valuespec: ValueSpec, varprefix: str) -> Any:  # astrein: disable=unused-private-name
     value = valuespec.from_html_vars(varprefix)
     valuespec.validate_value(value, varprefix)
     return value

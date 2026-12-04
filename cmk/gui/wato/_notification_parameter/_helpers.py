@@ -63,7 +63,7 @@ def local_site_url() -> str:
     return "http://" + socket.gethostname() + url_prefix() + "check_mk/"
 
 
-def _get_url_prefix_setting(
+def _get_url_prefix_setting(  # astrein: disable=unused-private-name
     is_cloud: bool = False, default_value: str = "automatic_https", group_title: str | None = None
 ) -> DictElement[Any]:
     return DictElement(

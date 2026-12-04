@@ -67,6 +67,7 @@ _METRIC_ATTRS = CurveAttributes(title="Metric", unit=_DECIMAL, color="#28a2f3")
 _WARN_COLOR = "#ffd000"
 _CRIT_COLOR = "#ff3232"
 _WARN_ATTRS = CurveAttributes(title="Warning of Metric", unit=_DECIMAL, color=_WARN_COLOR)
+# astrein: disable=unused-private-name
 _CRIT_ATTRS = CurveAttributes(title="Critical of Metric", unit=_DECIMAL, color=_CRIT_COLOR)
 
 

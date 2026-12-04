@@ -107,7 +107,7 @@ def test_check_postgres_stats_oldest_table() -> None:
     )
 
 
-def _test_never_checked_nothing() -> None:
+def _test_never_checked_nothing() -> None:  # astrein: disable=unused-private-name
     value_store: dict[str, object] = {}
     assert list(postgres_stats._check_never_checked("", [], {}, value_store, NOW)) == [  # noqa: SLF001
         Result(state=State.OK, summary="No never checked tables"),
@@ -116,7 +116,7 @@ def _test_never_checked_nothing() -> None:
     assert value_store["item"] == NOW
 
 
-def _test_never_checked_tables_never_seen() -> None:
+def _test_never_checked_tables_never_seen() -> None:  # astrein: disable=unused-private-name
     value_store: dict[str, object] = {}
     assert list(
         postgres_stats._check_never_checked(  # noqa: SLF001
@@ -137,7 +137,7 @@ def _test_never_checked_tables_never_seen() -> None:
     assert value_store["item"] == NOW
 
 
-def _test_never_checked_tables_warn() -> None:
+def _test_never_checked_tables_warn() -> None:  # astrein: disable=unused-private-name
     value_store: dict[str, object] = {"item": NOW - 24.23 * 3600}
     assert list(
         postgres_stats._check_never_checked(  # noqa: SLF001

@@ -25,7 +25,7 @@ _RELATION_EXAMPLE: dict[str, object] = {
     "detail": "",
 }
 
-_GROUP_EXAMPLE: dict[str, object] = {
+_GROUP_EXAMPLE: dict[str, object] = {  # astrein: disable=unused-private-name
     "key": "management|w-4711,w-4712",
     "finding": "label:cmdb/sn",
     "kind": "management",

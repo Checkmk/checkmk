@@ -14,6 +14,7 @@ from cmk.plugins.mssql.agent_based.mssql_jobs import (
     parse_mssql_jobs,
 )
 
+# astrein: disable=unused-private-name
 _STRING_TABLE_SINGLE_INSTANCE_SINGLE_NO_SCHEDULE_ENABLED_JOB: StringTable = [
     ["MSSQLSERVER"],
     [
@@ -53,6 +54,7 @@ def _make_job(*, enabled: bool, scheduled: bool) -> StringTable:
     ]
 
 
+# astrein: disable=unused-private-name
 _STRING_TABLE_SINGLE_INSTANCE_SINGLE_NO_SCHEDULE_DISABLED_JOB = [
     ["MSSQLSERVER"],
     [
@@ -71,6 +73,7 @@ _STRING_TABLE_SINGLE_INSTANCE_SINGLE_NO_SCHEDULE_DISABLED_JOB = [
     ],
 ]
 
+# astrein: disable=unused-private-name
 _STRING_TABLE_SINGLE_INSTANCE_SINGLE_WITH_SCHEDULE_ENABLED_JOB = [
     ["MSSQLSERVER"],
     [

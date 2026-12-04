@@ -281,6 +281,6 @@ class AVOptions(TypedDict):
     elements: NotRequired[list[Literal["timebar", "timeline", "table"]]]
 
 
-_ColumnSpec = tuple[str, str, str, str | None]
+_ColumnSpec = tuple[str, str, str, str | None]  # astrein: disable=unused-private-name
 
 SiteHostSvc = tuple[SiteId, HostName, ServiceName | None]

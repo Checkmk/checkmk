@@ -873,7 +873,7 @@ def recur_mode(recur: RecurMode, duration: int) -> int:
     return rv
 
 
-def _deduplicate[T: Hashable](seq: Sequence[T]) -> list[T]:
+def _deduplicate[T: Hashable](seq: Sequence[T]) -> list[T]:  # astrein: disable=unused-private-name
     """Like set() but retains sorting order of input.
 
     Args:

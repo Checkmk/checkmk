@@ -58,7 +58,7 @@ from cmk.livestatus_client.types import Column, Table
 from cmk.ruleset_matcher.tags import TagConfig, TagGroup, TagGroupID
 from cmk.utils import paths
 
-_logger = logging.getLogger(__name__)
+_logger = logging.getLogger(__name__)  # astrein: disable=unused-private-name
 _CONNECTION_ID_PATTERN = "^[-a-z0-9A-Z_]+$"
 
 

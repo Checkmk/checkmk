@@ -57,6 +57,7 @@ def testconfig_only_from_engine(request, testconfig_host):
 
 
 # live example of valid output
+# astrein: disable=unused-private-name
 _EXAMPLE = """
 <<<check_mk>>>
 Version: 2.3.0-2024.03.15

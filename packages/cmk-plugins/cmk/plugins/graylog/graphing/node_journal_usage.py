@@ -16,8 +16,8 @@ from cmk.graphing.v1.metrics import (
     WarningOf,
 )
 
-_UNIT_BYTES = Unit(IECNotation("B"))
-_UNIT_COUNT = Unit(DecimalNotation(""), AutoPrecision(2))
+_UNIT_BYTES = Unit(IECNotation("B"))  # astrein: disable=unused-private-name
+_UNIT_COUNT = Unit(DecimalNotation(""), AutoPrecision(2))  # astrein: disable=unused-private-name
 
 metric_graylog_journal_usage = Metric(
     name="journal_usage",

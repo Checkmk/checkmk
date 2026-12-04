@@ -1495,7 +1495,7 @@ def get_sorter_plugin_title_for_choices(
     return f"{_get_info_title(plugin)}: {title}"
 
 
-def _dummy_view_spec() -> ViewSpec:
+def _dummy_view_spec() -> ViewSpec:  # astrein: disable=unused-private-name
     # Just some dummy view to make the query() method callable. We'll review this for a cleanup.
     return ViewSpec(
         {

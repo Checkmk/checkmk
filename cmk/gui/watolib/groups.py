@@ -294,6 +294,7 @@ def find_usages_of_contact_group(tree: FolderTree, name: GroupName) -> list[tupl
     return used_in
 
 
+# astrein: disable=unused-private-name
 def _used_in_notification_rule(name: str, rule: EventRule) -> bool:
     return name in rule.get("contact_groups", []) or name in rule.get("match_contactgroups", [])
 

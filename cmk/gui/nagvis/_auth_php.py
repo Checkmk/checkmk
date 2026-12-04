@@ -194,6 +194,7 @@ def _create_auth_file(
     _create_php_file(callee, users, user_permissions.get_role_permissions(), groups)
 
 
+# astrein: disable=unused-private-name
 def _on_userdb_job(users: Users, user_permissions: UserPermissions) -> None:
     # Working around the problem that the auth.php file needed for multisite based
     # authorization of external add-ons might not exist when setting up a new installation

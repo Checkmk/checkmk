@@ -635,14 +635,14 @@ def write_contacts_and_users_file(
     )
 
 
-def _non_contact_attributes(
+def _non_contact_attributes(  # astrein: disable=unused-private-name
     connection_id: str | None, user_attributes: Sequence[tuple[str, UserAttribute]]
 ) -> Sequence[str]:
     """Returns a list of connection specific non contact attributes"""
     return _get_attributes(connection_id, lambda c: c.non_contact_attributes(user_attributes))
 
 
-def _multisite_attributes(
+def _multisite_attributes(  # astrein: disable=unused-private-name
     connection_id: str | None, user_attributes: Sequence[tuple[str, UserAttribute]]
 ) -> Sequence[str]:
     """Returns a list of connection specific multisite attributes"""

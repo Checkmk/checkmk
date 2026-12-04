@@ -275,6 +275,7 @@ def _shows_images(request: Request) -> bool:
     return request.get_ascii_input("mode") == "icons"
 
 
+# astrein: disable=unused-private-name
 def _authorized_public(requested: object, user_permissions: UserPermissions) -> VisualPublic:
     """Clamp a requested map visibility to what the user may publish.
 

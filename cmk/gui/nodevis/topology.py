@@ -1738,7 +1738,7 @@ def cleanup_topology_layouts(config: Config) -> None:  # noqa: ARG001
         store.save_object_to_file(topology_settings_lookup, topology_settings)
 
 
-def _create_filter_configuration_from_hash(
+def _create_filter_configuration_from_hash(  # astrein: disable=unused-private-name
     hash_value: str,
 ) -> TopologyFilterConfiguration | None:
     # Try to create filter- and frontend configuration from this hash

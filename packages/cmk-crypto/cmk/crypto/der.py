@@ -13,7 +13,7 @@ class DERDecodingError(MKCryptoException):
     pass
 
 
-class _DERData:
+class _DERData:  # astrein: disable=unused-private-name
     """Some data serialized in DER format.
 
     Offers convenience properties to access the data as BASE64 string or bytes.

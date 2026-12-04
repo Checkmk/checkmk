@@ -711,6 +711,7 @@ def _make_sort_function(
             assert_never(other)
 
 
+# astrein: disable=unused-private-name
 def _get_unit_from_number_field(number_field: NumberFieldFromAPI) -> str:
     return (
         number_field.render.notation.symbol if isinstance(number_field.render, UnitFromAPI) else ""

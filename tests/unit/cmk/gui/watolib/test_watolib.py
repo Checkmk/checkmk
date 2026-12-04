@@ -27,7 +27,7 @@ def test_legacy_configvar_order_access() -> None:
     assert "werk #6911" in "%s" % e
 
 
-class _EvulToStr:
+class _EvulToStr:  # astrein: disable=unused-private-name
     @override
     def __str__(self) -> str:
         return "' boom!"

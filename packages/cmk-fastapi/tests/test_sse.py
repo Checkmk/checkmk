@@ -68,14 +68,16 @@ def test_id_given_to_an_event_reaches_the_wire_unchanged() -> None:
     assert fields["id"] == "run-7:a"
 
 
-def _encode_rejects_a_message_outside_the_union() -> None:
+def _encode_rejects_a_message_outside_the_union() -> None:  # astrein: disable=unused-private-name
     STREAM.encode(Unrelated())  # type: ignore[arg-type]
 
 
+# astrein: disable=unused-private-name
 async def _stream_rejects_an_event_of_another_stream() -> AsyncIterator[SentEvent[Messages]]:
     yield OTHER_STREAM.encode(Unrelated())  # type: ignore[misc]
 
 
+# astrein: disable=unused-private-name
 async def _stream_rejects_a_plain_event() -> AsyncIterator[SentEvent[Messages]]:
     yield ServerSentEvent(event="greeting", raw_data="{}", id="1")  # type: ignore[misc]
 

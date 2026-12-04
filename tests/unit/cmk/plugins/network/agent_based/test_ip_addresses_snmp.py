@@ -28,7 +28,7 @@ from cmk.plugins.network.agent_based.ip_addresses_snmp import (
     Section,
 )
 
-__broken = [
+__broken = [  # astrein: disable=unused-private-name
     [
         "1.4w.10.10.10.230",  # OID end -> type: ipv4, length: 4, ipv4 address
         [],  # ip address -> empty

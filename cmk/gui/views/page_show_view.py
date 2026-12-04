@@ -665,7 +665,7 @@ def get_limit(
     return soft_query_limit
 
 
-def _link_to_folder_by_path(path: str) -> str:
+def _link_to_folder_by_path(path: str) -> str:  # astrein: disable=unused-private-name
     """Return an URL to a certain Setup folder when we just know its path"""
     return makeuri_contextless(
         request,

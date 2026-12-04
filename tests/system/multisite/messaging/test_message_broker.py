@@ -80,7 +80,7 @@ class TestCMKBrokerTest:
             assert pong_received_message(pong.stdout, wait_for=1)
 
 
-def _next_free_port(site: Site, key: str, port: str) -> int:
+def _next_free_port(site: Site, key: str, port: str) -> int:  # astrein: disable=unused-private-name
     return int(site.run(["lib/omd/next_free_port", key, port]).stdout.strip())
 
 

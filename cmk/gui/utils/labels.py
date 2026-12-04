@@ -50,12 +50,12 @@ Labels = Iterable[Label]
 LABEL_REGEX = r"^[^:]+:.+$"
 
 
-class _LivestatusLabelResponse(NamedTuple):
+class _LivestatusLabelResponse(NamedTuple):  # astrein: disable=unused-private-name
     host_rows: LivestatusResponse
     service_rows: LivestatusResponse
 
 
-class _MergedLabels(NamedTuple):
+class _MergedLabels(NamedTuple):  # astrein: disable=unused-private-name
     hosts: dict[SiteId, dict[str, str]]
     services: dict[SiteId, dict[str, str]]
 

@@ -91,6 +91,7 @@ def register(mode_registry: ModeRegistry) -> None:
     mode_registry.register(ModeBulkImport)
 
 
+# astrein: disable=unused-private-name
 def _prevent_reused_attr_names(attr_names: Sequence[str | None]) -> None:
     """
     A user might try to assign two different columns to be the same attribute

@@ -414,7 +414,7 @@ def _exceptions_readable(mk_exceptions: dict[str, Any]) -> list[dict[str, Any]]:
     return result
 
 
-def _time_readable(mk_time: str) -> str:
+def _time_readable(mk_time: str) -> str:  # astrein: disable=unused-private-name
     minutes = "00" if mk_time[1] == "0" else mk_time[1]
     return f"{mk_time[0]}:{minutes}"
 
@@ -442,7 +442,7 @@ def _mk_time_format(time_string: str) -> str:
     return f"{hours}:{minutes}"
 
 
-def _mk_date_format(exception_date: dt.date) -> str:
+def _mk_date_format(exception_date: dt.date) -> str:  # astrein: disable=unused-private-name
     """
 
     Examples:

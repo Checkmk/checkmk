@@ -23,6 +23,7 @@ class JSONObjectWithMetadata(TypedDict):
     metadata: JSONMetaData
 
 
+# astrein: disable=unused-private-name
 def _metadata_from_json(metadata: JSONMetaData) -> api.MetaData:
     return api.MetaData.model_validate(metadata)
 

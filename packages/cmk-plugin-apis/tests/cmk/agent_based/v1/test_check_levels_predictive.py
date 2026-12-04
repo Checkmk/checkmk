@@ -9,7 +9,7 @@ from pathlib import Path
 from cmk.agent_based.prediction_backend import PredictionInfo, PredictionParameters
 from cmk.agent_based.v1 import check_levels_predictive, Result
 
-_PredictiveLevels = tuple[
+_PredictiveLevels = tuple[  # astrein: disable=unused-private-name
     float | None, tuple[float | None, float | None, float | None, float | None]
 ]
 

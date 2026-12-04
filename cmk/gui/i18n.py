@@ -60,7 +60,7 @@ def _(message: str, /) -> str:
     return translate_to_current_language(message)
 
 
-def _l(string: str, /) -> LazyString:
+def _l(string: str, /) -> LazyString:  # astrein: disable=unused-private-name
     """Like _() but the string returned is lazy which means it will be translated when it is used as
     an actual string. Positional-only arguments to simplify additional linting of localized
     strings."""
@@ -207,7 +207,7 @@ def _init_language(lang: str) -> gettext_module.NullTranslations | None:
 
 
 # Localization of user supplied texts
-def _u(text: str) -> str:
+def _u(text: str) -> str:  # astrein: disable=unused-private-name
     # Without a translation the language is english, which shows the texts as they are
     if translation and (ldict := translation.user_localizations.get(text)):
         return ldict.get(translation.name, text)

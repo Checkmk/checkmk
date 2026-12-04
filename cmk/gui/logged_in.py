@@ -37,7 +37,7 @@ from cmk.utils.security_event import log_security_event
 from cmk.web.utils.permission_verification import BasePerm
 from cmk.web.utils.user_frontend_settings_cookie import UserFrontendConfig
 
-_logger = logging.getLogger(__name__)
+_logger = logging.getLogger(__name__)  # astrein: disable=unused-private-name
 _ContactgroupName = str
 UserFileName = Literal[
     "acknowledged_notifications",

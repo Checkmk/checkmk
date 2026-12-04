@@ -2898,6 +2898,7 @@ class ABCUserNotificationsMode(ABCNotificationsMode):
         )
 
 
+# astrein: disable=unused-private-name
 def _get_notification_sync_sites(site_configs: SiteConfigurations) -> list[SiteId]:
     return sorted(
         site_id

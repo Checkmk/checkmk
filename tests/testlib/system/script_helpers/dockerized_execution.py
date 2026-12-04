@@ -43,7 +43,7 @@ _DOCKER_REGISTRY_HOST = "int-registry.lan.checkmk.net"
 _DOCKER_REGISTRY = f"{_DOCKER_REGISTRY_HOST}/ci-build-images"
 _DOCKER_REGISTRY_URL = "https://%s/v2/" % _DOCKER_REGISTRY_HOST
 # Increase this to enforce invalidation of all existing images
-_DOCKER_BUILD_ID = 1
+_DOCKER_BUILD_ID = 1  # astrein: disable=unused-private-name
 _TESTUSER = "testuser"
 # A CI job hands a key to the tests as a file, and names the file in a variable on the left. The
 # test container gets a copy of the file, and the QA_ variable on the right names the copy. The test

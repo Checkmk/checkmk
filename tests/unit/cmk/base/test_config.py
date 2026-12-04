@@ -344,7 +344,7 @@ def test_a_given_fake_dns_address_wins_over_the_configured_one() -> None:
     ) == HostAddress("10.0.0.2")
 
 
-def _assert_not_called(*args: object) -> NoReturn:
+def _assert_not_called(*args: object) -> NoReturn:  # astrein: disable=unused-private-name
     raise AssertionError(f"Unexpected call with {args}")
 
 

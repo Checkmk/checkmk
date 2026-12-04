@@ -13,7 +13,7 @@ from cmk.bakery.v2 import WindowsConfigEntry
 from cmk.plugins.generic_agent_options.bakery.agent_controller import bakery_plugin_agent_controller
 from tests.testlib.unit.bakelet_testing import APIBakeletTestSet, run_v2_bakelet_test
 
-_PLUGIN_NAME: Final = "agent_controller"
+_PLUGIN_NAME: Final = "agent_controller"  # astrein: disable=unused-private-name
 
 
 def _controller_path(entry: str) -> list[str]:

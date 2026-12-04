@@ -1957,7 +1957,7 @@ def test_migrate(  # type: ignore[misc]
     assert expected_transformed_value == actual_transformed_value
 
 
-def _exposed_form_specs() -> Sequence[FormSpec]:
+def _exposed_form_specs() -> Sequence[FormSpec]:  # astrein: disable=unused-private-name
     return [
         api_v1.form_specs.Integer(),
         api_v1.form_specs.Float(),

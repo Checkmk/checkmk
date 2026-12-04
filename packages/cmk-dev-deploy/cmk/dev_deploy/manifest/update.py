@@ -203,6 +203,7 @@ def _load_specs_from_toml(
     }
 
 
+# astrein: disable=unused-private-name
 def _validate_manual_specs(manual: dict[str, Any], repo_root: Path) -> None:
     """Fail if [[service]]/[[package]] entries reference paths that no longer exist."""
     errors: list[str] = []
@@ -719,7 +720,7 @@ def _enrich_install_specs(
             spec["mode"] = int(modes[0], 8)
 
 
-def _deploy_name_to_package_path(name: str) -> str:
+def _deploy_name_to_package_path(name: str) -> str:  # astrein: disable=unused-private-name
     """Derive a package path from a deploy target name.
 
     Strips the ``deploy_wheel_`` prefix and converts underscores to hyphens.

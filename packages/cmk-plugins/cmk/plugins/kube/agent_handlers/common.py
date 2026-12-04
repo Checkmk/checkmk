@@ -283,7 +283,7 @@ def any_match_from_list_of_infix_patterns(infix_patterns: Sequence[str], string:
     return any(re.search(pattern, string) for pattern in infix_patterns)
 
 
-def _node_collector_replicas(
+def _node_collector_replicas(  # astrein: disable=unused-private-name
     statuses: list[api.DaemonSetStatus],
 ) -> section.NodeCollectorReplica | None:
     if len(statuses) != 1:

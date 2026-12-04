@@ -13,7 +13,7 @@ from cmk.bakery.v2 import WindowsConfigEntry
 from cmk.plugins.windows.bakery.win_controller import _path_to, bakery_plugin_win_controller
 from tests.testlib.unit.bakelet_testing import APIBakeletTestSet, run_v2_bakelet_test
 
-_PLUGIN_NAME: Final = "win_controller"
+_PLUGIN_NAME: Final = "win_controller"  # astrein: disable=unused-private-name
 
 TEST_SETS: dict[str, APIBakeletTestSet] = {
     "enable": APIBakeletTestSet(

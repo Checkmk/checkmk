@@ -42,11 +42,11 @@ class _UpdateRequests(TypedDict):
     change_actions: list[str]
 
 
-def _updates_requested() -> bool:
+def _updates_requested() -> bool:  # astrein: disable=unused-private-name
     return _PATH_UPDATE_REQUESTS.exists()
 
 
-def _read_and_remove_update_requests() -> _UpdateRequests:
+def _read_and_remove_update_requests() -> _UpdateRequests:  # astrein: disable=unused-private-name
     with locked(_PATH_UPDATE_REQUESTS):
         requests = _read_update_requests()
         _PATH_UPDATE_REQUESTS.unlink(missing_ok=True)

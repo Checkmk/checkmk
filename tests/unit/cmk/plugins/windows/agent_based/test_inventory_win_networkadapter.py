@@ -114,7 +114,7 @@ __section = [
 ]
 
 
-__adapter = IPNetworkAdapter(
+__adapter = IPNetworkAdapter(  # astrein: disable=unused-private-name
     name="VMware Virtual Ethernet Adapter for VMnet1",
     inet4=[
         AugmentedIPv4Interface("169.254.0.1/255.255.0.0"),

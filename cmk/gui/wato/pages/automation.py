@@ -324,6 +324,7 @@ def _set_version_headers(edition: Edition) -> None:
     response.headers["x-checkmk-edition"] = edition.short
 
 
+# astrein: disable=unused-private-name
 def _get_login_secret(create_on_demand: bool = False) -> str | None:
     path = cmk.utils.paths.var_dir / "wato/automation_secret.mk"
 

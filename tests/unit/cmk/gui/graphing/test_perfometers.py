@@ -34,7 +34,7 @@ def _closed(value: float) -> EvaluatedFocusBound:
     return EvaluatedFocusBound(bound_kind=FocusBoundKind.CLOSED, value=value)
 
 
-def _open(value: float) -> EvaluatedFocusBound:
+def _open(value: float) -> EvaluatedFocusBound:  # astrein: disable=unused-private-name
     return EvaluatedFocusBound(bound_kind=FocusBoundKind.OPEN, value=value)
 
 

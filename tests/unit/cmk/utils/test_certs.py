@@ -105,6 +105,7 @@ EA2I5TbsU6LAEfx6vA==
 -----END CERTIFICATE-----
 """
 
+# astrein: disable=unused-private-name
 _SITE_CERT = b"""-----BEGIN PRIVATE KEY-----
 MIIEvwIBADANBgkqhkiG9w0BAQEFAASCBKkwggSlAgEAAoIBAQCgNgfTJm7T2GpV
 SwUuln69aYRlP5AKsFJjAO2jmAN1Cw0BhYbw3YbuI5XJM0z072pk5NrZYBIRFLcm

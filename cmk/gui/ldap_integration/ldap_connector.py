@@ -287,6 +287,7 @@ def _get_ad_locator() -> Any:
     return FasterDetectLocator()
 
 
+# astrein: disable=unused-private-name
 def _show_exception(connection_id: str, title: str, e: Exception, debug: bool = True) -> None:
     with contextlib.suppress(AttributeError):
         html.show_error(

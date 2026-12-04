@@ -83,7 +83,7 @@ _STACKED = AreaLayout(base="previous_area", inverse=False)
 _LINE = LineLayout(inverse=False)
 
 
-_Notation = (
+_Notation = (  # astrein: disable=unused-private-name
     DecimalNotation
     | SINotation
     | IECNotation

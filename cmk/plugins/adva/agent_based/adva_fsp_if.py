@@ -98,7 +98,7 @@ _MAP_OPER_STATUS = {
     "7": ("lowerLayerDown", State.CRIT),
 }
 
-_MAP_ADMIN_STATUS = {
+_MAP_ADMIN_STATUS = {  # astrein: disable=unused-private-name
     "1": ("up", State.OK),
     "2": ("down", State.CRIT),
     "3": ("testing", State.WARN),

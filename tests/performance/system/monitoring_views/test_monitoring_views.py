@@ -212,6 +212,7 @@ def _restore_file(site: Site, path: str, previous: str | None) -> None:
         site.write_file(path, previous)
 
 
+# astrein: disable=unused-private-name
 def _restore_sites_mk(site: Site, previous: str | None) -> None:
     _restore_file(site, _SITES_MK, previous)
 

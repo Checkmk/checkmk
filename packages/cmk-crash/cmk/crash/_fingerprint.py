@@ -77,6 +77,7 @@ def read_occurrences(crash_info: Mapping[str, object]) -> CrashOccurrences:
     raise ValueError("crash report has neither an 'occurrences' nor a legacy 'time' field")
 
 
+# astrein: disable=unused-private-name
 def _load_fingerprint_index(base_dir: Path) -> dict[str, str]:
     """Read the fingerprint→dir_name index from disk. Returns an empty dict if absent."""
     try:
@@ -88,6 +89,7 @@ def _load_fingerprint_index(base_dir: Path) -> dict[str, str]:
         return {}
 
 
+# astrein: disable=unused-private-name
 def _save_fingerprint_index(base_dir: Path, index: dict[str, str]) -> None:
     store.save_text_to_file(
         base_dir / _FINGERPRINT_INDEX_FILE,
@@ -95,6 +97,7 @@ def _save_fingerprint_index(base_dir: Path, index: dict[str, str]) -> None:
     )
 
 
+# astrein: disable=unused-private-name
 def _drop_from_index(index: dict[str, str], dir_name: str) -> None:
     """Remove the index entry pointing at ``dir_name`` (if any) to keep it in sync with disk."""
     for fp_hash, name in list(index.items()):

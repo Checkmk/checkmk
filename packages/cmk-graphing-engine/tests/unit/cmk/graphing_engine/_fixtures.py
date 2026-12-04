@@ -25,13 +25,13 @@ from cmk.graphing_engine import (
 _TR = TimeRange(start=0, end=30, step=10)  # three data points
 
 
-def _metric(name: str) -> RRDMetric:
+def _metric(name: str) -> RRDMetric:  # astrein: disable=unused-private-name
     return RRDMetric(
         host_name=HostName("h"), service_name=ServiceName("svc"), metric_name=MetricName(name)
     )
 
 
-def _data(
+def _data(  # astrein: disable=unused-private-name
     *,
     value: float | None,
     warning: float | None = None,
@@ -52,11 +52,11 @@ def _data(
     )
 
 
-def _time_series(*values: float | None) -> TimeSeries:
+def _time_series(*values: float | None) -> TimeSeries:  # astrein: disable=unused-private-name
     return TimeSeries(time_range=_TR, values=list(values))
 
 
-def _fetched(
+def _fetched(  # astrein: disable=unused-private-name
     performance_data: Mapping[RRDMetric, PerformanceData],
     time_series: Mapping[RRDMetric, TimeSeries],
 ) -> Mapping[MetricProtocol, Sequence[FetchedData]]:
@@ -71,7 +71,7 @@ def _fetched(
     return fetched
 
 
-class _FakeRRDFetchData:
+class _FakeRRDFetchData:  # astrein: disable=unused-private-name
     def __init__(
         self, fetched: Mapping[MetricProtocol, Sequence[FetchedData]] | None = None
     ) -> None:
@@ -88,9 +88,9 @@ class _FakeRRDFetchData:
 
 _NOW = 1_800_000_000
 _DAY = 24 * 60 * 60
-_FIVE_MINUTES = 5 * 60
+_FIVE_MINUTES = 5 * 60  # astrein: disable=unused-private-name
 _MIDNIGHT_A_WEEK_AGO = (_NOW - 7 * _DAY) // _DAY * _DAY
-_HALF_HOUR_A_WEEK_AGO = TimeRange(
+_HALF_HOUR_A_WEEK_AGO = TimeRange(  # astrein: disable=unused-private-name
     start=_MIDNIGHT_A_WEEK_AGO, end=_MIDNIGHT_A_WEEK_AGO + 30 * 60, step=60
 )
 

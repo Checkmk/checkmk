@@ -191,7 +191,7 @@ def _get_rule_defaults(parameter_form: Dictionary) -> object:
     )
 
 
-def _match_service_interest(
+def _match_service_interest(  # astrein: disable=unused-private-name
     check_preview_entry: CheckPreviewEntry, services_of_interest: Sequence[ServiceInterest]
 ) -> ServiceInterest | None:
     for service_of_interest in services_of_interest:

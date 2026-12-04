@@ -52,7 +52,7 @@ def _context(
     return EvaluationContext(fetched=fetched, time_range=_TR)
 
 
-def _curve(metric: PredictionMetric) -> Curve:
+def _curve(metric: PredictionMetric) -> Curve:  # astrein: disable=unused-private-name
     return Curve(
         quantity=metric,
         attributes=CurveAttributes(title="", unit=_UNIT, color="#000000"),

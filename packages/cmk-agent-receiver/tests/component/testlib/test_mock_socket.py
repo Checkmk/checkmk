@@ -5,6 +5,7 @@
 
 import secrets
 import socket
+import threading
 import time
 from pathlib import Path
 
@@ -81,8 +82,6 @@ def test_socket_busy_queuing(socket_path: str) -> None:
     This verifies the mock socket implementation behaves like a real UNIX domain socket
     with respect to the OS kernel's accept queue.
     """
-    import threading  # ruff: ignore[import-outside-top-level]
-
     first_payload = b"first-client-data"
     second_payload = b"second-client-data"
 

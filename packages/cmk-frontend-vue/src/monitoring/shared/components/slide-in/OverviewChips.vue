@@ -49,7 +49,21 @@ const visibleItems = computed(() =>
       :action="action"
       @select="$emit('select', $event)"
     />
-    <CmkButton v-if="hasOverflow" size="small" variant="text" @click="expanded = !expanded">
+    <CmkButton
+      v-if="hasOverflow"
+      size="small"
+      variant="text"
+      :aria-expanded="expanded"
+      :aria-label="
+        expanded
+          ? undefined
+          : _t('+%{hidden}, show all %{count} entries', {
+              hidden: items.length - limit,
+              count: items.length
+            })
+      "
+      @click="expanded = !expanded"
+    >
       {{ expanded ? _t('show less') : `+${items.length - limit}` }}
     </CmkButton>
   </div>

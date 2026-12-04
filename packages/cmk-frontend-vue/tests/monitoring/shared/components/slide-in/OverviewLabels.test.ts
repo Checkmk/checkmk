@@ -28,6 +28,6 @@ test('folds the labels beyond the limit behind a button', () => {
     }
   })
 
-  expect(screen.getByRole('button', { name: '+1' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '+1, show all 3 entries' })).toHaveTextContent('+1')
   expect(screen.queryByText('prod')).not.toBeInTheDocument()
 })

@@ -26,3 +26,16 @@ test('keeps the entries plain without an action', () => {
 
   expect(screen.queryByRole('button', { name: 'linux' })).not.toBeInTheDocument()
 })
+
+test('names its overflow button by all the entries it shows', async () => {
+  const items = ['a', 'b', 'c'].map((text) => ({ text: text as TranslatedString }))
+  render(OverviewChips, { props: { items, limit: 1 } })
+
+  const more = screen.getByRole('button', { name: '+2, show all 3 entries' })
+  expect(more).toHaveTextContent('+2')
+  expect(more).toHaveAttribute('aria-expanded', 'false')
+
+  await userEvent.click(more)
+
+  expect(screen.getByRole('button', { name: 'show less' })).toHaveAttribute('aria-expanded', 'true')
+})

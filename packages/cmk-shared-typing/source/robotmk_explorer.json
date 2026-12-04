@@ -19,7 +19,11 @@
       "type": "boolean"
     },
     "docs_url_synthetic_monitoring": { "type": "string" },
-    "docs_url_backend_setup": { "type": "string" }
+    "docs_url_backend_setup": { "type": "string" },
+    "backend_setup_url": {
+      "description": "The global setting of the data backend, if the user may open it.",
+      "type": ["string", "null"]
+    }
   },
   "required": [
     "title",
@@ -28,7 +32,8 @@
     "sites",
     "mock_data",
     "docs_url_synthetic_monitoring",
-    "docs_url_backend_setup"
+    "docs_url_backend_setup",
+    "backend_setup_url"
   ],
   "$defs": {
     "explorer_breadcrumb_item": {

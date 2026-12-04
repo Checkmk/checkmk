@@ -11,6 +11,7 @@ import argparse
 import configparser
 import contextlib
 import os
+import pprint
 import signal
 import sys
 import time
@@ -441,8 +442,6 @@ def main(argv=None):
 
     monitor.update_watched_folders()
     if opt_foreground:
-        import pprint  # ruff: ignore[import-outside-top-level]
-
         sys.stdout.write(pprint.pformat(folder_configs))
 
     # In the event that new file permissions need to be set, let's clean up.

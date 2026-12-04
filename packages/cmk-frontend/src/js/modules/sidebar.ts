@@ -1257,7 +1257,10 @@ export function update_message_trigger(msg_text: string, msg_count: number) {
 }
 
 function mark_message_read(msg_id: string) {
-    call_ajax("sidebar_message_read.py?id=" + msg_id);
+    call_ajax("sidebar_message_read.py", {
+        method: "POST",
+        post_data: "id=" + encodeURIComponent(msg_id),
+    });
 }
 
 interface AjaxSidebarGetUnackIncompWerks {

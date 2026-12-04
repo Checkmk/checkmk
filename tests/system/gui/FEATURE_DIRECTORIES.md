@@ -86,11 +86,11 @@ completion metrics of all GUI E2E epics can read it:
 | `relay/`                  | relay                              | 0            | 4                | -                |
 | `robotmk/`                | synthetic_monitoring               | 0            | 1                | -                |
 | `security/`               | security                           | 2            | 0                | -                |
-| `setup_ui/`               | ui_setup                           | 4            | 0                | -                |
+| `setup_ui/`               | ui_setup                           | 4            | 0                | Bug              |
 | `site_management/`        | site_management_omd                | 1            | 0                | -                |
 | `telemetry/`              | telemetry                          | 0            | 4                | -                |
 | `user_management/`        | user_management_and_authentication | 5            | 1                | -                |
-| `werks/`                  | cmk_werks                          | 1            | 0                | -                |
+| `werks/`                  | cmk_werks                          | 1            | 0                | Bug              |
 
 `quick_setup/` empties once the AWS, Azure and GCP tests have moved to their
 plugin directories. `distributed_monitoring/`, `piggyback/` and the three

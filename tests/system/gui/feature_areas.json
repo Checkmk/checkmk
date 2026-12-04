@@ -95,7 +95,7 @@
     },
     "setup_ui": {
       "component": "ui_setup",
-      "team": null
+      "team": "Bug"
     },
     "site_management": {
       "component": "site_management_omd",
@@ -111,7 +111,7 @@
     },
     "werks": {
       "component": "cmk_werks",
-      "team": null
+      "team": "Bug"
     }
   },
   "modules": [

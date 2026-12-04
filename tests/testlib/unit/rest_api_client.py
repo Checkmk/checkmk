@@ -1669,6 +1669,33 @@ class AgentClient(RestApiClient):
             api_version=APIVersion.INTERNAL,
         )
 
+    def download_by_host_via_token(
+        self,
+        token: str,
+        *,
+        os_type: str = "linux_tgz",
+        agent_type: str = "host_name",
+        host_name: str | None = None,
+        folder: str | None = None,
+        expect_ok: bool = True,
+    ) -> Response:
+        query_params: dict[str, str] = {"os_type": os_type, "agent_type": agent_type}
+        if host_name is not None:
+            query_params["host_name"] = host_name
+        if folder is not None:
+            query_params["folder"] = folder
+        return self.request(
+            "get",
+            url=f"/domain-types/{self.domain}/actions/download_by_host_via_token/invoke",
+            query_params=query_params,
+            headers={
+                "Authorization": f"CMK-TOKEN {token}",
+                "Accept": "application/octet-stream",
+            },
+            expect_ok=expect_ok,
+            api_version=APIVersion.INTERNAL,
+        )
+
 
 class DowntimeClient(RestApiClient):
     domain: DomainType = "downtime"

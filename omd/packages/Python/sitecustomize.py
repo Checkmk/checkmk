@@ -10,6 +10,11 @@ import sys
 from collections.abc import Iterable
 from pathlib import Path
 
+from cmk.ccc import import_filter
+from cmk.ccc.version import edition
+from cmk.flags import config as flags_config
+from cmk.licensing.basics.options import get_license_options
+
 
 def files_to_block_in_site(omd_root: Path, search_paths: Iterable[str]) -> frozenset[str]:
     """The files to hide in the site in ``omd_root``.
@@ -18,11 +23,6 @@ def files_to_block_in_site(omd_root: Path, search_paths: Iterable[str]) -> froze
     hidden behind a disabled feature flag.
     See packages/cmk-ccc/docs/arch-import-filter.rst for the rationale.
     """
-    from cmk.ccc import import_filter  # ruff: ignore[import-outside-top-level]
-    from cmk.ccc.version import edition  # ruff: ignore[import-outside-top-level]
-    from cmk.flags import config as flags_config  # ruff: ignore[import-outside-top-level]
-    from cmk.licensing.basics.options import get_license_options  # ruff: ignore[import-outside-top-level]
-
     return import_filter.files_to_block(
         search_paths,
         disabled_license_options=get_license_options(omd_root, edition(omd_root)).disabled(),
@@ -41,8 +41,6 @@ if omd_root:
 
     # Block the import of modules that are not licensed for the current edition
     # or are hidden behind a disabled feature flag.
-    from cmk.ccc import import_filter
-
     sys.meta_path[:] = import_filter.install(
         sys.meta_path, files_to_block_in_site(Path(omd_root), sys.path)
     )

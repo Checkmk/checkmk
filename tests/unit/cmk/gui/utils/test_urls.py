@@ -8,6 +8,7 @@ from collections.abc import Sequence
 import pytest
 from werkzeug.test import create_environ
 
+from cmk.ccc.version import __version__, Version
 from cmk.gui.http import Request
 from cmk.gui.logged_in import user
 from cmk.gui.utils.doc_reference_urls import doc_reference_url, get_docs_base_url
@@ -89,8 +90,6 @@ def test_doc_reference_url_encodes_special_characters_in_content() -> None:
 @pytest.mark.usefixtures("request_context")
 def test_doc_reference_url_term_includes_patch_level() -> None:
     """utm_term must include the patch level (e.g. 2.3.0p1_pro), not just 2.3.0_pro."""
-    from cmk.ccc.version import __version__, Version  # ruff: ignore[import-outside-top-level]
-
     utm = DocReferenceUtm(campaign="help_menu", content="test")
     url = doc_reference_url(user.language, utm)
     version_without_rc = Version.from_str(__version__).version_without_rc or "master"

@@ -5,8 +5,8 @@ to Jenkins. All of them find a username/token pair the same way (`cwz/credential
 
 ## Lookup order
 
-1. Environment variables. Only if you pass *both* `--gerrit-username-var NAME` and
-   `--gerrit-api-token-var NAME` (or the `--jenkins-*` twins). The flags take the *names* of the
+1. Environment variables. Only if you pass _both_ `--gerrit-username-var NAME` and
+   `--gerrit-api-token-var NAME` (or the `--jenkins-*` twins). The flags take the _names_ of the
    variables, not the values. If one of the variables is unset the tool exits 1 right there and
    doesn't try the other sources.
 2. `~/.netrc`, entry for the hostname of the URL (e.g. `review.lan.tribe29.com`).

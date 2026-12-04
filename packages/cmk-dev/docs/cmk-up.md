@@ -21,7 +21,7 @@ published as the `cmk-up` command of the `cmk-werk-zeug` package.
 - Everything the run created is taken back at the end, also after Ctrl-C; `--keep` leaves it standing. When a step stops the run, a dialog asks first: **keep broken state** (look into it, Ctrl-Q leaves it standing) or **revert and quit**; without a terminal, or with `--no-pause`, it reverts. Existing sites are never recreated, changed objects never restored.
 - Faked services with exact state, summary, perfdata and details; three transports: inline datasource program, dump file, custom_check.
 - Real data by name: `agent_dump:` / `snmp_walk:` resolved like `use-dump` does (a bare name is a glob in zeug_cmk, exactly one match) or by path.
-- The odd service kinds: passive with freshness, cached in header *and* line form, shadow hosts, flapping (`FlappyService`, random or cycle).
+- The odd service kinds: passive with freshness, cached in header _and_ line form, shadow hosts, flapping (`FlappyService`, random or cycle).
 - Generators: Python expressions inside the playbook, seeded and reproducible (`random_host_names`, `random_address`, `random_state`, `--seed`).
 - Phases: ordered steps in one playbook with a pause between them; `--phase`, `--list-phases`, the `bi_state` action.
 - Distributed monitoring: `remotes:` creates and connects remote sites, hosts are placed with the `site` attribute.
@@ -212,7 +212,7 @@ schema as commented reference.
 
 ```yaml
 sites:
-  v300: {}   # the name says the version; host, agent and discovery come along
+  v300: {} # the name says the version; host, agent and discovery come along
 
 
 # Everything below is reference. Uncomment what you need, delete the rest.
@@ -366,19 +366,19 @@ Keys use underscores. Unknown keys are errors that list the known ones.
 
 ### Versions and sites
 
-| Key | Meaning |
-|---|---|
-| `versions.<key>.spec` | what cmk-dev-install installs; default: the key itself (`"2.4"`, `"3.0.0-2026.09.23"`); a date bound `"3.0>=2026.09.29"` / `"3.0>2026.09.29"`, see below |
-| `versions.<key>.edition` | `community`, `pro`, `ultimate`, `ultimatemt`, `cloud`, before 2.5 `cre`, `cee`, `cme`, `cce`, `cse` (what cmk-dev-install knows; anything else is refused); default `pro`, `cee` below 2.5 |
-| `versions.<key>.local_path` | a `.deb` to install instead of downloading |
-| `versions.<key>.keep_updated` | always install the newest build of this version, and `omd update` existing sites on it onto that build |
-| `versions.<key>.alias` | a second name a site may use |
-| `versions.<key>.force_install` | install it although no site runs on it; without it such a version is skipped (a `skipped` row) |
-| `nightly-master` | a built-in key: without `spec`, the `BRANCH_VERSION` of the `defines.make` of the Checkmk checkout cmk-up runs from - outside one that is an error, so give a `spec` (the shipped examples do) |
-| `sites.<name>.version` | a `versions:` key or alias; default: read off the name |
-| `sites.<name>.omd_config` | `omd config set` pairs applied after creation (YAML booleans become `on`/`off`) |
-| `sites.<name>.remotes` | remote sites to create on the same version and connect |
-| `sites.<name>.checkout` | the Checkmk checkout the site window deploys from (`~` expanded, relative to the playbook, also under `defaults:`; must be a directory when the playbook loads, branch, launcher and venv are checked when the window opens); default: the current directory |
+| Key                            | Meaning                                                                                                                                                                                                                                                      |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `versions.<key>.spec`          | what cmk-dev-install installs; default: the key itself (`"2.4"`, `"3.0.0-2026.09.23"`); a date bound `"3.0>=2026.09.29"` / `"3.0>2026.09.29"`, see below                                                                                                     |
+| `versions.<key>.edition`       | `community`, `pro`, `ultimate`, `ultimatemt`, `cloud`, before 2.5 `cre`, `cee`, `cme`, `cce`, `cse` (what cmk-dev-install knows; anything else is refused); default `pro`, `cee` below 2.5                                                                   |
+| `versions.<key>.local_path`    | a `.deb` to install instead of downloading                                                                                                                                                                                                                   |
+| `versions.<key>.keep_updated`  | always install the newest build of this version, and `omd update` existing sites on it onto that build                                                                                                                                                       |
+| `versions.<key>.alias`         | a second name a site may use                                                                                                                                                                                                                                 |
+| `versions.<key>.force_install` | install it although no site runs on it; without it such a version is skipped (a `skipped` row)                                                                                                                                                               |
+| `nightly-master`               | a built-in key: without `spec`, the `BRANCH_VERSION` of the `defines.make` of the Checkmk checkout cmk-up runs from - outside one that is an error, so give a `spec` (the shipped examples do)                                                               |
+| `sites.<name>.version`         | a `versions:` key or alias; default: read off the name                                                                                                                                                                                                       |
+| `sites.<name>.omd_config`      | `omd config set` pairs applied after creation (YAML booleans become `on`/`off`)                                                                                                                                                                              |
+| `sites.<name>.remotes`         | remote sites to create on the same version and connect                                                                                                                                                                                                       |
+| `sites.<name>.checkout`        | the Checkmk checkout the site window deploys from (`~` expanded, relative to the playbook, also under `defaults:`; must be a directory when the playbook loads, branch, launcher and venv are checked when the window opens); default: the current directory |
 
 How a site finds its version: `keep_updated` always installs. Otherwise the
 version a site already runs pins the choice, else the newest installed match,
@@ -409,7 +409,7 @@ A date bound takes a daily build of the branch from a date on (`>=`) or after it
 ```yaml
 versions:
   recent-master:
-    spec: "3.0>=2026.09.29"
+    spec: '3.0>=2026.09.29'
 ```
 
 An installed daily that meets it is reused (the newest of them); otherwise
@@ -433,12 +433,12 @@ you stop it (`kill -INT -<pid>`). Its output goes to `cmk-up-mock-auth-<uid>.log
 The top-level key `mock_auth:` (also `--mock-auth` and the config file key
 `mock_auth`) says when:
 
-| Value | Starts it |
-|---|---|
+| Value                   | Starts it                                                          |
+| ----------------------- | ------------------------------------------------------------------ |
 | `cloud-sites` (default) | when any site of the run is a cloud site, created or already there |
-| `created-cloud-sites` | only when the run creates a cloud site |
-| `always` | on every run |
-| `never` | never |
+| `created-cloud-sites`   | only when the run creates a cloud site                             |
+| `always`                | on every run                                                       |
+| `never`                 | never                                                              |
 
 `--no-privileged` skips it (a `skipped` row), `--verify-only` does not start it.
 
@@ -453,11 +453,11 @@ pointer moves, types and clicks in it.
   `showcase`, `full` or `off`).
 - `--demo=MODE` overrides the playbook's key, and `--demo=off` switches it off.
 
-| Mode | In the GUI |
-|---|---|
-| `hybrid` (a bare `--demo`) | contact groups, host groups, service groups, time periods (name and alias; REST sets the ranges), users, hosts and BI packs are typed in; service discovery ("Accept all") and activation are clicked |
-| `showcase` | nothing: REST does it all, then the browser opens the page of each new object and points at it |
-| `full` | hybrid, plus the playbook's `rules:` and BI rules and aggregations: the GUI starts each with its ID and title (a rule its description, a BI rule its parameters and first node, an aggregation its first group and the rule it calls), then REST sets the rest (there is no generic way to fill these forms) |
+| Mode                       | In the GUI                                                                                                                                                                                                                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `hybrid` (a bare `--demo`) | contact groups, host groups, service groups, time periods (name and alias; REST sets the ranges), users, hosts and BI packs are typed in; service discovery ("Accept all") and activation are clicked                                                                                                        |
+| `showcase`                 | nothing: REST does it all, then the browser opens the page of each new object and points at it                                                                                                                                                                                                               |
+| `full`                     | hybrid, plus the playbook's `rules:` and BI rules and aggregations: the GUI starts each with its ID and title (a rule its description, a BI rule its parameters and first node, an aggregation its first group and the rule it calls), then REST sets the rest (there is no generic way to fill these forms) |
 
 - The GUI handles at most three objects of a kind per site. The rest go through REST.
 - An object that already exists (`skipped`, e.g. left by a `--keep` run) is shown
@@ -515,33 +515,33 @@ implies `--demo` (its default mode, so the setup is typed as well);
 
 ```yaml
 tour:
-  - {open:    monitor_all_hosts.py, as: operator}       # log in as
-  - {caption: "similar names: only the changing octet is bold"}
-  - {scroll:  table, to: bottom, speed: 0.5}
-  - {type:    edge-10.20.1, into: search}
-  - {hover:   {row: edge-10.20.1.7, column: name}, hold: 2}
-  - {click:   {row: edge-10.20.1.7, column: name}}      # slide-in
-  - {key:     [Alt, k], hold: 3}                        # key hints
-  - {wait:    {text: Run service discovery}}
-  - {shot:    slide-in.png}                             # next to the playbook
-  - {pause:   now try it yourself}                      # as between phases
+  - { open: monitor_all_hosts.py, as: operator } # log in as
+  - { caption: 'similar names: only the changing octet is bold' }
+  - { scroll: table, to: bottom, speed: 0.5 }
+  - { type: edge-10.20.1, into: search }
+  - { hover: { row: edge-10.20.1.7, column: name }, hold: 2 }
+  - { click: { row: edge-10.20.1.7, column: name } } # slide-in
+  - { key: [Alt, k], hold: 3 } # key hints
+  - { wait: { text: Run service discovery } }
+  - { shot: slide-in.png } # next to the playbook
+  - { pause: now try it yourself } # as between phases
 ```
 
-| Step      | Meaning                                                            |
-| --------- | ------------------------------------------------------------------ |
-| `open`    | a GUI path relative to the site's `check_mk/`; `as:` logs in as    |
-|           | that user (the REST user, or a playbook user with a password);     |
-|           | `site:` switches to another site of the phase                      |
-| `caption` | the banner the demo shows at the top of the page                   |
-| `hover`   | move the pointer there, keep it `hold` seconds (default 1)         |
-| `click`   | hover, then click                                                  |
-| `type`    | type into the field `into:`, at `--demo-speed`                     |
-| `key`     | a key or a combination (`[Alt, k]`), held `hold` seconds           |
-| `scroll`  | scroll a box (`table`) `to: top`, `bottom` or a row; `speed: 0.5`  |
-|           | is half as fast                                                    |
-| `wait`    | until the target shows, at most `--demo-wait`                      |
+| Step      | Meaning                                                             |
+| --------- | ------------------------------------------------------------------- |
+| `open`    | a GUI path relative to the site's `check_mk/`; `as:` logs in as     |
+|           | that user (the REST user, or a playbook user with a password);      |
+|           | `site:` switches to another site of the phase                       |
+| `caption` | the banner the demo shows at the top of the page                    |
+| `hover`   | move the pointer there, keep it `hold` seconds (default 1)          |
+| `click`   | hover, then click                                                   |
+| `type`    | type into the field `into:`, at `--demo-speed`                      |
+| `key`     | a key or a combination (`[Alt, k]`), held `hold` seconds            |
+| `scroll`  | scroll a box (`table`) `to: top`, `bottom` or a row; `speed: 0.5`   |
+|           | is half as fast                                                     |
+| `wait`    | until the target shows, at most `--demo-wait`                       |
 | `shot`    | a screenshot of the page, or of `of: <target>`, beside the playbook |
-| `pause`   | wait for Enter, as between phases                                  |
+| `pause`   | wait for Enter, as between phases                                   |
 
 Targets:
 
@@ -599,18 +599,18 @@ groups (topic `Custom` unless given) before the hosts, so hosts can set
 
 ### Hosts
 
-| Key | Meaning |
-|---|---|
-| `attributes` | REST host attributes; default `ipaddress: 127.0.0.1`; `site: <remote>` places the host |
-| `folder` | default `/cmk-up` (the site's `folder`) |
-| `services` | faked services, see below |
-| `agent_dump` | a real agent output; the host gets the `cmk-agent` tag |
-| `snmp_walk` | a real walk; tags `tag_agent: no-agent`, `tag_snmp_ds: snmp-v2`, a `usewalk_hosts` rule |
-| `transport` | `inline`, `dump` or `custom_check`, per host |
-| `register_agent` | install the machine's agent from the site if missing and register it through cmk-dev-site's `register_host_with_agent`; needs sudo |
-| `shadow` | a CMC shadow host: no REST host, no checks, states pushed |
-| `relations` | host relations, see below: `[{host, direction: parent\|child, kind: management, expect: stored\|refused}]` (`kind` defaults to the only one there is) |
-| `acked`, `downtime`, `comments` | runtime state, see "Acknowledgements, downtimes, comments" below |
+| Key                             | Meaning                                                                                                                                               |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `attributes`                    | REST host attributes; default `ipaddress: 127.0.0.1`; `site: <remote>` places the host                                                                |
+| `folder`                        | default `/cmk-up` (the site's `folder`)                                                                                                               |
+| `services`                      | faked services, see below                                                                                                                             |
+| `agent_dump`                    | a real agent output; the host gets the `cmk-agent` tag                                                                                                |
+| `snmp_walk`                     | a real walk; tags `tag_agent: no-agent`, `tag_snmp_ds: snmp-v2`, a `usewalk_hosts` rule                                                               |
+| `transport`                     | `inline`, `dump` or `custom_check`, per host                                                                                                          |
+| `register_agent`                | install the machine's agent from the site if missing and register it through cmk-dev-site's `register_host_with_agent`; needs sudo                    |
+| `shadow`                        | a CMC shadow host: no REST host, no checks, states pushed                                                                                             |
+| `relations`                     | host relations, see below: `[{host, direction: parent\|child, kind: management, expect: stored\|refused}]` (`kind` defaults to the only one there is) |
+| `acked`, `downtime`, `comments` | runtime state, see "Acknowledgements, downtimes, comments" below                                                                                      |
 
 `agent_dump` and `snmp_walk` take a bare name (a glob in zeug_cmk), a path
 (anything with a slash), or the content itself: a multi-line string (`|`)
@@ -625,14 +625,14 @@ more hosts the tool switches to bulk calls (chunks of 500) and bulk discovery.
 
 ### Services
 
-| Key | Meaning |
-|---|---|
-| `name` | no quotes allowed; unique per host |
-| `state` | `OK` `WARN` `CRIT` `UNKNOWN` (or `WARNING`, `CRITICAL`, `UNKN`, `0`-`3`), or `P`: derived from the perfdata levels |
-| `summary`, `details`, `perfdata` | what the local check line carries |
-| `cached` | `N` seconds (header form) or `{interval: N, form: line}` (line form) |
-| `passive` | a `custom_checks` rule with freshness instead of a check; `freshness` in minutes, default 1 |
-| `flap` | `{interval, policy, states}`: the state moves at runtime, see below |
+| Key                              | Meaning                                                                                                            |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `name`                           | no quotes allowed; unique per host                                                                                 |
+| `state`                          | `OK` `WARN` `CRIT` `UNKNOWN` (or `WARNING`, `CRITICAL`, `UNKN`, `0`-`3`), or `P`: derived from the perfdata levels |
+| `summary`, `details`, `perfdata` | what the local check line carries                                                                                  |
+| `cached`                         | `N` seconds (header form) or `{interval: N, form: line}` (line form)                                               |
+| `passive`                        | a `custom_checks` rule with freshness instead of a check; `freshness` in minutes, default 1                        |
+| `flap`                           | `{interval, policy, states}`: the state moves at runtime, see below                                                |
 
 A flapping service is neither passive nor cached; a passive service is not
 cached; `flap` and `state` exclude each other.
@@ -696,15 +696,15 @@ as a Python expression. Positions: `sites`; per site `hosts`, `roles`,
 string item of a `services` list. Leaf values (summary, alias, `value_raw`)
 are never evaluated.
 
-| Namespace | Content |
-|---|---|
-| builtins | `abs all any bool dict divmod enumerate filter float format int isinstance len list map max min range repr reversed round sorted str sum tuple zip ValueError` |
-| modules | `random` (a seeded `Random`), `math`, `itertools`, `string` |
-| `random_host_name()`, `random_host_names(count)` | prefix-stable names: a smaller count is a prefix of a larger one |
-| `random_alias()` | an alias |
-| `random_address()` | attributes with an IPv4 or IPv6 edge case that never answers a ping (IPv6 sets `ipv6address` and `tag_address_family: ip-v6-only`) |
-| `random_state(weights=None)` | default weights OK 7, WARN 2, CRIT 1 |
-| `FlappyService(...)` | see above |
+| Namespace                                        | Content                                                                                                                                                        |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| builtins                                         | `abs all any bool dict divmod enumerate filter float format int isinstance len list map max min range repr reversed round sorted str sum tuple zip ValueError` |
+| modules                                          | `random` (a seeded `Random`), `math`, `itertools`, `string`                                                                                                    |
+| `random_host_name()`, `random_host_names(count)` | prefix-stable names: a smaller count is a prefix of a larger one                                                                                               |
+| `random_alias()`                                 | an alias                                                                                                                                                       |
+| `random_address()`                               | attributes with an IPv4 or IPv6 edge case that never answers a ping (IPv6 sets `ipv6address` and `tag_address_family: ip-v6-only`)                             |
+| `random_state(weights=None)`                     | default weights OK 7, WARN 2, CRIT 1                                                                                                                           |
+| `FlappyService(...)`                             | see above                                                                                                                                                      |
 
 Seeding: each section gets `Random(f"{seed}/{site}/{section}")`; the phase is
 not part of it. `random_host_names` uses `{seed}/host_names` alone, so the
@@ -721,7 +721,7 @@ playbook can then call into it:
 
 ```yaml
 imports:
-  hg: ./hostgen.py             # relative to the playbook; ~ and absolute paths work too
+  hg: ./hostgen.py # relative to the playbook; ~ and absolute paths work too
 sites:
   v300:
     hosts: |
@@ -789,9 +789,9 @@ its OS host (`child`). A host lists its relations:
 
 ```yaml
 srv-01-ilo:
-  relations: [{host: srv-01, direction: parent}]
+  relations: [{ host: srv-01, direction: parent }]
 srv-02:
-  relations: [{host: srv-02-idrac, direction: child, expect: stored}]
+  relations: [{ host: srv-02-idrac, direction: child, expect: stored }]
 ```
 
 The public REST API cannot write relations, so cmk-up uses Checkmk's own relation
@@ -846,9 +846,9 @@ for any entry inside one:
 
 ```yaml
 global_settings:
-  use_dns_cache: false                    # core
-  user_icons_and_actions:                 # GUI
-    demo_backup: {icon: backup, title: Backed up nightly}
+  use_dns_cache: false # core
+  user_icons_and_actions: # GUI
+    demo_backup: { icon: backup, title: Backed up nightly }
     demo_wiki:
       value_raw: >-
         {'icon': 'notes', 'title': 'Wiki page of the host',
@@ -885,11 +885,11 @@ it; `show_mode: default` sets it back.
 What an operator would have done, for views that show it. A host or a service
 takes:
 
-| Key        | Meaning                                                         |
-| ---------- | --------------------------------------------------------------- |
-| `acked`    | `true`, or the acknowledgement's comment                        |
-| `downtime` | minutes from now on, or `{duration, comment}`                   |
-| `comments` | a comment, or a list of them                                    |
+| Key        | Meaning                                       |
+| ---------- | --------------------------------------------- |
+| `acked`    | `true`, or the acknowledgement's comment      |
+| `downtime` | minutes from now on, or `{duration, comment}` |
+| `comments` | a comment, or a list of them                  |
 
 They need the core to know the object, so they are set after activation,
 discovery, BI and (with `--verify`) the verification. Checkmk acknowledges only
@@ -914,55 +914,55 @@ The error under `fail` names the value and the layer that set it.
 
 ## Running it
 
-| Option | Does |
-|---|---|
-| `playbook` | the YAML file, an http(s):// or sftp:// URL, or the name of a shipped example (`01-minimal`, a unique prefix like `01` does); `-` reads it from stdin; more playbooks after it are merged into it (see Quick start); optional with `--enroll`, `--init` and `--rm` |
-| `--only-site SITE` | apply this site only; repeatable |
-| `--only-host HOST` | apply this host only, the site's other settings still apply; repeatable |
-| `--skip FEATURE` | leave out one kind of thing: `agent`, `bi`, `contact_groups`, `dumps`, `global_settings`, `host_groups`, `remotes`, `roles`, `rules`, `shadow`, `users`, `walks`; repeatable, each is reported as skipped |
-| `--protect SITE` | never stop, remove or re-version this site - not by the revert, not by `--rm`; repeatable |
-| `--log-file FILE` | append every line with the wall-clock time, debug lines and request timings included |
-| `--phase NAME` | run this phase only; repeatable |
-| `--list-phases` | print `name<TAB>sites<TAB>description` and exit; needs no omd |
-| `--on-conflict {fail,overwrite,skip}` | overrides the playbook |
-| `--mock-auth {cloud-sites,created-cloud-sites,always,never}` | when cmk-dev-site-mock-auth runs along; overrides the playbook's `mock_auth:`, see Cloud sites |
-| `--demo [MODE]` | a watchable run: `hybrid` (a bare `--demo`), `showcase`, `full`; `off` overrides the playbook's `demo:`; needs Playwright, see Demo mode |
-| `--demo-speed FACTOR` | `--demo`'s typing and pointer speed (2: twice as fast) |
-| `--demo-wait SECONDS` | `--demo`: how long to wait for an activation or discovery the GUI started; default 10 |
-| `--deploy [MODE]` | cmk-dev-deploy once a site stands: `yes` (a bare `--deploy`) deploys once with `--full` as a step of the run (a `deploy` row), `watch` presses the site window's **deploy** (full, then watch; without the full screen like `yes`), `no`/`off` (default) leaves it to the button; the setup as root happens as on a press; overrides the playbook's `deploy:` and the config file's `deploy`; off with `--verify-only` and `--tour-only` |
-| `--seed VALUE` | overrides the playbook's seed |
-| `-n`, `--dry-run` | real probes, every write printed as `~`, nothing changed, no pauses, no verify |
-| `--verify-only` | no install, create or start; replay the generators and compare |
-| `--tour-only` | no install, create or apply; replay the tours on the sites as they stand |
-| `--report FILE` | the rows (`phase`, `site`, `kind`, `ident`, `action`, `note`) as a JSON list; written before failed rows turn exit 0 into 3, so look at the `action` values rather than the exit code |
-| `--dump-root DIR` | the zeug_cmk checkout for bare dump names |
-| `--config FILE` | read defaults from FILE instead of `~/.config/cmk-up.toml` |
-| `--enroll FILE` | write this machine as a playbook; honours `--only-site`, `--user`, `--secret`, `--all`, `-n` |
-| `--from-crash SOURCE` | with `--enroll`: a crash directory, the support tarball, or a `crash.info` |
-| `--all` | `--enroll`: include what a fresh site ships |
-| `--user`, `--secret` | `--enroll`: REST credentials for every site, default `cmkadmin` / `cmk` |
-| `--version` | print cmk-werk-zeug's version (`(local checkout)` when run from one) and quit |
-| `--init [FILE]` | write a playbook to start from; default `scenario.yaml` |
-| `--rm sites\|all`, `--hauweg` | wipe the machine, see below; `--hauweg` is `--rm=all` |
+| Option                                                       | Does                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `playbook`                                                   | the YAML file, an http(s):// or sftp:// URL, or the name of a shipped example (`01-minimal`, a unique prefix like `01` does); `-` reads it from stdin; more playbooks after it are merged into it (see Quick start); optional with `--enroll`, `--init` and `--rm`                                                                                                                                                                       |
+| `--only-site SITE`                                           | apply this site only; repeatable                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `--only-host HOST`                                           | apply this host only, the site's other settings still apply; repeatable                                                                                                                                                                                                                                                                                                                                                                  |
+| `--skip FEATURE`                                             | leave out one kind of thing: `agent`, `bi`, `contact_groups`, `dumps`, `global_settings`, `host_groups`, `remotes`, `roles`, `rules`, `shadow`, `users`, `walks`; repeatable, each is reported as skipped                                                                                                                                                                                                                                |
+| `--protect SITE`                                             | never stop, remove or re-version this site - not by the revert, not by `--rm`; repeatable                                                                                                                                                                                                                                                                                                                                                |
+| `--log-file FILE`                                            | append every line with the wall-clock time, debug lines and request timings included                                                                                                                                                                                                                                                                                                                                                     |
+| `--phase NAME`                                               | run this phase only; repeatable                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `--list-phases`                                              | print `name<TAB>sites<TAB>description` and exit; needs no omd                                                                                                                                                                                                                                                                                                                                                                            |
+| `--on-conflict {fail,overwrite,skip}`                        | overrides the playbook                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `--mock-auth {cloud-sites,created-cloud-sites,always,never}` | when cmk-dev-site-mock-auth runs along; overrides the playbook's `mock_auth:`, see Cloud sites                                                                                                                                                                                                                                                                                                                                           |
+| `--demo [MODE]`                                              | a watchable run: `hybrid` (a bare `--demo`), `showcase`, `full`; `off` overrides the playbook's `demo:`; needs Playwright, see Demo mode                                                                                                                                                                                                                                                                                                 |
+| `--demo-speed FACTOR`                                        | `--demo`'s typing and pointer speed (2: twice as fast)                                                                                                                                                                                                                                                                                                                                                                                   |
+| `--demo-wait SECONDS`                                        | `--demo`: how long to wait for an activation or discovery the GUI started; default 10                                                                                                                                                                                                                                                                                                                                                    |
+| `--deploy [MODE]`                                            | cmk-dev-deploy once a site stands: `yes` (a bare `--deploy`) deploys once with `--full` as a step of the run (a `deploy` row), `watch` presses the site window's **deploy** (full, then watch; without the full screen like `yes`), `no`/`off` (default) leaves it to the button; the setup as root happens as on a press; overrides the playbook's `deploy:` and the config file's `deploy`; off with `--verify-only` and `--tour-only` |
+| `--seed VALUE`                                               | overrides the playbook's seed                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `-n`, `--dry-run`                                            | real probes, every write printed as `~`, nothing changed, no pauses, no verify                                                                                                                                                                                                                                                                                                                                                           |
+| `--verify-only`                                              | no install, create or start; replay the generators and compare                                                                                                                                                                                                                                                                                                                                                                           |
+| `--tour-only`                                                | no install, create or apply; replay the tours on the sites as they stand                                                                                                                                                                                                                                                                                                                                                                 |
+| `--report FILE`                                              | the rows (`phase`, `site`, `kind`, `ident`, `action`, `note`) as a JSON list; written before failed rows turn exit 0 into 3, so look at the `action` values rather than the exit code                                                                                                                                                                                                                                                    |
+| `--dump-root DIR`                                            | the zeug_cmk checkout for bare dump names                                                                                                                                                                                                                                                                                                                                                                                                |
+| `--config FILE`                                              | read defaults from FILE instead of `~/.config/cmk-up.toml`                                                                                                                                                                                                                                                                                                                                                                               |
+| `--enroll FILE`                                              | write this machine as a playbook; honours `--only-site`, `--user`, `--secret`, `--all`, `-n`                                                                                                                                                                                                                                                                                                                                             |
+| `--from-crash SOURCE`                                        | with `--enroll`: a crash directory, the support tarball, or a `crash.info`                                                                                                                                                                                                                                                                                                                                                               |
+| `--all`                                                      | `--enroll`: include what a fresh site ships                                                                                                                                                                                                                                                                                                                                                                                              |
+| `--user`, `--secret`                                         | `--enroll`: REST credentials for every site, default `cmkadmin` / `cmk`                                                                                                                                                                                                                                                                                                                                                                  |
+| `--version`                                                  | print cmk-werk-zeug's version (`(local checkout)` when run from one) and quit                                                                                                                                                                                                                                                                                                                                                            |
+| `--init [FILE]`                                              | write a playbook to start from; default `scenario.yaml`                                                                                                                                                                                                                                                                                                                                                                                  |
+| `--rm sites\|all`, `--hauweg`                                | wipe the machine, see below; `--hauweg` is `--rm=all`                                                                                                                                                                                                                                                                                                                                                                                    |
 
 Switches, each with a `--no-` form (`--keep` / `--no-keep`):
 
-| Switch | Default | Does |
-|---|---|---|
-| `--tui` | on | the full-screen UI; needs a terminal on both ends |
-| `--keep` | off | leave versions, sites and objects in place at the end |
-| `--pause` | on | wait for a key between phases and once the setup stands |
-| `--verify` | off | read everything back after applying |
-| `--activate` | on | activate changes; off also skips discovery and verification |
-| `--discovery` | on | discover services on hosts with agent data |
-| `--purge` | off | delete the playbook's host folders before applying (never the root folder); once per site, before its first phase, the folders of every phase |
-| `--logs` | off | plain mode: tail the sites' logs into the output |
-| `--privileged` | on | do what needs root; `--no-privileged` skips installs, site creation, remotes, dumps, walks, shadow hosts, global settings and agents, and reports each as skipped |
-| `--foreign-changes` | on | activate other users' pending changes too; without it such an activation is refused |
-| `--restore-moves` | off | move pre-existing hosts that `overwrite` put into another folder back at the end |
-| `--alert` | on | terminal bell and desktop notification (`notify-send`) whenever the run waits for you: a pause, the sudo password, the end |
-| `--verbose`, `-v` | off | log every request |
-| `--complain` | on | name what Checkmk could offer to make a step easier, safer or faster to automate (a missing endpoint, a workaround cmk-up needs); once per run each, italic orange in the log and in the findings tab, coloured by kind (a playbook's top-level `complain: false` turns it off, the command line wins): security (needs root), performance (a step slower than it should be, e.g. creating users), robustness, API, UI, dev-only (tools around Checkmk such as cmk-dev-site, not the product) |
+| Switch              | Default | Does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--tui`             | on      | the full-screen UI; needs a terminal on both ends                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `--keep`            | off     | leave versions, sites and objects in place at the end                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `--pause`           | on      | wait for a key between phases and once the setup stands                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `--verify`          | off     | read everything back after applying                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `--activate`        | on      | activate changes; off also skips discovery and verification                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `--discovery`       | on      | discover services on hosts with agent data                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `--purge`           | off     | delete the playbook's host folders before applying (never the root folder); once per site, before its first phase, the folders of every phase                                                                                                                                                                                                                                                                                                                                                 |
+| `--logs`            | off     | plain mode: tail the sites' logs into the output                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `--privileged`      | on      | do what needs root; `--no-privileged` skips installs, site creation, remotes, dumps, walks, shadow hosts, global settings and agents, and reports each as skipped                                                                                                                                                                                                                                                                                                                             |
+| `--foreign-changes` | on      | activate other users' pending changes too; without it such an activation is refused                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `--restore-moves`   | off     | move pre-existing hosts that `overwrite` put into another folder back at the end                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `--alert`           | on      | terminal bell and desktop notification (`notify-send`) whenever the run waits for you: a pause, the sudo password, the end                                                                                                                                                                                                                                                                                                                                                                    |
+| `--verbose`, `-v`   | off     | log every request                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `--complain`        | on      | name what Checkmk could offer to make a step easier, safer or faster to automate (a missing endpoint, a workaround cmk-up needs); once per run each, italic orange in the log and in the findings tab, coloured by kind (a playbook's top-level `complain: false` turns it off, the command line wins): security (needs root), performance (a step slower than it should be, e.g. creating users), robustness, API, UI, dev-only (tools around Checkmk such as cmk-dev-site, not the product) |
 
 `--enroll`, `--init` and `--rm` do not go together; `--from-crash` needs
 `--enroll`. `--list-phases`, `--enroll`, `--init` and a `--rm` without a
@@ -1034,7 +1034,7 @@ Ctrl-K in the UI). Order:
 7. Installed versions no site uses any more are removed: `dpkg -S` finds the
    package, `rm -rf /omd/versions/<dir>` goes first (the package's postrm
    would walk a full tree one shell per directory), then `apt-get purge -y
-   <package>` with its output streamed. The version that was `default`
+<package>` with its output streamed. The version that was `default`
    before the run is restored with `omd setversion`.
 8. A sudoers rule installed for cmk-dev-deploy is removed when its site is.
 
@@ -1107,34 +1107,34 @@ starts is a debug line too (`$ ...`). An install of a fresh version is
 mostly `apt-get install`: dpkg unpacks some 70,000 files, then the package's
 postinst byte-compiles the whole tree in one process - minutes, not a hang.
 
-| Glyph | Meaning |
-|---|---|
-| `☐` dim | planned, not done |
-| `☑` green | done |
-| `☑` blue | already so before the run: skipped, kept, reused |
-| `☒` red | failed |
-| `✓` / `✗` | a verify item |
-| box unticked again | the revert removed it |
+| Glyph              | Meaning                                          |
+| ------------------ | ------------------------------------------------ |
+| `☐` dim            | planned, not done                                |
+| `☑` green          | done                                             |
+| `☑` blue           | already so before the run: skipped, kept, reused |
+| `☒` red            | failed                                           |
+| `✓` / `✗`          | a verify item                                    |
+| box unticked again | the revert removed it                            |
 
-| Key | Does |
-|---|---|
-| Enter, Space | next step, between phases only; at the end it only reminds you of Ctrl-K / Ctrl-Q |
-| Esc | between phases: closes the pause dialog to look around; Enter still continues |
-| Ctrl-Q | leave, revert first (at an earlier pause or mid-run: abort at the next step, then revert) |
-| Ctrl-K | leave, keep everything |
-| Ctrl-Z | suspend cmk-up to the shell (`fg` brings it back), also in the sudo password dialog |
+| Key                                        | Does                                                                                          |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Enter, Space                               | next step, between phases only; at the end it only reminds you of Ctrl-K / Ctrl-Q             |
+| Esc                                        | between phases: closes the pause dialog to look around; Enter still continues                 |
+| Ctrl-Q                                     | leave, revert first (at an earlier pause or mid-run: abort at the next step, then revert)     |
+| Ctrl-K                                     | leave, keep everything                                                                        |
+| Ctrl-Z                                     | suspend cmk-up to the shell (`fg` brings it back), also in the sudo password dialog           |
 | Ctrl-C, Ctrl-Q in the sudo password dialog | leave at once: the run stops there and reverts what it created, without asking for root again |
-| k | toggle keep at the end |
-| d | toggle debug lines |
-| / | filter the log; Esc clears |
-| l | log tab |
-| s | next site window |
-| R, A, C, S | the site window in front: omd restart, omd restart apache, cmk -R, omd stop or start |
-| D | the site window in front: deploy on or off, with the watch/full checkboxes as set |
-| e | open the playbook in an editor (same as clicking its name in the Status box) |
-| a | add a playbook to the session, while paused (same as **+ add** in the Status box) |
-| h, ? (F1) | help panel: every key of the focused widget and of cmk-up, with the command behind it |
-| Ctrl-P | command palette: search every action, and every site window control by site |
+| k                                          | toggle keep at the end                                                                        |
+| d                                          | toggle debug lines                                                                            |
+| /                                          | filter the log; Esc clears                                                                    |
+| l                                          | log tab                                                                                       |
+| s                                          | next site window                                                                              |
+| R, A, C, S                                 | the site window in front: omd restart, omd restart apache, cmk -R, omd stop or start          |
+| D                                          | the site window in front: deploy on or off, with the watch/full checkboxes as set             |
+| e                                          | open the playbook in an editor (same as clicking its name in the Status box)                  |
+| a                                          | add a playbook to the session, while paused (same as **+ add** in the Status box)             |
+| h, ? (F1)                                  | help panel: every key of the focused widget and of cmk-up, with the command behind it         |
+| Ctrl-P                                     | command palette: search every action, and every site window control by site                   |
 
 With the log tab in front, the capitals only say so. With
 `--no-pause` the app leaves by itself when the run ends.
@@ -1361,13 +1361,13 @@ counts as missing). The site is named `crash_<first 8 characters of the id>`
 and runs the report's core (`omd_config: {CORE: ...}`). The header states the
 tier:
 
-| Tier | Meaning |
-|---|---|
-| 1 | a reproduction: the agent data is in the report (`agent_output` holding the crashing section → `agent_dump:`, or `snmp_info` in walk format → `snmp_walk:`) |
-| 2 | a likely reproduction: the crashing section is rebuilt from the string table the report kept (`section`, `section_content`, or the locals `info` / `string_table`) as `<<<section>>>` agent output, appended to `agent_output` when that lacks it (piggyback, special agent); SNMP sections delivered that way are best effort |
-| 3 | the report keeps only the parsed section: the host comes up without it, the parsed section is written for reading |
-| 4 | GUI, JavaScript, REST API crashes: the site, the user, the request; a crash while saving a rule also brings the rule (`ruleset` = `varname`, its folder, the explicit hosts as condition and as hosts, the value from the locals) |
-| 5 | the version and the exception; this crash type carries no reproducible state |
+| Tier | Meaning                                                                                                                                                                                                                                                                                                                        |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1    | a reproduction: the agent data is in the report (`agent_output` holding the crashing section → `agent_dump:`, or `snmp_info` in walk format → `snmp_walk:`)                                                                                                                                                                    |
+| 2    | a likely reproduction: the crashing section is rebuilt from the string table the report kept (`section`, `section_content`, or the locals `info` / `string_table`) as `<<<section>>>` agent output, appended to `agent_output` when that lacks it (piggyback, special agent); SNMP sections delivered that way are best effort |
+| 3    | the report keeps only the parsed section: the host comes up without it, the parsed section is written for reading                                                                                                                                                                                                              |
+| 4    | GUI, JavaScript, REST API crashes: the site, the user, the request; a crash while saving a rule also brings the rule (`ruleset` = `varname`, its folder, the explicit hosts as condition and as hosts, the value from the locals)                                                                                              |
+| 5    | the version and the exception; this crash type carries no reproducible state                                                                                                                                                                                                                                                   |
 
 Files the playbook needs are written next to it as `<playbook stem>.<host>.agent_output`
 (and `<stem>.<host>.section.txt` for reading), referenced as `./...`; `-n`
@@ -1412,25 +1412,25 @@ install runs one by name: `cmk-up 01-minimal`, or a unique prefix, `cmk-up 01`. 
 that name in the current directory wins. Paths work as before:
 `cmk-up doc/example-playbooks/01-minimal.yaml`, or `./doc/example-playbooks/01-minimal.yaml`.
 
-| File | Shows | Try |
-|---|---|---|
-| [`01-minimal.yaml`](example-playbooks/01-minimal.yaml) | cmk-dev-install and cmk-dev-site in one file that takes itself back | plain, or `--keep` |
-| [`02-generators.yaml`](example-playbooks/02-generators.yaml) | hosts and services from Python expressions, one seed, one scenario | `--seed 7 --keep` |
-| [`03-versions.yaml`](example-playbooks/03-versions.yaml) | three versions side by side, 2.4 to master, and a date bound (`disabled`) | `--keep`, or `--dry-run` for the plan |
-| [`04-distributed.yaml`](example-playbooks/04-distributed.yaml) | one central, two remotes, hosts monitored from where they belong | `--keep --verify` |
-| [`05-reschedule.yaml`](example-playbooks/05-reschedule.yaml) | CMK-38969 / werk 22458: what "reschedule" means, one host per answer | `--keep`, then hover the reschedule icon |
-| [`06-dumps.yaml`](example-playbooks/06-dumps.yaml) | real services from the agent outputs and walks `use-dump` installs | `--keep` (needs sudo) |
-| [`07-bi-phases.yaml`](example-playbooks/07-bi-phases.yaml) | SUP-30030 in two phases: a frozen aggregation keeps its function | `--keep`, `--list-phases` |
-| [`08-everything.yaml`](example-playbooks/08-everything.yaml) | every feature once, commented: the reference to copy from | `--keep --verify`, or `--phase break --only-site v300` |
-| [`09-service-kinds.yaml`](example-playbooks/09-service-kinds.yaml) | `transport: custom_check`, `state: P` from perfdata levels, passive with `freshness`, a rule with `conditions`, `verify_timeout` | `--keep --verify` |
-| [`10-advanced-scripting.yaml`](example-playbooks/10-advanced-scripting.yaml) | generators from a separate, doctested Python file ([`hostgen.py`](example-playbooks/hostgen.py)) and an inline `script:` | `--dry-run`, then `python3 -m doctest -v hostgen.py` |
-| [`11-relations.yaml`](example-playbooks/11-relations.yaml) | host relations: board and OS host from either side, one board for several hosts, across sites, a second board, and what Checkmk refuses | `--keep --verify` |
-| [`12-include.yaml`](example-playbooks/12-include.yaml) | `include:` of another example, a host of it `disabled`, one added | `--keep --verify`, or `cmk-up 09-service-kinds 12-include` |
-| [`13-demo.yaml`](example-playbooks/13-demo.yaml) | a setup to watch: `demo:` in the playbook, groups, a user, hosts and BI in the GUI | plain, `--demo=full`, or `--demo=off` |
-| [`14-clusters.yaml`](example-playbooks/14-clusters.yaml) | a cluster of two nodes and a host group, both made of rules | `--keep --verify` |
-| [`15-cloud.yaml`](example-playbooks/15-cloud.yaml) | a cloud site, with cmk-dev-site-mock-auth running along | `--keep` |
-| [`16-tour.yaml`](example-playbooks/16-tour.yaml) | a UI ticket: acknowledgements, a downtime, comments, a service group, then a tour of All hosts | `--keep`, then `--tour-only` |
-| [`partner-day-2026-views-and-relations.yaml`](example-playbooks/partner-day-2026-views-and-relations.yaml) | a showcase: three chassis, one with a failing board, relations added live | `--keep --purge` |
+| File                                                                                                       | Shows                                                                                                                                   | Try                                                        |
+| ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| [`01-minimal.yaml`](example-playbooks/01-minimal.yaml)                                                     | cmk-dev-install and cmk-dev-site in one file that takes itself back                                                                     | plain, or `--keep`                                         |
+| [`02-generators.yaml`](example-playbooks/02-generators.yaml)                                               | hosts and services from Python expressions, one seed, one scenario                                                                      | `--seed 7 --keep`                                          |
+| [`03-versions.yaml`](example-playbooks/03-versions.yaml)                                                   | three versions side by side, 2.4 to master, and a date bound (`disabled`)                                                               | `--keep`, or `--dry-run` for the plan                      |
+| [`04-distributed.yaml`](example-playbooks/04-distributed.yaml)                                             | one central, two remotes, hosts monitored from where they belong                                                                        | `--keep --verify`                                          |
+| [`05-reschedule.yaml`](example-playbooks/05-reschedule.yaml)                                               | CMK-38969 / werk 22458: what "reschedule" means, one host per answer                                                                    | `--keep`, then hover the reschedule icon                   |
+| [`06-dumps.yaml`](example-playbooks/06-dumps.yaml)                                                         | real services from the agent outputs and walks `use-dump` installs                                                                      | `--keep` (needs sudo)                                      |
+| [`07-bi-phases.yaml`](example-playbooks/07-bi-phases.yaml)                                                 | SUP-30030 in two phases: a frozen aggregation keeps its function                                                                        | `--keep`, `--list-phases`                                  |
+| [`08-everything.yaml`](example-playbooks/08-everything.yaml)                                               | every feature once, commented: the reference to copy from                                                                               | `--keep --verify`, or `--phase break --only-site v300`     |
+| [`09-service-kinds.yaml`](example-playbooks/09-service-kinds.yaml)                                         | `transport: custom_check`, `state: P` from perfdata levels, passive with `freshness`, a rule with `conditions`, `verify_timeout`        | `--keep --verify`                                          |
+| [`10-advanced-scripting.yaml`](example-playbooks/10-advanced-scripting.yaml)                               | generators from a separate, doctested Python file ([`hostgen.py`](example-playbooks/hostgen.py)) and an inline `script:`                | `--dry-run`, then `python3 -m doctest -v hostgen.py`       |
+| [`11-relations.yaml`](example-playbooks/11-relations.yaml)                                                 | host relations: board and OS host from either side, one board for several hosts, across sites, a second board, and what Checkmk refuses | `--keep --verify`                                          |
+| [`12-include.yaml`](example-playbooks/12-include.yaml)                                                     | `include:` of another example, a host of it `disabled`, one added                                                                       | `--keep --verify`, or `cmk-up 09-service-kinds 12-include` |
+| [`13-demo.yaml`](example-playbooks/13-demo.yaml)                                                           | a setup to watch: `demo:` in the playbook, groups, a user, hosts and BI in the GUI                                                      | plain, `--demo=full`, or `--demo=off`                      |
+| [`14-clusters.yaml`](example-playbooks/14-clusters.yaml)                                                   | a cluster of two nodes and a host group, both made of rules                                                                             | `--keep --verify`                                          |
+| [`15-cloud.yaml`](example-playbooks/15-cloud.yaml)                                                         | a cloud site, with cmk-dev-site-mock-auth running along                                                                                 | `--keep`                                                   |
+| [`16-tour.yaml`](example-playbooks/16-tour.yaml)                                                           | a UI ticket: acknowledgements, a downtime, comments, a service group, then a tour of All hosts                                          | `--keep`, then `--tour-only`                               |
+| [`partner-day-2026-views-and-relations.yaml`](example-playbooks/partner-day-2026-views-and-relations.yaml) | a showcase: three chassis, one with a failing board, relations added live                                                               | `--keep --purge`                                           |
 
 `repro-SUP-23138.yaml` and `repro-SUP-30030.yaml` in the project root are the
 two support-case reproductions the tool was built for. They are not in this
@@ -1522,5 +1522,5 @@ repository.
   reports, init, rm, prepare, site windows) lived in a session scratchpad and are
   not in the repository; moving the rest in is roadmap item F.
 - `--report FILE` gives the machine-readable result; `--dry-run --no-pause
-  --no-tui` is the smoke test for every demo (strip the stamps with
+--no-tui` is the smoke test for every demo (strip the stamps with
   `sed -E 's/^[0-9][0-9]:[0-9][0-9] //'` before diffing).

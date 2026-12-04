@@ -15,19 +15,19 @@ of a checkout even `--help` dies with `No module named 'cmk'`.
     cmk-check-plugins --snmp-walks ~/zeug_cmk/walks \
                       --agent-outputs ~/zeug_cmk/agent_output [options]
 
-| Option                     | Meaning                                                 |
-|----------------------------|---------------------------------------------------------|
-| `--snmp-walks PATH ...`    | walk files or directories (one level)                   |
-| `--agent-outputs PATH ...` | agent output files or directories (one level)           |
-| `--filter-sections a,b`    | only section plugins whose name contains `a` or `b`     |
-| `--ignore-walks a,b`       | skip files with these names (walks and agent outputs)   |
-| `-a`, `--show-all`         | also list files a section plugin did not apply to       |
-| `--suppress-duration`      | no timings in the output                                |
-| `--raise-error [a,b]`      | abort on errors of these types, on all without a value  |
-| `--ignore-error a,b`       | do not report errors of these types                     |
-| `--error-file [PATH]`      | write the paths of failed files (`errors.txt`)          |
-| `--profile [PATH]`         | write a cProfile dump (`profile_stats.prof`)            |
-| `--log-level`, `--log-file`| logging                                                 |
+| Option                      | Meaning                                                |
+| --------------------------- | ------------------------------------------------------ |
+| `--snmp-walks PATH ...`     | walk files or directories (one level)                  |
+| `--agent-outputs PATH ...`  | agent output files or directories (one level)          |
+| `--filter-sections a,b`     | only section plugins whose name contains `a` or `b`    |
+| `--ignore-walks a,b`        | skip files with these names (walks and agent outputs)  |
+| `-a`, `--show-all`          | also list files a section plugin did not apply to      |
+| `--suppress-duration`       | no timings in the output                               |
+| `--raise-error [a,b]`       | abort on errors of these types, on all without a value |
+| `--ignore-error a,b`        | do not report errors of these types                    |
+| `--error-file [PATH]`       | write the paths of failed files (`errors.txt`)         |
+| `--profile [PATH]`          | write a cProfile dump (`profile_stats.prof`)           |
+| `--log-level`, `--log-file` | logging                                                |
 
 Error types are exception class names, case-insensitive (`valueerror`).
 Files named `LIESMICH` and a built-in list of broken walks are skipped.

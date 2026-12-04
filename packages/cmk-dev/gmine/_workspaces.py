@@ -223,7 +223,7 @@ def prompt(task: str, fields: dict) -> str:
     template = WORKSPACE_PROMPTS.get(task) or PROMPTS[task]
     try:
         return template.format(**fields) + LIMITS
-    except (KeyError, IndexError, ValueError):  # a placeholder the config got wrong
+    except KeyError, IndexError, ValueError:  # a placeholder the config got wrong
         return PROMPTS[task].format(**fields) + LIMITS
 
 

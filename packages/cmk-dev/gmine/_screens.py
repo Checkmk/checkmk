@@ -2898,7 +2898,7 @@ class HistoryScreen(ModalScreen):
         cur = (self.change.get("currentPatchSet") or {}).get("number")
         try:
             older = ps and cur and int(ps) < int(cur)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             older = False
         if older:
             head.append(f"  ⟲PS{ps}", style="yellow")

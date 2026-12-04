@@ -13,7 +13,7 @@ Built for Checkmk's Gerrit but [configurable](#configuration) for any Gerrit ins
 ## Requirements
 
 - **The `cmk-werk-zeug` package** (Python ≥ 3.12), which brings the `gmine` command and
-  its dependencies — see *Quick start*.
+  its dependencies — see _Quick start_.
 - **SSH access to Gerrit** — used for the change queries (`gerrit query`).
 - **The Gerrit HTTP password**, for the REST API (diffs, comments, votes, …), found
   the same way as by the package's other tools (see [credentials.md](credentials.md)):
@@ -23,7 +23,7 @@ Built for Checkmk's Gerrit but [configurable](#configuration) for any Gerrit ins
   Generate the token in Gerrit → Settings → HTTP Credentials.
 - Optional, for desktop integration (Ubuntu/GNOME): `libnotify-bin` (notifications),
   `python3-gi` (dock badge), the `foot` terminal, and the
-  *activate-window-by-title* GNOME extension (click-notification-to-focus).
+  _activate-window-by-title_ GNOME extension (click-notification-to-focus).
 
 ## Quick start
 
@@ -58,35 +58,35 @@ Without any of them it uses the package's default Gerrit.
 `gmine` alone runs the TUI. Everything else is for setup or one-off actions; the setup
 options each run and exit.
 
-| Option | What it does |
-|---|---|
-| `--gerrit-url`, `--project-name` | Gerrit REST base and project (defaults: `gerrit_url` / `gerrit_project` in the config) |
-| `--branch B` | put `B` first among the Merged·&lt;branch&gt; tabs |
-| `--gerrit-username-var`, `--gerrit-api-token-var` | environment variables holding the Gerrit user and HTTP token |
-| `--store-credentials VALUE` | store the credentials in the local keyring (any non-empty value, e.g. `yes`) |
-| `--configure` | walk through connection, tokens, key preset and desktop (see above) |
-| `--config-sample` | print the documented `gmine.toml` |
-| `--install-desktop` (`--autostart`, `--force`) | write the launcher `.desktop`; also start at login; overwrite existing files |
-| `--window` | open gmine in its own foot window at its last font size (what the launcher runs) |
-| `--install-url-handler` / `--uninstall-url-handler` | make gmine the default browser for Gerrit change links, or undo it |
-| `--open URL` | focus a Gerrit change link in gmine (starting it if it isn't running), or hand another link to its `[[routes]]` app; exit 0 if it did, 1 if the link is neither (what the URL handler runs) |
-| `--list-apps` | the app ids and WM classes for `[[routes]]` |
-| `--install-app-router` | the Chrome extension that navigates an open app window |
-| `--install-cdp-launcher [PORT]` | the same for a Chrome that blocks extensions (port 9222) |
-| `--install-cdp-profile [DIR]` | move Chrome's data to DIR (default `~/.config/google-chrome-cdp`) so its debugging port works (Chrome 136+) |
-| `--net-log` | log every Gerrit request (see Performance) |
-| `--net-stats` | tally the request log; works while gmine runs |
+| Option                                              | What it does                                                                                                                                                                                |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--gerrit-url`, `--project-name`                    | Gerrit REST base and project (defaults: `gerrit_url` / `gerrit_project` in the config)                                                                                                      |
+| `--branch B`                                        | put `B` first among the Merged·&lt;branch&gt; tabs                                                                                                                                          |
+| `--gerrit-username-var`, `--gerrit-api-token-var`   | environment variables holding the Gerrit user and HTTP token                                                                                                                                |
+| `--store-credentials VALUE`                         | store the credentials in the local keyring (any non-empty value, e.g. `yes`)                                                                                                                |
+| `--configure`                                       | walk through connection, tokens, key preset and desktop (see above)                                                                                                                         |
+| `--config-sample`                                   | print the documented `gmine.toml`                                                                                                                                                           |
+| `--install-desktop` (`--autostart`, `--force`)      | write the launcher `.desktop`; also start at login; overwrite existing files                                                                                                                |
+| `--window`                                          | open gmine in its own foot window at its last font size (what the launcher runs)                                                                                                            |
+| `--install-url-handler` / `--uninstall-url-handler` | make gmine the default browser for Gerrit change links, or undo it                                                                                                                          |
+| `--open URL`                                        | focus a Gerrit change link in gmine (starting it if it isn't running), or hand another link to its `[[routes]]` app; exit 0 if it did, 1 if the link is neither (what the URL handler runs) |
+| `--list-apps`                                       | the app ids and WM classes for `[[routes]]`                                                                                                                                                 |
+| `--install-app-router`                              | the Chrome extension that navigates an open app window                                                                                                                                      |
+| `--install-cdp-launcher [PORT]`                     | the same for a Chrome that blocks extensions (port 9222)                                                                                                                                    |
+| `--install-cdp-profile [DIR]`                       | move Chrome's data to DIR (default `~/.config/google-chrome-cdp`) so its debugging port works (Chrome 136+)                                                                                 |
+| `--net-log`                                         | log every Gerrit request (see Performance)                                                                                                                                                  |
+| `--net-stats`                                       | tally the request log; works while gmine runs                                                                                                                                               |
 
 ## Tabs
 
-| Tab | Contents |
-|-----|----------|
-| **Mine** | your open changes |
-| **Review** | open changes you're reviewing (incl. WIP drafts the owner put you in the attention set on — Gerrit's `reviewer:` hides WIP otherwise) |
-| **CC** | open changes you're CC'd on (incl. such WIP drafts where your role is CC) |
-| **Closed** | your merged/abandoned changes (paged) |
-| **Merged·\<branch>** | latest merged changes on an edition branch — `b` switches branch |
-| **Search** | results of a `Ctrl+F` Gerrit query (paged, with history) |
+| Tab                  | Contents                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Mine**             | your open changes                                                                                                                     |
+| **Review**           | open changes you're reviewing (incl. WIP drafts the owner put you in the attention set on — Gerrit's `reviewer:` hides WIP otherwise) |
+| **CC**               | open changes you're CC'd on (incl. such WIP drafts where your role is CC)                                                             |
+| **Closed**           | your merged/abandoned changes (paged)                                                                                                 |
+| **Merged·\<branch>** | latest merged changes on an edition branch — `b` switches branch                                                                      |
+| **Search**           | results of a `Ctrl+F` Gerrit query (paged, with history)                                                                              |
 
 Closed/Merged/Search load lazily on open and cache between runs. The change list shows
 relation **chains** (`┌` tip, `│` stacked on the row below, `└` base; `├` for a **fork** —
@@ -108,11 +108,11 @@ On a small screen, `[ui] hide_columns` leaves columns out of every tab. Any of
 `hide_columns = ["repo", "topic", "age"]`. The change number is still in the detail pane,
 and `g` still opens the change.
 
-**💬 vs 💭** — the unresolved count is split by *who had the last word*. Yellow `💬N`
+**💬 vs 💭** — the unresolved count is split by _who had the last word_. Yellow `💬N`
 counts the threads someone else spoke in last: those are for you. Dim cyan `💭N` counts
-the threads you spoke in last — you are waiting on *them*, so nothing there is new work
+the threads you spoke in last — you are waiting on _them_, so nothing there is new work
 for you, and a row showing only `💭` is one to scroll past. (A thread where they replied
-to *you* is `💬`, and also raises the `↩` marker: your turn in a thread you took part in.
+to _you_ is `💬`, and also raises the `↩` marker: your turn in a thread you took part in.
 It goes with the last open thread; a resolved one never keeps it.) The split costs **no** extra request:
 `probe_reply` already fetches `changes/N/comments` for every change with unresolved
 comments to drive `↩`, and classifies the threads in the same pass. Until that async
@@ -133,7 +133,7 @@ run any more, ask again. A new patchset clears it. Read from the change messages
 query already returns: **no** extra request.
 
 **Carried-over votes** — Gerrit clears Code-Review votes when a new patchset lands, which
-hides exactly the vote you most want to see: a `+2` given *with* review comments means
+hides exactly the vote you most want to see: a `+2` given _with_ review comments means
 "+2 once these are implemented", and implementing them is what wipes it. A reviewer with
 no vote on the current patchset therefore keeps their newest earlier one, chipped dim
 behind a `⟲` (`⟲+2`) in the Reviewers column, and shown as `CR +2 ⟲PS3` in the detail
@@ -153,7 +153,7 @@ submittable**), it stands down while any other screen is up, and a
 declined offer is not raised again in that session. `backport_autovote = false` turns the
 offer off entirely.
 
-The pairing for a *vote* is **Change-Id only** — not the sandbox-topic tie the 🍒 also
+The pairing for a _vote_ is **Change-Id only** — not the sandbox-topic tie the 🍒 also
 accepts. A topic slug is task-level: two changes on one sandbox branch share it, so it
 would pair a pick with a sibling that was never its original. Good enough to draw a 🍒
 beside, nowhere near good enough to cast a +2 with. Picks that are WIP, not yours, or
@@ -177,16 +177,16 @@ call every view already makes.
 **Backports (🍒 ↴)** — when a fix introduced on `master` is carried down to a release
 branch, the pick carries a **🍒** in the Branch column and the change it came from carries
 **`↴n`** — n of its picks are on screen. A middle member of a family wears both. Each mark
-is drawn only when the *other* end is loaded — in this view or any other, so a pick keeps
+is drawn only when the _other_ end is loaded — in this view or any other, so a pick keeps
 its 🍒 once the original has **merged** out of the open tabs and is only in Closed or
 Merged·<branch> (both restored from the cache at startup). Two changes count as the same work when they share a
 **Change-Id** — `werk cherry-pick` keeps the commit message, so a clean pick carries the
 original's — **or** the same `gw` sandbox topic on a different edition
 (`sandbox/<user>/master/<slug>` ↔ `sandbox/<user>/2.5.0/<slug>`). The topic half matters
-more than it sounds: a pick that had to be *adapted* for the older edition is a new commit
+more than it sounds: a pick that had to be _adapted_ for the older edition is a new commit
 with a new Change-Id, and on the Change-Id alone gmine cannot tell it from work invented on
 2.5.0. The slug names the task and the base names the edition, so it can. Because the
-topic is per *task*, not per commit, the topic tie also needs the **same subject**, and it
+topic is per _task_, not per commit, the topic tie also needs the **same subject**, and it
 only pairs changes the Change-Id leaves unpaired: a change with a Change-Id relative on the
 other's branch already has its counterpart there. Without that, every master change of a
 backported chain got a `↴n` counting the whole topic below — siblings and abandoned
@@ -259,7 +259,7 @@ hashtags from the ssh query, interleaved with the **file-line review comments** 
 — each shown with its `path:line`, author and resolved state. Those comments are the point:
 the ssh query passes `--current-patch-set`, so its own `comments` array carries change
 messages in full but almost no inline ones (a change with 21 review comments listed none
-of them), which is why the log used to look half-empty. Patchset-level comments are *not*
+of them), which is why the log used to look half-empty. Patchset-level comments are _not_
 repeated here — Gerrit already records each as a change message. `j` toggles the Jenkins
 noise, hidden by default. The comments come from the same single request the detail pane
 makes, so opening `h` on the row you're on adds nothing; only a change you haven't
@@ -275,7 +275,7 @@ and it's in the `y` copy menu too. Configure via `crash_url` (`""` disables).
 column, in the detail pane's code-owners list and in the `O` suggest-code-owners picker,
 so you can see at a glance that the person you're waiting on — or the one you're about to
 add — isn't going to answer. The source is an iCal feed of time-off
-events (Personio: *Settings → Calendar → iCal link*): `gmine --configure` keeps it in
+events (Personio: _Settings → Calendar → iCal link_): `gmine --configure` keeps it in
 the keyring, or set it as `vacation_ical_url`; unset means no marks. **That URL is a
 bearer secret** — it needs no login, so anyone holding it can read the whole company's
 absences. Keep it out of any repo.
@@ -285,7 +285,7 @@ change or per row and no Gerrit requests at all; a stale cache is used when the 
 is gone, and any failure degrades to "nobody is away" rather than an error. Only
 `[Time off]` events count — a feed that also carries a public-holiday calendar won't
 mark reviewers in other countries as away on a German state holiday — and
-`…, Substitute: <name>` resolves to the person who is *away*, not the one covering.
+`…, Substitute: <name>` resolves to the person who is _away_, not the one covering.
 Personio names are matched against both the Gerrit username and display name, deriving
 umlauts (`Fürst` → `fuerst`), dropped accents (`Račić` → `racic`) and compound names
 (`Yunta Hernandez` → `alejandro.yunta`). Nicknames can't be derived from a name, so map
@@ -293,7 +293,7 @@ those in `[vacation_aliases]` (`"Jay Shah" = "dhananjay.shah"`).
 
 A **half day** gets ⏳ instead of 🌴 (`vacation_half_mark`), so someone in for the
 morning doesn't read as gone. The `(½ first day)` / `(½ last day)` annotation applies to
-that *end* of a booking — the days between are full — and a few-hours booking is always
+that _end_ of a booking — the days between are full — and a few-hours booking is always
 partial. Bookings are summed per day rather than flagged, so two half-day bookings on one
 date correctly read as a full day away (that happens) — only a total under a whole day
 gets ⏳ — an hourglass rather than a second holiday glyph, because what it tells you in
@@ -364,7 +364,7 @@ and `test-system-gui-ultimate/4`, which Gerrit itself reported as `(1/2)` and `(
 Still worth a glance: a posted comment has never been proof a job runs, and a wrong
 job name fails silently, so confirm one `Build Started` per job appears.
 
-**The `(n/m)` labels are the catch.** One comment is one trigger *event*, so Jenkins
+**The `(n/m)` labels are the catch.** One comment is one trigger _event_, so Jenkins
 treats the jobs as a single set and posts **no** per-job `Build Successful` / `Build
 Failed` until every member has finished — the Verified vote likewise lands once, at the
 end. On the same change `test-system-gui-ultimate/4` sat green in Jenkins for twenty
@@ -386,13 +386,13 @@ how many of the marked changes the person is on, and only those N are touched.
 pick as reviewer or CC. It follows the marked selection too, and scopes the add per
 person: the label shows `→ N changes` for how many of the marked changes are missing
 them, only those N are touched, and someone already on all of them isn't offered. The
-*candidate list* comes from a single change — the ×file ranking only means anything
+_candidate list_ comes from a single change — the ×file ranking only means anything
 within one file set — the cursor's change when it's part of the selection, otherwise the
 first marked row.
 
 The candidates are the **component owners from master**, out of the same compass registry
 the detail pane's ⊙ list reads (see **Request budget**), so the two always agree. Asking
-Gerrit instead would answer from the OWNERS files of the change's *target branch*: on a
+Gerrit instead would answer from the OWNERS files of the change's _target branch_: on a
 2.5.0 change that offers a different set of people than the detail pane shows, and on the
 stable branches older than 2.5.0 — which carry no OWNERS files at all — it offers nobody.
 Gerrit's per-file resolution is kept only for a Gerrit that compass knows nothing about.
@@ -409,7 +409,7 @@ keypress:
   reported per change). Submitting stays single-change: `s` is the action that classifies
   gates and parents across a selection, so the vote dialog's **Submit (merge)** button is
   only offered when exactly one change is targeted.
-- **`w` WIP toggle** — each target flips its *own* way, like `!` attention: a mixed
+- **`w` WIP toggle** — each target flips its _own_ way, like `!` attention: a mixed
   selection makes the WIP ones ready and the ready ones WIP, rather than forcing one
   direction onto rows whose state you can't see.
 - **`x` abandon/restore** — split by status: already-abandoned targets are restored, all
@@ -439,20 +439,20 @@ column); elsewhere it stays blank. The vote is optional: it doesn't gate a submi
 comes with the list query, no request.
 
 **Moving the Jira ticket** (`jira_close = true`, off by default) — after a successful
-submit, gmine asks once per closable ticket named in the commit message: *Move CMK-NNNNN
-in Jira?*, with the ticket's summary and its current status → the targets. Three buttons:
+submit, gmine asks once per closable ticket named in the commit message: _Move CMK-NNNNN
+in Jira?_, with the ticket's summary and its current status → the targets. Three buttons:
 
 - **Resolve** — transitions to `jira_close_status` with `jira_close_resolution`.
 - **In Acceptance** — `jira_accept_status`, for a change that merged but still wants QA.
   No resolution is sent; the ticket stays open. The button carries the configured status
   as its label. Its comment (`jira_accept_comment`) **mentions the reporter** — `{reporter}`
-  becomes `[~name]`, so whoever filed the ticket gets the notification that it *can be
-  tested with the next daily build*. The modal names them up front (*pings …*), and the
+  becomes `[~name]`, so whoever filed the ticket gets the notification that it _can be
+  tested with the next daily build_. The modal names them up front (_pings …_), and the
   slot drops out cleanly when the ticket has no reporter. The mention costs no extra
   request: the reporter rides on the status GET the modal already makes.
-  Checkmk's workflow has no direct move from *On Hold* to *In Acceptance*: when the
+  Checkmk's workflow has no direct move from _On Hold_ to _In Acceptance_: when the
   direct transition is missing, the ticket first goes to `jira_accept_via` (default
-  *In Progress*, no comment), then on to In Acceptance with the comment. `""` turns
+  _In Progress_, no comment), then on to In Acceptance with the comment. `""` turns
   that detour off. A ticket that is already In Acceptance is not offered the move.
 - **Cancel** (or `Esc`) — leaves the ticket alone.
 
@@ -472,7 +472,7 @@ mounts nothing answers it at all**, buttons and `Esc` alike. Resolving is theref
 Press **`M`** to ask the question again, for the marked changes (or the one under the
 cursor) — the offer after a submit is a single moment, and Cancel ends it. `M` also
 covers a ticket whose change landed outside gmine. It ignores `jira_close` (pressing
-the key *is* the prompt) and says so when the commit message names no closable ticket.
+the key _is_ the prompt) and says so when the commit message names no closable ticket.
 
 Both submit paths ask, the **gated** one included: that change merges minutes later, on
 green, but "this ticket is done" is decided when you press `s` — so the question comes
@@ -498,9 +498,9 @@ and the keyring for the Jira host, else a dialog asks for it once (and may keep 
 keyring); unreachable Jira (no VPN,
 no token) costs one warning per ticket and nothing else — the submit already happened.
 
-A change stacked on an **outdated patchset** of its parent shows **` rebase `** (red),
-whatever else its state — ready, gated, or still waiting for votes; only ` abandoned `,
-` merged `, ` conflict `, a gated run already in flight or failed (` gate✗ `) and ` WIP `
+A change stacked on an **outdated patchset** of its parent shows **`rebase`** (red),
+whatever else its state — ready, gated, or still waiting for votes; only `abandoned`,
+`merged`, `conflict`, a gated run already in flight or failed (`gate✗`) and `WIP`
 win over it. Gerrit's `submittable` and `mergeable` both say yes, but the chain is not
 what you reviewed: `s`
 refuses it — and every change whose submit would take such a change along as a parent —
@@ -509,29 +509,29 @@ included. Read from the ssh query's `dependsOn[].isCurrentPatchSet`, so it costs
 request.
 
 A werk change whose werk names a version its branch has **already released** shows
-**` werk `** (red): the werk's `version` (`.werks/<id>.md` at the current patchset) is
+**`werk`** (red): the werk's `version` (`.werks/<id>.md` at the current patchset) is
 lower than `VERSION` in the branch head's `defines.make` — e.g. a 2.4.0 backport still
 saying 2.4.0p38 after p38 shipped and the branch moved to p39. Bump the werk to the
-branch's version. Only ` conflict ` and the closed states win over it; the detail pane
+branch's version. Only `conflict` and the closed states win over it; the detail pane
 says which version the branch is at. Werk changes are those whose subject starts with
 the bare werk id (`22772 FIX …`); see **Request budget** for what the check costs.
 
 The **State** column tracks the gated submit through its whole life:
 
-- **` gated `** (cyan) — ready, not yet triggered.
-- **` submitted `** (yellow) — the `gated-submit:` comment is in but Jenkins hasn't started
+- **`gated`** (cyan) — ready, not yet triggered.
+- **`submitted`** (yellow) — the `gated-submit:` comment is in but Jenkins hasn't started
   the cascade yet (the ~40s start-up gap). Flips on the instant you press `s`, so you can
   see it took even before CI reacts.
-- **` gating `** (yellow) — a gated run is actually in flight: the cascade job, **or** the
+- **`gating`** (yellow) — a gated run is actually in flight: the cascade job, **or** the
   cv + medium-chain tests it kicks off on the patchset it rebased the chain to. This
   survives the rebase (trigger comment ends up on the old patchset) so the change stays
   marked while the whole run churns.
-- **` gate✗ `** (red) — the run went red (cascade failure or MCV voted down), re-trigger with `s`.
+- **`gate✗`** (red) — the run went red (cascade failure or MCV voted down), re-trigger with `s`.
 
-` submitted ` and ` gating ` cover the **whole chain**: the run rebases and submits the
+`submitted` and `gating` cover the **whole chain**: the run rebases and submits the
 head's ancestors along with it, so every member below a gating head carries the head's
-chip (an ancestor's own stale ` gate✗ ` from an earlier attempt is superseded, but a
-` conflict ` still wins — that's what will sink the run). It follows the parent links
+chip (an ancestor's own stale `gate✗` from an earlier attempt is superseded, but a
+`conflict` still wins — that's what will sink the run). It follows the parent links
 only: a `├` **fork sibling is not an ancestor**, that run doesn't carry it, so it keeps
 its own state.
 
@@ -553,8 +553,8 @@ The detail pane lists the change's **code owners** (⊙), each annotated with th
 in the reviewer/CC set — `(reviewer)` / `(CC)` / `(not added)` — so you can see at a
 glance which owners are already on the change. (Loaded lazily per change; needs the
 code-owners plugin, i.e. `owner_column`.) The role is matched on a folded name, because
-compass and Gerrit disagree on umlauts: compass says *Sebastian Grömcke*, the Gerrit
-account is *Sebastian Groemcke*, and comparing raw strings marks such an owner
+compass and Gerrit disagree on umlauts: compass says _Sebastian Grömcke_, the Gerrit
+account is _Sebastian Groemcke_, and comparing raw strings marks such an owner
 `(not added)` while they sit on the change as a reviewer. It also shows a **patchset-level comments**
 preview (resolved ✓ / unresolved ●) below the files; `r` replies to the latest
 unresolved one.
@@ -581,7 +581,7 @@ change that merges/abandons is dropped from that list automatically on the next 
 that merges (an abandoned one keeps its mark: it can be restored), so the 💤 📌 🚫🤖
 counts never strand entries you can't see in any tab.
 
-**Automation gates (`Ctrl+G`).** otter workflows that go over a commit write *marks*
+**Automation gates (`Ctrl+G`).** otter workflows that go over a commit write _marks_
 for it (`~/.cache/otter/marks/<producer>.json`: arch-watch marks every revision of your
 open master changes once its architecture review, if any, is done). The modal lists
 every producer for each consumer (gogootter, the babysitters); a ticked one makes that
@@ -600,7 +600,7 @@ change messages the reload already has and arch-watch's ledger: no request.
 
 **+2 auto-snooze (Review tab).** Once you have given a change **+2**, it is snoozed
 **until its next patchset** — the review is done, and it only needs you again when new
-code lands. It writes exactly the state `z` → *Until next patchset* writes (`ps:<n>`),
+code lands. It writes exactly the state `z` → _Until next patchset_ writes (`ps:<n>`),
 so `z` wakes it, `Z` reveals it, and the merged/abandoned reconcile drops it as usual.
 Only the **Review** tab: a +2 on your own change (Mine) means something else entirely.
 
@@ -630,7 +630,7 @@ view. A failed post snoozes nothing, and a change you snoozed some other way is 
 not overwritten. It costs **no request** — the patchset number is on the row already.
 
 Only the **Review** tab, by the same reasoning as above: a comment on your own change
-must not hide it from **Mine**. Unlike the +2 rule it fires on the *action* rather than
+must not hide it from **Mine**. Unlike the +2 rule it fires on the _action_ rather than
 on every reload, so it needs no `auto` record to leave a hand-woken row alone — nothing
 re-runs it until you publish again, and then hiding the row again is what you asked for.
 Set `auto_snooze_comment = false` to turn it off.
@@ -643,8 +643,8 @@ closes the diff — the review of that change is over) · `V` mark file reviewed
 `g` open file@line in Gerrit · `y` copy menu (same entries as the list view, plus the
 selected file's repo-relative path first) · select code with the
 mouse, `Ctrl+Shift+C` copies it · comments: `c` new, `S` suggest (selected code as a
-```suggestion block), `r` reply, `m` edit draft, `t` resolve/reopen, `T` resolve all
-threads, `p` publish, `w` withdraw (`@` + `Tab` autocompletes mentions), `e`
+```suggestion block), `r`reply,`m`edit draft,`t`resolve/reopen,`T`resolve all
+threads,`p`publish,`w` withdraw (`@`+`Tab`autocompletes mentions),`e`
 expand/collapse long comments.
 
 **Drag the panes.** The dividers between the list and the detail pane, and between
@@ -667,11 +667,11 @@ across all tabs: drag it on Mine and Review follows.
 **Detail pane below the list.** On a narrow screen the side-by-side split leaves both
 halves too thin. `[ui] detail_position` chooses the layout:
 
-| value | layout |
-|---|---|
-| `"right"` (default) | list and detail pane side by side |
-| `"below"` | stacked: the list on top with the full width, the detail pane under it, `detail_height` % (default 40) of the tab tall |
-| `"auto"` | below while the window is narrower than `detail_below_under` columns (default 160), side by side otherwise; it follows a resize or a zoom |
+| value               | layout                                                                                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `"right"` (default) | list and detail pane side by side                                                                                                         |
+| `"below"`           | stacked: the list on top with the full width, the detail pane under it, `detail_height` % (default 40) of the tab tall                    |
+| `"auto"`            | below while the window is narrower than `detail_below_under` columns (default 160), side by side otherwise; it follows a resize or a zoom |
 
 Stacked, the handle between the two is a row: drag it up or down to resize the detail
 pane's **height**, saved as `detail_height` in `layout.json` next to (not over) the
@@ -689,7 +689,7 @@ not Markdown; `g` opens the comment in Gerrit.
 **What the diff is not showing you.** The default view keeps `diff_context` (10) lines
 around each change and collapses the rest, and each collapsed run now says how big it is:
 `⋮  193 lines  ·  f = full file`. The count matters when you are judging whether
-something is *used*: an import can be added without its usages changing at all — the
+something is _used_: an import can be added without its usages changing at all — the
 symbol only moved modules, so the declaration and the import are the diff and every call
 site stays byte-identical, outside the window. A bare `⋮` once cost a review comment
 calling a live import dead. `f` shows the whole file; a `⋮  N lines not sent by the
@@ -775,16 +775,16 @@ Performance), `CMK_REPO` (the checkout whose `origin` names the Gerrit, default
 
 Files:
 
-| Path | What |
-|---|---|
-| `~/.config/gmine.toml` | the configuration |
-| `~/.cache/gmine/state.json` | the last reload, shown at startup before the first request |
-| `~/.cache/gmine/searches.json` | the `Ctrl+F` history |
-| `~/.cache/gmine/focus` | which change a clicked notification should open |
+| Path                                                               | What                                                                                          |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `~/.config/gmine.toml`                                             | the configuration                                                                             |
+| `~/.cache/gmine/state.json`                                        | the last reload, shown at startup before the first request                                    |
+| `~/.cache/gmine/searches.json`                                     | the `Ctrl+F` history                                                                          |
+| `~/.cache/gmine/focus`                                             | which change a clicked notification should open                                               |
 | `~/.cache/gmine/workspaces.json`, `ws/`, `ws-claude-settings.json` | workspaces: who works on what, their sessions' states, the Claude Code settings they run with |
-| `~/.cache/gmine/*` (others) | caches named in Performance and the request log |
-| `~/.local/share/applications/<desktop_id>` | the launcher (`--install-desktop`) |
-| `~/.config/autostart/<desktop_id>` | the login start (`--autostart`) |
+| `~/.cache/gmine/*` (others)                                        | caches named in Performance and the request log                                               |
+| `~/.local/share/applications/<desktop_id>`                         | the launcher (`--install-desktop`)                                                            |
+| `~/.config/autostart/<desktop_id>`                                 | the login start (`--autostart`)                                                               |
 
 ### Key presets
 
@@ -792,21 +792,21 @@ Files:
 they only add one (arrows, PgUp/PgDn); the letters they take over move elsewhere. `?`
 shows the result.
 
-| | `vim` | `gerrit` (web UI keys) |
-|---|---|---|
-| move down / up | `j` / `k` | `j` / `k` |
-| top / bottom | `g` / `G` | — |
-| page down / up | `Ctrl+d` / `Ctrl+u` | `]` / `[` |
-| next / prev chain | `}` / `{` | — |
-| prev / next tab | `h` / `l` | — |
-| open diff | — | `o` (and Enter, `d`) |
-| comment (reply) | — | `a`; in the diff `a` replies |
-| submit · pin | — | `S` · `s` |
-| reload | — | `R` (and Ctrl+R) |
-| attention · select · abandon | — | `T` · `x` · `X` |
-| diff: reviewed · split/inline · edit draft | — | `r` · `m` · `M` |
-| moved: Jenkins | `i` | `i` |
-| moved: others | change log `H`, open in Gerrit `W` | owner +1 `+`, reviewer `c`, rebase `Ctrl+b`, crash group `Ctrl+x` |
+|                                            | `vim`                              | `gerrit` (web UI keys)                                            |
+| ------------------------------------------ | ---------------------------------- | ----------------------------------------------------------------- |
+| move down / up                             | `j` / `k`                          | `j` / `k`                                                         |
+| top / bottom                               | `g` / `G`                          | —                                                                 |
+| page down / up                             | `Ctrl+d` / `Ctrl+u`                | `]` / `[`                                                         |
+| next / prev chain                          | `}` / `{`                          | —                                                                 |
+| prev / next tab                            | `h` / `l`                          | —                                                                 |
+| open diff                                  | —                                  | `o` (and Enter, `d`)                                              |
+| comment (reply)                            | —                                  | `a`; in the diff `a` replies                                      |
+| submit · pin                               | —                                  | `S` · `s`                                                         |
+| reload                                     | —                                  | `R` (and Ctrl+R)                                                  |
+| attention · select · abandon               | —                                  | `T` · `x` · `X`                                                   |
+| diff: reviewed · split/inline · edit draft | —                                  | `r` · `m` · `M`                                                   |
+| moved: Jenkins                             | `i`                                | `i`                                                               |
+| moved: others                              | change log `H`, open in Gerrit `W` | owner +1 `+`, reviewer `c`, rebase `Ctrl+b`, crash group `Ctrl+x` |
 
 ## Workspaces: Claude Code in your own clones
 
@@ -831,14 +831,14 @@ master clone breaks the clone's `.venv` and bazel setup.
 **`e` sends the change under the cursor to a workspace.** It asks what to do, the task
 the change calls for first:
 
-| Task | Offered | The session… |
-|---|---|---|
-| Address the unresolved comments | your change | amends, pushes, replies to each comment as a draft |
-| Fix the failed CI jobs | your change | reads the failed jobs, fixes, pushes (or says a failure is not the change's) |
-| Rebase and resolve the conflicts | your change | rebases onto the branch head, pushes |
-| Review it | any change | leaves its findings as draft comments, pushes nothing |
-| Backpick it to a stable branch | a stable branch below has a workspace and no pick yet | see below |
-| Just open Claude Code, I'll type the prompt | any change, last | starts without a prompt and opens the terminal; it waits for yours |
+| Task                                        | Offered                                               | The session…                                                                 |
+| ------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Address the unresolved comments             | your change                                           | amends, pushes, replies to each comment as a draft                           |
+| Fix the failed CI jobs                      | your change                                           | reads the failed jobs, fixes, pushes (or says a failure is not the change's) |
+| Rebase and resolve the conflicts            | your change                                           | rebases onto the branch head, pushes                                         |
+| Review it                                   | any change                                            | leaves its findings as draft comments, pushes nothing                        |
+| Backpick it to a stable branch              | a stable branch below has a workspace and no pick yet | see below                                                                    |
+| Just open Claude Code, I'll type the prompt | any change, last                                      | starts without a prompt and opens the terminal; it waits for yours           |
 
 The first suggestion is a review for someone else's change, a rebase for a conflict, a
 CI fix for a failed job, else the comments. Then gmine takes the free workspace of the
@@ -860,7 +860,7 @@ unmerged parents included. Not caught: a hook that runs a tool over the code (`m
 imports of imports (also those of the file a `CLAUDE.md` links to), and hooks in your
 own `~/.claude` that run files of the clone (those run either way).
 
-**Backpicks** run in the workspace of the *target* branch. With several targets, `e`
+**Backpicks** run in the workspace of the _target_ branch. With several targets, `e`
 offers each and "all" (one session per branch, in parallel). The session starts on
 `sandbox/<you>/<target>/<slug>` made from `origin/<target>` (refused while that branch
 has commits `origin/<target>` lacks, an earlier pick not merged yet for instance; the
@@ -885,17 +885,17 @@ covered).
 🔔 once the session needs you; the detail pane says which workspace, the task and the
 state, and the header counts `🔔n 🔧m`. `Ctrl+E` lists every workspace:
 
-| | State | Meaning |
-|---|---|---|
-| ○ | free | nothing runs |
-| ● | busy | Claude is working, or waits for a background agent or command it started |
-| ◐ | needs you | a question or a permission prompt waits in its window, or a session you opened waits for your first prompt |
-| ✓ | done | through: look at what it did, then release it |
+|     | State     | Meaning                                                                                                    |
+| --- | --------- | ---------------------------------------------------------------------------------------------------------- |
+| ○   | free      | nothing runs                                                                                               |
+| ●   | busy      | Claude is working, or waits for a background agent or command it started                                   |
+| ◐   | needs you | a question or a permission prompt waits in its window, or a session you opened waits for your first prompt |
+| ✓   | done      | through: look at what it did, then release it                                                              |
 
 In the list, Enter selects the workspace's tmux window and brings the terminal attached
 to `gmine-ws` to the front, or opens one (foot); without foot the attach command lands
 on the clipboard. `x` releases the workspace (ends its session; git status stays as
-is), `g` goes to its change. A session turning to *needs you* or *done* sends a desktop
+is), `g` goes to its change. A session turning to _needs you_ or _done_ sends a desktop
 notification; clicking it opens the list. You can always attach by hand:
 `tmux attach -t gmine-ws`, and switch between the sessions with tmux's window keys.
 
@@ -923,19 +923,19 @@ entirely while do-not-notify is on. `notify_on` chooses which of these you get:
 `merged`, `abandoned`.
 
 **Watches** are the loud foreground. Press **`N`** on a change and pick the one
-event you actually care about — *"tell me when `test-gerrit` finishes"*, *"tell me when
-this leaves WIP"*, *"tell me if Code-Review goes negative"*. It fires **critical** (a
+event you actually care about — _"tell me when `test-gerrit` finishes"_, _"tell me when
+this leaves WIP"_, _"tell me if Code-Review goes negative"_. It fires **critical** (a
 pinned banner, not a fading one), marks the row, bumps the badge, and gets through both
 a snooze and do-not-notify: you asked for that one thing by name. Then it **disarms
 itself** — the question has been answered, so it stops being asked.
 
-| Group    | Event | Sub-picker |
-|----------|-------|-----------|
-| CI       | job finished · job fails | which job (the change's live jobs, running ones included) or *any job* |
-| CI       | all CI jobs done | — |
-| State    | leaves WIP · becomes submittable · **submit when submittable 🚀** · merged · abandoned | — |
-| Activity | new patchset · any new comment · someone replies to me | — |
-| Votes    | a vote lands | which label, and *any* / *+2 or better* / *negative* |
+| Group    | Event                                                                                  | Sub-picker                                                             |
+| -------- | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| CI       | job finished · job fails                                                               | which job (the change's live jobs, running ones included) or _any job_ |
+| CI       | all CI jobs done                                                                       | —                                                                      |
+| State    | leaves WIP · becomes submittable · **submit when submittable 🚀** · merged · abandoned | —                                                                      |
+| Activity | new patchset · any new comment · someone replies to me                                 | —                                                                      |
+| Votes    | a vote lands                                                                           | which label, and _any_ / _+2 or better_ / _negative_                   |
 
 A second `N` on a watched change disarms every watch on it, so the key is its own undo.
 On a change whose watch has already fired (red `▌`), `N` acknowledges it and clears the
@@ -954,18 +954,18 @@ change has no row left to open); a fired ⏰ stays until you look at it.
 
 **`n` — watches and events, in one editable list.** Watched changes (⏰) first, then the
 history of everything that fired, newest first. Both belong here because both are
-markers on rows you may not be looking at: a row only draws its `⏰` when it is *on
-screen*, so a watch on another tab, on a snoozed row or on a change that has since
+markers on rows you may not be looking at: a row only draws its `⏰` when it is _on
+screen_, so a watch on another tab, on a snoozed row or on a change that has since
 closed counts in the header and shows nowhere else. Opening the list acknowledges the
 fired ones — the `▌` markers and `⚑` tab counts clear, which is what keeps them
 meaningful the next time one appears.
 
-| key | |
-|---|---|
-| `d` / `Del` | remove the row under the cursor — a watch is disarmed, an event is dropped |
-| `D` | clear the fired history (each watch was set up deliberately, so they are left alone) |
-| `Enter` | go to the change the row names |
-| `Esc` / `n` | close |
+| key         |                                                                                      |
+| ----------- | ------------------------------------------------------------------------------------ |
+| `d` / `Del` | remove the row under the cursor — a watch is disarmed, an event is dropped           |
+| `D`         | clear the fired history (each watch was set up deliberately, so they are left alone) |
+| `Enter`     | go to the change the row names                                                       |
+| `Esc` / `n` | close                                                                                |
 
 (`N` on the change itself still disarms every watch on it.) The history lives in
 `~/.cache/gmine/events.jsonl`, 300 entries, so it survives a banner you missed, an
@@ -998,7 +998,7 @@ the chain:
 - no gated submit already in flight
 
 **The window.** The first reload on which every gate passes doesn't fire. It turns the
-🚀 yellow and sends a critical banner: *"goes in on the next reload"*. The next reload
+🚀 yellow and sends a critical banner: _"goes in on the next reload"_. The next reload
 fires, but only if nothing moved in between (patchset and `lastUpdated` of every chain
 member). Otherwise the window starts over. `N` on the change, or `d` in the `n` list,
 calls it off. Every 🚀 milestone — announced, fired, failed, disarmed — is a critical
@@ -1028,20 +1028,20 @@ pick is armed and none gets a vote. Each pick then has to pass all the gates on 
 original has **merged**. A gated run can still go red, and then the picks wait with
 their votes instead of landing alone.
 
-If the change is already submittable when you arm it, gmine asks: *Submit now*, *Arm 🚀*
-(go in after the window), or *Cancel*. After it fires, the Jira question is asked as
+If the change is already submittable when you arm it, gmine asks: _Submit now_, _Arm 🚀_
+(go in after the window), or _Cancel_. After it fires, the Jira question is asked as
 for `s`. That modal waits with Cancel focused until you are back.
 
 **Cost.** Keeping a 🚀 armed costs no request: every gate reads the reload's rows and
 extras. Firing costs what `s` costs (one submit or one comment), plus one vote POST per
 backpick and one per re-vote.
 
-**`ctrl+n` — do not notify.** Mutes the **ambient** layer for *1h / 4h / until tomorrow
-09:00 / until you re-enable it*; `ctrl+n` again turns it straight back on. The choice is
+**`ctrl+n` — do not notify.** Mutes the **ambient** layer for _1h / 4h / until tomorrow
+09:00 / until you re-enable it_; `ctrl+n` again turns it straight back on. The choice is
 persisted (`~/.cache/gmine/dnd.json`), because "until I re-enable it" has to survive a
 restart to mean anything. While it is on, nothing reaches the desktop — but everything
 is still logged and still marks the rows, and the moment notifications come back you get
-one *"while you were quiet"* banner counting what happened, which opens the event log
+one _"while you were quiet"_ banner counting what happened, which opens the event log
 rather than any single change. **Watches ignore it entirely.**
 
 Snoozing (`z`) now silences a change as well as hiding it: the row is out of the list,
@@ -1052,7 +1052,7 @@ patchset, and a watch on a snoozed change still fires.
 reload already carries — CI job states from the change's own comments, WIP/submittable
 from `o=SUBMITTABLE`, votes from `o=DETAILED_LABELS`, patchsets from the list query.
 Merged/abandoned rides one extra `q=` on the batch that was already going out. A hundred
-armed watches cost exactly what none do. The single exception is *merged / abandoned*,
+armed watches cost exactly what none do. The single exception is _merged / abandoned_,
 which costs one small ssh query on the reload where a change actually leaves the open
 tabs — see **Request budget**.
 
@@ -1070,8 +1070,8 @@ These were reverse-engineered the hard way; they matter if notifications/badge m
   babysitter takes over CI, not people. The CI snapshot itself stays complete, so
   stopping a babysitter does not replay its changes' old failures as new.
 - **Rolled up per kind.** Once `notify_bulk` (default **3**) events of the **same** kind
-  have gathered, they arrive as a single notification — *"10 new reviews"*, body
-  listing `#change subject` for the first `notify_bulk_lines` (8) and *"…and N more"*.
+  have gathered, they arrive as a single notification — _"10 new reviews"_, body
+  listing `#change subject` for the first `notify_bulk_lines` (8) and _"…and N more"_.
   Per kind, never across kinds: ten new reviews and two CI failures are two different
   decisions, and mixing them into one count tells you neither. Below the threshold
   nothing changes — a lone review is still its own banner, clickable straight to the
@@ -1087,16 +1087,16 @@ These were reverse-engineered the hard way; they matter if notifications/badge m
   the reload it arrives in (rolling up only within that tick). The buffer is in memory,
   so quitting drops what is still held — the news is in the list either way.
   `notify_bulk_window = 0` sends everything on arrival.
-- **Urgency is per event, not global.** `notify_urgency` is the *floor*: an event gmine
+- **Urgency is per event, not global.** `notify_urgency` is the _floor_: an event gmine
   itself calls critical — a CI failure, an attention flag, an armed watch firing — is
   sent `-u critical` and pins its banner even when the config says `normal`. (Until
   recently the per-event urgency was accepted and then dropped, so the priority tier
-  only ever changed *timing*: a CI failure got the same fading banner as a new CC.)
+  only ever changed _timing_: a CI failure got the same fading banner as a new CC.)
 - **Notifications** use `notify-send`. The app-name is sent as `"gmine "` (trailing
   space) on purpose: GNOME suppresses a notification whose name matches the **focused
   window's** app-id, and the launcher uses window app-id `gmine-tui` — the trailing space
   avoids the prefix match while still displaying as "gmine".
-- **Click a notification** → raises the gmine window via the *activate-window-by-title*
+- **Click a notification** → raises the gmine window via the _activate-window-by-title_
   extension (matched by `window_title`, default `gmine`).
 - **Dock badge** — the number of changes on Mine/Review/CC that have you in their
   attention set (snoozed ones left out), plus those with a fired watch you have not
@@ -1174,16 +1174,16 @@ basename (`chrome-<app id>-Profile_N`), X11 the `StartupWMClass` (`crx_<app id>`
 the app window I already have". Measured against Chrome 150 (Wayland/GNOME), every
 option lands somewhere different, and none of them reuses the app window:
 
-| route mode | where the link lands |
-|---|---|
-| `app_id` (default) | the app — but a **new app window** every time, opened on the link via `--app-launch-url-for-shortcuts-menu-item` (a bare URL next to `--app-id` is dropped and the window shows the app's start page) |
-| `capture = true` (drops `--app-id`) | a tab in the **browser** window, not the app |
+| route mode                          | where the link lands                                                                                                                                                                                  |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app_id` (default)                  | the app — but a **new app window** every time, opened on the link via `--app-launch-url-for-shortcuts-menu-item` (a bare URL next to `--app-id` is dropped and the window shows the app's start page) |
+| `capture = true` (drops `--app-id`) | a tab in the **browser** window, not the app                                                                                                                                                          |
 
 Two Chrome features look like they should fix this. Neither does, so don't burn an
 afternoon on them again:
 
 - **"Open supported links in this app"** (per-app link capturing) is implemented as a
-  *navigation throttle* (`chrome/browser/apps/link_capturing/…`). It intercepts links
+  _navigation throttle_ (`chrome/browser/apps/link_capturing/…`). It intercepts links
   clicked inside Chrome; a URL passed on the command line goes through the browser
   startup path and never reaches the throttle. Enabling it changes nothing here.
 - **Tabbed app windows** (`chrome://flags/#enable-desktop-pwas-tab-strip` +
@@ -1216,7 +1216,7 @@ If the port still doesn't answer, Chrome is refusing it: since **Chrome 136** th
 is ignored whenever the profile sits in the default user data dir ("DevTools remote
 debugging requires a non-default data directory" — a cookie-theft mitigation). A fresh
 `--user-data-dir` satisfies it but has none of your logins or apps, so
-`gmine --install-cdp-profile [dir]` *moves* the existing directory instead: profiles,
+`gmine --install-cdp-profile [dir]` _moves_ the existing directory instead: profiles,
 cookies, installed PWAs and extensions are files inside it, so a rename carries the
 whole working profile over, and the launchers are repointed in the same pass. It
 refuses to run while Chrome is alive or if both directories exist, and never deletes
@@ -1240,7 +1240,7 @@ traceback) **before** Textual tears the app down — so a crash that flashes pas
 exit is always recoverable: `cat ~/.cache/gmine/crash.log`. That covers the whole
 `BaseException` tree, not just `Exception`: an `asyncio.CancelledError` escapes
 `App.run()` past every in-app handler, and catching only `Exception` left exactly the
-case where the traceback scrolls past on exit *and* the crash log stays empty —
+case where the traceback scrolls past on exit _and_ the crash log stays empty —
 nothing to diagnose once the terminal window is gone. Ordinary quits (Ctrl-C,
 `SystemExit`) get no traceback, so they can't bury a real crash. Every exit, normal or
 not, leaves one `--- <time> exit: <reason>` line (`ctrl+q`, `SIGHUP (terminal window
@@ -1262,7 +1262,7 @@ and line-navigation stay fluid.
 **Every action marks its rows immediately.** The row dims and its select column turns
 `⟳` before the request goes out — on a whole selection, every row involved (a submit's
 parents included) at once, not one at a time as the requests work through them. It used
-to appear only when the refresh *after* the request began, so a slow round-trip read as
+to appear only when the refresh _after_ the request began, so a slow round-trip read as
 a swallowed keypress. Whatever repaints the row clears it; an action that fails, or that
 has nothing to refetch (`A` reviewer attention — Gerrit's list query doesn't carry the
 attention set), un-dims the rows itself, because a reload only repaints rows whose data
@@ -1270,11 +1270,11 @@ changed and a failed action changed none.
 
 **A write repaints its row before the refetch confirms it.** Gerrit's secondary index
 lags the write, and the targeted refresh fires the moment the POST returns (0–1 s — see
-`~/.cache/gmine/net.log`), so the query regularly answers from the *pre-write* index and
+`~/.cache/gmine/net.log`), so the query regularly answers from the _pre-write_ index and
 the row repaints the value it already had: the vote looks swallowed, and the reflex is to
 cast it again and then hit `Ctrl+R`. The POST's own 2xx already says what landed, so the
 row is painted from that first — my vote into `currentPatchSet.approvals` (`v`, bulk `v`,
-and `v` from the diff), the `gated-submit:` trigger comment that turns the chip ` gating `,
+and `v` from the diff), the `gated-submit:` trigger comment that turns the chip `gating`,
 and a successful `s` marking the chain merged so it leaves the open-only views at once.
 This costs **no extra request**; the refresh already in flight is what corrects it if the
 server ever disagrees. A re-query-until-fresh loop would have added one request per
@@ -1283,7 +1283,7 @@ action, which is why it isn't one.
 A targeted refresh also **removes** rows that came back merged or abandoned from the
 views that only show open changes (Closed/Merged, and a `Ctrl+F` search for a specific
 change, keep them). That is what lets `s` skip the full reload it used to fire: a submit
-lands the change *and its parents*, so it refetches exactly that chain — the rows below
+lands the change _and its parents_, so it refetches exactly that chain — the rows below
 it in its block, since chains are drawn tip first — and whichever of them merged
 disappear. Two requests instead of a reload of every tab, and the cursor lands on the
 first survivor below what went instead of at the top of the list. Fork siblings and
@@ -1293,9 +1293,9 @@ children aren't touched, because the submit doesn't touch them either.
 for all of them together: Gerrit accepts repeated `q=` on `/changes/` and answers with
 one result set per query, so the extras (votes, submit requirements, comment counts,
 attention) arrive in a single round-trip. If that batch fails, each view falls back to
-its own request rather than losing its extras. Only one reload runs at a time: an auto-reload tick that finds one still in flight (a slow ssh minute) is skipped rather than stacking a second fan-out on top, and a `Ctrl+R` queues behind it. Only one `Ctrl+R` queues: pressing it again while one already waits does nothing (the waiting one reloads fresh anyway), so impatient presses during a stall no longer pile up into a series of full reloads. A view's ssh query that takes longer than `ssh_timeout` (default 15 s) is given up: the tab keeps its last rows and shows ⏳ until a later reload gets through, instead of the whole reload waiting out a 30–40 s slow ssh minute. A targeted refresh of a few rows (after a vote, a reply) that times out shows ⏳ on exactly those rows until fresh data for them arrives. The lists stay navigable while a reload runs; the subtitle says *loading…*, and only an empty tab shows a spinner. When no view's query gets through (no VPN, say), the subtitle says *⚠ offline — showing data from HH:MM, retrying* with *⚠ offline* in yellow (the time of the last successful reload, or of the cache gmine started from, with the date when it is not today), a notification says it once and names the error (again on every `Ctrl+R`), and gmine reloads every 30 s instead of every `autoreload` (unless `autoreload` is off or shorter) until Gerrit answers again (*Gerrit is back*). **Armed watches (`N`) add nothing at
+its own request rather than losing its extras. Only one reload runs at a time: an auto-reload tick that finds one still in flight (a slow ssh minute) is skipped rather than stacking a second fan-out on top, and a `Ctrl+R` queues behind it. Only one `Ctrl+R` queues: pressing it again while one already waits does nothing (the waiting one reloads fresh anyway), so impatient presses during a stall no longer pile up into a series of full reloads. A view's ssh query that takes longer than `ssh_timeout` (default 15 s) is given up: the tab keeps its last rows and shows ⏳ until a later reload gets through, instead of the whole reload waiting out a 30–40 s slow ssh minute. A targeted refresh of a few rows (after a vote, a reply) that times out shows ⏳ on exactly those rows until fresh data for them arrives. The lists stay navigable while a reload runs; the subtitle says _loading…_, and only an empty tab shows a spinner. When no view's query gets through (no VPN, say), the subtitle says _⚠ offline — showing data from HH:MM, retrying_ with _⚠ offline_ in yellow (the time of the last successful reload, or of the cache gmine started from, with the date when it is not today), a notification says it once and names the error (again on every `Ctrl+R`), and gmine reloads every 30 s instead of every `autoreload` (unless `autoreload` is off or shorter) until Gerrit answers again (_Gerrit is back_). **Armed watches (`N`) add nothing at
 all** — every event they watch for is already in the reload's own data. The one
-exception is *merged / abandoned*: a change leaving the open tabs is visible for free,
+exception is _merged / abandoned_: a change leaving the open tabs is visible for free,
 but which way it went is not, so that costs **one** small ssh query — asked only on the
 reload where a number actually disappeared, for exactly those numbers. In steady state
 it is never asked. (Riding the extras batch instead looked free and was not: with
@@ -1303,44 +1303,44 @@ it is never asked. (Riding the extras batch instead looked free and was not: wit
 ChangeInfos ahead of the ssh fan-out, and the entire reload waits on it.) The per-change probes on top of that are
 what used to dominate, so they're all memoized:
 
-- *mergeable* (conflict ⚡) — re-probed when the patchset changes, else at most every
+- _mergeable_ (conflict ⚡) — re-probed when the patchset changes, else at most every
   `conflict_ttl` (default 15 min). Rows the view is hiding (snoozed) aren't probed at all,
   and neither are merged/abandoned changes: they can't conflict, so Closed and Merged
   (including every "load more" page) cost the two list queries and nothing per change.
   Gerrit can't answer this one in bulk — `o=MERGEABLE` on the list endpoint is rejected
   with HTTP 400 here, which is also why the web UI's single-call dashboard shows no ⚡.
-- *werk version* (the red ` werk `) — one request per open werk change, for its
+- _werk version_ (the red `werk`) — one request per open werk change, for its
   werk file at the current patchset, memoized by revision for good (a patchset's file
   never changes): asked again only after a new patchset. Changes whose subject doesn't
   start with a werk id, and merged/abandoned ones, are never asked. The branch side is
   one request per branch for its `defines.make`, kept 1 h.
-- *awaiting my reply* — keyed on the change's `lastUpdated`; an untouched change
+- _awaiting my reply_ — keyed on the change's `lastUpdated`; an untouched change
   replays the cached verdict instead of re-fetching its comments.
-- *has:draft* (the ✎ column) — one global query shared by all views, cached
+- _has:draft_ (the ✎ column) — one global query shared by all views, cached
   `drafts_ttl` (default 2 min) and invalidated whenever you write/publish/withdraw a
-  draft, so only drafts made *outside* gmine can be that stale.
+  draft, so only drafts made _outside_ gmine can be that stale.
   It also lets the detail pane skip the drafts request for changes that have none.
-- *backport marks* (🍒 / ↴n) — **free**: the branch and the Change-Id are already in the
+- _backport marks_ (🍒 / ↴n) — **free**: the branch and the Change-Id are already in the
   list query's result, so the marks are pure rendering over the rows in the view.
   Following one with `B` is free too while a relative is loaded somewhere, and costs
   **one** query only when none is — on your keypress, never on a reload.
-- *off-view parents* (the dashed ┆) — **one** light REST call per reload for every view
-  together, made *after* the rows have rendered. It used to be one `gerrit query` per
+- _off-view parents_ (the dashed ┆) — **one** light REST call per reload for every view
+  together, made _after_ the rows have rendered. It used to be one `gerrit query` per
   view, run inside that view's fetch, so a view's rows could not appear until a query
   that wanted a single field (`status`) had come back carrying every file, the whole
   commit message, all reviewers and all comments. `net.log` priced that: 0.8 s per view
   on a good minute, 19–28 s on a bad one, three times, all of it in front of the list —
   while every REST call in the same seconds stayed under 1.2 s. Views whose dashes did
   not change are not re-rendered.
-- *branch submit-freezes* (🔒) — cached `LOCKED_TTL` (10 min); `ctrl+r` forces a re-read.
+- _branch submit-freezes_ (🔒) — cached `LOCKED_TTL` (10 min); `ctrl+r` forces a re-read.
   Only the configured project's access map is read, so the 🔒 (column, detail banner,
   lockbar, submit warning) applies only to changes in that project — a frozen check_mk
   `master` does not mark cmk-crash-reporting's `master`.
-- *out of office* (🌴) — one iCal GET per `vacation_ttl` (default 6 h) for the whole
+- _out of office_ (🌴) — one iCal GET per `vacation_ttl` (default 6 h) for the whole
   company, cached in `~/.cache/gmine/absence.ics`; no Gerrit traffic, and nothing that
   scales per row. The parsed answer is memoized per day, so a session left open
   overnight re-answers for the new day instead of serving yesterday's.
-- *code owners* — both the detail pane's ⊙ markers and the `O` picker's candidates come
+- _code owners_ — both the detail pane's ⊙ markers and the `O` picker's candidates come
   from the **compass** registry (`~/.cache/cmk-compass.json`, refetched every 12 h,
   `GMINE_COMPASS_URL` to override): one JSON file, no Gerrit traffic, longest matching
   `codePaths` wins. The markers used to cost one request per changed file — 27 in a
@@ -1357,7 +1357,7 @@ what used to dominate, so they're all memoized:
   fallback for a Gerrit compass has no components for. On a marked multi-selection the
   candidates come from **one** change, so `O` is flat in the size of the selection.
 
-An armed 🚀 (*submit when submittable*) costs nothing per reload: every gate reads data
+An armed 🚀 (_submit when submittable_) costs nothing per reload: every gate reads data
 the reload already holds. Firing costs what `s` costs, plus one vote POST per backpick
 it carries the review onto and one per re-vote after a new patchset of yours.
 
@@ -1367,10 +1367,10 @@ opens, and on Resolve / In Acceptance one GET for its transitions plus one POST 
 carries the comment along. An On-Hold ticket's detour through `jira_accept_via` adds
 one more GET + POST pair, and the retried move's GET.
 Cancel costs nothing beyond the status GET. It is also kept out
-of `net.log` on purpose — that log and `--net-stats` are the *Gerrit* budget, and folding
+of `net.log` on purpose — that log and `--net-stats` are the _Gerrit_ budget, and folding
 another host's traffic into them would make the numbers lie.
 
-**Seeing the traffic.** Request *counting* is always on. Request *logging* is opt-in —
+**Seeing the traffic.** Request _counting_ is always on. Request _logging_ is opt-in —
 `net_log = true` in the config, `GMINE_NETLOG=1`, or `gmine --net-log`:
 
 - every round-trip, cache hit and skipped probe is appended to `~/.cache/gmine/net.log`
@@ -1405,18 +1405,18 @@ above it. `cwz.gmine.main` (the entry point, `gmine = cwz.gmine:main`) is the on
 name; it imports `_cli` only when it is called, so importing one module (say `_config` or
 `_sample`) doesn't load the app:
 
-| Module | What |
-|--------|------|
-| `_config` | `~/.config/gmine.toml` (read at import), the values derived from it, `CONFIG_SAMPLE`, key presets |
-| `_netlog` | the request log and `--net-stats` |
-| `_sample` | the `GMINE_FAKE=1` sample data |
-| `_absences` | the absence feed parser and the 🌴 marker |
-| `_net` | the Gerrit connection, `Net` (clients, answers kept between reloads), `gerrit query` |
-| `_changes` | reading change data: votes, CI, gated submits, extras, probes, owners, chains, comments |
-| `_state` | triage, watches, event log, do-not-notify, layout, crash log, search history |
-| `_desktop` | icon, windows, link routing, notifications, badge, launchers (scripts in `resources/`) |
-| `_jira` | moving the tickets a submit names |
-| `_workspaces`, `_ws_hook` | workspaces: dispatch to local clones, tmux, the sessions' states; the Claude Code hook that reports them |
-| `_diff`, `_render` | diffs; links, markdown, cells and chips |
-| `_widgets`, `_screens`, `_app` | the change table and diff view; the modal screens; the Textual app |
-| `_configure`, `_cli` | `--configure`; the command line and `main()` |
+| Module                         | What                                                                                                     |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| `_config`                      | `~/.config/gmine.toml` (read at import), the values derived from it, `CONFIG_SAMPLE`, key presets        |
+| `_netlog`                      | the request log and `--net-stats`                                                                        |
+| `_sample`                      | the `GMINE_FAKE=1` sample data                                                                           |
+| `_absences`                    | the absence feed parser and the 🌴 marker                                                                |
+| `_net`                         | the Gerrit connection, `Net` (clients, answers kept between reloads), `gerrit query`                     |
+| `_changes`                     | reading change data: votes, CI, gated submits, extras, probes, owners, chains, comments                  |
+| `_state`                       | triage, watches, event log, do-not-notify, layout, crash log, search history                             |
+| `_desktop`                     | icon, windows, link routing, notifications, badge, launchers (scripts in `resources/`)                   |
+| `_jira`                        | moving the tickets a submit names                                                                        |
+| `_workspaces`, `_ws_hook`      | workspaces: dispatch to local clones, tmux, the sessions' states; the Claude Code hook that reports them |
+| `_diff`, `_render`             | diffs; links, markdown, cells and chips                                                                  |
+| `_widgets`, `_screens`, `_app` | the change table and diff view; the modal screens; the Textual app                                       |
+| `_configure`, `_cli`           | `--configure`; the command line and `main()`                                                             |

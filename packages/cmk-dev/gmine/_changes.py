@@ -121,7 +121,7 @@ def my_cr_vote(change: dict, me: str) -> int:
         if me in (by.get("username"), (by.get("email") or "").split("@")[0]):
             try:
                 return int(a.get("value", 0))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 return 0
     return 0
 
@@ -152,7 +152,7 @@ def votes_text(change: dict) -> Text | None:
         lab = LABEL_ABBR.get(a.get("type"), a.get("type", "?"))
         try:
             val = int(a.get("value", 0))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             val = 0
         if a.get("type") == "Code-Review":
             voted_cr.update(k for k in (by.get("username"), by.get("name"), who) if k)
@@ -217,7 +217,7 @@ async def code_owners_for_paths(num: int, ps: int | None, paths: list) -> list[C
                         limit=OWNER_LIMIT,
                     )
                 )
-            except (aiohttp.ClientError, TimeoutError):
+            except aiohttp.ClientError, TimeoutError:
                 pass
 
         await gather_bounded(one, todo)
@@ -488,7 +488,7 @@ def reviewers_cell(
         by = a.get("by", {})
         try:
             v = int(a.get("value", 0))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             v = 0
         for k in (by.get("username"), by.get("name")):
             if k:
@@ -525,7 +525,7 @@ def ci_jobs(change: dict) -> dict[str, dict]:
     cur = change.get("currentPatchSet", {}).get("number")
     try:
         cur = int(cur)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         cur = None
     by_ps: dict[int, dict] = {}  # patchset number -> {job: {state,url}}
     for c in change.get("comments", []):
@@ -569,7 +569,7 @@ def stale_parents(change: dict) -> list[int]:
 def cur_ps(change: dict) -> int | None:
     try:
         return int(change.get("currentPatchSet", {}).get("number"))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return None
 
 
@@ -663,7 +663,7 @@ def arch_watch_ledger() -> dict:
         if mtime != seen["mtime"]:
             ledger = json.loads(path.read_text())
             seen["ledger"], seen["mtime"] = ledger if isinstance(ledger, dict) else {}, mtime
-    except (OSError, ValueError):
+    except OSError, ValueError:
         seen["ledger"], seen["mtime"] = {}, None
     return seen["ledger"]
 
@@ -683,7 +683,7 @@ def arch_watch_ask(
     taken, requests = ledger.get("asks"), ledger.get("requests")
     try:
         taken_at = float(taken.get(num, -1)) if isinstance(taken, dict) else -1.0
-    except (TypeError, ValueError):  # an entry in a format we don't know: not taken
+    except TypeError, ValueError:  # an entry in a format we don't know: not taken
         taken_at = -1.0
     if taken_at >= ask[0]:
         return "pending" if isinstance(requests, dict) and num in requests else None
@@ -1380,7 +1380,7 @@ def my_label_vote(change: dict, me: str | None, label: str) -> int:
         if a.get("type") == label and (a.get("by") or {}).get("username") == me:
             try:
                 return int(a.get("value", 0))
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 return 0
     return 0
 
@@ -1506,7 +1506,7 @@ def _negative_votes(ch: dict) -> list[str]:
         by = (a.get("by") or {}).get("username")
         try:
             val = int(a.get("value", 0))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             continue
         if val < 0 and by != CI_BOT and by not in REVIEW_BOTS:
             out.append(f"{a.get('type')} {val:+d} by {(a.get('by') or {}).get('name') or by}")

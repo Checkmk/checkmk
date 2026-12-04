@@ -2989,7 +2989,7 @@ def deploy_ready(site: str) -> bool:
             ["sudo", "-n", "-u", site, "--", "true"], capture_output=True, check=False, timeout=10
         )
         owned = DEV_VERSIONS.is_dir() and DEV_VERSIONS.stat().st_uid == os.getuid()
-    except (OSError, subprocess.TimeoutExpired):
+    except OSError, subprocess.TimeoutExpired:
         return False
     return probe.returncode == 0 and owned
 
@@ -3586,7 +3586,7 @@ def _parse_flap(raw: object, what: str) -> Flap:
     _reject_unknown(raw, FLAP_KEYS, f"{what} flap")
     try:
         interval = int(raw.get("interval", 0))
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         interval = 0
     if interval < 1:
         raise PlaybookError(f"{what}: flap interval must be a whole number of seconds >= 1")
@@ -9819,7 +9819,7 @@ class SiteRunner:
                     self._fail(
                         what, f"value {ext.get('value_raw')}, expected {wanted_raw}", failures
                     )
-            except (ValueError, SyntaxError):
+            except ValueError, SyntaxError:
                 if str(ext.get("value_raw")) != str(wanted_raw):
                     self._fail(what, "value differs", failures)
         self._tally("rules", len(self.spec.rules), len(failures))
@@ -10109,7 +10109,7 @@ def print_report(rows: list[Row], log: Log) -> None:
 
 ENROLL_PASSWORD = "cmk-up-enrolled"  # noqa: S105 - deliberately known, written into the header
 # an enrolled playbook is meant to be handed around and run, not explained
-SHEBANG = '#!/usr/bin/env -S uvx cmk-up'
+SHEBANG = "#!/usr/bin/env -S uvx cmk-up"
 SHIPPED_RULE_COMMENT = "This rule is shipped with Checkmk."
 SHIPPED_RULE_DESCRIPTIONS = frozenset(
     {
@@ -11012,7 +11012,7 @@ def _remove_versions(setup: Setup, opts: argparse.Namespace, log: Log) -> None:
 
 INIT_BODY = """
 sites:
-  v300: {}   # the name says the version; host, agent and discovery come along
+  v300: {} # the name says the version; host, agent and discovery come along
 
 
 # Everything below is reference. Uncomment what you need, delete the rest.
@@ -11365,7 +11365,7 @@ def _crash_locals(info: dict[str, Any]) -> dict[str, str]:
             lambda m: m.group() if m["string"] else repr(m.group()), raw
         )
         tree = ast.parse(text, mode="eval").body
-    except (ValueError, SyntaxError):
+    except ValueError, SyntaxError:
         return {}
     if not isinstance(tree, ast.Dict):
         return {"<locals>": text}
@@ -11380,7 +11380,7 @@ def _literal(source: str) -> object:
     """A repr back as a value, None where it is not a literal (objects, Parameters(...))."""
     try:
         return ast.literal_eval(source)
-    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+    except ValueError, SyntaxError, TypeError, MemoryError, RecursionError:
         return None
 
 
@@ -11950,9 +11950,7 @@ FEEDBACK_WAYS: Final = [
         FEEDBACK_SLACK_CHANNEL,
         "#cmk-up",
     ),
-    *feedback_ways(
-        "cmk-up", "packages/cmk-dev/cmk_up/cli.py", "packages/cmk-dev/docs/cmk-up.md"
-    ),
+    *feedback_ways("cmk-up", "packages/cmk-dev/cmk_up/cli.py", "packages/cmk-dev/docs/cmk-up.md"),
 ]
 
 HELP: Final = {

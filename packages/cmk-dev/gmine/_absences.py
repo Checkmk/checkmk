@@ -163,7 +163,7 @@ def parse_absences(text: str, today: date) -> dict[str, bool]:
             start, end = fields["DTSTART"], fields["DTEND"]
             lo = date(int(start[:4]), int(start[4:6]), int(start[6:8]))
             hi = date(int(end[:4]), int(end[4:6]), int(end[6:8]))
-        except (KeyError, ValueError):
+        except KeyError, ValueError:
             continue
         if not lo <= today < max(hi, lo + timedelta(days=1)):
             continue

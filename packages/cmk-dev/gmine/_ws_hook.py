@@ -32,7 +32,7 @@ def _after_stop(path: str) -> bool:
         with open(path) as f:
             last = json.load(f)
         return bool(last.get("event") == "Stop" or last.get("state") == "done")
-    except (OSError, ValueError, AttributeError):
+    except OSError, ValueError, AttributeError:
         return False
 
 

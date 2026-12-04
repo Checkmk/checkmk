@@ -400,7 +400,7 @@ def _glob_regex(glob: str) -> str | None:
     with, or None if Java rejects @glob, in which case Gerrit never matches it"""
     try:
         re.compile(regex := _translate_glob(glob))
-    except (ValueError, re.error):
+    except ValueError, re.error:
         return None
     return regex
 

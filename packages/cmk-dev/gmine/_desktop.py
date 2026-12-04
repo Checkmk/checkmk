@@ -546,7 +546,7 @@ def desktop_notify(
     if num is not None:
         try:
             target = str(int(num))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             target = str(num)
     focus = f"echo {shlex.quote(target)} > {shlex.quote(FOCUS_FILE)}; " if target else ""
     script = (
@@ -1079,7 +1079,7 @@ def cell_pixels() -> tuple[float, float] | None:
         rows, cols, xpix, ypix = struct.unpack(
             "HHHH", fcntl.ioctl(sys.__stdout__.fileno(), termios.TIOCGWINSZ, b"\0" * 8)
         )
-    except (OSError, ValueError):
+    except OSError, ValueError:
         return None
     return (xpix / cols, ypix / rows) if rows and cols and xpix and ypix else None
 

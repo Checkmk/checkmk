@@ -311,7 +311,7 @@ class Net:
         try:
             with open(COMPASS_CACHE) as f:
                 return json.load(f)
-        except (OSError, ValueError):
+        except OSError, ValueError:
             return []
 
     async def refresh_compass(self) -> list:
@@ -329,7 +329,7 @@ class Net:
                     data = json.load(f)
                 netlog("compass", "atlas/compass.json", note="cached")
                 return data
-        except (OSError, ValueError):
+        except OSError, ValueError:
             pass
         try:
             data = json.loads(await self.fetch_text(COMPASS_URL))

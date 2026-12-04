@@ -144,7 +144,7 @@ def _lock_entries(path: str) -> list[tuple[int, float, str]]:
                 entries.append(
                     (int(number), float(entry.get("expires") or 0), str(entry.get("reason", "")))
                 )
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             continue
     return entries
 

@@ -2510,7 +2510,7 @@ class GmineApp(App):
                 t.append(f" ({', '.join(tally) or mark['note']})", style=color)
             try:
                 at = int(mark.get("at") or 0)
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 at = 0
             if at:
                 t.append(f"  {age_cell({'lastUpdated': at}).plain} ago", style="dim")

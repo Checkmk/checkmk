@@ -29,6 +29,11 @@ per-file editions.yml=set noparent
 per-file package_versions.bzl=file:/component_owners/ci_platform/OWNERS_DEFINITION
 per-file package_versions.bzl=set noparent
 
+per-file go.mod=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
+per-file go.mod=set noparent
+per-file go.sum=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
+per-file go.sum=set noparent
+
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead
 #  - consider a `per-file <PATH>=set noparent` line for each `per-file` rule

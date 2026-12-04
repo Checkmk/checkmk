@@ -7,23 +7,12 @@ conditions defined in the file COPYING, which is part of this source code packag
 import type { GlobalTimePickerProps } from 'cmk-shared-typing/typescript/global_time_picker'
 
 import GlobalRefreshControl from '../GlobalRefreshControl/GlobalRefreshControl.vue'
-import { reloadPageContent } from '../GlobalRefreshControl/pageContentReload.ts'
 import GlobalTimePicker from './GlobalTimePicker.vue'
-import { initGlobalTime } from './globalTimeState.ts'
-import { timeStartFromUrl } from './timeRangeUrl.ts'
-import { useGlobalTimePickerRange } from './useGlobalTimePickerRange.ts'
+import { useGlobalTimePickerApp } from './useGlobalTimePickerApp.ts'
 
 const props = defineProps<GlobalTimePickerProps>()
 
-const { range, returnToLiveMonitoring } = useGlobalTimePickerRange(props.default_time_range)
-
-initGlobalTime({
-  intervalSeconds: props.refresh.interval_seconds,
-  start: timeStartFromUrl(new URL(window.location.href), props.refresh.starts_live),
-  // Only a page whose rows the server rendered needs its content re-fetched; one made of graphs
-  // alone leaves them to follow the tick.
-  ...(props.refresh.reloads_page_content ? { strategy: reloadPageContent } : {})
-})
+const { range, returnToLiveMonitoring } = useGlobalTimePickerApp(props)
 </script>
 
 <template>

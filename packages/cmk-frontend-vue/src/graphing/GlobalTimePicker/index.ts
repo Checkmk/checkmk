@@ -6,6 +6,7 @@
 export { default as GlobalTimePicker } from './GlobalTimePicker.vue'
 export { default as GlobalTimePickerApp } from './GlobalTimePickerApp.vue'
 
+export { useGlobalTimePickerApp } from './useGlobalTimePickerApp'
 export { useGlobalTimePickerRange } from './useGlobalTimePickerRange'
 export { initGlobalTime, useGlobalRefresh, useGlobalTimeRange } from './globalTimeState'
 export type {

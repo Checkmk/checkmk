@@ -34,6 +34,15 @@ per-file go.mod=set noparent
 per-file go.sum=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
 per-file go.sum=set noparent
 
+per-file .npmrc=file:/component_owners/ui_vue_framework/OWNERS_DEFINITION
+per-file .npmrc=set noparent
+per-file package.json=file:/component_owners/ui_vue_framework/OWNERS_DEFINITION
+per-file package.json=set noparent
+per-file pnpm-lock.yaml=file:/component_owners/ui_vue_framework/OWNERS_DEFINITION
+per-file pnpm-lock.yaml=set noparent
+per-file pnpm-workspace.yaml=file:/component_owners/ui_vue_framework/OWNERS_DEFINITION
+per-file pnpm-workspace.yaml=set noparent
+
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead
 #  - consider a `per-file <PATH>=set noparent` line for each `per-file` rule

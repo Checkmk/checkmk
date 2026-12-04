@@ -5,6 +5,7 @@
 
 # mypy: disable-error-code="explicit-any"
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -57,8 +58,6 @@ Section = Mapping[str, Mount]
 
 
 def parse_nfsiostat(string_table: StringTable) -> Section:
-    import re  # ruff: ignore[import-outside-top-level]
-
     # Result is a dictionary with mountpoint as key and a list of (currently 16)
     # metrics. Metrics are in the same order, from left to right, top to bottom,
     # as in the output of nfsiostat.

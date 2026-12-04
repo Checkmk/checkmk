@@ -40,6 +40,7 @@ from cmk.maps.backend.connections.base import (
 )
 from cmk.maps.backend.integrations import checkmk_globals
 from cmk.maps.backend.schemas.map import (
+    FolderTreeView,
     GeoView,
     MapConfig,
     MapElement,
@@ -1745,8 +1746,6 @@ def test_folder_tree_delta_ignores_output_drift() -> None:
 
 
 def _folder_map(view_kwargs: dict[str, object] | None = None) -> MapConfig:
-    from cmk.maps.backend.schemas.map import FolderTreeView  # ruff: ignore[import-outside-top-level]
-
     return MapConfig(
         name="ft",
         alias="FT",

@@ -3,14 +3,29 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import json
 from typing import cast
 
 import pytest
 
+from cmk.ccc.exceptions import MKGeneralException
+from cmk.ccc.user import UserId
 from cmk.gui import message
+from cmk.gui.config import Config
+from cmk.gui.exceptions import MKUserError
+from cmk.gui.http import request
 from cmk.gui.message import Message
-from cmk.gui.user_message.user_message import show_message_actions, show_user_messages
+from cmk.gui.pages import PageContext
+from cmk.gui.permissions import all_permissions
+from cmk.gui.user_message.user_message import (
+    AjaxUserMessageAction,
+    show_message_actions,
+    show_user_messages,
+)
 from cmk.gui.utils.output_funnel import output_funnel
+from cmk.gui.utils.roles import UserPermissions
+from cmk.gui.utils.session import session
+from cmk.gui.utils.transaction_manager import transactions
 from tests.unit.cmk.gui.compare_html import click_handling
 
 
@@ -68,3 +83,65 @@ def test_message_actions_acknowledge_and_delete_by_click_actions() -> None:
         "user_message_delete",
         {"id": "msg-1", "reload": "true"},
     )
+
+
+def _page_context(config: Config) -> PageContext:
+    return PageContext(
+        config=config,
+        request=request,
+        transactions=transactions,
+        session=session,
+        user_permissions=UserPermissions.from_config(config, all_permissions()),
+    )
+
+
+def _store_message(user_id: UserId, *, security: bool = False) -> str:
+    msg = message.create_message(
+        text={"content_type": "text", "content": "Hello"},
+        dest=("list", [user_id]),
+        methods=["gui_hint"],
+        security=security,
+    )
+    message.send_message(msg, {user_id})
+    return msg["id"]
+
+
+def _request_action(**body: str) -> None:
+    request.set_var("request", json.dumps(body))
+
+
+def test_user_message_action_rejects_a_request_without_csrf_token(
+    with_user_login: UserId, load_config: Config
+) -> None:
+    msg_id = _store_message(with_user_login)
+    _request_action(action_type="delete", msg_id=msg_id)
+
+    with pytest.raises(MKGeneralException, match="No CSRF token received"):
+        AjaxUserMessageAction().page(_page_context(load_config))
+
+    assert [msg["id"] for msg in message.get_gui_messages()] == [msg_id]
+
+
+def test_user_message_action_does_not_acknowledge_all_messages_without_an_id(
+    with_user_login: UserId, load_config: Config
+) -> None:
+    _store_message(with_user_login, security=True)
+    _request_action(action_type="acknowledge", _csrf_token=session.session_info.csrf_token)
+
+    with pytest.raises(MKUserError):
+        AjaxUserMessageAction().page(_page_context(load_config))
+
+    assert [msg["acknowledged"] for msg in message.get_gui_messages()] == [False]
+
+
+def test_user_message_action_deletes_with_the_csrf_token_in_the_body(
+    with_user_login: UserId, load_config: Config
+) -> None:
+    msg_id = _store_message(with_user_login)
+    _request_action(
+        action_type="delete", msg_id=msg_id, _csrf_token=session.session_info.csrf_token
+    )
+
+    AjaxUserMessageAction().page(_page_context(load_config))
+
+    assert message.get_gui_messages() == []

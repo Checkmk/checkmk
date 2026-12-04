@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+"""cmk-components against the real Gerrit: its Bazel target is tagged manual."""
 
 import json
 import shutil
@@ -12,8 +13,6 @@ from collections.abc import Sequence
 import pytest
 
 from cmk_components.cli import main
-
-pytestmark = pytest.mark.manual
 
 
 @pytest.mark.parametrize(

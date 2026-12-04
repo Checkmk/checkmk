@@ -1,1 +1,2 @@
 pytest
+yarl  # gmine, type annotations only

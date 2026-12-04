@@ -4850,7 +4850,6 @@ python-dateutil==2.9.0.post0 \
     #   pyghmi
     #   pysaml2
     #   recurring-ical-events
-    #   trickkiste
 python-discovery==1.9.7 \
     --hash=sha256:3add4a4dfc794f8e4a8c0fa0d9d6563172196d68709071a627e89fc36af39177 \
     --hash=sha256:cea89e8a8b86e19731c67f8393f34eb1a2f96c9f97f3e406929a99c646a2358d
@@ -5946,9 +5945,9 @@ tqdm==4.70.1 \
     # via
     #   -c requirements.txt
     #   pysmb
-trickkiste==0.3.7 \
-    --hash=sha256:c0f447922ce76310fcb7f1b8b446da4f921d290c57bdd82126b9fe2c3a4284d3 \
-    --hash=sha256:f02f79a59eb9756e97c54bd531ba41a736953a18f94809bd05a10869186ef9ed
+trickkiste==0.3.12 \
+    --hash=sha256:6cee3fb3e80e5efc93aed58051724ecfd6cbd1364335c1e59db998d80c1ef01d \
+    --hash=sha256:988775fef5d063dacf37e5817014e64502d2d9d34241b28a2a9ebeec4d39c266
     # via
     #   -c requirements.txt
     #   checkmk-dev-tools

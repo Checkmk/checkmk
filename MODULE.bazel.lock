@@ -10613,8 +10613,8 @@
             "https://files.pythonhosted.org/packages/a7/03/921a3d3c75785aca9ebfbfcabfbc3a1be12e2ab5265deb026d55a5a3f83e/tqdm-4.70.1-py3-none-any.whl": "sha256:c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73"
           },
           "trickkiste": {
-            "https://files.pythonhosted.org/packages/7f/fb/b8862d2e799f0927c39a377393c2587d44e3161304895b9972f8393faaa2/trickkiste-0.3.7-py3-none-any.whl": "sha256:f02f79a59eb9756e97c54bd531ba41a736953a18f94809bd05a10869186ef9ed",
-            "https://files.pythonhosted.org/packages/e1/82/95e2840864bbf6be2e3773424400773e9ab104c59ada744fe03412ddd2be/trickkiste-0.3.7.tar.gz": "sha256:c0f447922ce76310fcb7f1b8b446da4f921d290c57bdd82126b9fe2c3a4284d3"
+            "https://files.pythonhosted.org/packages/11/3c/92e7bb1551b85a780ef8c364159e3a4eaa3036359aa54a1323119f44b098/trickkiste-0.3.12.tar.gz": "sha256:988775fef5d063dacf37e5817014e64502d2d9d34241b28a2a9ebeec4d39c266",
+            "https://files.pythonhosted.org/packages/c4/2e/8d351b03facd848b401d80a4c05b30a069a6351d3c5ac9e10f145ff26ec7/trickkiste-0.3.12-py3-none-any.whl": "sha256:6cee3fb3e80e5efc93aed58051724ecfd6cbd1364335c1e59db998d80c1ef01d"
           },
           "truststore": {
             "https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl": "sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c",

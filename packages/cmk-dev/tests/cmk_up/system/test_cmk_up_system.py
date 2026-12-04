@@ -5,14 +5,15 @@
 
 """Every shipped cmk-up example, run for real with --verify: build, verify, revert.
 
-Deselected unless asked for with `-m manual`, slow (hours: 03 and 08 install versions through
-apt), serial only:
+Slow (hours: 03 and 08 install versions through apt), serial only, and it needs root
+without a terminal prompt (`sudo -v` in the same terminal, or SUDO_ASKPASS). The
+Bazel sandbox has no root: `bazel test //packages/cmk-dev:cmk_up_system` (tagged
+manual) skips every test. Run it by hand instead:
 
-    sudo -v && pytest -p no:xdist -m manual \
+    sudo -v && pytest -p no:xdist \
         packages/cmk-dev/tests/cmk_up/system/test_cmk_up_system.py -v --durations=0
 
-Needs root without a terminal prompt (`sudo -v` in the same terminal, or
-SUDO_ASKPASS). The times land in cmk-up-system-times.json.
+The times land in packages/cmk-dev/cmk-up-system-times.json (ignored by git).
 """
 
 import json
@@ -28,8 +29,8 @@ import pytest
 
 from cmk_up import cli as cmk_up
 
-REPO = Path(__file__).resolve().parents[3]
-TIMES = REPO / "cmk-up-system-times.json"
+CMK_DEV = Path(__file__).resolve().parents[3]
+TIMES = CMK_DEV / "cmk-up-system-times.json"
 TIMEOUT = 45 * 60  # 03-versions and 08-everything install versions through apt
 GRACE = 15 * 60  # after the timeout's SIGINT: the revert may remove versions
 EXAMPLES = sorted(cmk_up.example_playbooks().items())
@@ -40,9 +41,6 @@ def _root_without_prompt() -> bool:
         subprocess.run(["/usr/bin/sudo", "-n", "true"], capture_output=True, check=False).returncode
         == 0
     )
-
-
-pytestmark = pytest.mark.manual
 
 
 @pytest.fixture(scope="module", autouse=True)

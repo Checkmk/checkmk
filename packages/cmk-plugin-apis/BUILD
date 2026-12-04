@@ -208,6 +208,7 @@ py_doc_test(
         ":server_side_programs",
     ],
     tags = ["no-mypy"],
+    deps = [":password_store"],
 )
 
 py_pytest_main(

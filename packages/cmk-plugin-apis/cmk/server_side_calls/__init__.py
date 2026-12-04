@@ -110,4 +110,136 @@ Active check
     ...     parameter_parser=ExampleParams.model_validate,
     ...     commands_function=generate_example_commands,
     ... )
+
+
+Passing secrets
+===============
+Secrets configured by the user reach your plug-in as
+:class:`cmk.server_side_calls.v1.Secret` objects.
+They contain neither the password itself nor its name in the password store.
+You decide how the secret ends up in the command line.
+
+Avoid :meth:`cmk.server_side_calls.v1.Secret.unsafe`.
+It puts the password as plain text into the command line:
+
+    * everybody who can list the processes on the Checkmk server can read it
+    * it is written to the configuration of the fetcher
+    * a password starting with a dash (``-``) is taken for an option by the called program
+
+Use ``unsafe`` only if you call a third-party executable that you cannot change.
+
+Recipe
+------
+    * In the server-side calls plug-in, pass the :class:`cmk.server_side_calls.v1.Secret`
+      object as it is.
+      Checkmk replaces it with a reference to the password store.
+      By convention, the option is called ``--<name>-id``.
+    * In the special agent or active check, add the option using
+      :func:`cmk.password_store.v1_unstable.parser_add_secret_option` and get the secret
+      using :func:`cmk.password_store.v1_unstable.resolve_secret_option`.
+    * If the password has to be formatted (like ``user:password`` for basic
+      authentication), do it in the called program, after resolving the secret.
+
+.. note::
+
+    In Checkmk 2.5 the password store API is only available as
+    :mod:`cmk.password_store.v1_unstable`.
+    Checkmk 3.0 releases it as ``cmk.password_store.v1`` and keeps
+    ``v1_unstable`` as an alias, so code following this recipe keeps working.
+    Switch the import to ``cmk.password_store.v1`` when you no longer support
+    Checkmk 2.5: the alias will be removed at some point.
+
+The server-side calls plug-in:
+
+    >>> from collections.abc import Iterator
+    ...
+    >>> from pydantic import BaseModel
+    ...
+    >>> from cmk.server_side_calls.v1 import HostConfig, Secret, SpecialAgentCommand
+    ...
+    ...
+    >>> class ExampleParams(BaseModel):
+    ...     user: str
+    ...     password: Secret
+    ...
+    ...
+    >>> def generate_example_commands(
+    ...     params: ExampleParams,
+    ...     host_config: HostConfig,
+    ... ) -> Iterator[SpecialAgentCommand]:
+    ...     # don't do this:
+    ...     # args = ["--auth", params.password.unsafe(f"{params.user}:%s")]
+    ...     yield SpecialAgentCommand(
+    ...         command_arguments=[
+    ...             "--user",
+    ...             params.user,
+    ...             "--password-id",
+    ...             params.password,
+    ...             host_config.primary_ip_config.address,
+    ...         ]
+    ...     )
+
+The special agent:
+
+    >>> import argparse
+    >>> from collections.abc import Sequence
+    ...
+    >>> from cmk.password_store.v1_unstable import parser_add_secret_option, resolve_secret_option
+    ...
+    >>> PASSWORD_OPTION = "password"  # creates "--password" and "--password-id"
+    ...
+    >>> def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
+    ...     parser = argparse.ArgumentParser()
+    ...     parser.add_argument("--user", required=True)
+    ...     parser_add_secret_option(
+    ...         parser, long=f"--{PASSWORD_OPTION}", help="The password", required=True
+    ...     )
+    ...     parser.add_argument("address")
+    ...     return parser.parse_args(argv)
+
+The option ``--password`` is meant for debugging:
+you can call the special agent with the password itself on the command line.
+The password store is only read if ``--password-id`` is given:
+
+    >>> args = parse_arguments(["--user", "admin", "--password", "s3cr3t!", "192.0.2.1"])
+    >>> password = resolve_secret_option(args, PASSWORD_OPTION)
+    >>> password
+    Secret('****')
+
+Reveal the secret as late as possible
+-------------------------------------
+:func:`cmk.password_store.v1_unstable.resolve_secret_option` returns a
+:class:`cmk.password_store.v1_unstable.Secret`.
+It hides the actual secret when it is printed, logged or shown in a
+traceback, for instance in a crash report:
+
+    >>> print(f"Connecting as {args.user} with {password}")
+    Connecting as admin with ****
+
+To benefit from this:
+
+    * Keep the :class:`cmk.password_store.v1_unstable.Secret` object while you pass it around:
+      in your configuration objects, function arguments and attributes.
+    * Call :meth:`cmk.password_store.v1_unstable.Secret.reveal` only where the plain text
+      is actually needed, ideally in the very call that sends it.
+    * Don't store the revealed value in a variable, an attribute or a log message.
+
+    >>> from dataclasses import dataclass
+    ...
+    >>> from cmk.password_store.v1_unstable import Secret as StoreSecret
+    ...
+    ...
+    >>> @dataclass(frozen=True)
+    ... class Connection:
+    ...     address: str
+    ...     user: str
+    ...     password: StoreSecret[str]  # not: str
+    ...
+    ...
+    >>> connection = Connection(args.address, args.user, password)
+    >>> connection
+    Connection(address='192.0.2.1', user='admin', password=Secret('****'))
+    >>> def basic_auth(connection: Connection) -> tuple[str, str]:
+    ...     # reveal only here, where the HTTP library needs it
+    ...     return (connection.user, connection.password.reveal())
 """

@@ -6,15 +6,15 @@
 
 from collections.abc import Iterator
 from pathlib import Path
-from typing import assert_never, Final, Literal, override, TYPE_CHECKING, TypedDict
+from typing import assert_never, Final, Literal, override, TypedDict
+
+# Lazy imports to only consume the necessary memory when the feature is used
+lazy from azure.identity import ClientSecretCredential
+lazy from azure.storage.blob import ContainerClient, LinearRetry
 
 from cmk.backup.utils.targets.remote_interface import ProgressStepLogger, RemoteTarget
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.utils.password_store import extract, PasswordId
-
-if TYPE_CHECKING:
-    # Conditional import to only consume the necessary memory when the feature is used
-    from azure.identity import ClientSecretCredential
 
 
 class BlobStorageADCredentials(TypedDict):
@@ -38,9 +38,6 @@ class BlobStorageParams(TypedDict):
 class BlobStorage:
     def __init__(self, params: BlobStorageParams) -> None:
         self.account_url: Final = f"https://{params['storage_account_name']}.blob.core.windows.net"
-        # Conditional import to only consume the necessary memory when the feature is used
-        from azure.storage.blob import ContainerClient, LinearRetry  # ruff: ignore[import-outside-top-level]
-
         self.container_client: Final = ContainerClient(
             account_url=self.account_url,
             container_name=params["container"],
@@ -96,9 +93,6 @@ class BlobStorage:
     def _credentials(
         configured_credentials: BlobStorageCredentials,
     ) -> str | ClientSecretCredential:
-        # Conditional import to only consume the necessary memory when the feature is used
-        from azure.identity import ClientSecretCredential  # ruff: ignore[import-outside-top-level]
-
         # a match statement would be perfect here but the type narrowing does not seem to work in
         # this particular case with a match statement :(
         if configured_credentials[0] == "shared_key":

@@ -62,13 +62,13 @@ else:
 
 
 # Only needed by the type comments below, which are never evaluated at runtime.
-# ruff doesn't look into type comments, so Callable seems to be unused to it.
+# ruff doesn't look into type comments, so Callable, _P and _T seem to be unused to it.
 if sys.version_info >= (3, 10):  # noqa: UP036
     from collections.abc import Callable  # noqa: F401
     from typing import ParamSpec, TypeVar
 
-    _P = ParamSpec("_P")
-    _T = TypeVar("_T")
+    _P = ParamSpec("_P")  # noqa: PYI018
+    _T = TypeVar("_T")  # noqa: PYI018
 
 
 DEBUG = "--debug" in sys.argv[1:]

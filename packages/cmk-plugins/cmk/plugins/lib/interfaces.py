@@ -37,7 +37,6 @@ from typing import (
     Final,
     Literal,
     override,
-    ParamSpec,
     Protocol,
     Self,
     TypedDict,
@@ -1834,9 +1833,6 @@ def _check_speed(attributes: Attributes, targetspeed: int | None) -> Result:
         )
 
     return Result(state=State.OK, summary="Speed: %s" % (attributes.speed_as_text or "unknown"))
-
-
-_TCheckInterfaceParams = ParamSpec("_TCheckInterfaceParams")
 
 
 _METRICS_TO_LEGACY_MAP = {

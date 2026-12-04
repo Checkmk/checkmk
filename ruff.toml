@@ -57,6 +57,10 @@ select = [
   "LOG",                    # flake8: logging
   "PIE",                    # flake8: misc lints
   "PL",                     # pylint
+  "PYI018",                 # flake8-pyi: unused-private-type-var
+  "PYI046",                 # flake8-pyi: unused-private-protocol
+  "PYI047",                 # flake8-pyi: unused-private-type-alias
+  "PYI049",                 # flake8-pyi: unused-private-typed-dict
   "RET",                    # flake8: return
   "RSE",                    # flake8: raise
   "RUF028",                 # ruff: invalid-formatter-suppression-comment

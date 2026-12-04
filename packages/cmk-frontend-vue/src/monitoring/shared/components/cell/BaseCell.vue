@@ -310,6 +310,17 @@ const highlightStyle = computed<CSSProperties>(() =>
   }
 }
 
+/*
+ * Text that may wrap, marked with this class by the cell component that renders it: the design's
+ * line height instead of the cell's 21px (a 31px row less its padding). Its first line stays
+ * centred in those 21px, wrapped or not, so one line still makes a 31px row. `1lh` is this
+ * element's own line height, not the cell's.
+ */
+.monitoring-base-cell :slotted(.monitoring-base-cell__text) {
+  line-height: normal;
+  margin-block: calc((21px - 1lh) / 2);
+}
+
 .monitoring-base-cell--background-ux-theme-3 {
   background-color: var(--ux-theme-3);
 }

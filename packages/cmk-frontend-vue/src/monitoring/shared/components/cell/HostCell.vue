@@ -35,7 +35,9 @@ const emit = defineEmits<{
   >
     <div class="monitoring-host-cell">
       <HostStateDisplay class="monitoring-host-cell__state" :state="state" inline />
-      <span class="monitoring-host-cell__name" :title="name">{{ name }}</span>
+      <span class="monitoring-host-cell__name monitoring-base-cell__text" :title="name">{{
+        name
+      }}</span>
     </div>
   </BaseCell>
 </template>

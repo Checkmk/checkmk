@@ -70,7 +70,7 @@ function measureCut(event: MouseEvent): void {
     <template #default>
       <span
         :title="title"
-        class="monitoring-string-cell__text"
+        class="monitoring-string-cell__text monitoring-base-cell__text"
         :class="{
           [`monitoring-string-cell__text--${tone}`]: tone !== undefined,
           'monitoring-string-cell__text--empty-string': display === 'n/a' || display === emptyLabel

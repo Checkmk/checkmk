@@ -49,7 +49,7 @@ const isEmpty = computed(
     <template #default>
       <div
         :title="title ?? value"
-        class="monitoring-rich-text-cell__content"
+        class="monitoring-rich-text-cell__content monitoring-base-cell__text"
         :class="{ 'monitoring-rich-text-cell__content--empty': isEmpty }"
       >
         <slot>{{ display }}</slot>

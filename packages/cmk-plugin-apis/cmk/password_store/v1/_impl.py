@@ -52,6 +52,10 @@ class Secret[T]:
         return "****"
 
     def reveal(self) -> T:
+        """Return the actual secret.
+
+        Call this as late as possible, ideally in the very call that needs the plain text.
+        """
         return self._value
 
     @override

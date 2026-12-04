@@ -270,6 +270,10 @@ class Secret(NamedTuple):
         """
         Returns a new :class:`Secret` that will be passed along as plain text.
 
+        The secret will be visible in the process list and in the configuration
+        of the fetcher. Prefer passing the :class:`Secret` itself, see the section
+        "Passing secrets" in :mod:`cmk.server_side_calls`.
+
         Args:
             template: The new formatting template
 

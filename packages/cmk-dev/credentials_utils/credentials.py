@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# Copyright (C) 2025 Checkmk GmbH - License: GNU General Public License v2
+# This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+# conditions defined in the file COPYING, which is part of this source code package.
+
 """Shared credential resolution for remote service clients (Gerrit, Jenkins, ...).
 
 Resolves a `(username, token)` pair for a remote service by trying, in order:
@@ -6,10 +10,6 @@ environment variables, a token command, `~/.netrc`, a running secret service (e.
 GNOME keyring) and finally an interactive prompt (optionally storing the result in
 the keyring). Secrets that belong to no host and user (e.g. a calendar feed URL) are
 kept in the same keyring via `store_secret` / `lookup_secret`.
-
-Copyright (C) 2025 Checkmk GmbH - License: GNU General Public License v2
-This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
-conditions defined in the file COPYING, which is part of this source code package.
 """
 
 import asyncio

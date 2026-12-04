@@ -1,9 +1,8 @@
-"""gmine's settings: ~/.config/gmine.toml read once at import, the values derived from it, the documented sample and the key presets.
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+# This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+# conditions defined in the file COPYING, which is part of this source code package.
 
-Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
-This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
-conditions defined in the file COPYING, which is part of this source code package.
-"""
+"""gmine's settings: ~/.config/gmine.toml read once at import, the values derived from it, the documented sample and the key presets."""
 
 from __future__ import annotations
 

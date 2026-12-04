@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+# This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+# conditions defined in the file COPYING, which is part of this source code package.
 
 """cmk-check-plugins - runs the agent-based plugins of a Checkmk checkout (2.4.0, 2.5.0,
 master) against stored SNMP walks and agent outputs: parse, discover, check, inventorize.

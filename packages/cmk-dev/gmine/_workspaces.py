@@ -1,11 +1,11 @@
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+# This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+# conditions defined in the file COPYING, which is part of this source code package.
+
 """Workspaces: local Checkmk clones, each bound to one branch, that gmine hands a change and a task to; the task runs as a Claude Code session in one window of the tmux session `gmine-ws`.
 
 What a session is doing comes from Claude Code's own hooks (_ws_hook.py writes
 ~/.cache/gmine/ws/<name>.json), whether it still runs from `tmux list-windows`.
-
-Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
-This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
-conditions defined in the file COPYING, which is part of this source code package.
 """
 
 from __future__ import annotations

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+# This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+# conditions defined in the file COPYING, which is part of this source code package.
+
 """Where a Gerrit instance is and how to ask it over ssh
 
 `GerritRemote` is the connection a checkout's `origin` remote (or a config) names;
 `ssh_query` runs `gerrit query` over ssh without blocking the event loop and returns
 its rows as `QueryChange` models.
-
-Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
-This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
-conditions defined in the file COPYING, which is part of this source code package.
 """
 
 import asyncio

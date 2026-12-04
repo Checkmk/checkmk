@@ -1,5 +1,9 @@
 set noparent
 file:/component_owners/ci_platform/OWNERS_DEFINITION
+per-file Cargo.lock=file:/component_owners/rust_stack/OWNERS_DEFINITION
+per-file Cargo.lock=set noparent
+per-file Cargo.toml=file:/component_owners/rust_stack/OWNERS_DEFINITION
+per-file Cargo.toml=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

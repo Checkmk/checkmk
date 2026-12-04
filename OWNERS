@@ -39,6 +39,11 @@ per-file SECURITY.md=file:/component_owners/security/OWNERS_DEFINITION
 per-file go.mod=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
 per-file go.sum=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
 
+per-file .cargo/config.toml=file:/component_owners/rust_stack/OWNERS_DEFINITION
+per-file Cargo.lock=file:/component_owners/rust_stack/OWNERS_DEFINITION
+per-file Cargo.toml=file:/component_owners/rust_stack/OWNERS_DEFINITION
+per-file rustfmt.toml=file:/component_owners/rust_stack/OWNERS_DEFINITION
+
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead
 #  - don't add folder-wide owners here: every OWNERS file without `set noparent` would inherit them

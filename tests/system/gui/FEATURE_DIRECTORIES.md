@@ -1,8 +1,12 @@
 # Feature directories for the GUI E2E tests
 
 Status: **agreed** in review (CMK-41815, CMK-41816; epic CMK-41814). The rules
-below become the "Directory structure" section of the GUI E2E guideline, and
-the tests are moved per component.
+below become the "Directory structure" section of the GUI E2E guideline.
+
+The bulk move happened with "tests: group gui system tests by feature"
+(083eee9a9b2): every module now lives in a feature directory with its own
+`OWNERS` file. What is left are the modules whose feature area differs from
+their current directory, and the modules that are split across components.
 
 ## Goal
 
@@ -14,7 +18,11 @@ staging step towards `tests/system/<feature>/` (see
 ## Rules
 
 - `tests/system/gui/` contains exactly **one level** of feature directories.
-  No nesting below a feature directory.
+  Feature directories are not nested. Below a feature directory there are only
+  `nonfree/<edition>/` and helper packages of that feature.
+- Feature directories use the same names as in the other buckets
+  (`singlesite/`, `multisite/`), for example `monitoring_ui/`, `setup_ui/` and
+  `otel/`.
 - Each feature directory belongs to one component. Its `OWNERS` file references
   the `component_owners/<component>/OWNERS_DEFINITION` of that component, so the
   component owners own its tests. QA owns the framework (`testlib/` and the
@@ -22,64 +30,72 @@ staging step towards `tests/system/<feature>/` (see
 - Every test belongs to exactly one component. A module whose tests cover
   several components is split, and each part moves to the feature directory of
   its component.
-- A module that imports proprietary code lives in
-  `non-free/tests/system/gui/<feature>/`. The feature name is the same as on the
-  free side.
-- The edition is handled by the `skip_if_edition` / `skip_if_not_edition`
-  markers, never by directories. `pro/`, `ultimate/` and `cloud/` go away.
+- Non-free tests of a feature live in `<feature>/nonfree/<edition>/`.
+  `test-system-gui` skips them, `test-system-gui-non-free` (ultimate,
+  ultimatemt, cloud) collects every `<feature>/nonfree/`. Moving them to a
+  separate `non-free/tests/system/gui/` tree is not part of this step.
 - Fixtures used by one feature live in that feature's `conftest.py`. Fixtures
-  shared across features come from a plugin module that both
-  `tests/system/gui/conftest.py` and `non-free/tests/system/gui/conftest.py`
-  register.
+  shared across features live in `tests/system/gui/conftest.py`.
 - Support directories that are not features: `testlib/` (page objects and
   helpers), `data/` (agent dumps) and `docs/`.
 - Each feature directory can be run on its own:
   `tests/run_tests.sh test-system-gui <feature>`. This target does not exist
   yet: today `test-system-gui` always runs the whole `tests/system/gui/`
-  directory. The feature argument is added as part of the move (CMK-41817).
+  directory. The feature argument is added in CMK-41817.
 
 ## The mapping
 
 The mapping is kept in [`feature_areas.json`](feature_areas.json), so that the
 completion metrics of all GUI E2E epics can read it:
 
-- `feature_areas`: each feature directory with its `component`.
-- `modules`: each test module with its current `path`, its `target` after the
-  move, its `feature_area`, whether it is `non_free`, the other components it
-  `also_touches`, and its `status`. A status is `agreed`, or `split` when the
-  module's tests are distributed to the feature directories of the components
-  in `also_touches`.
+- `feature_areas`: each feature directory with its `component`, taken from the
+  directory's `OWNERS` file where it exists, and the developer `team`
+  responsible for its tests.
+- The `team` is the developer team with the most developers in the component:
+  the component's lead and members from Compass, each counted for the team
+  they work in most (the "Developer Team" of their Jira issues). On a tie the
+  team of the component lead decides.
+- `modules`: each test module with its current `path`, its `target`, its
+  `feature_area`, whether it is `non_free`, the other components it
+  `also_touches`, and its `status`. A module is in place when `path` equals
+  `target`. A status is `agreed`, or `split` when the module's tests are
+  distributed to the feature directories of the components in `also_touches`.
 
-| Feature dir               | Component                          | Free modules | Non-free modules |
-| ------------------------- | ---------------------------------- | ------------ | ---------------- |
-| `graphing/`               | graph_display                      | 7            | 5                |
-| `dashboards/`             | dashboards                         | 1            | 1                |
-| `notifications/`          | notifications                      | 2            | 1                |
-| `plugins_aws/`            | plugins_aws                        | 2            | 0                |
-| `plugins_azure/`          | plugins_azure                      | 1            | 0                |
-| `plugins_gcp/`            | plugins_gcp                        | 1            | 0                |
-| `opentelemetry/`          | opentelemetry_collector            | 0            | 3                |
-| `telemetry/`              | telemetry                          | 0            | 3                |
-| `user_management/`        | user_management_and_authentication | 6            | 1                |
-| `monitoring/`             | ui_monitoring                      | 8            | 1                |
-| `navigation/`             | navigation_and_sidebar             | 3            | 0                |
-| `search/`                 | global_search                      | 1            | 0                |
-| `setup/`                  | ui_setup                           | 4            | 0                |
-| `distributed_monitoring/` | distributed_monitoring_liveproxyd  | 1            | 1                |
-| `bi/`                     | business_intelligence              | 1            | 0                |
-| `licensing/`              | licensing                          | 0            | 3                |
-| `relay/`                  | relay                              | 0            | 3                |
-| `ai/`                     | explain_with_ai                    | 0            | 1                |
-| `mkp_manager/`            | mkp_tool                           | 0            | 1                |
-| `synthetic_monitoring/`   | synthetic_monitoring               | 0            | 1                |
-| `agent_bakery/`           | agent_bakery_updater               | 1            | 1                |
-| `security/`               | security                           | 2            | 0                |
-| `backup/`                 | site_management_omd                | 1            | 0                |
-| `diagnostics/`            | diagnostics                        | 1            | 0                |
-| `werks/`                  | cmk_werks                          | 1            | 0                |
-| `getting_started/`        | getting_started                    | 1            | 0                |
-| `product_usage/`          | product_usage_analytics            | 1            | 0                |
-| `piggyback/`              | piggyback                          | 1            | 0                |
+| Feature dir               | Component                          | Free modules | Non-free modules | Responsible team |
+| ------------------------- | ---------------------------------- | ------------ | ---------------- | ---------------- |
+| `agent_bakery/`           | agent_bakery_updater               | 1            | 1                | -                |
+| `ai_features/`            | explain_with_ai                    | 0            | 1                | -                |
+| `bi/`                     | business_intelligence              | 1            | 0                | -                |
+| `dashboards/`             | dashboards                         | 6            | 3                | -                |
+| `diagnostics/`            | diagnostics                        | 1            | 0                | -                |
+| `distributed_monitoring/` | distributed_monitoring_liveproxyd  | 1            | 1                | -                |
+| `getting_started/`        | getting_started                    | 1            | 0                | -                |
+| `global_search/`          | global_search                      | 1            | 0                | -                |
+| `graphing/`               | graphing_and_metrics               | 7            | 5                | -                |
+| `licensing/`              | licensing                          | 0            | 3                | -                |
+| `mkp/`                    | mkp_tool                           | 0            | 1                | -                |
+| `monitoring_ui/`          | ui_monitoring                      | 8            | 1                | -                |
+| `navigation/`             | navigation_and_sidebar             | 4            | 0                | -                |
+| `notifications/`          | notifications                      | 2            | 1                | -                |
+| `otel/`                   | opentelemetry_collector            | 0            | 3                | -                |
+| `piggyback/`              | piggyback                          | 1            | 0                | -                |
+| `plugins_aws/`            | plugins_aws                        | 2            | 0                | -                |
+| `plugins_azure/`          | plugins_azure                      | 1            | 0                | -                |
+| `plugins_gcp/`            | plugins_gcp                        | 1            | 0                | -                |
+| `product_usage/`          | product_usage_analytics            | 1            | 0                | -                |
+| `relay/`                  | relay                              | 0            | 4                | -                |
+| `robotmk/`                | synthetic_monitoring               | 0            | 1                | -                |
+| `security/`               | security                           | 2            | 0                | -                |
+| `setup_ui/`               | ui_setup                           | 4            | 0                | -                |
+| `site_management/`        | site_management_omd                | 1            | 0                | -                |
+| `telemetry/`              | telemetry                          | 0            | 4                | -                |
+| `user_management/`        | user_management_and_authentication | 5            | 1                | -                |
+| `werks/`                  | cmk_werks                          | 1            | 0                | -                |
+
+`quick_setup/` empties once the AWS, Azure and GCP tests have moved to their
+plugin directories. `distributed_monitoring/`, `piggyback/` and the three
+`plugins_*/` directories do not exist yet; each is created with its `OWNERS`
+file when its first module moves in.
 
 ## Alignment with the QA mapping (CMK-32394)
 
@@ -88,18 +104,19 @@ the tests that span many components. This mapping serves both tickets:
 
 - **Primary component.** Each module has exactly one primary component: the
   component of its feature area.
-- **Existing owners respected.** Today's `per-file` OWNERS rules are kept, for
-  example `test_welcome.py` → getting_started and `test_mobile.py` →
+- **Existing owners respected.** The `OWNERS` files from 083eee9a9b2 are kept,
+  for example `getting_started/` → getting_started and `monitoring_ui/` →
   ui_monitoring.
 - **Tests spanning several components.** The tests of `test_hosts` (setup and
   monitoring), `test_rules` (setup and graphing) and `test_services`
   (monitoring and graphing) are distributed to those components.
-  `test_activate_changes_slideout` stays with navigation only, as it validates
+  `test_activate_changes_slideout` goes to navigation only, as it validates
   the slideout.
 - **Plugin quick setups.** The AWS, Azure and GCP quick setup tests belong to
   their plugin components (`plugins_aws/`, `plugins_azure/`, `plugins_gcp/`),
-  not to quick_setup. The quick setup tests of other features stay with that
-  feature, for example the OpenTelemetry quick setup in `opentelemetry/`.
+  not to quick_setup. This is still open, see below. The quick setup tests of
+  other features stay with that feature, for example the OpenTelemetry quick
+  setup in `otel/`.
 - **Relay.** The relay host tests validate relay features first, so they
   belong to `relay/`.
 - **Granularity.** QA maps per test function. Modules are broken down along
@@ -112,19 +129,40 @@ the tests that span many components. This mapping serves both tickets:
    areas, through the `OWNERS` file of each feature directory. QA owns the
    framework.
 2. **Uncertain placements.** The placements that were open are agreed as
-   proposed: signature keys → agent_bakery, backup → site_management_omd,
-   piggyback hub settings → piggyback, telemetry alerts, custom services and
-   the metrics permission → telemetry, data-backend graph source → graphing,
-   activate-changes slideout → navigation, user menu → user_management.
+   proposed: signature keys → agent_bakery, backup → site_management,
+   piggyback hub settings → piggyback (still open, see below), telemetry
+   alerts, custom services and the metrics permission → telemetry,
+   data-backend graph source → graphing, activate-changes slideout →
+   navigation. The user menu stays in navigation, as the menu is part of the
+   navigation.
 3. **Small directories.** Every component keeps its own directory, also with a
    single module. A small directory shows the component owners where test
    coverage may be missing.
-4. **Name clash.** The cloud and ultimate `test_hosts_relay.py` are merged into
-   one module in `non-free/tests/system/gui/relay/`. Edition-specific tests use
-   the markers.
-5. **Edition CI jobs.** Today the pro job (`test-system-gui`) runs all of
-   `tests/system/gui/`, so it also runs `gui/nonfree/pro/`. Once those modules
-   move to `non-free/tests/system/gui/`, the pro job has to run both trees, or
-   it stops running them. The ultimate and cloud jobs, which today only run
-   `gui/nonfree/`, also run both trees, and the markers decide which tests
-   apply.
+4. **Relay host tests.** The cloud and ultimate `test_hosts_relay.py` move to
+   `relay/nonfree/cloud/` and `relay/nonfree/ultimate/`. The edition
+   directories keep them apart, so they no longer have to be merged first.
+5. **Edition CI jobs.** `test-system-gui-non-free` collects every
+   `<feature>/nonfree/`, so a module that moves between feature directories
+   stays in its edition job without a CI change.
+
+## Open points for the remaining moves
+
+- Distributed monitoring is settled: the distributed setup tests drive the
+  sites page, and `cmk/gui/wato/pages/sites.py` is owned by
+  distributed_monitoring_liveproxyd through a `per-file` rule.
+- The AWS, Azure and GCP quick setups are defined in
+  `cmk/gui/quick_setup/config_setups/`, which quick_setup owns. Moving their
+  tests to the plugin components contradicts the code ownership, so the
+  plugin teams and quick_setup have to agree first.
+- The piggyback hub setting (`cmk/gui/wato/piggyback_hub.py`) and its
+  validation (`cmk/gui/watolib/piggyback_hub.py`) are owned by ui_setup, not
+  piggyback. Moving `test_piggyback_hub_conf` to `piggyback/` has to be agreed
+  with both components first.
+- `graphing/` is owned by graphing_and_metrics. The first draft of this
+  mapping named graph_display.
+- `test_data_backend_graph_source` imports the telemetry helpers
+  (`_custom_services`, `telemetry_metrics_ingestion`). Moving it to
+  `graphing/` means sharing them through `testlib/` first.
+- `test_piggyback_hub_conf` uses the `backed_up_settings` fixture and the
+  `settings_files` helpers of `setup_ui/settings/`. Moving it to `piggyback/`
+  means sharing them first.

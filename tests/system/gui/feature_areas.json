@@ -1,102 +1,130 @@
 {
-  "description": "GUI E2E test module -> feature area -> component mapping (CMK-41815, aligned with CMK-32394). See FEATURE_DIRECTORIES.md.",
+  "description": "GUI E2E test module -> feature area -> component mapping (CMK-41815, CMK-41816, aligned with CMK-32394). See FEATURE_DIRECTORIES.md.",
   "feature_areas": {
-    "graphing": {
-      "component": "graph_display"
+    "agent_bakery": {
+      "component": "agent_bakery_updater",
+      "team": null
     },
-    "dashboards": {
-      "component": "dashboards"
-    },
-    "notifications": {
-      "component": "notifications"
-    },
-    "plugins_aws": {
-      "component": "plugins_aws"
-    },
-    "plugins_azure": {
-      "component": "plugins_azure"
-    },
-    "plugins_gcp": {
-      "component": "plugins_gcp"
-    },
-    "opentelemetry": {
-      "component": "opentelemetry_collector"
-    },
-    "telemetry": {
-      "component": "telemetry"
-    },
-    "user_management": {
-      "component": "user_management_and_authentication"
-    },
-    "monitoring": {
-      "component": "ui_monitoring"
-    },
-    "navigation": {
-      "component": "navigation_and_sidebar"
-    },
-    "search": {
-      "component": "global_search"
-    },
-    "setup": {
-      "component": "ui_setup"
-    },
-    "distributed_monitoring": {
-      "component": "distributed_monitoring_liveproxyd"
+    "ai_features": {
+      "component": "explain_with_ai",
+      "team": null
     },
     "bi": {
-      "component": "business_intelligence"
+      "component": "business_intelligence",
+      "team": null
     },
-    "licensing": {
-      "component": "licensing"
-    },
-    "relay": {
-      "component": "relay"
-    },
-    "ai": {
-      "component": "explain_with_ai"
-    },
-    "mkp_manager": {
-      "component": "mkp_tool"
-    },
-    "synthetic_monitoring": {
-      "component": "synthetic_monitoring"
-    },
-    "agent_bakery": {
-      "component": "agent_bakery_updater"
-    },
-    "security": {
-      "component": "security"
-    },
-    "backup": {
-      "component": "site_management_omd"
+    "dashboards": {
+      "component": "dashboards",
+      "team": null
     },
     "diagnostics": {
-      "component": "diagnostics"
+      "component": "diagnostics",
+      "team": null
     },
-    "werks": {
-      "component": "cmk_werks"
+    "distributed_monitoring": {
+      "component": "distributed_monitoring_liveproxyd",
+      "team": null
     },
     "getting_started": {
-      "component": "getting_started"
+      "component": "getting_started",
+      "team": null
     },
-    "product_usage": {
-      "component": "product_usage_analytics"
+    "global_search": {
+      "component": "global_search",
+      "team": null
+    },
+    "graphing": {
+      "component": "graphing_and_metrics",
+      "team": null
+    },
+    "licensing": {
+      "component": "licensing",
+      "team": null
+    },
+    "mkp": {
+      "component": "mkp_tool",
+      "team": null
+    },
+    "monitoring_ui": {
+      "component": "ui_monitoring",
+      "team": null
+    },
+    "navigation": {
+      "component": "navigation_and_sidebar",
+      "team": null
+    },
+    "notifications": {
+      "component": "notifications",
+      "team": null
+    },
+    "otel": {
+      "component": "opentelemetry_collector",
+      "team": null
     },
     "piggyback": {
-      "component": "piggyback"
+      "component": "piggyback",
+      "team": null
+    },
+    "plugins_aws": {
+      "component": "plugins_aws",
+      "team": null
+    },
+    "plugins_azure": {
+      "component": "plugins_azure",
+      "team": null
+    },
+    "plugins_gcp": {
+      "component": "plugins_gcp",
+      "team": null
+    },
+    "product_usage": {
+      "component": "product_usage_analytics",
+      "team": null
+    },
+    "relay": {
+      "component": "relay",
+      "team": null
+    },
+    "robotmk": {
+      "component": "synthetic_monitoring",
+      "team": null
+    },
+    "security": {
+      "component": "security",
+      "team": null
+    },
+    "setup_ui": {
+      "component": "ui_setup",
+      "team": null
+    },
+    "site_management": {
+      "component": "site_management_omd",
+      "team": null
+    },
+    "telemetry": {
+      "component": "telemetry",
+      "team": null
+    },
+    "user_management": {
+      "component": "user_management_and_authentication",
+      "team": null
+    },
+    "werks": {
+      "component": "cmk_werks",
+      "team": null
     }
   },
   "modules": [
     {
-      "path": "tests/system/gui/nonfree/pro/bakery/test_button_hot_state.py",
-      "target": "non-free/tests/system/gui/agent_bakery/test_button_hot_state.py",
+      "path": "tests/system/gui/agent_bakery/nonfree/pro/test_button_hot_state.py",
+      "target": "tests/system/gui/agent_bakery/nonfree/pro/test_button_hot_state.py",
       "feature_area": "agent_bakery",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_signature_keys_for_signing_agents.py",
+      "path": "tests/system/gui/agent_bakery/test_signature_keys_for_signing_agents.py",
       "target": "tests/system/gui/agent_bakery/test_signature_keys_for_signing_agents.py",
       "feature_area": "agent_bakery",
       "non_free": false,
@@ -104,23 +132,15 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/cloud/test_explain_with_ai.py",
-      "target": "non-free/tests/system/gui/ai/test_explain_with_ai.py",
-      "feature_area": "ai",
+      "path": "tests/system/gui/ai_features/nonfree/cloud/test_explain_with_ai.py",
+      "target": "tests/system/gui/ai_features/nonfree/cloud/test_explain_with_ai.py",
+      "feature_area": "ai_features",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_backup.py",
-      "target": "tests/system/gui/backup/test_backup.py",
-      "feature_area": "backup",
-      "non_free": false,
-      "also_touches": [],
-      "status": "agreed"
-    },
-    {
-      "path": "tests/system/gui/test_bi_all_aggregations.py",
+      "path": "tests/system/gui/bi/test_bi_all_aggregations.py",
       "target": "tests/system/gui/bi/test_bi_all_aggregations.py",
       "feature_area": "bi",
       "non_free": false,
@@ -128,15 +148,31 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/pro/test_dashboard_widget_wizard.py",
-      "target": "non-free/tests/system/gui/dashboards/test_dashboard_widget_wizard.py",
+      "path": "tests/system/gui/dashboards/nonfree/pro/test_dashboard_custom_graph_widget.py",
+      "target": "tests/system/gui/dashboards/nonfree/pro/test_dashboard_custom_graph_widget.py",
       "feature_area": "dashboards",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_dashboard.py",
+      "path": "tests/system/gui/dashboards/nonfree/pro/test_dashboard_layout_migration.py",
+      "target": "tests/system/gui/dashboards/nonfree/pro/test_dashboard_layout_migration.py",
+      "feature_area": "dashboards",
+      "non_free": true,
+      "also_touches": [],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/dashboards/nonfree/pro/test_dashboard_widget_wizard.py",
+      "target": "tests/system/gui/dashboards/nonfree/pro/test_dashboard_widget_wizard.py",
+      "feature_area": "dashboards",
+      "non_free": true,
+      "also_touches": [],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/dashboards/test_dashboard.py",
       "target": "tests/system/gui/dashboards/test_dashboard.py",
       "feature_area": "dashboards",
       "non_free": false,
@@ -144,7 +180,47 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_support_diagnostics.py",
+      "path": "tests/system/gui/dashboards/test_dashboard_drill_up.py",
+      "target": "tests/system/gui/dashboards/test_dashboard_drill_up.py",
+      "feature_area": "dashboards",
+      "non_free": false,
+      "also_touches": [],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/dashboards/test_dashboard_drilldown.py",
+      "target": "tests/system/gui/dashboards/test_dashboard_drilldown.py",
+      "feature_area": "dashboards",
+      "non_free": false,
+      "also_touches": [],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/dashboards/test_dashboard_graph_legend.py",
+      "target": "tests/system/gui/dashboards/test_dashboard_graph_legend.py",
+      "feature_area": "dashboards",
+      "non_free": false,
+      "also_touches": [],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/dashboards/test_dashboard_stats_link.py",
+      "target": "tests/system/gui/dashboards/test_dashboard_stats_link.py",
+      "feature_area": "dashboards",
+      "non_free": false,
+      "also_touches": [],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/dashboards/test_dashboard_time_controls.py",
+      "target": "tests/system/gui/dashboards/test_dashboard_time_controls.py",
+      "feature_area": "dashboards",
+      "non_free": false,
+      "also_touches": [],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/diagnostics/test_support_diagnostics.py",
       "target": "tests/system/gui/diagnostics/test_support_diagnostics.py",
       "feature_area": "diagnostics",
       "non_free": false,
@@ -152,15 +228,15 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/pro/test_distributed_setup_form_spec.py",
-      "target": "non-free/tests/system/gui/distributed_monitoring/test_distributed_setup_form_spec.py",
+      "path": "tests/system/gui/setup_ui/nonfree/pro/test_distributed_setup_form_spec.py",
+      "target": "tests/system/gui/distributed_monitoring/nonfree/pro/test_distributed_setup_form_spec.py",
       "feature_area": "distributed_monitoring",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_distributed_setup.py",
+      "path": "tests/system/gui/setup_ui/test_distributed_setup.py",
       "target": "tests/system/gui/distributed_monitoring/test_distributed_setup.py",
       "feature_area": "distributed_monitoring",
       "non_free": false,
@@ -168,7 +244,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_welcome.py",
+      "path": "tests/system/gui/getting_started/test_welcome.py",
       "target": "tests/system/gui/getting_started/test_welcome.py",
       "feature_area": "getting_started",
       "non_free": false,
@@ -176,47 +252,55 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/pro/test_custom_graph_engine.py",
-      "target": "non-free/tests/system/gui/graphing/test_custom_graph_engine.py",
+      "path": "tests/system/gui/global_search/test_unified_search_slideout.py",
+      "target": "tests/system/gui/global_search/test_unified_search_slideout.py",
+      "feature_area": "global_search",
+      "non_free": false,
+      "also_touches": [],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/graphing/nonfree/pro/test_custom_graph_engine.py",
+      "target": "tests/system/gui/graphing/nonfree/pro/test_custom_graph_engine.py",
       "feature_area": "graphing",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/pro/test_forecast_graph_engine.py",
-      "target": "non-free/tests/system/gui/graphing/test_forecast_graph_engine.py",
+      "path": "tests/system/gui/graphing/nonfree/pro/test_forecast_graph_engine.py",
+      "target": "tests/system/gui/graphing/nonfree/pro/test_forecast_graph_engine.py",
       "feature_area": "graphing",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/pro/test_graph_action_menu.py",
-      "target": "non-free/tests/system/gui/graphing/test_graph_action_menu.py",
+      "path": "tests/system/gui/graphing/nonfree/pro/test_graph_action_menu.py",
+      "target": "tests/system/gui/graphing/nonfree/pro/test_graph_action_menu.py",
       "feature_area": "graphing",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/pro/test_graph_scatterplot.py",
-      "target": "non-free/tests/system/gui/graphing/test_graph_scatterplot.py",
+      "path": "tests/system/gui/graphing/nonfree/pro/test_graph_scatterplot.py",
+      "target": "tests/system/gui/graphing/nonfree/pro/test_graph_scatterplot.py",
       "feature_area": "graphing",
       "non_free": true,
       "also_touches": ["dashboards"],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/ultimate/test_data_backend_graph_source.py",
-      "target": "non-free/tests/system/gui/graphing/test_data_backend_graph_source.py",
+      "path": "tests/system/gui/telemetry/nonfree/ultimate/test_data_backend_graph_source.py",
+      "target": "tests/system/gui/graphing/nonfree/ultimate/test_data_backend_graph_source.py",
       "feature_area": "graphing",
       "non_free": true,
       "also_touches": ["telemetry"],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_graph_canvas_interactions.py",
+      "path": "tests/system/gui/graphing/test_graph_canvas_interactions.py",
       "target": "tests/system/gui/graphing/test_graph_canvas_interactions.py",
       "feature_area": "graphing",
       "non_free": false,
@@ -224,7 +308,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_graph_consolidation_selector.py",
+      "path": "tests/system/gui/graphing/test_graph_consolidation_selector.py",
       "target": "tests/system/gui/graphing/test_graph_consolidation_selector.py",
       "feature_area": "graphing",
       "non_free": false,
@@ -232,7 +316,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_graph_global_time_picker.py",
+      "path": "tests/system/gui/graphing/test_graph_global_time_picker.py",
       "target": "tests/system/gui/graphing/test_graph_global_time_picker.py",
       "feature_area": "graphing",
       "non_free": false,
@@ -240,7 +324,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_graph_loading_state.py",
+      "path": "tests/system/gui/graphing/test_graph_loading_state.py",
       "target": "tests/system/gui/graphing/test_graph_loading_state.py",
       "feature_area": "graphing",
       "non_free": false,
@@ -248,7 +332,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_graph_surfaces.py",
+      "path": "tests/system/gui/graphing/test_graph_surfaces.py",
       "target": "tests/system/gui/graphing/test_graph_surfaces.py",
       "feature_area": "graphing",
       "non_free": false,
@@ -256,7 +340,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_graph_temperature_unit.py",
+      "path": "tests/system/gui/graphing/test_graph_temperature_unit.py",
       "target": "tests/system/gui/graphing/test_graph_temperature_unit.py",
       "feature_area": "graphing",
       "non_free": false,
@@ -264,7 +348,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_graphing_foundation.py",
+      "path": "tests/system/gui/graphing/test_graphing_foundation.py",
       "target": "tests/system/gui/graphing/test_graphing_foundation.py",
       "feature_area": "graphing",
       "non_free": false,
@@ -272,111 +356,111 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/pro/test_license.py",
-      "target": "non-free/tests/system/gui/licensing/test_license.py",
+      "path": "tests/system/gui/licensing/nonfree/pro/test_license.py",
+      "target": "tests/system/gui/licensing/nonfree/pro/test_license.py",
       "feature_area": "licensing",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/pro/test_license_verification.py",
-      "target": "non-free/tests/system/gui/licensing/test_license_verification.py",
+      "path": "tests/system/gui/licensing/nonfree/pro/test_license_verification.py",
+      "target": "tests/system/gui/licensing/nonfree/pro/test_license_verification.py",
       "feature_area": "licensing",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/pro/test_trial_mode.py",
-      "target": "non-free/tests/system/gui/licensing/test_trial_mode.py",
+      "path": "tests/system/gui/licensing/nonfree/pro/test_trial_mode.py",
+      "target": "tests/system/gui/licensing/nonfree/pro/test_trial_mode.py",
       "feature_area": "licensing",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/pro/mkp_manager/test_mkp_manager.py",
-      "target": "non-free/tests/system/gui/mkp_manager/test_mkp_manager.py",
-      "feature_area": "mkp_manager",
+      "path": "tests/system/gui/mkp/nonfree/pro/test_mkp_manager.py",
+      "target": "tests/system/gui/mkp/nonfree/pro/test_mkp_manager.py",
+      "feature_area": "mkp",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/cloud/test_view_switcher.py",
-      "target": "non-free/tests/system/gui/monitoring/test_view_switcher.py",
-      "feature_area": "monitoring",
+      "path": "tests/system/gui/monitoring_ui/nonfree/cloud/test_view_switcher.py",
+      "target": "tests/system/gui/monitoring_ui/nonfree/cloud/test_view_switcher.py",
+      "feature_area": "monitoring_ui",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_mobile.py",
-      "target": "tests/system/gui/monitoring/test_mobile.py",
-      "feature_area": "monitoring",
+      "path": "tests/system/gui/monitoring_ui/test_mobile.py",
+      "target": "tests/system/gui/monitoring_ui/test_mobile.py",
+      "feature_area": "monitoring_ui",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_monitor_all_hosts_actions.py",
-      "target": "tests/system/gui/monitoring/test_monitor_all_hosts_actions.py",
-      "feature_area": "monitoring",
+      "path": "tests/system/gui/monitoring_ui/test_monitor_all_hosts_actions.py",
+      "target": "tests/system/gui/monitoring_ui/test_monitor_all_hosts_actions.py",
+      "feature_area": "monitoring_ui",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_monitor_all_hosts_filters.py",
-      "target": "tests/system/gui/monitoring/test_monitor_all_hosts_filters.py",
-      "feature_area": "monitoring",
+      "path": "tests/system/gui/monitoring_ui/test_monitor_all_hosts_filters.py",
+      "target": "tests/system/gui/monitoring_ui/test_monitor_all_hosts_filters.py",
+      "feature_area": "monitoring_ui",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_monitor_all_hosts_table.py",
-      "target": "tests/system/gui/monitoring/test_monitor_all_hosts_table.py",
-      "feature_area": "monitoring",
+      "path": "tests/system/gui/monitoring_ui/test_monitor_all_hosts_table.py",
+      "target": "tests/system/gui/monitoring_ui/test_monitor_all_hosts_table.py",
+      "feature_area": "monitoring_ui",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_monitor_host_services_actions.py",
-      "target": "tests/system/gui/monitoring/test_monitor_host_services_actions.py",
-      "feature_area": "monitoring",
+      "path": "tests/system/gui/monitoring_ui/test_monitor_host_services_actions.py",
+      "target": "tests/system/gui/monitoring_ui/test_monitor_host_services_actions.py",
+      "feature_area": "monitoring_ui",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_responsive_all_hosts.py",
-      "target": "tests/system/gui/monitoring/test_responsive_all_hosts.py",
-      "feature_area": "monitoring",
+      "path": "tests/system/gui/monitoring_ui/test_responsive_all_hosts.py",
+      "target": "tests/system/gui/monitoring_ui/test_responsive_all_hosts.py",
+      "feature_area": "monitoring_ui",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_services.py",
-      "target": "tests/system/gui/monitoring/test_services.py",
-      "feature_area": "monitoring",
+      "path": "tests/system/gui/monitoring_ui/test_services.py",
+      "target": "tests/system/gui/monitoring_ui/test_services.py",
+      "feature_area": "monitoring_ui",
       "non_free": false,
-      "also_touches": ["graph_display"],
+      "also_touches": ["graphing_and_metrics"],
       "status": "split"
     },
     {
-      "path": "tests/system/gui/test_view_switcher.py",
-      "target": "tests/system/gui/monitoring/test_view_switcher.py",
-      "feature_area": "monitoring",
+      "path": "tests/system/gui/monitoring_ui/test_view_switcher.py",
+      "target": "tests/system/gui/monitoring_ui/test_view_switcher.py",
+      "feature_area": "monitoring_ui",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_activate_changes_slideout.py",
+      "path": "tests/system/gui/setup_ui/test_activate_changes_slideout.py",
       "target": "tests/system/gui/navigation/test_activate_changes_slideout.py",
       "feature_area": "navigation",
       "non_free": false,
@@ -384,7 +468,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_menu_help.py",
+      "path": "tests/system/gui/navigation/test_menu_help.py",
       "target": "tests/system/gui/navigation/test_menu_help.py",
       "feature_area": "navigation",
       "non_free": false,
@@ -392,7 +476,15 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_sidebar.py",
+      "path": "tests/system/gui/navigation/test_menu_user.py",
+      "target": "tests/system/gui/navigation/test_menu_user.py",
+      "feature_area": "navigation",
+      "non_free": false,
+      "also_touches": ["user_management_and_authentication"],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/navigation/test_sidebar.py",
       "target": "tests/system/gui/navigation/test_sidebar.py",
       "feature_area": "navigation",
       "non_free": false,
@@ -400,15 +492,15 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/test_notification_quick_setup.py",
-      "target": "non-free/tests/system/gui/notifications/test_notification_quick_setup.py",
+      "path": "tests/system/gui/notifications/nonfree/test_notification_quick_setup.py",
+      "target": "tests/system/gui/notifications/nonfree/pro/test_notification_quick_setup.py",
       "feature_area": "notifications",
       "non_free": true,
       "also_touches": ["quick_setup"],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_add_notification_rule.py",
+      "path": "tests/system/gui/notifications/test_add_notification_rule.py",
       "target": "tests/system/gui/notifications/test_add_notification_rule.py",
       "feature_area": "notifications",
       "non_free": false,
@@ -416,7 +508,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_email_notifications.py",
+      "path": "tests/system/gui/notifications/test_email_notifications.py",
       "target": "tests/system/gui/notifications/test_email_notifications.py",
       "feature_area": "notifications",
       "non_free": false,
@@ -424,31 +516,31 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/ultimate/otel_receiver_quick_setup/test_otel_quick_setup.py",
-      "target": "non-free/tests/system/gui/opentelemetry/test_otel_quick_setup.py",
-      "feature_area": "opentelemetry",
+      "path": "tests/system/gui/otel/nonfree/ultimate/otel_receiver_quick_setup/test_otel_quick_setup.py",
+      "target": "tests/system/gui/otel/nonfree/ultimate/otel_receiver_quick_setup/test_otel_quick_setup.py",
+      "feature_area": "otel",
       "non_free": true,
       "also_touches": ["quick_setup"],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/ultimate/prometheus_quick_setup/test_prometheus_quick_setup.py",
-      "target": "non-free/tests/system/gui/opentelemetry/test_prometheus_quick_setup.py",
-      "feature_area": "opentelemetry",
+      "path": "tests/system/gui/otel/nonfree/ultimate/prometheus_quick_setup/test_prometheus_quick_setup.py",
+      "target": "tests/system/gui/otel/nonfree/ultimate/prometheus_quick_setup/test_prometheus_quick_setup.py",
+      "feature_area": "otel",
       "non_free": true,
       "also_touches": ["quick_setup"],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/ultimate/test_otel.py",
-      "target": "non-free/tests/system/gui/opentelemetry/test_otel.py",
-      "feature_area": "opentelemetry",
+      "path": "tests/system/gui/otel/nonfree/ultimate/test_otel.py",
+      "target": "tests/system/gui/otel/nonfree/ultimate/test_otel.py",
+      "feature_area": "otel",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/settings/test_piggyback_hub_conf.py",
+      "path": "tests/system/gui/setup_ui/settings/test_piggyback_hub_conf.py",
       "target": "tests/system/gui/piggyback/test_piggyback_hub_conf.py",
       "feature_area": "piggyback",
       "non_free": false,
@@ -456,15 +548,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_product_usage_download.py",
-      "target": "tests/system/gui/product_usage/test_product_usage_download.py",
-      "feature_area": "product_usage",
-      "non_free": false,
-      "also_touches": [],
-      "status": "agreed"
-    },
-    {
-      "path": "tests/system/gui/quick_setups/test_aws.py",
+      "path": "tests/system/gui/quick_setup/test_aws.py",
       "target": "tests/system/gui/plugins_aws/test_aws.py",
       "feature_area": "plugins_aws",
       "non_free": false,
@@ -472,7 +556,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/quick_setups/test_aws_v2.py",
+      "path": "tests/system/gui/quick_setup/test_aws_v2.py",
       "target": "tests/system/gui/plugins_aws/test_aws_v2.py",
       "feature_area": "plugins_aws",
       "non_free": false,
@@ -480,7 +564,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/quick_setups/test_azure.py",
+      "path": "tests/system/gui/quick_setup/test_azure.py",
       "target": "tests/system/gui/plugins_azure/test_azure.py",
       "feature_area": "plugins_azure",
       "non_free": false,
@@ -488,7 +572,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/quick_setups/test_gcp.py",
+      "path": "tests/system/gui/quick_setup/test_gcp.py",
       "target": "tests/system/gui/plugins_gcp/test_gcp.py",
       "feature_area": "plugins_gcp",
       "non_free": false,
@@ -496,31 +580,55 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/ultimate/test_relay.py",
-      "target": "non-free/tests/system/gui/relay/test_relay.py",
-      "feature_area": "relay",
-      "non_free": true,
-      "also_touches": [],
-      "status": "agreed"
-    },
-    {
-      "path": "tests/system/gui/nonfree/ultimate/test_relay_menu.py",
-      "target": "non-free/tests/system/gui/relay/test_relay_menu.py",
-      "feature_area": "relay",
-      "non_free": true,
-      "also_touches": [],
-      "status": "agreed"
-    },
-    {
-      "path": "tests/system/gui/test_unified_search_slideout.py",
-      "target": "tests/system/gui/search/test_unified_search_slideout.py",
-      "feature_area": "search",
+      "path": "tests/system/gui/product_usage/test_product_usage_download.py",
+      "target": "tests/system/gui/product_usage/test_product_usage_download.py",
+      "feature_area": "product_usage",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_asvs.py",
+      "path": "tests/system/gui/setup_ui/nonfree/cloud/test_hosts_relay.py",
+      "target": "tests/system/gui/relay/nonfree/cloud/test_hosts_relay.py",
+      "feature_area": "relay",
+      "non_free": true,
+      "also_touches": ["ui_setup"],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/setup_ui/nonfree/ultimate/test_hosts_relay.py",
+      "target": "tests/system/gui/relay/nonfree/ultimate/test_hosts_relay.py",
+      "feature_area": "relay",
+      "non_free": true,
+      "also_touches": ["ui_setup"],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/relay/nonfree/ultimate/test_relay.py",
+      "target": "tests/system/gui/relay/nonfree/ultimate/test_relay.py",
+      "feature_area": "relay",
+      "non_free": true,
+      "also_touches": [],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/relay/nonfree/ultimate/test_relay_menu.py",
+      "target": "tests/system/gui/relay/nonfree/ultimate/test_relay_menu.py",
+      "feature_area": "relay",
+      "non_free": true,
+      "also_touches": [],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/robotmk/nonfree/pro/test_managed_robots.py",
+      "target": "tests/system/gui/robotmk/nonfree/pro/test_managed_robots.py",
+      "feature_area": "robotmk",
+      "non_free": true,
+      "also_touches": [],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/security/test_asvs.py",
       "target": "tests/system/gui/security/test_asvs.py",
       "feature_area": "security",
       "non_free": false,
@@ -528,7 +636,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_strict_csp.py",
+      "path": "tests/system/gui/security/test_strict_csp.py",
       "target": "tests/system/gui/security/test_strict_csp.py",
       "feature_area": "security",
       "non_free": false,
@@ -536,95 +644,87 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/cloud/test_hosts_relay.py",
-      "target": "non-free/tests/system/gui/relay/test_hosts_relay.py",
-      "feature_area": "relay",
-      "non_free": true,
-      "also_touches": ["ui_setup"],
-      "status": "agreed"
-    },
-    {
-      "path": "tests/system/gui/nonfree/ultimate/test_hosts_relay.py",
-      "target": "non-free/tests/system/gui/relay/test_hosts_relay.py",
-      "feature_area": "relay",
-      "non_free": true,
-      "also_touches": ["ui_setup"],
-      "status": "agreed"
-    },
-    {
-      "path": "tests/system/gui/settings/test_global_settings.py",
-      "target": "tests/system/gui/setup/test_global_settings.py",
-      "feature_area": "setup",
+      "path": "tests/system/gui/setup_ui/settings/test_global_settings.py",
+      "target": "tests/system/gui/setup_ui/settings/test_global_settings.py",
+      "feature_area": "setup_ui",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_analyze_configuration.py",
-      "target": "tests/system/gui/setup/test_analyze_configuration.py",
-      "feature_area": "setup",
+      "path": "tests/system/gui/setup_ui/test_analyze_configuration.py",
+      "target": "tests/system/gui/setup_ui/test_analyze_configuration.py",
+      "feature_area": "setup_ui",
       "non_free": false,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_hosts.py",
-      "target": "tests/system/gui/setup/test_hosts.py",
-      "feature_area": "setup",
+      "path": "tests/system/gui/setup_ui/test_hosts.py",
+      "target": "tests/system/gui/setup_ui/test_hosts.py",
+      "feature_area": "setup_ui",
       "non_free": false,
       "also_touches": ["ui_monitoring"],
       "status": "split"
     },
     {
-      "path": "tests/system/gui/test_rules.py",
-      "target": "tests/system/gui/setup/test_rules.py",
-      "feature_area": "setup",
+      "path": "tests/system/gui/setup_ui/test_rules.py",
+      "target": "tests/system/gui/setup_ui/test_rules.py",
+      "feature_area": "setup_ui",
       "non_free": false,
-      "also_touches": ["graph_display"],
+      "also_touches": ["graphing_and_metrics"],
       "status": "split"
     },
     {
-      "path": "tests/system/gui/nonfree/pro/robotmk/test_managed_robots.py",
-      "target": "non-free/tests/system/gui/synthetic_monitoring/test_managed_robots.py",
-      "feature_area": "synthetic_monitoring",
-      "non_free": true,
+      "path": "tests/system/gui/site_management/test_backup.py",
+      "target": "tests/system/gui/site_management/test_backup.py",
+      "feature_area": "site_management",
+      "non_free": false,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/ultimate/test_alerts.py",
-      "target": "non-free/tests/system/gui/telemetry/test_alerts.py",
+      "path": "tests/system/gui/telemetry/nonfree/ultimate/test_alerts.py",
+      "target": "tests/system/gui/telemetry/nonfree/ultimate/test_alerts.py",
       "feature_area": "telemetry",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/ultimate/test_custom_services.py",
-      "target": "non-free/tests/system/gui/telemetry/test_custom_services.py",
+      "path": "tests/system/gui/telemetry/nonfree/ultimate/test_custom_services.py",
+      "target": "tests/system/gui/telemetry/nonfree/ultimate/test_custom_services.py",
       "feature_area": "telemetry",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/ultimate/test_telemetry_metrics_permission.py",
-      "target": "non-free/tests/system/gui/telemetry/test_telemetry_metrics_permission.py",
+      "path": "tests/system/gui/telemetry/nonfree/ultimate/test_dcd_telemetry_metrics.py",
+      "target": "tests/system/gui/telemetry/nonfree/ultimate/test_dcd_telemetry_metrics.py",
+      "feature_area": "telemetry",
+      "non_free": true,
+      "also_touches": [],
+      "status": "agreed"
+    },
+    {
+      "path": "tests/system/gui/telemetry/nonfree/ultimate/test_telemetry_metrics_permission.py",
+      "target": "tests/system/gui/telemetry/nonfree/ultimate/test_telemetry_metrics_permission.py",
       "feature_area": "telemetry",
       "non_free": true,
       "also_touches": ["user_management_and_authentication"],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/nonfree/pro/test_saml_connection_form_spec.py",
-      "target": "non-free/tests/system/gui/user_management/test_saml_connection_form_spec.py",
+      "path": "tests/system/gui/user_management/nonfree/pro/test_saml_connection_form_spec.py",
+      "target": "tests/system/gui/user_management/nonfree/pro/test_saml_connection_form_spec.py",
       "feature_area": "user_management",
       "non_free": true,
       "also_touches": [],
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_change_password.py",
+      "path": "tests/system/gui/user_management/test_change_password.py",
       "target": "tests/system/gui/user_management/test_change_password.py",
       "feature_area": "user_management",
       "non_free": false,
@@ -632,7 +732,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_login.py",
+      "path": "tests/system/gui/user_management/test_login.py",
       "target": "tests/system/gui/user_management/test_login.py",
       "feature_area": "user_management",
       "non_free": false,
@@ -640,15 +740,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_menu_user.py",
-      "target": "tests/system/gui/user_management/test_menu_user.py",
-      "feature_area": "user_management",
-      "non_free": false,
-      "also_touches": ["navigation_and_sidebar"],
-      "status": "agreed"
-    },
-    {
-      "path": "tests/system/gui/test_session_management.py",
+      "path": "tests/system/gui/user_management/test_session_management.py",
       "target": "tests/system/gui/user_management/test_session_management.py",
       "feature_area": "user_management",
       "non_free": false,
@@ -656,7 +748,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_totp.py",
+      "path": "tests/system/gui/user_management/test_totp.py",
       "target": "tests/system/gui/user_management/test_totp.py",
       "feature_area": "user_management",
       "non_free": false,
@@ -664,7 +756,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_users.py",
+      "path": "tests/system/gui/user_management/test_users.py",
       "target": "tests/system/gui/user_management/test_users.py",
       "feature_area": "user_management",
       "non_free": false,
@@ -672,7 +764,7 @@
       "status": "agreed"
     },
     {
-      "path": "tests/system/gui/test_werks.py",
+      "path": "tests/system/gui/werks/test_werks.py",
       "target": "tests/system/gui/werks/test_werks.py",
       "feature_area": "werks",
       "non_free": false,

@@ -90,6 +90,18 @@ def test_check_api_response_codes() -> None:
     assert value == expected
 
 
+_ZERO_COUNTS = [
+    Result(state=State.OK, notice="Code 2xx: 0"),
+    Metric("api_code_2xx", 0.0),
+    Result(state=State.OK, notice="Code 3xx: 0"),
+    Metric("api_code_3xx", 0.0),
+    Result(state=State.OK, notice="Code 4xx: 0"),
+    Metric("api_code_4xx", 0.0),
+    Result(state=State.OK, notice="Code 5xx: 0"),
+    Metric("api_code_5xx", 0.0),
+]
+
+
 @pytest.mark.parametrize(
     "counts",
     [
@@ -97,7 +109,7 @@ def test_check_api_response_codes() -> None:
         pytest.param([], id="no response codes"),
     ],
 )
-def test_check_api_no_response_codes(counts: list[dict[str, int]]) -> None:
+def test_check_api_reports_zero_without_known_response_codes(counts: list[dict[str, int]]) -> None:
     overviews = _ApiResponseCodesFactory.build(
         organization_id="123",
         organization_name="Name1",
@@ -113,6 +125,7 @@ def test_check_api_no_response_codes(counts: list[dict[str, int]]) -> None:
         Result(state=State.OK, notice="Organization name: Name1"),
         Result(state=State.OK, notice="Organization ID: 123"),
         Result(state=State.OK, summary="Status: enabled"),
+        *_ZERO_COUNTS,
     ]
 
     assert value == expected
@@ -142,6 +155,7 @@ def test_check_api_disabled(state_override: int) -> None:
         Result(state=State.OK, notice="Organization name: Name1"),
         Result(state=State.OK, notice="Organization ID: 123"),
         Result(state=State(state_override), summary="Status: disabled"),
+        *_ZERO_COUNTS,
     ]
 
     assert value == expected

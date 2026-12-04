@@ -96,7 +96,8 @@ class MerakiOrganisation:
         )
 
         if self.config.required.api_response_codes:
-            for raw_response_codes in self.client.get_api_response_codes(self.id):
+            # Nothing is reported for the organisation if the request failed.
+            for raw_response_codes in self.client.get_api_response_codes(self.id) or ():
                 response_codes = ApiResponseCodes(
                     organization_id=self.id,
                     organization_name=self.name,

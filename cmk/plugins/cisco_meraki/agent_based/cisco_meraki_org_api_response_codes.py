@@ -78,10 +78,7 @@ class CheckParams(TypedDict):
     state_api_not_enabled: int
 
 
-def check_response_code_count_levels(value: int | None, *, code: int) -> Iterable[Result | Metric]:
-    if not value:
-        return []
-
+def check_response_code_count_levels(value: int, *, code: int) -> Iterable[Result | Metric]:
     return check_levels(
         value=value,
         label=f"Code {code}xx",
@@ -103,20 +100,17 @@ def check_api_response_codes(item: str, params: CheckParams, section: Section) -
         summary=f"Status: {info.api_status}",
     )
 
-    # exit early if no response code counts are available.
-    if not info.counts:
-        return
-
-    counter: dict[int, int] = defaultdict(int)
+    counter: defaultdict[int, int] = defaultdict(int)
 
     for status in info.counts:
         response_class = status.code // 100  # e.g. 404 => 4
         counter[response_class] += status.count
 
-    yield from check_response_code_count_levels(counter.get(2), code=2)  # 2xx code
-    yield from check_response_code_count_levels(counter.get(3), code=3)  # 3xx code
-    yield from check_response_code_count_levels(counter.get(4), code=4)  # 4xx code
-    yield from check_response_code_count_levels(counter.get(5), code=5)  # 5xx code
+    # A class without requests is reported as zero, so its graph has no gaps.
+    yield from check_response_code_count_levels(counter[2], code=2)  # 2xx code
+    yield from check_response_code_count_levels(counter[3], code=3)  # 3xx code
+    yield from check_response_code_count_levels(counter[4], code=4)  # 4xx code
+    yield from check_response_code_count_levels(counter[5], code=5)  # 5xx code
 
 
 check_plugin_cisco_meraki_org_api_response_codes = CheckPlugin(

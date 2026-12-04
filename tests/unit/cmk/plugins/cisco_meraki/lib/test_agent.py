@@ -5,7 +5,9 @@
 
 import dataclasses
 import re
+import time
 from collections.abc import Sequence
+from datetime import datetime, UTC
 from pathlib import Path
 
 import pytest
@@ -285,6 +287,26 @@ class TestMerakiOrganizationApplianceUplinks:
         assert [(s.piggyback, s.data["networkName"]) for s in uplinks] == [("dev1", "")]
 
 
+def test_organisation_without_api_requests_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Without any requests in the window the API returns no intervals.
+    sdk = FakeMerakiSDK()
+    monkeypatch.setattr(
+        sdk.organizations,
+        "getOrganizationApiRequestsOverviewResponseCodesByInterval",
+        lambda *_args, **_kwargs: [],
+    )
+    config = MerakiConfig.build(agent.parse_arguments([*_DEFAULT_ARGS, "--no-cache"]))
+    org = MerakiOrganisation(
+        config=config,
+        client=MerakiClient(sdk, config),
+        organisation=RawOrganizationFactory.build(id="123", name="Org-123", api={"enabled": True}),
+    )
+
+    response_codes = [s for s in org.query() if s.name == "cisco_meraki_org_api_response_codes"]
+
+    assert [(s.data["organization_id"], s.data["counts"]) for s in response_codes] == [("123", [])]
+
+
 def test_forbidden_organisation_requests_do_not_abort_the_agent(
     capsys: CaptureFixture[str],
 ) -> None:
@@ -294,3 +316,37 @@ def test_forbidden_organisation_requests_do_not_abort_the_agent(
 
     sections = set(re.findall(r"<<<cisco_meraki_org_(\w+):sep\(0\)>>>", capsys.readouterr().out))
     assert sections == {"organisations"}
+
+
+def test_api_response_codes_are_requested_for_the_last_two_minutes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    windows: list[tuple[str, str]] = []
+
+    def record_window(*_args: object, t0: str, t1: str, **_kwargs: object) -> list[object]:
+        windows.append((t0, t1))
+        return []
+
+    sdk = FakeMerakiSDK()
+    monkeypatch.setattr(
+        sdk.organizations,
+        "getOrganizationApiRequestsOverviewResponseCodesByInterval",
+        record_window,
+    )
+    config = MerakiConfig.build(agent.parse_arguments([*_DEFAULT_ARGS, "--no-cache"]))
+    org = MerakiOrganisation(
+        config=config,
+        client=MerakiClient(sdk, config),
+        organisation=RawOrganizationFactory.build(id="123", name="Org-123", api={"enabled": True}),
+    )
+    before = int(time.time())
+
+    list(org.query())
+
+    after = time.time()
+    [(t0, t1)] = windows
+    start, end = (
+        datetime.strptime(t, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC).timestamp() for t in (t0, t1)
+    )
+    assert end - start == 120
+    assert before <= end <= after

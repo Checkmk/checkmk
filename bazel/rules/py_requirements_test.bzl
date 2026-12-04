@@ -260,7 +260,10 @@ def py_requirements_test(
         **kwargs: Passed through to py_test (e.g. size, tags).
     """
     libs = libs if type(libs) in ("list", "select") else [libs]
-    runner_name = name.replace("-", "_") + "_runner.py"
+
+    # Named after the package too, so that the runners of all packages have distinct module names.
+    module = "%s_%s_runner" % (native.package_name(), name)
+    runner_name = module.replace("/", "_").replace("-", "_").replace(".", "_") + ".py"
     _gen_runner(
         name = runner_name,
         libs = libs,

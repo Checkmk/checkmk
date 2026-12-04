@@ -630,11 +630,21 @@ msgstr[1] ""
 
 #, python-format
 msgid ""
-"%(count)d link uses NagVis macros such as [name], which Maps does not fill "
-"in. Write the link without macros."
+"%(count)d link led to NagVis and was left out. A click on the object opens "
+"its own details or map instead."
 msgid_plural ""
-"%(count)d links use NagVis macros such as [name], which Maps does not fill "
-"in. Write the links without macros."
+"%(count)d links led to NagVis and were left out. A click on the object opens "
+"its own details or map instead."
+msgstr[0] ""
+msgstr[1] ""
+
+#, python-format
+msgid ""
+"%(count)d link uses NagVis macros that Maps does not fill in. Write the link "
+"without them."
+msgid_plural ""
+"%(count)d links use NagVis macros that Maps does not fill in. Write the "
+"links without them."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -858,7 +868,7 @@ msgstr "%(days)d dagen geleden"
 
 #, python-format
 msgid ""
-"%(description)s<br><br>This is a temporary experimental flag. It will be "
+"%(description)s<br><br>This feature is experimental. It may change or be "
 "removed in a future version and must not be relied on for permanent "
 "configuration."
 msgstr ""
@@ -980,6 +990,14 @@ msgstr "(SLA waarschuwing waarden op %d%%/%d%% over)"
 #, fuzzy, python-format
 msgid "%(link)s"
 msgstr "%d links"
+
+#, fuzzy, python-format
+msgid "%(metric)s: Lowest %(count)d"
+msgstr " en %s '%s'"
+
+#, fuzzy, python-format
+msgid "%(metric)s: Top %(count)d"
+msgstr " en %s '%s'"
 
 #, python-format
 msgid "%(n_rules_referenced_by)s rules"
@@ -1196,14 +1214,6 @@ msgstr "%(timeperiod)s"
 #, python-format
 msgid "%(title)s"
 msgstr "%(title)s"
-
-#, fuzzy, python-format
-msgid "%(title)s (experimental)"
-msgstr "Configuratie toestand toevoegen"
-
-#, fuzzy, python-format
-msgid "%(title)s by host"
-msgstr "%s door host"
 
 #, fuzzy, python-format
 msgid "%(title)s has been deleted."
@@ -1580,6 +1590,10 @@ msgstr "(geen report)"
 
 msgid "(no title)"
 msgstr "(geen titel)"
+
+#, fuzzy
+msgid "(no winperf section is generated)"
+msgstr "Ntopng integratie"
 
 msgid "(none)"
 msgstr "(geen)"
@@ -2101,11 +2115,12 @@ msgid ""
 "to Checkmk's central telemetry collector, so we can understand how the "
 "assistant is used and improve it.<br><br>We collect: which AI provider and "
 "model the assistant uses, which of its actions and tools are used, how long "
-"they take and whether they fail, the tokens used per question, and the "
-"Checkmk version and edition.<br><br>We do not collect: your site name, host "
-"names, the assistant instructions, or the content of your prompts and the "
-"assistant's answers.<br><br>For the full list of fields, see "
-"LINK_PLACEHOLDER."
+"they take and whether they fail, the tokens used per question, the Checkmk "
+"version and edition, pseudonymous IDs of your site and its users, and your "
+"site's ID from product usage analytics, if it has one.<br><br>We do not "
+"collect: your site name, host names, the assistant instructions, or the "
+"content of your prompts and the assistant's answers.<br><br>For the full "
+"list of fields, see LINK_PLACEHOLDER."
 msgstr ""
 
 #, fuzzy
@@ -2208,6 +2223,14 @@ msgid ""
 msgstr ""
 "<b>Note</b>: Als u migreert naar <i>htpasswd</i> connector, moeten de "
 "gebruikers bij de volgende aanmelding hun wachtwoord wijzigen."
+
+#, fuzzy
+msgid ""
+"<b>Note</b>: The password will be written in plain text to the configuration "
+"deployed to the target hosts."
+msgstr ""
+"Dit wachtwoord zal in platte tekst worden opgeslagen op de geconfigureerde "
+"hosts."
 
 msgid ""
 "<b>Single account:</b> monitor the account these credentials belong to. Its "
@@ -3352,6 +3375,11 @@ msgstr ""
 "verwijderen als er geen terugzetting wordt uitgevoerd."
 
 msgid ""
+"A restore keeps the current data stored in the data backend, as backups do "
+"not contain it."
+msgstr ""
+
+msgid ""
 "A role in the management account that may call "
 "<tt>organizations:ListAccounts</tt>. The credentials assume it only to list "
 "the accounts. The role in each account is still assumed directly from the "
@@ -3749,15 +3777,6 @@ msgstr "Gastheer status"
 #, fuzzy
 msgid "API token"
 msgstr "API sleutel/teken"
-
-msgid ""
-"API v4 requires Prism Central 7.3 or later managing clusters running AOS 7.3 "
-"or later. Assign this rule to the Prism Central host."
-msgstr ""
-
-#, fuzzy
-msgid "API version"
-msgstr "LDAP-versie"
 
 #, fuzzy
 msgid "API/PAT token"
@@ -6003,6 +6022,10 @@ msgstr ""
 "Voeg tekst van gebeurtenissen toe aan gegevens die naar de "
 "gebeurtenissenconsole worden doorgestuurd. Tekens met een nieuwe regel "
 "worden vervangen door '~'."
+
+#, fuzzy
+msgid "Add the instance ID to the host name"
+msgstr "Voeg deze contactgroepen toe aan de host"
 
 msgid ""
 "Add the tags you want to use to filter the resources. Only resources with "
@@ -11428,7 +11451,7 @@ msgid "Background"
 msgstr "Achtergrond banen"
 
 #, fuzzy
-msgid "Background colour"
+msgid "Background color"
 msgstr "Achtergrond banen"
 
 msgid "Background image must not exceed 10 MB."
@@ -13582,6 +13605,10 @@ msgid "CPU utilization (Windows)"
 msgstr "CPU-gebruik"
 
 #, fuzzy
+msgid "CPU utilization (Windows): Top 10"
+msgstr "CPU-gebruik"
+
+#, fuzzy
 msgid ""
 "CPU utilization (_EXPRESSION:{\"metric\":\"util_numcpu_as_max\",\"scalar\":"
 "\"max\"} CPU threads)"
@@ -13698,6 +13725,10 @@ msgstr "CPU-gebruik van apparaten met modules"
 
 msgid "CPU utilization on Linux/Unix"
 msgstr "CPU-gebruik op Linux/UNIX"
+
+#, fuzzy
+msgid "CPU utilization: Top 10"
+msgstr "CPU-gebruik"
 
 msgid "CPU utilization: cluster"
 msgstr "CPU gebruik: Cluster"
@@ -14518,6 +14549,10 @@ msgstr "Verkeerd certificaat's onderwerp alt naam"
 #, fuzzy
 msgid "Certificate in PEM format"
 msgstr "Certificaatketen"
+
+#, fuzzy
+msgid "Certificate is missing from verification response"
+msgstr "Certificaten voor HTTPS-verificatie"
 
 msgid "Certificate is not signed by trusted authority"
 msgstr "Certificaat is niet ondertekend door vertrouwde autoriteit"
@@ -15499,9 +15534,6 @@ msgstr "Checkmk servers"
 msgid "Checkmk service provider metadata"
 msgstr "Checkmk service provider metadata (automatisch gegenereerd)"
 
-msgid "Checkmk sidebar"
-msgstr "Checkmk Zijbalk"
-
 #, fuzzy
 msgid ""
 "Checkmk signs your SAML 2.0 requests to your identity provider. You can use "
@@ -15855,16 +15887,6 @@ msgstr ""
 "bv. servicenamen. In het bijzonder ondersteunt het niet om meerdere agenten "
 "op één machine te installeren."
 
-#, fuzzy
-msgid ""
-"Choose a name here. If you choose <tt>foo</tt> then section header and thus "
-"the name of the required check plug-in will be "
-"&lt;&lt;&lt;winperf_foo&gt;&gt;&gt;."
-msgstr ""
-"Kies hier een naam. Als je kiest voor <tt>foo</tt> dan zal section header en "
-"dus de naam van de benodigde check plugin zijn "
-"&lt;&lt;&lt;winperf_foo&gt;&gt;&gt;."
-
 msgid "Choose all"
 msgstr "Kies alle"
 
@@ -16099,6 +16121,14 @@ msgid ""
 "update. Setting 'Remove all files and subdirectories' will break automatic "
 "agent updates and TLS encrypted agent communication, since the removed files "
 "include the agent updater and Agent Controller registrations."
+msgstr ""
+
+msgid ""
+"Choose whether the classic or the new monitoring views introduced in Checkmk "
+"3.0 are used by default on this site. For views that are already available "
+"in a new version, the setting determines which variant is opened from the "
+"Monitor menu, the Views snap-in, the tactical overview, the host breadcrumb "
+"and the global search."
 msgstr ""
 
 msgid ""
@@ -16387,6 +16417,10 @@ msgstr "Klassiek"
 
 msgid "Classic load balancing (ELB)"
 msgstr "Klassieke taakverdeling (ELB)"
+
+#, fuzzy
+msgid "Classic views"
+msgstr "Klassiek"
 
 msgid "Classical"
 msgstr "Klassiek"
@@ -17652,6 +17686,10 @@ msgid ""
 msgstr ""
 
 #, fuzzy
+msgid "Configure explicitly"
+msgstr "Agenten configureren"
+
+#, fuzzy
 msgid "Configure fallback email address"
 msgstr "Uitwijkmailadres voor crashmeldingen"
 
@@ -18093,9 +18131,6 @@ msgstr ""
 msgid "Configures support and diagnostics properties"
 msgstr "Configuratiefout"
 
-msgid "Configures temporary auto-generated flags tied to features"
-msgstr ""
-
 #, fuzzy
 msgid "Configures the AI assistant and MCP server integration"
 msgstr "Configuratie"
@@ -18514,6 +18549,13 @@ msgstr ""
 msgid "Connectors"
 msgstr "Verbindingen"
 
+msgid ""
+"Connects to the receiver over TLS. The receiver host name or IP address must "
+"be one of the subject alternative names of the certificate of the receiver. "
+"For the receiver of a site, see the global setting <i>Site certificate "
+"subject alternative names</i>."
+msgstr ""
+
 msgid "Consecutive reachability failures (up to 8)"
 msgstr ""
 
@@ -18799,6 +18841,10 @@ msgstr "Context Info"
 #, fuzzy
 msgid "Context-menu template"
 msgstr "Dit is een voorpagina Template"
+
+#, fuzzy
+msgid "Contextual drilldown"
+msgstr "Context Info"
 
 msgid "Contextual help icon"
 msgstr ""
@@ -19485,14 +19531,19 @@ msgid "Counter levels"
 msgstr "Teller niveaus"
 
 #, fuzzy
+msgid "Counter object handling"
+msgstr "Kubernetes node containers"
+
+#, fuzzy
+msgid "Counter object name or number"
+msgstr "Naam of nummer van het tegenobject"
+
+#, fuzzy
 msgid ""
 "Counter rates of DNS parameters for Citrix NetScaler load balancer appliances"
 msgstr ""
 "Tellerstanden van DNS parameters voor Citrix Netscaler Loadbalancer "
 "Appliances"
-
-msgid "Counter-object name or number"
-msgstr "Naam of nummer van het tegenobject"
 
 #, fuzzy
 msgid "Counters"
@@ -21272,6 +21323,10 @@ msgid "Data Guard CRITICAL"
 msgstr ""
 
 #, fuzzy
+msgid "Data Guard apply lag: Top 10"
+msgstr "Databank pas vertraging toe"
+
+#, fuzzy
 msgid "Data Guard statistics"
 msgstr "Dataguard Statistieken"
 
@@ -21290,6 +21345,14 @@ msgstr "Database"
 #, fuzzy
 msgid "Data backend configuration"
 msgstr "Varnish Backend Verbindingen"
+
+#, fuzzy
+msgid "Data backend cross-site reads"
+msgstr "Varnish Backend Verbindingen"
+
+#, fuzzy
+msgid "Data backend database users"
+msgstr "Database Gebruiker"
 
 #. weblate-flags: read-only, domain-specific
 #, fuzzy
@@ -21833,6 +21896,10 @@ msgstr "Speciale witte/blacklists voor nieuwe en verdwenen diensten"
 msgid "Deduplication rate"
 msgstr "Ontdubbelingspercentage"
 
+#, fuzzy
+msgid "Deduplication ratio"
+msgstr "Ontdubbelingspercentage"
+
 msgid "Default"
 msgstr "Standaard"
 
@@ -21933,6 +22000,10 @@ msgstr "Standaard lijnstijl"
 
 msgid "Default metric color"
 msgstr "Standaard metrische kleur"
+
+#, fuzzy
+msgid "Default monitoring views"
+msgstr "OMD bewakingskernen"
 
 #, fuzzy
 msgid "Default parameters"
@@ -23833,6 +23904,10 @@ msgstr "Dienst meldingen uitschakelen"
 msgid "Disable the login timeout"
 msgstr "De time-out voor het inloggen uitschakelen"
 
+#, fuzzy
+msgid "Disable this counter object"
+msgstr "Schakel deze test uit"
+
 msgid "Disable this package"
 msgstr "Schakel dit pakket uit"
 
@@ -23896,10 +23971,6 @@ msgid "Disabled extension package %(name)s %(version)s"
 msgstr "Uitgeschakeld uitbreidingspakket %(name)s %(version)s"
 
 msgid "Disabled or enabled sections (SNMP)"
-msgstr "Uitgeschakelde of ingeschakelde secties (SNMP)"
-
-#, fuzzy
-msgid "Disabled or enabled sections (Telemetry)"
 msgstr "Uitgeschakelde of ingeschakelde secties (SNMP)"
 
 msgid "Disabled paths"
@@ -24238,6 +24309,10 @@ msgid "Disk usage: Information similar to 'docker system df' output"
 msgstr "Informatie vergelijkbaar met \"docker system df\" uitvoer"
 
 msgid "Disk utilization"
+msgstr "Schijfgebruik"
+
+#, fuzzy
+msgid "Disk utilization: Top 10"
 msgstr "Schijfgebruik"
 
 msgid "Disk write"
@@ -25727,7 +25802,8 @@ msgid ""
 "host.<br><br><b>IP - Region - Instance ID:</b><br>The name consists of "
 "\"{Private IPv4 address}-{Region}-{Instance ID}\". This uniquely identifies "
 "the EC2 instance. It is not possible to ping this host name.<br><br><b>AWS "
-"tag:</b><br>The name is the value of the AWS tag with the key that you enter."
+"tag:</b><br>The name is the value of the AWS tag with the key that you "
+"enter. By default, <tt>_</tt> and the instance ID are added."
 msgstr ""
 "Elke EC2 instance creëert een piggyback host.<br><b>Opmerking:</b> Niet elke "
 "hostnaam is pingable en het wijzigen van de piggyback naam zal de piggyback "
@@ -26354,6 +26430,10 @@ msgstr "Bewerkte regel in regelset \"%s\" in map \"%s\""
 #, python-format
 msgid "Edited the %(name)s '%(ident)s'"
 msgstr "Bewerkte de %(name)s '%(ident)s'"
+
+#, fuzzy, python-format
+msgid "Edited the connection '%(name)s'"
+msgstr "Verbinding toegevoegd of bewerkt %s"
 
 #, fuzzy, python-format
 msgid "Edited user profile for user %(user_id)s"
@@ -27012,6 +27092,10 @@ msgstr "Inschakelen/uitschakelen van passieve controles voor diensten"
 #, fuzzy
 msgid "Enable/disable processing of metrics for services"
 msgstr "Inschakelen/uitschakelen verwerking van perfdata voor diensten"
+
+#, fuzzy
+msgid "Enable/disable sections (Telemetry)"
+msgstr "Uitgeschakelde of ingeschakelde secties (SNMP)"
 
 msgid "Enabled"
 msgstr "Ingeschakeld"
@@ -28629,12 +28713,13 @@ msgid "Expected virtual switch name"
 msgstr "Verwachte vlaggenstaat"
 
 #, fuzzy
-msgid "Experimental flags"
+msgid "Experimental features"
 msgstr "Ondernemingsfunctie"
 
-#, fuzzy
-msgid "Experimental flags (for testing only)"
-msgstr "Ondernemingsfunctie"
+msgid ""
+"Experimental features may change or be removed without notice. Changing one "
+"restarts the whole site during activate changes."
+msgstr ""
 
 #, fuzzy
 msgid "Expiration date"
@@ -30100,6 +30185,10 @@ msgstr ""
 msgid "Find relations between hosts"
 msgstr "Fractie"
 
+msgid ""
+"Find relations between hosts, such as management boards, and confirm them"
+msgstr ""
+
 msgid "Fine-tune Windows event log monitoring"
 msgstr "Verfijn Windows Eventlog monitoring"
 
@@ -30292,8 +30381,8 @@ msgid "Float field cannot be empty"
 msgstr "Geheime sleutel"
 
 #, fuzzy
-msgid "Flow map"
-msgstr "Stromen"
+msgid "Flow map (experimental)"
+msgstr "Configuratie toestand toevoegen"
 
 msgid "Flow-controlled connections"
 msgstr "Stromingsgecontroleerde aansluitingen"
@@ -30365,6 +30454,10 @@ msgstr "Map Selectie"
 
 msgid "Folder tree"
 msgstr "Mapstructuur"
+
+#, fuzzy
+msgid "Folder tree (experimental)"
+msgstr "Configuratie toestand toevoegen"
 
 #, python-format
 msgid "Folder: %(folder)s"
@@ -33581,6 +33674,9 @@ msgstr "Interne mapnamen in WATO verbergen"
 msgid "Hide names of configuration variables"
 msgstr "Verberg namen van configuratievariabelen"
 
+msgid "Hide on every object with a state"
+msgstr ""
+
 #, fuzzy
 msgid "Hide other recipients: Send individual notifications to each recipient"
 msgstr "Stuur aparte meldingen naar elke ontvanger"
@@ -33633,14 +33729,6 @@ msgstr "Hoog watermerk"
 
 msgid "High: push notification alerts bypass quiet hours"
 msgstr "Hoog: Push notificatie waarschuwingen omzeilen stille uren"
-
-#, fuzzy
-msgid "Highest Data Guard apply lag"
-msgstr "Databank pas vertraging toe"
-
-#, fuzzy
-msgid "Highest process usage"
-msgstr "Apache proces gebruik"
 
 msgid "Historic Event Console event"
 msgstr "Historische gebeurtenis Consolegebeurtenis"
@@ -39703,6 +39791,10 @@ msgstr "Ingang"
 msgid "Input bandwidth"
 msgstr "Invoerbandbreedte"
 
+#, fuzzy
+msgid "Input bandwidth: Top 10"
+msgstr "Invoerbandbreedte"
+
 msgid "Input broadcast packets"
 msgstr "Input broadcast pakketten"
 
@@ -40073,6 +40165,20 @@ msgstr "Interface-id"
 
 msgid "Interface groups"
 msgstr "Interface groepen"
+
+#, fuzzy
+msgid "Interface input bandwidth: Top 10"
+msgstr "Invoerbandbreedte"
+
+msgid "Interface input errors: Top 10"
+msgstr ""
+
+#, fuzzy
+msgid "Interface output bandwidth: Top 10"
+msgstr "Invoerbandbreedte"
+
+msgid "Interface output errors: Top 10"
+msgstr ""
 
 msgid "Interface settings"
 msgstr "Interface-instellingen"
@@ -40643,6 +40749,10 @@ msgstr ""
 #, python-format
 msgid "Invalid rule <tt>%(rule_config)s</tt>"
 msgstr "Ongeldige regel <tt>%(rule_config)s</tt>"
+
+#, fuzzy
+msgid "Invalid secret"
+msgstr "Ongeldig rapport"
 
 #, fuzzy
 msgid "Invalid selection"
@@ -42019,8 +42129,16 @@ msgid "Label sources"
 msgstr "Bronnen"
 
 #, fuzzy
+msgid "Label template"
+msgstr "Help Tekst"
+
+#, fuzzy
 msgid "Label value"
 msgstr "Tag waarde"
+
+#, fuzzy
+msgid "Label visibility"
+msgstr "Grafiek zichtbaarheid"
 
 #, fuzzy
 msgid "Labelling options"
@@ -42531,7 +42649,8 @@ msgstr ""
 msgid ""
 "Leave unchecked to inherit the global Hover template (Settings → Object "
 "defaults). When enabled, overrides the global default for this map only. "
-"Placeholders: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}. "
+"Placeholders: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}, and "
+"{{labels}} or {{label:KEY}} for the host and service labels from Checkmk. "
 "Example: '{{name}}: {{state}}' renders as 'db-prod-01: CRIT'."
 msgstr ""
 
@@ -43762,10 +43881,6 @@ msgid ""
 msgstr ""
 
 msgid "Link to dashboard"
-msgstr "Link naar dashboard"
-
-#, fuzzy
-msgid "Link to dashboard or view"
 msgstr "Link naar dashboard"
 
 msgid "Link to view"
@@ -47162,6 +47277,10 @@ msgstr "McAfee Anti-Virus Tijd Instellingen"
 msgid "McAfee email gateway bridge"
 msgstr "McAfee e-mail gateway brug"
 
+#, fuzzy
+msgid "Mean"
+msgstr "Gemiddelde %s"
+
 #, fuzzy, python-format
 msgid "Mean %(title)s"
 msgstr "%(title)s"
@@ -47202,6 +47321,10 @@ msgstr "Fouten in de integriteit van media en gegevens"
 
 msgid "Media connectivity check failure"
 msgstr "Media connectiviteitscontrole mislukt"
+
+#, fuzzy
+msgid "Median"
+msgstr "Mediaan %s"
 
 #, fuzzy, python-format
 msgid "Median %(title)s"
@@ -48882,6 +49005,23 @@ msgid ""
 "Monitoring via an IAM role is recommended, however it requires the "
 "monitoring site to be located on an AWS EC2 instance with the according "
 "permissions to the accounts to be monitored."
+msgstr ""
+
+msgid ""
+"Monitors Nutanix through the Prism Central v4 APIs. API v4 requires Prism "
+"Central 7.3 or later managing clusters running AOS 7.3 or later. Assign this "
+"rule to the Prism Central host. Prism Element is not supported: for Prism "
+"Element, or for older versions, use the rule \"Nutanix Prism (v1/v2 API)\". "
+"Do not assign both Nutanix Prism rules to the same host."
+msgstr ""
+
+msgid ""
+"Monitors Nutanix through the legacy Prism v1/v2 APIs. Assign this rule to a "
+"Prism Element or a Prism Central host. Nutanix is deprecating these APIs: "
+"for Prism Central 7.3 or later managing clusters running AOS 7.3 or later, "
+"use the rule \"Nutanix Prism (v4 API)\" instead. Note: Simultaneous "
+"monitoring of both Nutanix Prism Element and Nutanix Prism Central is not "
+"supported. Doing so may cause conflicting piggyback data."
 msgstr ""
 
 msgid "Month"
@@ -50729,6 +50869,10 @@ msgid "No empty folders for %(delete_id)s available to delete."
 msgstr ""
 
 #, fuzzy
+msgid "No encryption (send plaintext)"
+msgstr "Sensor Beschrijving en Index"
+
+#, fuzzy
 msgid "No endpoint"
 msgstr "Eindpunt"
 
@@ -51647,12 +51791,6 @@ msgid ""
 msgstr ""
 "Opmerking: Indien u in het rapport ook een limiet hebt ingesteld, dan "
 "vervangt de hier ingestelde limiet die limiet."
-
-msgid ""
-"Note: Simultaneous monitoring of both Nutanix Prism Element and Nutanix "
-"Prism Central is not supported. Doing so may cause conflicting piggyback "
-"data."
-msgstr ""
 
 msgid ""
 "Note: The 'IP address' option under 'Specify Proxmox VE host via...' is not "
@@ -52859,6 +52997,14 @@ msgstr "Host geheugengebruik"
 msgid "Nutanix Prism"
 msgstr "Nutanix Prism"
 
+#, fuzzy
+msgid "Nutanix Prism (v1/v2 API)"
+msgstr "Nutanix Prism"
+
+#, fuzzy
+msgid "Nutanix Prism (v4 API)"
+msgstr "Nutanix Prism"
+
 msgid "Nutanix Prism Alerts"
 msgstr "Nutanix Prism Waarschuwingen"
 
@@ -53094,6 +53240,14 @@ msgid "OTLP endpoint"
 msgstr "Eindpunt"
 
 #, fuzzy
+msgid "OTLP receiver host name or IP address"
+msgstr "Opgevraagde hostnaam of IP-adres"
+
+#, fuzzy
+msgid "OTLP receiver port"
+msgstr "Agent ontvanger poort"
+
+#, fuzzy
 msgid "OTel Collector memory usage"
 msgstr "Netscaler Geheugen Gebruik"
 
@@ -53190,10 +53344,6 @@ msgstr ""
 
 msgid "Older events"
 msgstr "Oudere evenementen"
-
-#, fuzzy
-msgid "Oldest RMAN backups"
-msgstr "Oracle RMAN back-ups"
 
 msgid "Oldest age"
 msgstr "Oudste leeftijd"
@@ -55428,6 +55578,10 @@ msgstr "Samenvoeging van output"
 msgid "Output bandwidth"
 msgstr "Uitgangsbandbreedte"
 
+#, fuzzy
+msgid "Output bandwidth: Top 10"
+msgstr "Uitgangsbandbreedte"
+
 msgid "Output broadcast packets"
 msgstr "Uitgaande zendpakketten"
 
@@ -55676,6 +55830,12 @@ msgstr "PDisk EID:Slot-Device"
 #, fuzzy
 msgid "PEM file content"
 msgstr "Aantal bestanden op"
+
+msgid ""
+"PEM-encoded certificate of the CA that signed the certificate of the "
+"receiver. For the receiver of a site, this is the CA of the site (<tt>~/etc/"
+"ssl/ca.pem</tt>). Without it, the publicly trusted CAs are used."
+msgstr ""
 
 msgid ""
 "PEM-encoded root certificate used for validating server certificates when "
@@ -56843,7 +57003,8 @@ msgstr "Per onderwerp"
 
 msgid ""
 "Per-map overrides for the global hover / context-menu fallback. "
-"Placeholders: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}."
+"Placeholders: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}, and "
+"{{labels}} or {{label:KEY}} for the host and service labels from Checkmk."
 msgstr ""
 
 msgid "Per-map overrides of the global object defaults."
@@ -57994,6 +58155,10 @@ msgid "Please provide a '.xml' file"
 msgstr "Zorg voor een '.xml' bestand"
 
 #, fuzzy
+msgid "Please provide a PEM-encoded certificate"
+msgstr "Geef een geldige naam"
+
+#, fuzzy
 msgid "Please provide a host name to test with."
 msgstr "Geef een geldige host en poort"
 
@@ -58056,6 +58221,14 @@ msgid ""
 msgstr ""
 "Verwijder het item \"Alle sites\" van geselecteerde sites, als u één of "
 "meerdere sites wilt selecteren."
+
+#, fuzzy
+msgid "Please remove the private key."
+msgstr "Voer een bestandsnaam in."
+
+#, fuzzy
+msgid "Please select"
+msgstr "(maak een selectie)"
 
 msgid "Please select a file."
 msgstr "Kies een bestand."
@@ -59214,6 +59387,10 @@ msgid "Process status matching"
 msgstr "Processtatus vergelijken"
 
 #, fuzzy
+msgid "Process usage: Top 10"
+msgstr "Verwerk ten hoogste"
+
+#, fuzzy
 msgid "Processed bytes"
 msgstr "Verwerkte bytes"
 
@@ -59256,6 +59433,10 @@ msgstr "Processor Implementatie Mode"
 #, fuzzy
 msgid "Processor max. capacity"
 msgstr "Processor Max. Capaciteit"
+
+#, fuzzy
+msgid "Produce winperf section"
+msgstr "dit gedeelte uitschakelen"
 
 msgid "Product"
 msgstr "Product"
@@ -59569,10 +59750,6 @@ msgstr "Proxy URL"
 
 msgid "Proxy URL"
 msgstr "Proxy URL"
-
-#, fuzzy
-msgid "Proxy for credential_process"
-msgstr "Agenten configureren"
 
 msgid "Proxy host"
 msgstr "Proxy host"
@@ -60133,6 +60310,10 @@ msgstr ""
 
 msgid "REWRITE"
 msgstr "REWRITE"
+
+#, fuzzy
+msgid "RMAN backup age: Top 10"
+msgstr "RMAN Back-ups"
 
 #, fuzzy
 msgid "RMAN backups"
@@ -64386,6 +64567,9 @@ msgstr "SNMP interface controle met 32 bit tellers (v1)"
 msgid "SNMP interface check with 64-bit counters (using v2c)"
 msgstr "SNMP interface controle met 64 bit tellers (met v2c)"
 
+msgid "SNMP polling time: Top 10"
+msgstr ""
+
 msgid "SNMP rules"
 msgstr "SNMP regels"
 
@@ -65930,6 +66114,10 @@ msgstr ""
 
 msgid "Send service metrics to Graphite"
 msgstr "Dienstgegevens naar Graphite sturen"
+
+#, fuzzy
+msgid "Send test results to the data backend"
+msgstr "Configuratie toestand toevoegen"
 
 msgid "Send that many pings in one bulk:"
 msgstr "Stuur zoveel PING's in één keer:"
@@ -67990,6 +68178,10 @@ msgid "Show object type"
 msgstr "Geen objecttype"
 
 #, fuzzy
+msgid "Show on every object with a state"
+msgstr "Toon alleen objecten met uitval"
+
+#, fuzzy
 msgid "Show only aggregation differences"
 msgstr "Toon alleen deze aggregatie"
 
@@ -68185,7 +68377,12 @@ msgstr "Wachtwoord tonen/verbergen"
 msgid "Shown"
 msgstr "Toon"
 
-msgid "Shown on hover when a map has no template of its own."
+msgid ""
+"Shown on hover when a map has no template of its own. Placeholders: "
+"{{name}}, {{state}}, {{output}}, {{host}}, {{service}}, and {{labels}} or "
+"{{label:KEY}} for the host and service labels from Checkmk. Such a label "
+"placeholder in any of these global templates makes every map fetch the "
+"labels of its objects with each state update, which slows down large maps."
 msgstr ""
 
 msgid ""
@@ -68215,6 +68412,18 @@ msgstr ""
 
 msgid "Shows number of alerts grouped for each service."
 msgstr "Toont het aantal waarschuwingen gegroepeerd voor elke dienst."
+
+msgid ""
+"Shows or hides the label of every object on this map that shows a state; "
+"decorations keep their own setting. If not set, the global setting applies, "
+"and without one each object decides."
+msgstr ""
+
+msgid ""
+"Shows or hides the label of every object that shows a state, on maps that "
+"set no visibility of their own; decorations keep their own setting. If not "
+"set, each object decides."
+msgstr ""
 
 #, fuzzy
 msgid ""
@@ -69133,7 +69342,7 @@ msgid "Solaris: TGZ (.tar.gz)"
 msgstr "Solaris: TGZ (.tar.gz)"
 
 #, fuzzy
-msgid "Solid colour"
+msgid "Solid color"
 msgstr "Gevoegde kolom"
 
 msgid ""
@@ -70243,6 +70452,13 @@ msgid "Specify the protocol used to connect to the management board."
 msgstr ""
 "Specificeer het protocol dat wordt gebruikt om verbinding te maken met de "
 "beheersraad."
+
+msgid ""
+"Specify the section name under which this counter object is reported. For "
+"example, <tt>foo</tt> produces the section header "
+"<tt>&lt;&lt;&lt;winperf_foo&gt;&gt;&gt;</tt>. The corresponding check plug-"
+"in <tt>winperf_foo</tt> must be available on the Checkmk server."
+msgstr ""
 
 msgid "Specify the site that should monitor this host."
 msgstr "Specificeer de site die deze host moet monitoren."
@@ -73244,6 +73460,10 @@ msgstr "Tablespace grootte"
 msgid "Tablespace sizes"
 msgstr "Tablespace maten"
 
+#, fuzzy
+msgid "Tablespace usage: Top 10"
+msgstr "Gebruikte tabelruimte"
+
 msgid "Tablespace used"
 msgstr "Gebruikte tabelruimte"
 
@@ -73305,6 +73525,16 @@ msgstr "Tag gebruik"
 
 msgid "Tag value"
 msgstr "Tag waarde"
+
+msgid ""
+"Tag values do not have to be unique. If two or more EC2 instances in the "
+"same region and account get the same host name, none of them is monitored, "
+"and the service <i>AWS agent info</i> reports it as CRIT. Instances in "
+"different regions or accounts with the same host name share one host. With "
+"this option, each host name ends with <tt>_</tt> and the instance ID, for "
+"example <tt>web01_i-0abc12345def67890</tt>. Then each EC2 instance gets its "
+"own host name."
+msgstr ""
 
 #, python-format
 msgid "Tag: %(title)s"
@@ -73624,6 +73854,10 @@ msgstr "Temperatuur eenheid"
 
 msgid "Temperature, humidity, electrical parameters, etc."
 msgstr "Temperatuur, Vochtigheid, Elektrische Parameters, enz."
+
+#, fuzzy
+msgid "Temperature: Top 10"
+msgstr "Temperatuur rijstrook %d"
 
 #, fuzzy
 msgid "Temperatures CRITICAL"
@@ -74611,6 +74845,9 @@ msgid ""
 "The OMD site configuration ('omd config show') and the files below etc/omd"
 msgstr ""
 
+msgid "The OTLP protocol of the receiver endpoint."
+msgstr ""
+
 #, python-format
 msgid ""
 "The OpenTelemetry Collector of site %(site)s keeps running, but the metrics "
@@ -74692,6 +74929,12 @@ msgstr "De regelset \"%s\" bestaat niet."
 msgid ""
 "The Robotmk environment manifest (YML) specifies one or more commands to be "
 "executed after the environment has been created."
+msgstr ""
+
+msgid ""
+"The Robotmk scheduler sends the results of every test run as OpenTelemetry "
+"traces and logs to the OpenTelemetry receiver of a site, which stores them "
+"in the data backend."
 msgstr ""
 
 msgid ""
@@ -74934,7 +75177,7 @@ msgstr ""
 "De actie van dit evenement is nog steeds uitgesteld in de hoop op een "
 "annulering van het evenement."
 
-msgid "The active and the staged experimental flags"
+msgid "The active and the staged feature flags"
 msgstr ""
 
 #, python-format
@@ -74993,6 +75236,15 @@ msgid ""
 "to a site: it must be trusted by the controller's connection with the site "
 "you select here. Hosts that have no connection with this site are not "
 "affected, which lets you list the CAs of all your sites in a single rule."
+msgstr ""
+
+msgid ""
+"The agent excludes the specified performance counter object from data "
+"collection and does not send its corresponding agent section.<br><br>Use "
+"this option to disable one of the performance counter objects collected by "
+"default: <tt>234</tt> (phydisk), <tt>510</tt> (if), or <tt>238</tt> "
+"(processor).<br><br>Specify the counter object name or number exactly as it "
+"appears in the agent configuration. Otherwise, the entry will have no effect."
 msgstr ""
 
 #, fuzzy
@@ -76030,6 +76282,14 @@ msgid ""
 "The data backend certificate authority {path} holds no certificate. Create "
 "it as the site user with 'cmk-cert init data-backend-ca' and 'cmk-cert init "
 "data-backend'."
+msgstr ""
+
+#. weblate-flags: read-only, domain-specific
+#, python-brace-format
+msgid ""
+"The data backend client certificate {path} of this site is missing, so it "
+"cannot connect to the data backend of other sites. Create it as the site "
+"user with 'cmk-cert init data-backend'."
 msgstr ""
 
 #. weblate-flags: read-only, domain-specific
@@ -77152,9 +77412,8 @@ msgid ""
 "the tag value <tt>web server/01</tt> gives the host name <tt>web_server_01</"
 "tt>, and <tt>Müller</tt> gives <tt>M_ller</tt>.<br><br>An EC2 instance gets "
 "no host if it does not have the tag, or if the tag value is empty, longer "
-"than 240 characters or starts with <tt>-</tt> or <tt>.</tt>.<br><br><b>Note:"
-"</b> Tag values do not have to be unique. If two EC2 instances get the same "
-"host name, only one of them is monitored."
+"than 240 characters (220 characters with the instance ID) or starts with "
+"<tt>-</tt> or <tt>.</tt>."
 msgstr ""
 
 msgid ""
@@ -77169,6 +77428,18 @@ msgid ""
 msgstr ""
 "De sleutel met de vingerafdruk %(key_digest)s die nodig is om de backup te "
 "ontcijferen is fout."
+
+msgid ""
+"The kinds of services this rule keeps switched on, even if a rule below this "
+"one disables them. A rule above this one that lists the same kind decides "
+"instead of this one. A kind that no rule lists is enabled anyway."
+msgstr ""
+
+msgid ""
+"The kinds of services this rule switches off: their data is no longer "
+"fetched, and their services vanish at the next service discovery. A rule "
+"above this one that lists the same kind decides instead of this one."
+msgstr ""
 
 #, python-format
 msgid "The label '%(label_name)s' does not exist but is required."
@@ -77185,6 +77456,16 @@ msgid ""
 msgstr ""
 "Het label ID %(label_id)r is van het type %(type)s, maar moet "
 "%(expected_type)s zijn"
+
+msgid ""
+"The label of every object without a label text of its own, on maps that set "
+"no template of their own. Same placeholders as the hover template."
+msgstr ""
+
+msgid ""
+"The label of every object without a label text of its own. Unchecked, the "
+"global template applies. Same placeholders as the hover template."
+msgstr ""
 
 #, python-format
 msgid ""
@@ -78761,6 +79042,12 @@ msgid ""
 "result is truncated. Please narrow down the query."
 msgstr ""
 
+#, python-format
+msgid ""
+"The query for '%(metric)s' returned no data from the sites %(sites)s. They "
+"may hold no matching data or be unreachable."
+msgstr ""
+
 msgid "The query returned no data."
 msgstr "De query heeft geen gegevens opgeleverd."
 
@@ -79149,8 +79436,9 @@ msgstr ""
 msgid "The rule conditions do not match."
 msgstr "De regelvoorwaarden komen niet overeen."
 
-msgid "The rule data must contain the rule properties with a rule ID."
-msgstr ""
+#, fuzzy
+msgid "The rule data must contain the rule properties."
+msgstr "Bewerk de regels in dit pakket"
 
 msgid "The rule does not match"
 msgstr "De regel komt niet overeen met"
@@ -79538,6 +79826,18 @@ msgid ""
 msgstr ""
 
 msgid "The services matching the filter context have no combined graphs."
+msgstr ""
+
+#, python-format
+msgid ""
+"The shape(s) %(shapes)s are in a format the image library does not take. "
+"Convert them to PNG and upload them there as %(names)s."
+msgstr ""
+
+#, python-format
+msgid ""
+"The shape(s) %(shapes)s are not part of the map file. Unless the image "
+"library has them already, upload them there under these names."
 msgstr ""
 
 msgid ""
@@ -80526,6 +80826,10 @@ msgstr "Oproep met de volgende parameters:"
 msgid "There are no configured rules in this aggregation pack"
 msgstr "Er zijn geen geconfigureerde regels in dit aggregatiepakket"
 
+#, fuzzy
+msgid "There are no custom graphs available yet."
+msgstr "Het bestand ziet er niet uit als een geldig sleutelbestand."
+
 msgid "There are no elements defined for this selection"
 msgstr "Er zijn geen elementen gedefinieerd voor deze selectie"
 
@@ -80534,6 +80838,14 @@ msgstr "Er zijn nog geen elementen gedefinieerd voor deze selectie."
 
 msgid "There are no elements for selection."
 msgstr "Er zijn geen elementen voor selectie."
+
+#, fuzzy
+msgid "There are no graph collections available yet."
+msgstr "Er zijn nog geen termijnen vastgesteld."
+
+#, fuzzy
+msgid "There are no images available yet."
+msgstr "Er zijn nog geen termijnen vastgesteld."
 
 #, fuzzy, python-format
 msgid ""
@@ -82153,12 +82465,6 @@ msgstr ""
 
 msgid "This is a top-level rule. Show rule tree"
 msgstr "Dit is een regel van het hoogste niveau. Toon regelstructuur"
-
-msgid ""
-"This is an experimental flag for testing only. It may change or be removed "
-"without notice and must not be relied on for permanent configuration. "
-"Changing it restarts the whole site during activate changes."
-msgstr ""
 
 msgid ""
 "This is identical to a normal agent deployment, but with a custom Agent "
@@ -84251,11 +84557,11 @@ msgstr ""
 msgid "This rule pack is provided via the MKP %(mkp)s."
 msgstr "Dit regelpakket wordt geleverd via de MKP %(mkp)s."
 
-#, python-brace-format
+#, python-format
 msgid ""
 "This rule provides a simple way to add files to Agent Bakery packages "
 "without the need to write a Bakery plug-in.<br><i>Custom files</i> are "
-"organized in folders under <tt>&lt;site_root&gt;/local/share/check_mk/agents/"
+"organized in folders under <tt>%(omd_root)s/local/share/check_mk/agents/"
 "custom</tt>.<br>To add a set of custom files to the agent, please create a "
 "subfolder there with a meaningful name of your choice.<br>Added folders will "
 "be shown in this rule for activation.<br><br>Since the agent installation "
@@ -84273,10 +84579,10 @@ msgid ""
 "(<tt>MK_VARDIR</tt> on the host)</li><li><tt>config</tt>: Configuration "
 "files (<tt>MK_CONFDIR</tt> on the host)</li><li><tt>lib/plugins</tt>: Agent "
 "plug-ins</li><li><tt>lib/local</tt>: Local checks</li></ul><b>Example</b>: "
-"Let's say you place the following files:<br><tt>{omd_root}/local/share/"
-"check_mk/agents/custom/myset/bin/some_executable</tt><br><tt>{omd_root}/"
+"Let's say you place the following files:<br><tt>%(omd_root)s/local/share/"
+"check_mk/agents/custom/myset/bin/some_executable</tt><br><tt>%(omd_root)s/"
 "local/share/check_mk/agents/custom/myset/lib/local/my_local_check</"
-"tt><br><tt>{omd_root}/local/share/check_mk/agents/custom/myset/some_file</"
+"tt><br><tt>%(omd_root)s/local/share/check_mk/agents/custom/myset/some_file</"
 "tt><br>and activate <i>myset</i> in this rule.<br>Then, the following files "
 "will be deployed to target hosts when not further configuring agent paths:"
 "<br><tt>/usr/bin/some_executable</tt><br><tt>/usr/lib/check_mk_agent/local/"
@@ -85547,6 +85853,15 @@ msgstr ""
 "Deze snapin toont boomweergaven van je hosts op basis van hun tag "
 "classificaties. U kunt configureren welke tags te gebruiken in uw globale "
 "instellingen van Multisite."
+
+#, fuzzy
+msgid ""
+"This special agent is deprecated and will be removed in Checkmk 3.1, see <a "
+"href=\"https://checkmk.com/werk/22251\" target=\"_blank\">Werk #22251</a>. "
+msgstr ""
+"Certificaatvalidatie is standaard uitgeschakeld omdat het in dit stadium "
+"niet relevant is voor de veiligheid, zie <a href=\"https://checkmk.com/werk/"
+"14715\" target=\"_blank\">werk #14715</a>."
 
 msgid ""
 "This state is used when a CA configured under <i>Expected trusted CAs of the "
@@ -87143,50 +87458,6 @@ msgstr "Tooltip"
 
 msgid "Top"
 msgstr "Top"
-
-#, fuzzy
-msgid "Top 10: CPU utilization"
-msgstr "Sophos CPU gebruik"
-
-#, fuzzy
-msgid "Top 10: CPU utilization (Windows)"
-msgstr "CPU-gebruik"
-
-#, fuzzy
-msgid "Top 10: Disk utilization"
-msgstr "Sophos Schijfgebruik"
-
-#, fuzzy
-msgid "Top 10: Hottest temperature sensors"
-msgstr "Temperatuur alarm"
-
-#, fuzzy
-msgid "Top 10: Input bandwidth"
-msgstr "Invoerbandbreedte"
-
-#, fuzzy
-msgid "Top 10: Interface input bandwidth"
-msgstr "Invoerbandbreedte"
-
-msgid "Top 10: Interface input errors"
-msgstr ""
-
-#, fuzzy
-msgid "Top 10: Interface output bandwidth"
-msgstr "Invoerbandbreedte"
-
-msgid "Top 10: Interface output errors"
-msgstr ""
-
-msgid "Top 10: Lowest uptime (recent reboots)"
-msgstr ""
-
-#, fuzzy
-msgid "Top 10: Output bandwidth"
-msgstr "Uitgangsbandbreedte"
-
-msgid "Top 10: Slowest SNMP polling"
-msgstr ""
 
 msgid "Top Talkers"
 msgstr "Top praters"
@@ -90388,6 +90659,11 @@ msgstr ""
 msgid "Try out"
 msgstr "Uitproberen"
 
+msgid ""
+"Try out features that are not finished yet. They may change or be removed in "
+"a future version."
+msgstr ""
+
 #, fuzzy
 msgid "Try pattern match"
 msgstr "Probeer Patroon Overeenstemming"
@@ -91174,6 +91450,10 @@ msgstr "Verwacht clustertype."
 
 #, fuzzy, python-format
 msgid "Unexpected dictionary type: %(raw_value_type)s"
+msgstr "Verwacht clustertype."
+
+#, fuzzy
+msgid "Unexpected license token type"
 msgstr "Verwacht clustertype."
 
 #, fuzzy, python-format
@@ -92675,6 +92955,9 @@ msgstr "Boven"
 msgid "Uptime"
 msgstr "Uptime"
 
+msgid "Uptime (recent reboots): Lowest 10"
+msgstr ""
+
 msgid "Uptime since last reboot"
 msgstr "Uptime sinds laatste reboot"
 
@@ -92726,10 +93009,6 @@ msgid ""
 msgstr ""
 "Gebruik <tt>1</tt>, <tt>2</tt> enz. om overeenkomende subgroepen te "
 "vervangen, <tt>0</tt> om de oorspronkelijke hostnaam in te voegen"
-
-#, fuzzy
-msgid "Use API v4 (Prism Central only)"
-msgstr "Overweeg waarschuwingen alleen voor Prism Central"
 
 msgid "Use CN from LDAP distinguished name (DN) string"
 msgstr ""
@@ -93082,9 +93361,6 @@ msgstr "Gebruik inverteerbare C-stijl mangling"
 msgid "Use least critical of your and device's levels"
 msgstr "Gebruik het minst kritische van uw en apparaat niveaus"
 
-msgid "Use legacy API v1/v2 (Prism Element or Prism Central)"
-msgstr ""
-
 msgid ""
 "Use legacy batch file plug-in (wmic_if.bat) instead of PowerShell plug-in"
 msgstr ""
@@ -93204,6 +93480,10 @@ msgstr "Gebruik pluggable authenticatie module"
 
 msgid "Use port name as service name"
 msgstr "Gebruik poortnaam als dienstnaam"
+
+#, fuzzy
+msgid "Use port where this site is listening"
+msgstr "UDP poort waar de Microcore op luistert"
 
 #, fuzzy
 msgid ""
@@ -97666,8 +97946,9 @@ msgstr ""
 #. weblate-flags: read-only, domain-specific
 msgid ""
 "Whether remote sites may write into this data backend, and the address at "
-"which they reach it. Opening this binds the service beyond the loopback "
-"interface."
+"which they reach it. Opening this binds the native protocol SSL/TLS port and "
+"the HTTP SSL/TLS port beyond the loopback interface, as remote sites use "
+"both."
 msgstr ""
 
 #. weblate-flags: read-only, domain-specific
@@ -97675,8 +97956,9 @@ msgid ""
 "Whether the central site may read the data this remote site keeps in its own "
 "data backend, the address the central site connects from and the address it "
 "reaches this data backend at. The central site authenticates with its data "
-"backend certificate. Opening this binds the service beyond the loopback "
-"interface."
+"backend certificate. Opening this binds only the native protocol SSL/TLS "
+"port beyond the loopback interface, as the central site reads through it "
+"alone."
 msgstr ""
 
 msgid ""
@@ -98385,12 +98667,15 @@ msgstr ""
 "voorwaarden."
 
 msgid ""
-"Without this, only the calls of the agent itself go through the proxy. With "
-"this, the agent also sets <tt>HTTPS_PROXY</tt> for a <tt>credential_process</"
-"tt> of the AWS config profile. Whether the command uses it is up to the "
-"command: <tt>aws_signing_helper</tt> of IAM Roles Anywhere needs <tt>--with-"
-"proxy</tt>. The variable contains the username and password of the proxy, so "
-"the command can read them."
+"Without this, only the calls of the agent itself follow the proxy setting. "
+"With this, the agent also passes it to a <tt>credential_process</tt> of the "
+"AWS config profile: for an explicit proxy it sets <tt>HTTPS_PROXY</tt>, for "
+"no proxy it sets <tt>NO_PROXY</tt> to <tt>*</tt>, and with the proxy from "
+"the environment the command already gets that environment. Whether the "
+"command uses these variables is up to the command: <tt>aws_signing_helper</"
+"tt> of IAM Roles Anywhere needs <tt>--with-proxy</tt>. <tt>HTTPS_PROXY</tt> "
+"contains the username and password of the proxy, so the command can read "
+"them."
 msgstr ""
 
 msgid "Words"
@@ -101450,6 +101735,9 @@ msgstr "tellen"
 msgid "cp437"
 msgstr "cp437"
 
+msgid "cpu"
+msgstr ""
+
 #, fuzzy
 msgid "crash report"
 msgid_plural "crash reports"
@@ -101854,6 +102142,9 @@ msgstr "vanaf het einde"
 
 msgid "from:"
 msgstr "van:"
+
+msgid "gRPC"
+msgstr ""
 
 msgid "global"
 msgstr "wereldwijd"
@@ -102324,6 +102615,10 @@ msgstr "max. duur"
 
 msgid "maximum"
 msgstr "maximum"
+
+#, fuzzy
+msgid "mem"
+msgstr "mm"
 
 msgid "memory"
 msgstr "geheugen"
@@ -103411,6 +103706,10 @@ msgstr "wekelijks"
 
 msgid "width"
 msgstr "breedte"
+
+#, fuzzy
+msgid "winperf_processor"
+msgstr "Omvang per proces"
 
 msgid "with a timeout of"
 msgstr "met een time-out van"
@@ -104533,6 +104832,10 @@ msgstr ""
 msgid "No data in this timeframe."
 msgstr "Nog geen metriek in deze grafiek."
 
+#, fuzzy
+msgid "Stale, last updated %{age} ago."
+msgstr "AntiVirus laatste update leeftijd"
+
 msgid "Rank"
 msgstr ""
 
@@ -104593,6 +104896,28 @@ msgid ""
 "    You can use these examples to identify hosts and services that must be "
 "filtered out in the top list configuration to resolve the problem."
 msgstr ""
+
+#, fuzzy
+msgid "%{n} day"
+msgid_plural "%{n} days"
+msgstr[0] "%d dagen"
+msgstr[1] "%d dagen"
+
+#, fuzzy
+msgid "%{n} hour"
+msgid_plural "%{n} hours"
+msgstr[0] "uur"
+msgstr[1] "uur"
+
+#, fuzzy
+msgid "%{n} minute"
+msgid_plural "%{n} minutes"
+msgstr[0] "minuut"
+msgstr[1] "minuut"
+
+#, fuzzy
+msgid "less than a minute"
+msgstr "Grootte groei per minuut"
 
 #, fuzzy
 msgid "Nothing matches the widget filter in the selected time frame."
@@ -105217,6 +105542,14 @@ msgid "Search target pages ..."
 msgstr "Overeenkomende host labels"
 
 #, fuzzy
+msgid "Delete link %{n}?"
+msgstr "Evenement commentaar"
+
+#, fuzzy
+msgid "This action can’t be undone."
+msgstr "Deze job kan niet gestopt worden"
+
+#, fuzzy
 msgid "Dashboard & widget filters are passed on, but no time range."
 msgstr "Toegepaste filters:"
 
@@ -105689,10 +106022,6 @@ msgid ""
 "opens no details, and the rows offer no actions. The graph links next to the "
 "names still open the graphs."
 msgstr ""
-
-#, fuzzy
-msgid "Links to views and dashboards"
-msgstr "Links naar alle dashboards"
 
 #, fuzzy
 msgid "Value must be a valid URL"
@@ -106363,17 +106692,24 @@ msgstr "De naam van de dienst"
 msgid "Show bar visualization"
 msgstr "BI-visualisatie"
 
+msgid "Hidden when the widget is narrow, sooner if the service name is shown."
+msgstr ""
+
 #, fuzzy
 msgid "Show rank numbers"
 msgstr "Poort nummers"
+
+#, fuzzy
+msgid "Hidden when the widget is narrow."
+msgstr "zelfs wanneer de host in downtime is"
 
 #, fuzzy
 msgid "Data configuration"
 msgstr "Standaard configuratie"
 
 #, fuzzy
-msgid "Please select a view."
-msgstr "Kies een bestand."
+msgid "Please select a data source."
+msgstr "Selecteer een dienst"
 
 #, fuzzy
 msgid "%{columns}, %{rows}"
@@ -106396,11 +106732,7 @@ msgid "Next step: Data configuration"
 msgstr "Configuratie toestand toevoegen"
 
 #, fuzzy
-msgid "View selection"
-msgstr "Map Selectie"
-
-#, fuzzy
-msgid "The monitoring page whose table the widget shows."
+msgid "The monitoring table whose data the widget shows."
 msgstr "De bewakingstoestand die deze gebeurtenis zal triggeren."
 
 #, fuzzy
@@ -106529,6 +106861,10 @@ msgstr "Selecteer gegevensbron"
 msgid "You must select a view."
 msgstr "U moet een icoon kiezen."
 
+#, fuzzy
+msgid "View selection"
+msgstr "Map Selectie"
+
 msgid "New view"
 msgstr "Nieuw uitzicht"
 
@@ -106561,6 +106897,10 @@ msgstr "Eigenschappen bewerken"
 #, fuzzy
 msgid "Add widget to dashboard"
 msgstr "Link naar dashboard"
+
+msgid ""
+"The current layout could not be measured. Reload the page and try again."
+msgstr ""
 
 #, fuzzy
 msgid "Abort test"
@@ -107080,6 +107420,10 @@ msgid "Attribute kind"
 msgstr "Attribuut"
 
 #, fuzzy
+msgid "Metric: %{metric}"
+msgstr "Dienst Metriek"
+
+#, fuzzy
 msgid "Add pin"
 msgstr "Plugin toevoegen"
 
@@ -107352,10 +107696,6 @@ msgid "Delete metric %{names}?"
 msgid_plural "Delete metrics %{names}?"
 msgstr[0] "Gebruikers verwijderen"
 msgstr[1] "Gebruikers verwijderen"
-
-#, fuzzy
-msgid "This action can’t be undone."
-msgstr "Deze job kan niet gestopt worden"
 
 msgid "Calculations that use this metric are also deleted:"
 msgid_plural "Calculations that use these metrics are also deleted:"
@@ -108134,6 +108474,9 @@ msgstr "Actie menu"
 msgid "Not shown in the Monitor menu"
 msgstr "Onderwerp in menu 'Monitor"
 
+msgid "↻ Rotates"
+msgstr ""
+
 msgid "Rotates every %{n} seconds, part of the rotation pools %{pools}"
 msgstr ""
 
@@ -108280,6 +108623,10 @@ msgstr "Verwijder alle"
 #, fuzzy
 msgid "Static"
 msgstr "Statische tekst"
+
+#, fuzzy
+msgid "Flow map"
+msgstr "Stromen"
 
 #, fuzzy
 msgid "Radar"
@@ -108792,6 +109139,10 @@ msgid "Pinned %{name} out of the grid"
 msgstr ""
 
 #, fuzzy
+msgid "Search failed"
+msgstr "Zoekfilter"
+
+#, fuzzy
 msgid "%{duration} ago"
 msgstr "gemiddelde duur"
 
@@ -109113,6 +109464,25 @@ msgid "Appearance"
 msgstr "Toestel"
 
 #, fuzzy
+msgid "Text color"
+msgstr "Agent controller"
+
+#, fuzzy
+msgid "Fixed color"
+msgstr "Tijdlijn kleuren"
+
+#, fuzzy
+msgid "Show state as"
+msgstr "Titel tonen"
+
+#, fuzzy
+msgid "Border"
+msgstr "Bestel"
+
+msgid "Without a fixed color, the text shows the state."
+msgstr ""
+
+#, fuzzy
 msgid "Gadget default"
 msgstr "Is standaard"
 
@@ -109382,7 +109752,8 @@ msgstr "Langste"
 msgid ""
 "Available: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}, "
 "{{address}}, {{state_type}}, {{attempts}}, {{last_check}}, "
-"{{state_duration}}, {{acknowledged}}, {{in_downtime}}, {{stale}}"
+"{{state_duration}}, {{acknowledged}}, {{in_downtime}}, {{stale}}, and "
+"{{labels}} or {{label:KEY}} for the host and service labels from Checkmk"
 msgstr ""
 
 #, fuzzy
@@ -109676,16 +110047,16 @@ msgid ""
 msgstr ""
 
 #, fuzzy
-msgid "Background color"
-msgstr "Achtergrond banen"
-
-#, fuzzy
 msgid "%{field} is required."
 msgstr "is vereist"
 
 #, fuzzy
 msgid "The map view is out of range."
 msgstr "De waarde moet een string zijn"
+
+#, fuzzy
+msgid "The Livestatus filter is not valid."
+msgstr "De waarde van deze regel is niet geldig."
 
 #, fuzzy
 msgid "Could not update the preview"
@@ -109726,6 +110097,12 @@ msgstr ", fouten gebeurd"
 #, fuzzy
 msgid "Delete map \"%{name}\"?"
 msgstr "Hosts verwijderen"
+
+#, fuzzy
+msgid ""
+"This map type is experimental. It may change or be replaced in a future "
+"version of Checkmk."
+msgstr "Deze regel is verouderd. Gebruik in plaats daarvan \"%s\"."
 
 #, fuzzy
 msgid "Hover preview:"
@@ -109949,13 +110326,13 @@ msgid_plural "and %{n} more"
 msgstr[0] " en %s '%s'"
 msgstr[1] " en %s '%s'"
 
-msgid "Site; outlined in the colour of its worst problem"
+msgid "Site; outlined in the color of its worst problem"
 msgstr ""
 
-msgid "Host, in the colour of its state"
+msgid "Host, in the color of its state"
 msgstr ""
 
-msgid "Grey host: up, while only problems show"
+msgid "Gray host: up, while only problems show"
 msgstr ""
 
 msgid "Group of hosts folded under their parent"
@@ -109977,7 +110354,7 @@ msgstr ""
 msgid "Glowing: down, and others unreachable because of it"
 msgstr ""
 
-msgid "Group ring: its hosts' states, handled problems grey"
+msgid "Group ring: its hosts' states, handled problems gray"
 msgstr ""
 
 msgid "Group number: its hosts that need attention, or else those unreachable"
@@ -110998,6 +111375,10 @@ msgstr "Hosts verwijderen"
 msgid "Grid (a map takes at most %{n})"
 msgstr ""
 
+#, fuzzy
+msgid "%{type} (experimental)"
+msgstr "Configuratie toestand toevoegen"
+
 msgid "Percent"
 msgstr "procent"
 
@@ -111406,6 +111787,11 @@ msgstr "Diensten"
 msgid ""
 "The metric currently has no series for these hosts. Services are created as "
 "series appear."
+msgstr ""
+
+msgid ""
+"No data from these sites: %{sites}. They may hold no matching data or be "
+"unreachable."
 msgstr ""
 
 msgid "Service:"
@@ -112224,24 +112610,6 @@ msgid_plural "%{n} seconds"
 msgstr[0] "seconden"
 msgstr[1] "seconden"
 
-#, fuzzy
-msgid "%{n} minute"
-msgid_plural "%{n} minutes"
-msgstr[0] "minuut"
-msgstr[1] "minuut"
-
-#, fuzzy
-msgid "%{n} hour"
-msgid_plural "%{n} hours"
-msgstr[0] "uur"
-msgstr[1] "uur"
-
-#, fuzzy
-msgid "%{n} day"
-msgid_plural "%{n} days"
-msgstr[0] "%d dagen"
-msgstr[1] "%d dagen"
-
 msgid "This token remains valid for %{duration}."
 msgstr ""
 
@@ -112828,6 +113196,17 @@ msgid "Configure at least one OpenTelemetry Collector receiver."
 msgstr "Configuratie toestand toevoegen"
 
 #, fuzzy
+msgid "Choose telemetry services"
+msgstr "Aangepaste dienstkenmerken"
+
+msgid ""
+"Choose the services Checkmk creates from the telemetry data of the hosts. "
+"The choice applies to all hosts in the Telemetry folder. You can change this "
+"later in the rule set \"Enable/disable sections (Telemetry)\". Custom "
+"services are not affected."
+msgstr ""
+
+#, fuzzy
 msgid "Adjust your OpenTelemetry instrumentation"
 msgstr "Nieuwe gebruikersconfiguratie toevoegen"
 
@@ -112876,6 +113255,21 @@ msgstr "Host configuratie"
 #, fuzzy
 msgid "Could not save the Prometheus configuration"
 msgstr "Nieuwe gebruikersconfiguratie toevoegen"
+
+#, fuzzy
+msgid "Telemetry services"
+msgstr "Configuratie toestand toevoegen"
+
+msgid ""
+"One service 'Metric <i>name</i>' for each metric a host receives, whatever "
+"its source. They also cover the metrics that other services monitor."
+msgstr ""
+
+msgid ""
+"The request rate, error rate and latency of a host's HTTP and RPC servers "
+"and of its traces, computed from the metrics http.server.request.duration, "
+"rpc.server.duration and traces.span.metrics.duration."
+msgstr ""
 
 #, fuzzy
 msgid "Username is required but not specified."
@@ -113200,6 +113594,14 @@ msgstr "Configuratie toestand toevoegen"
 #, fuzzy
 msgid "Could not create the Prometheus scraper configuration"
 msgstr "Nieuwe gebruikersconfiguratie toevoegen"
+
+#, fuzzy
+msgid "Telemetry services rule"
+msgstr "Configuratie toestand toevoegen"
+
+#, fuzzy
+msgid "Could not create the telemetry services rule"
+msgstr "Configuratie toestand toevoegen"
 
 #, fuzzy
 msgid "Configuration bundle setup"
@@ -114233,40 +114635,6 @@ msgid "Choose the latest date & time"
 msgstr "Eindtijd downtime"
 
 #, fuzzy
-msgid "Open filter"
-msgstr "Open bestanden"
-
-#, fuzzy
-msgid "Sort ascending"
-msgstr "Oplopend"
-
-#, fuzzy
-msgid "Sort descending"
-msgstr "Aflopend"
-
-msgid "No sorting / default sorting"
-msgstr ""
-
-msgid "Extend active sorting of %{columns} by"
-msgstr ""
-
-#, fuzzy
-msgid "Close filter"
-msgstr "Zoekfilter"
-
-#, fuzzy
-msgid "Next row"
-msgstr "Volgende run"
-
-#, fuzzy
-msgid "Previous row"
-msgstr "Proces ontdekking"
-
-#, fuzzy
-msgid "Sort by this column"
-msgstr "Sorteren op kolom"
-
-#, fuzzy
 msgid "Clear"
 msgstr "Status 'bevestigd'"
 
@@ -114311,6 +114679,40 @@ msgstr "Voeg ten minste één kindknooppunt toe."
 #, fuzzy
 msgid "Value range"
 msgstr "Datumbereik"
+
+#, fuzzy
+msgid "Open filter"
+msgstr "Open bestanden"
+
+#, fuzzy
+msgid "Sort ascending"
+msgstr "Oplopend"
+
+#, fuzzy
+msgid "Sort descending"
+msgstr "Aflopend"
+
+msgid "No sorting / default sorting"
+msgstr ""
+
+msgid "Extend active sorting of %{columns} by"
+msgstr ""
+
+#, fuzzy
+msgid "Close filter"
+msgstr "Zoekfilter"
+
+#, fuzzy
+msgid "Next row"
+msgstr "Volgende run"
+
+#, fuzzy
+msgid "Previous row"
+msgstr "Proces ontdekking"
+
+#, fuzzy
+msgid "Sort by this column"
+msgstr "Sorteren op kolom"
 
 #, fuzzy
 msgid "Contains ..."
@@ -114746,6 +115148,10 @@ msgid "Cancelled"
 msgstr "Geannuleerd"
 
 #, fuzzy
+msgid "Interrupted"
+msgstr "Onderbreek"
+
+#, fuzzy
 msgid "Error: %{code}"
 msgstr "Fout: %s"
 
@@ -114847,12 +115253,12 @@ msgid ""
 msgstr ""
 
 #, fuzzy
-msgid "Context: Site"
-msgstr "Context Schakelaars"
-
-#, fuzzy
 msgid "Fold columns"
 msgstr "Kolommen"
+
+#, fuzzy
+msgid "Could not load the labels of the test services"
+msgstr "De host/service moet een van de geselecteerde contacten hebben."
 
 #, fuzzy
 msgid "Could not load the test executions"
@@ -114871,6 +115277,14 @@ msgid "How to set up the trace backend"
 msgstr "Configuratie toestand toevoegen"
 
 #, fuzzy
+msgid "The filter is not valid"
+msgstr "Tekst is geen geldige XML"
+
+#, fuzzy
+msgid "Clear filters"
+msgstr "Zoekfilter"
+
+#, fuzzy
 msgid "No test cases"
 msgstr "Geen test host"
 
@@ -114881,6 +115295,22 @@ msgstr ""
 #, fuzzy
 msgid "Synthetic monitoring in the user guide"
 msgstr "Zoeken in Toezicht"
+
+#, fuzzy
+msgid "Exclude match"
+msgstr "Exacte overeenkomst"
+
+#, fuzzy
+msgid "Test cases"
+msgstr "Test"
+
+#, fuzzy
+msgid "Filter test cases (active)"
+msgstr "Geef de kolom weer"
+
+#, fuzzy
+msgid "Filter test cases"
+msgstr "Geen test host"
 
 #, fuzzy
 msgid "+%{count} more"
@@ -114901,16 +115331,24 @@ msgstr ""
 msgid "Selected time slot"
 msgstr "Selecteer een periode"
 
-msgid "%{site}: no execution in range"
+#, fuzzy
+msgid "The labels are loading"
+msgstr "De %(what)s begon te flapperen"
+
+#, fuzzy
+msgid "The labels could not be loaded"
+msgstr "De groep Base DN kon niet worden gevonden."
+
+#, fuzzy
+msgid "No test service has labels"
+msgstr "Overeenkomende dienst labels"
+
+msgid "%{column}: no execution in range"
 msgstr ""
 
 #, fuzzy
-msgid "%{site}: not applicable"
+msgid "%{column}: not applicable"
 msgstr "Gastheer wordt onbereikbaar"
-
-#, fuzzy
-msgid "Test case"
-msgstr "Test"
 
 #, fuzzy
 msgid "%{count} failed"
@@ -114920,7 +115358,7 @@ msgstr "tellen"
 msgid "no failures"
 msgstr "mislukkingen"
 
-msgid "Fails on every site that ran it"
+msgid "Fails in every column that ran it"
 msgstr ""
 
 #, fuzzy
@@ -116652,6 +117090,95 @@ msgstr ""
 msgid "To explore"
 msgstr "Proef vervallen"
 
+#, fuzzy, python-format
+#~ msgid "%(title)s by host"
+#~ msgstr "%s door host"
+
+#, fuzzy
+#~ msgid "API version"
+#~ msgstr "LDAP-versie"
+
+#, fuzzy
+#~ msgid "Background colour"
+#~ msgstr "Achtergrond banen"
+
+#~ msgid "Checkmk sidebar"
+#~ msgstr "Checkmk Zijbalk"
+
+#, fuzzy
+#~ msgid ""
+#~ "Choose a name here. If you choose <tt>foo</tt> then section header and "
+#~ "thus the name of the required check plug-in will be "
+#~ "&lt;&lt;&lt;winperf_foo&gt;&gt;&gt;."
+#~ msgstr ""
+#~ "Kies hier een naam. Als je kiest voor <tt>foo</tt> dan zal section header "
+#~ "en dus de naam van de benodigde check plugin zijn "
+#~ "&lt;&lt;&lt;winperf_foo&gt;&gt;&gt;."
+
+#, fuzzy
+#~ msgid "Experimental flags"
+#~ msgstr "Ondernemingsfunctie"
+
+#, fuzzy
+#~ msgid "Experimental flags (for testing only)"
+#~ msgstr "Ondernemingsfunctie"
+
+#, fuzzy
+#~ msgid "Highest process usage"
+#~ msgstr "Apache proces gebruik"
+
+#, fuzzy
+#~ msgid "Link to dashboard or view"
+#~ msgstr "Link naar dashboard"
+
+#, fuzzy
+#~ msgid "Oldest RMAN backups"
+#~ msgstr "Oracle RMAN back-ups"
+
+#, fuzzy
+#~ msgid "Proxy for credential_process"
+#~ msgstr "Agenten configureren"
+
+#, fuzzy
+#~ msgid "Top 10: CPU utilization"
+#~ msgstr "Sophos CPU gebruik"
+
+#, fuzzy
+#~ msgid "Top 10: CPU utilization (Windows)"
+#~ msgstr "CPU-gebruik"
+
+#, fuzzy
+#~ msgid "Top 10: Disk utilization"
+#~ msgstr "Sophos Schijfgebruik"
+
+#, fuzzy
+#~ msgid "Top 10: Hottest temperature sensors"
+#~ msgstr "Temperatuur alarm"
+
+#, fuzzy
+#~ msgid "Top 10: Input bandwidth"
+#~ msgstr "Invoerbandbreedte"
+
+#, fuzzy
+#~ msgid "Top 10: Output bandwidth"
+#~ msgstr "Uitgangsbandbreedte"
+
+#, fuzzy
+#~ msgid "Use API v4 (Prism Central only)"
+#~ msgstr "Overweeg waarschuwingen alleen voor Prism Central"
+
+#, fuzzy
+#~ msgid "Links to views and dashboards"
+#~ msgstr "Links naar alle dashboards"
+
+#, fuzzy
+#~ msgid "Please select a view."
+#~ msgstr "Kies een bestand."
+
+#, fuzzy
+#~ msgid "Context: Site"
+#~ msgstr "Context Schakelaars"
+
 #, fuzzy
 #~ msgid "Host name lookup rule"
 #~ msgstr "Hostnaam: %s"
@@ -116780,10 +117307,6 @@ msgstr "Proef vervallen"
 #, fuzzy
 #~ msgid "Additional graph options"
 #~ msgstr "Extra opties"
-
-#, fuzzy
-#~ msgid "Contextual link"
-#~ msgstr "Context Info"
 
 #~ msgid ""
 #~ "Choose time levels (in seconds) for which a unit is allowed to be in a "
@@ -119121,10 +119644,6 @@ msgstr "Proef vervallen"
 #~ msgstr "Repliceer Event Console configuratie naar deze site"
 
 #, fuzzy
-#~ msgid "(ntopng integration disabled)"
-#~ msgstr "Ntopng integratie"
-
-#, fuzzy
 #~ msgid "Maximum number of queries to execute per connection."
 #~ msgstr "Maximum aantal cliënten"
 
@@ -120353,10 +120872,6 @@ msgstr "Proef vervallen"
 #, fuzzy, python-format
 #~ msgid "Allowed values range from %s to %s."
 #~ msgstr "Hernoemde clusterknooppunt van %s in %s."
-
-#, python-format
-#~ msgid "Mean %s"
-#~ msgstr "Gemiddelde %s"
 
 #, python-format
 #~ msgid "No view defined with the name '%s'."
@@ -123480,10 +123995,6 @@ msgstr "Proef vervallen"
 #~ msgstr "Time-out verbinding instellen"
 
 #, fuzzy
-#~ msgid "Cache per section"
-#~ msgstr "dit gedeelte uitschakelen"
-
-#, fuzzy
 #~ msgid "HW/SW inventory property"
 #~ msgstr "HW/SW-inventaris"
 
@@ -125030,10 +125541,6 @@ msgstr "Proef vervallen"
 #, fuzzy
 #~ msgid "ServicesOverview & graphs"
 #~ msgstr "Dienstgrafieken"
-
-#, fuzzy
-#~ msgid "Invalid receipt"
-#~ msgstr "Ongeldig rapport"
 
 #, fuzzy
 #~ msgid "Monitor Oracle Databases"

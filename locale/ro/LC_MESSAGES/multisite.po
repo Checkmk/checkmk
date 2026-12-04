@@ -638,11 +638,22 @@ msgstr[2] ""
 
 #, python-format
 msgid ""
-"%(count)d link uses NagVis macros such as [name], which Maps does not fill "
-"in. Write the link without macros."
+"%(count)d link led to NagVis and was left out. A click on the object opens "
+"its own details or map instead."
 msgid_plural ""
-"%(count)d links use NagVis macros such as [name], which Maps does not fill "
-"in. Write the links without macros."
+"%(count)d links led to NagVis and were left out. A click on the object opens "
+"its own details or map instead."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#, python-format
+msgid ""
+"%(count)d link uses NagVis macros that Maps does not fill in. Write the link "
+"without them."
+msgid_plural ""
+"%(count)d links use NagVis macros that Maps does not fill in. Write the "
+"links without them."
 msgstr[0] ""
 msgstr[1] ""
 msgstr[2] ""
@@ -887,7 +898,7 @@ msgstr "%(days)d zile în urmă"
 
 #, python-format
 msgid ""
-"%(description)s<br><br>This is a temporary experimental flag. It will be "
+"%(description)s<br><br>This feature is experimental. It may change or be "
 "removed in a future version and must not be relied on for permanent "
 "configuration."
 msgstr ""
@@ -1009,6 +1020,14 @@ msgstr "(niveluri de alertă SLA la %d%%/%d%% stânga)"
 #, fuzzy, python-format
 msgid "%(link)s"
 msgstr "%d linkuri"
+
+#, fuzzy, python-format
+msgid "%(metric)s: Lowest %(count)d"
+msgstr " și %s '%s'"
+
+#, fuzzy, python-format
+msgid "%(metric)s: Top %(count)d"
+msgstr " și %s '%s'"
 
 #, python-format
 msgid "%(n_rules_referenced_by)s rules"
@@ -1231,14 +1250,6 @@ msgstr "%(timeperiod)s"
 #, python-format
 msgid "%(title)s"
 msgstr "%(title)s"
-
-#, fuzzy, python-format
-msgid "%(title)s (experimental)"
-msgstr "Configurația stilului selectat"
-
-#, fuzzy, python-format
-msgid "%(title)s by host"
-msgstr "%s de către gazdă"
 
 #, fuzzy, python-format
 msgid "%(title)s has been deleted."
@@ -1618,6 +1629,10 @@ msgstr "(nici un raport)"
 
 msgid "(no title)"
 msgstr "(fără titlu)"
+
+#, fuzzy
+msgid "(no winperf section is generated)"
+msgstr "Integrarea Ntopng"
 
 msgid "(none)"
 msgstr "(nimic)"
@@ -2136,11 +2151,12 @@ msgid ""
 "to Checkmk's central telemetry collector, so we can understand how the "
 "assistant is used and improve it.<br><br>We collect: which AI provider and "
 "model the assistant uses, which of its actions and tools are used, how long "
-"they take and whether they fail, the tokens used per question, and the "
-"Checkmk version and edition.<br><br>We do not collect: your site name, host "
-"names, the assistant instructions, or the content of your prompts and the "
-"assistant's answers.<br><br>For the full list of fields, see "
-"LINK_PLACEHOLDER."
+"they take and whether they fail, the tokens used per question, the Checkmk "
+"version and edition, pseudonymous IDs of your site and its users, and your "
+"site's ID from product usage analytics, if it has one.<br><br>We do not "
+"collect: your site name, host names, the assistant instructions, or the "
+"content of your prompts and the assistant's answers.<br><br>For the full "
+"list of fields, see LINK_PLACEHOLDER."
 msgstr ""
 
 #, fuzzy
@@ -2247,6 +2263,12 @@ msgid ""
 msgstr ""
 "<b>Nota</b>: Dacă migrați la conectorul <i>htpasswd</i>, utilizatorii vor "
 "trebui să își schimbe parola la următoarea autentificare."
+
+#, fuzzy
+msgid ""
+"<b>Note</b>: The password will be written in plain text to the configuration "
+"deployed to the target hosts."
+msgstr "Această parolă va fi salvată în text simplu pe gazdele configurate."
 
 msgid ""
 "<b>Single account:</b> monitor the account these credentials belong to. Its "
@@ -3407,6 +3429,11 @@ msgstr ""
 "în timp ce nu se execută o restaurare."
 
 msgid ""
+"A restore keeps the current data stored in the data backend, as backups do "
+"not contain it."
+msgstr ""
+
+msgid ""
 "A role in the management account that may call "
 "<tt>organizations:ListAccounts</tt>. The credentials assume it only to list "
 "the accounts. The role in each account is still assumed directly from the "
@@ -3811,15 +3838,6 @@ msgstr "Starea gazdei"
 
 msgid "API token"
 msgstr "Token API"
-
-msgid ""
-"API v4 requires Prism Central 7.3 or later managing clusters running AOS 7.3 "
-"or later. Assign this rule to the Prism Central host."
-msgstr ""
-
-#, fuzzy
-msgid "API version"
-msgstr "Versiunea LDAP"
 
 #, fuzzy
 msgid "API/PAT token"
@@ -6048,6 +6066,10 @@ msgid ""
 msgstr ""
 "Adăugați textul evenimentelor la datele transmise către Consola de "
 "evenimente. Caracterele Newline sunt înlocuite cu '~'."
+
+#, fuzzy
+msgid "Add the instance ID to the host name"
+msgstr "Adăugați aceste grupuri de contacte la gazdă"
 
 msgid ""
 "Add the tags you want to use to filter the resources. Only resources with "
@@ -11477,7 +11499,7 @@ msgid "Background"
 msgstr "Locuri de muncă de fond"
 
 #, fuzzy
-msgid "Background colour"
+msgid "Background color"
 msgstr "Locuri de muncă de fond"
 
 msgid "Background image must not exceed 10 MB."
@@ -13682,6 +13704,10 @@ msgid "CPU utilization (Windows)"
 msgstr "Utilizare CPU"
 
 #, fuzzy
+msgid "CPU utilization (Windows): Top 10"
+msgstr "Utilizare CPU"
+
+#, fuzzy
 msgid ""
 "CPU utilization (_EXPRESSION:{\"metric\":\"util_numcpu_as_max\",\"scalar\":"
 "\"max\"} CPU threads)"
@@ -13799,6 +13825,10 @@ msgstr "Utilizarea CPU a dispozitivelor cu module"
 
 msgid "CPU utilization on Linux/Unix"
 msgstr "Utilizare CPU pe Linux/UNIX"
+
+#, fuzzy
+msgid "CPU utilization: Top 10"
+msgstr "Utilizare CPU"
 
 msgid "CPU utilization: cluster"
 msgstr "Utilizare CPU: Cluster"
@@ -14622,6 +14652,10 @@ msgstr "Denumirea alternativă a subiectului certificatului"
 #, fuzzy
 msgid "Certificate in PEM format"
 msgstr "Lanțul de certificate"
+
+#, fuzzy
+msgid "Certificate is missing from verification response"
+msgstr "Certificate pentru verificarea HTTPS"
 
 msgid "Certificate is not signed by trusted authority"
 msgstr "Certificatul nu este semnat de o autoritate de încredere"
@@ -15592,9 +15626,6 @@ msgstr "Serverele Checkmk"
 msgid "Checkmk service provider metadata"
 msgstr "Metadatele furnizorului de servicii Checkmk (generate automat)"
 
-msgid "Checkmk sidebar"
-msgstr "Bara laterală Checkmk"
-
 #, fuzzy
 msgid ""
 "Checkmk signs your SAML 2.0 requests to your identity provider. You can use "
@@ -15948,16 +15979,6 @@ msgstr ""
 "conținutul pachetului, de exemplu, numele serviciilor. În special, nu "
 "susține instalarea mai multor agenți pe o singură mașină."
 
-#, fuzzy
-msgid ""
-"Choose a name here. If you choose <tt>foo</tt> then section header and thus "
-"the name of the required check plug-in will be "
-"&lt;&lt;&lt;winperf_foo&gt;&gt;&gt;."
-msgstr ""
-"Alegeți un nume aici. Dacă alegeți <tt>foo</tt>, atunci antetul secțiunii "
-"și, prin urmare, numele pluginului de verificare necesar va fi "
-"&lt;&lt;&lt;winperf_foo&gt;&gt;&gt;."
-
 msgid "Choose all"
 msgstr "Alegeți toate"
 
@@ -16197,6 +16218,14 @@ msgid ""
 "update. Setting 'Remove all files and subdirectories' will break automatic "
 "agent updates and TLS encrypted agent communication, since the removed files "
 "include the agent updater and Agent Controller registrations."
+msgstr ""
+
+msgid ""
+"Choose whether the classic or the new monitoring views introduced in Checkmk "
+"3.0 are used by default on this site. For views that are already available "
+"in a new version, the setting determines which variant is opened from the "
+"Monitor menu, the Views snap-in, the tactical overview, the host breadcrumb "
+"and the global search."
 msgstr ""
 
 msgid ""
@@ -16487,6 +16516,10 @@ msgstr "Clasică"
 
 msgid "Classic load balancing (ELB)"
 msgstr "Echilibrarea încărcării clasice (ELB)"
+
+#, fuzzy
+msgid "Classic views"
+msgstr "Clasică"
 
 msgid "Classical"
 msgstr "Clasică"
@@ -17754,6 +17787,10 @@ msgid ""
 msgstr ""
 
 #, fuzzy
+msgid "Configure explicitly"
+msgstr "Configurarea agenților"
+
+#, fuzzy
 msgid "Configure fallback email address"
 msgstr "Adresa de e-mail de rezervă a raportului de accident"
 
@@ -18193,9 +18230,6 @@ msgstr ""
 msgid "Configures support and diagnostics properties"
 msgstr "Eroare de configurare"
 
-msgid "Configures temporary auto-generated flags tied to features"
-msgstr ""
-
 #, fuzzy
 msgid "Configures the AI assistant and MCP server integration"
 msgstr "Configurație"
@@ -18611,6 +18645,13 @@ msgstr ""
 msgid "Connectors"
 msgstr "Conexiuni"
 
+msgid ""
+"Connects to the receiver over TLS. The receiver host name or IP address must "
+"be one of the subject alternative names of the certificate of the receiver. "
+"For the receiver of a site, see the global setting <i>Site certificate "
+"subject alternative names</i>."
+msgstr ""
+
 msgid "Consecutive reachability failures (up to 8)"
 msgstr ""
 
@@ -18893,6 +18934,10 @@ msgstr "Informații de context"
 #, fuzzy
 msgid "Context-menu template"
 msgstr "Acesta este un șablon de față"
+
+#, fuzzy
+msgid "Contextual drilldown"
+msgstr "Informații de context"
 
 msgid "Contextual help icon"
 msgstr ""
@@ -19581,14 +19626,19 @@ msgid "Counter levels"
 msgstr "Niveluri de contorizare"
 
 #, fuzzy
+msgid "Counter object handling"
+msgstr "Containere de noduri Kubernetes"
+
+#, fuzzy
+msgid "Counter object name or number"
+msgstr "Denumirea sau numărul obiectului de contorizare"
+
+#, fuzzy
 msgid ""
 "Counter rates of DNS parameters for Citrix NetScaler load balancer appliances"
 msgstr ""
 "Ratele de contorizare a parametrilor DNS pentru dispozitivele Citrix "
 "Netscaler Loadbalancer Appliances"
-
-msgid "Counter-object name or number"
-msgstr "Denumirea sau numărul obiectului de contorizare"
 
 msgid "Counters"
 msgstr "Contoare"
@@ -21373,6 +21423,10 @@ msgid "Data Guard CRITICAL"
 msgstr ""
 
 #, fuzzy
+msgid "Data Guard apply lag: Top 10"
+msgstr "Baza de date aplică decalajul"
+
+#, fuzzy
 msgid "Data Guard statistics"
 msgstr "Statistici Dataguard"
 
@@ -21391,6 +21445,14 @@ msgstr "Baza de date"
 #, fuzzy
 msgid "Data backend configuration"
 msgstr "Conexiuni Varnish Backend"
+
+#, fuzzy
+msgid "Data backend cross-site reads"
+msgstr "Conexiuni Varnish Backend"
+
+#, fuzzy
+msgid "Data backend database users"
+msgstr "Utilizatorul bazei de date"
 
 #. weblate-flags: read-only, domain-specific
 #, fuzzy
@@ -21933,6 +21995,10 @@ msgstr "Liste albe/negre dedicate pentru servicii noi și dispărute"
 msgid "Deduplication rate"
 msgstr "Rata de deduplicare"
 
+#, fuzzy
+msgid "Deduplication ratio"
+msgstr "Rata de deduplicare"
+
 msgid "Default"
 msgstr "Implicit"
 
@@ -22031,6 +22097,10 @@ msgstr "Stil de linie implicit"
 
 msgid "Default metric color"
 msgstr "Culoarea metrică implicită"
+
+#, fuzzy
+msgid "Default monitoring views"
+msgstr "Miezuri de monitorizare OMD"
 
 msgid "Default parameters"
 msgstr "Parametrii impliciți"
@@ -23943,6 +24013,10 @@ msgstr "Dezactivarea notificărilor de serviciu"
 msgid "Disable the login timeout"
 msgstr "Dezactivați expirarea timpului de conectare"
 
+#, fuzzy
+msgid "Disable this counter object"
+msgstr "Dezactivați acest test"
+
 msgid "Disable this package"
 msgstr "Dezactivați acest pachet"
 
@@ -24007,10 +24081,6 @@ msgid "Disabled extension package %(name)s %(version)s"
 msgstr "Pachet de extensie dezactivat %(name)s %(version)s"
 
 msgid "Disabled or enabled sections (SNMP)"
-msgstr "Secțiuni dezactivate sau activate (SNMP)"
-
-#, fuzzy
-msgid "Disabled or enabled sections (Telemetry)"
 msgstr "Secțiuni dezactivate sau activate (SNMP)"
 
 msgid "Disabled paths"
@@ -24349,6 +24419,10 @@ msgid "Disk usage: Information similar to 'docker system df' output"
 msgstr "Informații similare cu 'docker system df' ieșire"
 
 msgid "Disk utilization"
+msgstr "Utilizarea discului"
+
+#, fuzzy
+msgid "Disk utilization: Top 10"
 msgstr "Utilizarea discului"
 
 msgid "Disk write"
@@ -25849,7 +25923,8 @@ msgid ""
 "host.<br><br><b>IP - Region - Instance ID:</b><br>The name consists of "
 "\"{Private IPv4 address}-{Region}-{Instance ID}\". This uniquely identifies "
 "the EC2 instance. It is not possible to ping this host name.<br><br><b>AWS "
-"tag:</b><br>The name is the value of the AWS tag with the key that you enter."
+"tag:</b><br>The name is the value of the AWS tag with the key that you "
+"enter. By default, <tt>_</tt> and the instance ID are added."
 msgstr ""
 "Fiecare instanță EC2 creează o gazdă piggyback.<br><b>Notă:</b> Nu orice "
 "nume de gazdă este pingabil și schimbarea numelui piggyback va reseta gazda "
@@ -26483,6 +26558,10 @@ msgstr "Regulă editată în setul de reguli \"%s\" în folderul \"%s\""
 #, python-format
 msgid "Edited the %(name)s '%(ident)s'"
 msgstr "A fost editat %(name)s \"%(ident)s"
+
+#, fuzzy, python-format
+msgid "Edited the connection '%(name)s'"
+msgstr "A fost adăugată conexiunea '%s'"
 
 #, fuzzy, python-format
 msgid "Edited user profile for user %(user_id)s"
@@ -27170,6 +27249,10 @@ msgstr "Activarea/dezactivarea verificărilor pasive pentru servicii"
 #, fuzzy
 msgid "Enable/disable processing of metrics for services"
 msgstr "Activați/dezactivați procesarea datelor de performanță pentru servicii"
+
+#, fuzzy
+msgid "Enable/disable sections (Telemetry)"
+msgstr "Secțiuni dezactivate sau activate (SNMP)"
 
 msgid "Enabled"
 msgstr "Activat"
@@ -28796,12 +28879,13 @@ msgid "Expected virtual switch name"
 msgstr "Starea așteptată a steagului"
 
 #, fuzzy
-msgid "Experimental flags"
+msgid "Experimental features"
 msgstr "Caracteristica Enterprise"
 
-#, fuzzy
-msgid "Experimental flags (for testing only)"
-msgstr "Caracteristici experimentale"
+msgid ""
+"Experimental features may change or be removed without notice. Changing one "
+"restarts the whole site during activate changes."
+msgstr ""
 
 #, fuzzy
 msgid "Expiration date"
@@ -30275,6 +30359,10 @@ msgstr "Găsiți pe această pagină ..."
 msgid "Find relations between hosts"
 msgstr "Fracțiune"
 
+msgid ""
+"Find relations between hosts, such as management boards, and confirm them"
+msgstr ""
+
 msgid "Fine-tune Windows event log monitoring"
 msgstr "Finetune Windows Eventlog monitorizare"
 
@@ -30462,8 +30550,8 @@ msgid "Float field cannot be empty"
 msgstr "Cheia secretă"
 
 #, fuzzy
-msgid "Flow map"
-msgstr "Fluxuri"
+msgid "Flow map (experimental)"
+msgstr "Configurația stilului selectat"
 
 msgid "Flow-controlled connections"
 msgstr "Conexiuni cu debit controlat"
@@ -30534,6 +30622,10 @@ msgstr "Selecție de dosare"
 
 msgid "Folder tree"
 msgstr "Arbore de dosare"
+
+#, fuzzy
+msgid "Folder tree (experimental)"
+msgstr "Configurația stilului selectat"
 
 #, python-format
 msgid "Folder: %(folder)s"
@@ -33748,6 +33840,9 @@ msgstr "Ascundeți numele dosarelor interne în Configurare"
 msgid "Hide names of configuration variables"
 msgstr "Ascundeți numele variabilelor de configurare"
 
+msgid "Hide on every object with a state"
+msgstr ""
+
 #, fuzzy
 msgid "Hide other recipients: Send individual notifications to each recipient"
 msgstr "Trimiteți notificări separate fiecărui destinatar"
@@ -33800,14 +33895,6 @@ msgstr "Filigran înalt"
 
 msgid "High: push notification alerts bypass quiet hours"
 msgstr "Mare: Alertele de notificare push ocolesc orele de liniște"
-
-#, fuzzy
-msgid "Highest Data Guard apply lag"
-msgstr "Baza de date aplică decalajul"
-
-#, fuzzy
-msgid "Highest process usage"
-msgstr "Utilizarea procesului Apache"
 
 msgid "Historic Event Console event"
 msgstr "Eveniment istoric Eveniment de consolă"
@@ -39907,6 +39994,10 @@ msgstr "Intrare"
 msgid "Input bandwidth"
 msgstr "Lățimea de bandă de intrare"
 
+#, fuzzy
+msgid "Input bandwidth: Top 10"
+msgstr "Lățimea de bandă de intrare"
+
 msgid "Input broadcast packets"
 msgstr "Pachete de difuzare de intrare"
 
@@ -40281,6 +40372,20 @@ msgstr "Id de interfață"
 # georgem ##############
 msgid "Interface groups"
 msgstr "Grupuri de interfețe"
+
+#, fuzzy
+msgid "Interface input bandwidth: Top 10"
+msgstr "Lățimea de bandă de intrare"
+
+msgid "Interface input errors: Top 10"
+msgstr ""
+
+#, fuzzy
+msgid "Interface output bandwidth: Top 10"
+msgstr "Lățimea de bandă de intrare"
+
+msgid "Interface output errors: Top 10"
+msgstr ""
 
 msgid "Interface settings"
 msgstr "Setări de interfață"
@@ -40854,6 +40959,10 @@ msgstr ""
 #, python-format
 msgid "Invalid rule <tt>%(rule_config)s</tt>"
 msgstr "Regulă invalidă <tt>%(rule_config)s</tt>"
+
+#, fuzzy
+msgid "Invalid secret"
+msgstr "Raport invalid"
 
 #, fuzzy
 msgid "Invalid selection"
@@ -42232,8 +42341,16 @@ msgid "Label sources"
 msgstr "Surse"
 
 #, fuzzy
+msgid "Label template"
+msgstr "Text de ajutor"
+
+#, fuzzy
 msgid "Label value"
 msgstr "Valoarea etichetei"
+
+#, fuzzy
+msgid "Label visibility"
+msgstr "Vizibilitatea graficului"
 
 #, fuzzy
 msgid "Labelling options"
@@ -42742,7 +42859,8 @@ msgstr ""
 msgid ""
 "Leave unchecked to inherit the global Hover template (Settings → Object "
 "defaults). When enabled, overrides the global default for this map only. "
-"Placeholders: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}. "
+"Placeholders: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}, and "
+"{{labels}} or {{label:KEY}} for the host and service labels from Checkmk. "
 "Example: '{{name}}: {{state}}' renders as 'db-prod-01: CRIT'."
 msgstr ""
 
@@ -43955,10 +44073,6 @@ msgid ""
 msgstr ""
 
 msgid "Link to dashboard"
-msgstr "Legătura cu tabloul de bord"
-
-#, fuzzy
-msgid "Link to dashboard or view"
 msgstr "Legătura cu tabloul de bord"
 
 msgid "Link to view"
@@ -47357,6 +47471,10 @@ msgstr "Setări de timp McAfee Anti-Virus"
 msgid "McAfee email gateway bridge"
 msgstr "Podul gateway-ului de e-mail McAfee"
 
+#, fuzzy
+msgid "Mean"
+msgstr "Media %s"
+
 #, fuzzy, python-format
 msgid "Mean %(title)s"
 msgstr "%(title)s"
@@ -47393,6 +47511,10 @@ msgstr "Erori de integritate a mediilor și a datelor"
 
 msgid "Media connectivity check failure"
 msgstr "Eșecul verificării conectivității media"
+
+#, fuzzy
+msgid "Median"
+msgstr "Median %s"
 
 #, fuzzy, python-format
 msgid "Median %(title)s"
@@ -49093,6 +49215,23 @@ msgid ""
 "Monitoring via an IAM role is recommended, however it requires the "
 "monitoring site to be located on an AWS EC2 instance with the according "
 "permissions to the accounts to be monitored."
+msgstr ""
+
+msgid ""
+"Monitors Nutanix through the Prism Central v4 APIs. API v4 requires Prism "
+"Central 7.3 or later managing clusters running AOS 7.3 or later. Assign this "
+"rule to the Prism Central host. Prism Element is not supported: for Prism "
+"Element, or for older versions, use the rule \"Nutanix Prism (v1/v2 API)\". "
+"Do not assign both Nutanix Prism rules to the same host."
+msgstr ""
+
+msgid ""
+"Monitors Nutanix through the legacy Prism v1/v2 APIs. Assign this rule to a "
+"Prism Element or a Prism Central host. Nutanix is deprecating these APIs: "
+"for Prism Central 7.3 or later managing clusters running AOS 7.3 or later, "
+"use the rule \"Nutanix Prism (v4 API)\" instead. Note: Simultaneous "
+"monitoring of both Nutanix Prism Element and Nutanix Prism Central is not "
+"supported. Doing so may cause conflicting piggyback data."
 msgstr ""
 
 msgid "Month"
@@ -50945,6 +51084,10 @@ msgid "No empty folders for %(delete_id)s available to delete."
 msgstr ""
 
 #, fuzzy
+msgid "No encryption (send plaintext)"
+msgstr "Descrierea și indexul senzorilor"
+
+#, fuzzy
 msgid "No endpoint"
 msgstr "Punct final"
 
@@ -51863,12 +52006,6 @@ msgid ""
 msgstr ""
 "Notă: Dacă ați stabilit o limită în raport, limita stabilită aici o va "
 "înlocui pe cea stabilită în raport."
-
-msgid ""
-"Note: Simultaneous monitoring of both Nutanix Prism Element and Nutanix "
-"Prism Central is not supported. Doing so may cause conflicting piggyback "
-"data."
-msgstr ""
 
 msgid ""
 "Note: The 'IP address' option under 'Specify Proxmox VE host via...' is not "
@@ -53071,6 +53208,14 @@ msgstr "Utilizarea memoriei pentru gazda Nutanix"
 msgid "Nutanix Prism"
 msgstr "Nutanix Prism"
 
+#, fuzzy
+msgid "Nutanix Prism (v1/v2 API)"
+msgstr "Nutanix Prism"
+
+#, fuzzy
+msgid "Nutanix Prism (v4 API)"
+msgstr "Nutanix Prism"
+
 msgid "Nutanix Prism Alerts"
 msgstr "Alerte Nutanix Prism"
 
@@ -53303,6 +53448,14 @@ msgid "OTLP endpoint"
 msgstr "Punct final"
 
 #, fuzzy
+msgid "OTLP receiver host name or IP address"
+msgstr "Numele de gazdă sau adresa IP interogată"
+
+#, fuzzy
+msgid "OTLP receiver port"
+msgstr "Port receptor agent"
+
+#, fuzzy
 msgid "OTel Collector memory usage"
 msgstr "Utilizarea memoriei Netscaler"
 
@@ -53399,10 +53552,6 @@ msgstr ""
 
 msgid "Older events"
 msgstr "Evenimente mai vechi"
-
-#, fuzzy
-msgid "Oldest RMAN backups"
-msgstr "Copii de rezervă Oracle RMAN"
 
 msgid "Oldest age"
 msgstr "Cea mai veche vârstă"
@@ -55646,6 +55795,10 @@ msgstr "Agregarea ieșirii"
 msgid "Output bandwidth"
 msgstr "Lățimea de bandă de ieșire"
 
+#, fuzzy
+msgid "Output bandwidth: Top 10"
+msgstr "Lățimea de bandă de ieșire"
+
 msgid "Output broadcast packets"
 msgstr "Pachete de difuzare de ieșire"
 
@@ -55895,6 +56048,12 @@ msgstr "PDisk EID:Slot-Device"
 #, fuzzy
 msgid "PEM file content"
 msgstr "Numărul de fișiere la"
+
+msgid ""
+"PEM-encoded certificate of the CA that signed the certificate of the "
+"receiver. For the receiver of a site, this is the CA of the site (<tt>~/etc/"
+"ssl/ca.pem</tt>). Without it, the publicly trusted CAs are used."
+msgstr ""
 
 msgid ""
 "PEM-encoded root certificate used for validating server certificates when "
@@ -57060,7 +57219,8 @@ msgstr "Pe subiect"
 
 msgid ""
 "Per-map overrides for the global hover / context-menu fallback. "
-"Placeholders: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}."
+"Placeholders: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}, and "
+"{{labels}} or {{label:KEY}} for the host and service labels from Checkmk."
 msgstr ""
 
 msgid "Per-map overrides of the global object defaults."
@@ -58211,6 +58371,10 @@ msgstr ""
 msgid "Please provide a '.xml' file"
 msgstr "Vă rugăm să furnizați un fișier '.xml'."
 
+#, fuzzy
+msgid "Please provide a PEM-encoded certificate"
+msgstr "Vă rugăm să furnizați un serviciu."
+
 msgid "Please provide a host name to test with."
 msgstr "Vă rugăm să furnizați un nume de gazdă cu care să testați."
 
@@ -58271,6 +58435,14 @@ msgid ""
 msgstr ""
 "Vă rugăm să eliminați rubrica \"Toate site-urile\" din site-urile selectate, "
 "dacă doriți să selectați unul sau mai multe site-uri."
+
+#, fuzzy
+msgid "Please remove the private key."
+msgstr "Vă rugăm să introduceți un nume de fișier."
+
+#, fuzzy
+msgid "Please select"
+msgstr "(vă rugăm să selectați)"
 
 msgid "Please select a file."
 msgstr "Vă rugăm să selectați un fișier."
@@ -59439,6 +59611,10 @@ msgstr "Timp de execuție a procesului"
 msgid "Process status matching"
 msgstr "Potrivirea stării procesului"
 
+#, fuzzy
+msgid "Process usage: Top 10"
+msgstr "Procesează cel mult"
+
 msgid "Processed bytes"
 msgstr "Byte procesate"
 
@@ -59481,6 +59657,10 @@ msgstr "Modul de implementare a procesorului"
 #, fuzzy
 msgid "Processor max. capacity"
 msgstr "Procesor Max. Capacitate"
+
+#, fuzzy
+msgid "Produce winperf section"
+msgstr "dezactivați această secțiune"
 
 msgid "Product"
 msgstr "Produs"
@@ -59793,10 +59973,6 @@ msgstr "URL-ul Proxy"
 
 msgid "Proxy URL"
 msgstr "URL-ul Proxy"
-
-#, fuzzy
-msgid "Proxy for credential_process"
-msgstr "Configurarea agenților"
 
 msgid "Proxy host"
 msgstr "Gazdă proxy"
@@ -60361,6 +60537,10 @@ msgstr ""
 
 msgid "REWRITE"
 msgstr "REWRITE"
+
+#, fuzzy
+msgid "RMAN backup age: Top 10"
+msgstr "Copii de rezervă RMAN"
 
 #, fuzzy
 msgid "RMAN backups"
@@ -64622,6 +64802,9 @@ msgstr "Verificarea interfeței SNMP cu contoare de 32 de biți (v1)"
 msgid "SNMP interface check with 64-bit counters (using v2c)"
 msgstr "Verificarea interfeței SNMP cu contoare de 64 de biți (utilizând v2c)"
 
+msgid "SNMP polling time: Top 10"
+msgstr ""
+
 msgid "SNMP rules"
 msgstr "Reguli SNMP"
 
@@ -66194,6 +66377,10 @@ msgstr ""
 
 msgid "Send service metrics to Graphite"
 msgstr "Trimiteți parametrii serviciului către Graphite"
+
+#, fuzzy
+msgid "Send test results to the data backend"
+msgstr "Configurația stilului selectat"
 
 msgid "Send that many pings in one bulk:"
 msgstr "Trimiteți atât de multe PING-uri într-un singur pachet:"
@@ -68301,6 +68488,10 @@ msgid "Show object type"
 msgstr "Arată tipul de obiect"
 
 #, fuzzy
+msgid "Show on every object with a state"
+msgstr "Afișați numai obiectele cu întreruperi"
+
+#, fuzzy
 msgid "Show only aggregation differences"
 msgstr "Afișați numai această agregare"
 
@@ -68497,7 +68688,12 @@ msgstr "Afișați / Ascundeți parola"
 msgid "Shown"
 msgstr "Arată"
 
-msgid "Shown on hover when a map has no template of its own."
+msgid ""
+"Shown on hover when a map has no template of its own. Placeholders: "
+"{{name}}, {{state}}, {{output}}, {{host}}, {{service}}, and {{labels}} or "
+"{{label:KEY}} for the host and service labels from Checkmk. Such a label "
+"placeholder in any of these global templates makes every map fetch the "
+"labels of its objects with each state update, which slows down large maps."
 msgstr ""
 
 msgid ""
@@ -68525,6 +68721,18 @@ msgstr ""
 
 msgid "Shows number of alerts grouped for each service."
 msgstr "Afișează numărul de alerte grupate pentru fiecare serviciu."
+
+msgid ""
+"Shows or hides the label of every object on this map that shows a state; "
+"decorations keep their own setting. If not set, the global setting applies, "
+"and without one each object decides."
+msgstr ""
+
+msgid ""
+"Shows or hides the label of every object that shows a state, on maps that "
+"set no visibility of their own; decorations keep their own setting. If not "
+"set, each object decides."
+msgstr ""
 
 #, fuzzy
 msgid ""
@@ -69442,7 +69650,7 @@ msgid "Solaris: TGZ (.tar.gz)"
 msgstr "Solaris: TGZ (.tar.gz)"
 
 #, fuzzy
-msgid "Solid colour"
+msgid "Solid color"
 msgstr "Coloană alăturată"
 
 msgid ""
@@ -70583,6 +70791,13 @@ msgstr ""
 msgid "Specify the protocol used to connect to the management board."
 msgstr ""
 "Specificați protocolul utilizat pentru conectarea la placa de administrare."
+
+msgid ""
+"Specify the section name under which this counter object is reported. For "
+"example, <tt>foo</tt> produces the section header "
+"<tt>&lt;&lt;&lt;winperf_foo&gt;&gt;&gt;</tt>. The corresponding check plug-"
+"in <tt>winperf_foo</tt> must be available on the Checkmk server."
+msgstr ""
 
 msgid "Specify the site that should monitor this host."
 msgstr "Specificați site-ul care trebuie să monitorizeze această gazdă."
@@ -73580,6 +73795,10 @@ msgstr "Dimensiunea spațiului de masă"
 msgid "Tablespace sizes"
 msgstr "Dimensiuni ale spațiului tabelar"
 
+#, fuzzy
+msgid "Tablespace usage: Top 10"
+msgstr "Spațiul de mese utilizat"
+
 msgid "Tablespace used"
 msgstr "Spațiul de mese utilizat"
 
@@ -73642,6 +73861,16 @@ msgstr "Utilizarea etichetelor"
 
 msgid "Tag value"
 msgstr "Valoarea etichetei"
+
+msgid ""
+"Tag values do not have to be unique. If two or more EC2 instances in the "
+"same region and account get the same host name, none of them is monitored, "
+"and the service <i>AWS agent info</i> reports it as CRIT. Instances in "
+"different regions or accounts with the same host name share one host. With "
+"this option, each host name ends with <tt>_</tt> and the instance ID, for "
+"example <tt>web01_i-0abc12345def67890</tt>. Then each EC2 instance gets its "
+"own host name."
+msgstr ""
 
 #, python-format
 msgid "Tag: %(title)s"
@@ -73959,6 +74188,10 @@ msgstr "Unitatea de temperatură"
 
 msgid "Temperature, humidity, electrical parameters, etc."
 msgstr "Temperatura, umiditatea, parametrii electrici etc."
+
+#, fuzzy
+msgid "Temperature: Top 10"
+msgstr "Culoarul de temperatură %d"
 
 #, fuzzy
 msgid "Temperatures CRITICAL"
@@ -74941,6 +75174,9 @@ msgid ""
 "The OMD site configuration ('omd config show') and the files below etc/omd"
 msgstr ""
 
+msgid "The OTLP protocol of the receiver endpoint."
+msgstr ""
+
 #, python-format
 msgid ""
 "The OpenTelemetry Collector of site %(site)s keeps running, but the metrics "
@@ -75022,6 +75258,12 @@ msgstr "Rule_id %s nu există."
 msgid ""
 "The Robotmk environment manifest (YML) specifies one or more commands to be "
 "executed after the environment has been created."
+msgstr ""
+
+msgid ""
+"The Robotmk scheduler sends the results of every test run as OpenTelemetry "
+"traces and logs to the OpenTelemetry receiver of a site, which stores them "
+"in the data backend."
 msgstr ""
 
 msgid ""
@@ -75265,7 +75507,7 @@ msgstr ""
 "Acțiunea acestui eveniment este încă amânată în speranța unui eveniment de "
 "anulare."
 
-msgid "The active and the staged experimental flags"
+msgid "The active and the staged feature flags"
 msgstr ""
 
 #, python-format
@@ -75323,6 +75565,15 @@ msgid ""
 "to a site: it must be trusted by the controller's connection with the site "
 "you select here. Hosts that have no connection with this site are not "
 "affected, which lets you list the CAs of all your sites in a single rule."
+msgstr ""
+
+msgid ""
+"The agent excludes the specified performance counter object from data "
+"collection and does not send its corresponding agent section.<br><br>Use "
+"this option to disable one of the performance counter objects collected by "
+"default: <tt>234</tt> (phydisk), <tt>510</tt> (if), or <tt>238</tt> "
+"(processor).<br><br>Specify the counter object name or number exactly as it "
+"appears in the agent configuration. Otherwise, the entry will have no effect."
 msgstr ""
 
 #, fuzzy
@@ -76361,6 +76612,14 @@ msgid ""
 "The data backend certificate authority {path} holds no certificate. Create "
 "it as the site user with 'cmk-cert init data-backend-ca' and 'cmk-cert init "
 "data-backend'."
+msgstr ""
+
+#. weblate-flags: read-only, domain-specific
+#, python-brace-format
+msgid ""
+"The data backend client certificate {path} of this site is missing, so it "
+"cannot connect to the data backend of other sites. Create it as the site "
+"user with 'cmk-cert init data-backend'."
 msgstr ""
 
 #. weblate-flags: read-only, domain-specific
@@ -77486,9 +77745,8 @@ msgid ""
 "the tag value <tt>web server/01</tt> gives the host name <tt>web_server_01</"
 "tt>, and <tt>Müller</tt> gives <tt>M_ller</tt>.<br><br>An EC2 instance gets "
 "no host if it does not have the tag, or if the tag value is empty, longer "
-"than 240 characters or starts with <tt>-</tt> or <tt>.</tt>.<br><br><b>Note:"
-"</b> Tag values do not have to be unique. If two EC2 instances get the same "
-"host name, only one of them is monitored."
+"than 240 characters (220 characters with the instance ID) or starts with "
+"<tt>-</tt> or <tt>.</tt>."
 msgstr ""
 
 msgid ""
@@ -77503,6 +77761,18 @@ msgid ""
 msgstr ""
 "Cheia cu amprenta %(key_digest)s care este necesară pentru a decripta copia "
 "de rezervă este eronată."
+
+msgid ""
+"The kinds of services this rule keeps switched on, even if a rule below this "
+"one disables them. A rule above this one that lists the same kind decides "
+"instead of this one. A kind that no rule lists is enabled anyway."
+msgstr ""
+
+msgid ""
+"The kinds of services this rule switches off: their data is no longer "
+"fetched, and their services vanish at the next service discovery. A rule "
+"above this one that lists the same kind decides instead of this one."
+msgstr ""
 
 #, python-format
 msgid "The label '%(label_name)s' does not exist but is required."
@@ -77519,6 +77789,16 @@ msgid ""
 msgstr ""
 "ID-ul etichetei %(label_id)r este de tip %(type)s, dar ar trebui să fie "
 "%(expected_type)s."
+
+msgid ""
+"The label of every object without a label text of its own, on maps that set "
+"no template of their own. Same placeholders as the hover template."
+msgstr ""
+
+msgid ""
+"The label of every object without a label text of its own. Unchecked, the "
+"global template applies. Same placeholders as the hover template."
+msgstr ""
 
 #, python-format
 msgid ""
@@ -79112,6 +79392,12 @@ msgid ""
 "result is truncated. Please narrow down the query."
 msgstr ""
 
+#, python-format
+msgid ""
+"The query for '%(metric)s' returned no data from the sites %(sites)s. They "
+"may hold no matching data or be unreachable."
+msgstr ""
+
 msgid "The query returned no data."
 msgstr "Interogarea nu a returnat date."
 
@@ -79498,8 +79784,9 @@ msgstr ""
 msgid "The rule conditions do not match."
 msgstr "Condițiile regulii nu se potrivesc."
 
-msgid "The rule data must contain the rule properties with a rule ID."
-msgstr ""
+#, fuzzy
+msgid "The rule data must contain the rule properties."
+msgstr "Editați regulile din acest pachet"
 
 msgid "The rule does not match"
 msgstr "Regula nu se potrivește"
@@ -79894,6 +80181,18 @@ msgid ""
 msgstr ""
 
 msgid "The services matching the filter context have no combined graphs."
+msgstr ""
+
+#, python-format
+msgid ""
+"The shape(s) %(shapes)s are in a format the image library does not take. "
+"Convert them to PNG and upload them there as %(names)s."
+msgstr ""
+
+#, python-format
+msgid ""
+"The shape(s) %(shapes)s are not part of the map file. Unless the image "
+"library has them already, upload them there under these names."
 msgstr ""
 
 msgid ""
@@ -80877,6 +81176,10 @@ msgstr "Se apelează cu următorii parametri:"
 msgid "There are no configured rules in this aggregation pack"
 msgstr "Nu există reguli configurate în acest pachet de agregare"
 
+#, fuzzy
+msgid "There are no custom graphs available yet."
+msgstr "Fișierul nu pare a fi un fișier cheie valid."
+
 msgid "There are no elements defined for this selection"
 msgstr "Nu există elemente definite pentru această selecție"
 
@@ -80885,6 +81188,14 @@ msgstr "Nu există încă elemente definite pentru această selecție."
 
 msgid "There are no elements for selection."
 msgstr "Nu există elemente de selecție."
+
+#, fuzzy
+msgid "There are no graph collections available yet."
+msgstr "Nu există încă perioade de timp definite."
+
+#, fuzzy
+msgid "There are no images available yet."
+msgstr "Nu există încă perioade de timp definite."
 
 #, fuzzy, python-format
 msgid ""
@@ -82521,12 +82832,6 @@ msgstr ""
 
 msgid "This is a top-level rule. Show rule tree"
 msgstr "Aceasta este o regulă de nivel superior. Afișați arborele de reguli"
-
-msgid ""
-"This is an experimental flag for testing only. It may change or be removed "
-"without notice and must not be relied on for permanent configuration. "
-"Changing it restarts the whole site during activate changes."
-msgstr ""
 
 msgid ""
 "This is identical to a normal agent deployment, but with a custom Agent "
@@ -84672,11 +84977,11 @@ msgstr ""
 msgid "This rule pack is provided via the MKP %(mkp)s."
 msgstr "Acest pachet de reguli este furnizat prin intermediul MKP %(mkp)s."
 
-#, python-brace-format
+#, python-format
 msgid ""
 "This rule provides a simple way to add files to Agent Bakery packages "
 "without the need to write a Bakery plug-in.<br><i>Custom files</i> are "
-"organized in folders under <tt>&lt;site_root&gt;/local/share/check_mk/agents/"
+"organized in folders under <tt>%(omd_root)s/local/share/check_mk/agents/"
 "custom</tt>.<br>To add a set of custom files to the agent, please create a "
 "subfolder there with a meaningful name of your choice.<br>Added folders will "
 "be shown in this rule for activation.<br><br>Since the agent installation "
@@ -84694,10 +84999,10 @@ msgid ""
 "(<tt>MK_VARDIR</tt> on the host)</li><li><tt>config</tt>: Configuration "
 "files (<tt>MK_CONFDIR</tt> on the host)</li><li><tt>lib/plugins</tt>: Agent "
 "plug-ins</li><li><tt>lib/local</tt>: Local checks</li></ul><b>Example</b>: "
-"Let's say you place the following files:<br><tt>{omd_root}/local/share/"
-"check_mk/agents/custom/myset/bin/some_executable</tt><br><tt>{omd_root}/"
+"Let's say you place the following files:<br><tt>%(omd_root)s/local/share/"
+"check_mk/agents/custom/myset/bin/some_executable</tt><br><tt>%(omd_root)s/"
 "local/share/check_mk/agents/custom/myset/lib/local/my_local_check</"
-"tt><br><tt>{omd_root}/local/share/check_mk/agents/custom/myset/some_file</"
+"tt><br><tt>%(omd_root)s/local/share/check_mk/agents/custom/myset/some_file</"
 "tt><br>and activate <i>myset</i> in this rule.<br>Then, the following files "
 "will be deployed to target hosts when not further configuring agent paths:"
 "<br><tt>/usr/bin/some_executable</tt><br><tt>/usr/lib/check_mk_agent/local/"
@@ -85981,6 +86286,15 @@ msgstr ""
 "Acest snapin afișează vizualizări arborescente ale gazdelor dvs. pe baza "
 "clasificărilor etichetelor acestora. Puteți configura ce etichete să "
 "utilizați în setările globale ale Multisite."
+
+#, fuzzy
+msgid ""
+"This special agent is deprecated and will be removed in Checkmk 3.1, see <a "
+"href=\"https://checkmk.com/werk/22251\" target=\"_blank\">Werk #22251</a>. "
+msgstr ""
+"În mod implicit, validarea certificatelor este dezactivată deoarece nu este "
+"relevantă pentru securitate în această etapă, a se vedea <a href=\"https://"
+"checkmk.com/werk/14715\" target=\"_blank\">werk #14715</a>."
 
 msgid ""
 "This state is used when a CA configured under <i>Expected trusted CAs of the "
@@ -87592,50 +87906,6 @@ msgstr "Tooltip"
 
 msgid "Top"
 msgstr "Top"
-
-#, fuzzy
-msgid "Top 10: CPU utilization"
-msgstr "Utilizare CPU Sophos"
-
-#, fuzzy
-msgid "Top 10: CPU utilization (Windows)"
-msgstr "Utilizare CPU"
-
-#, fuzzy
-msgid "Top 10: Disk utilization"
-msgstr "Sophos Utilizare disc"
-
-#, fuzzy
-msgid "Top 10: Hottest temperature sensors"
-msgstr "Alertă de temperatură"
-
-#, fuzzy
-msgid "Top 10: Input bandwidth"
-msgstr "Lățimea de bandă de intrare"
-
-#, fuzzy
-msgid "Top 10: Interface input bandwidth"
-msgstr "Lățimea de bandă de intrare"
-
-msgid "Top 10: Interface input errors"
-msgstr ""
-
-#, fuzzy
-msgid "Top 10: Interface output bandwidth"
-msgstr "Lățimea de bandă de intrare"
-
-msgid "Top 10: Interface output errors"
-msgstr ""
-
-msgid "Top 10: Lowest uptime (recent reboots)"
-msgstr ""
-
-#, fuzzy
-msgid "Top 10: Output bandwidth"
-msgstr "Lățimea de bandă de ieșire"
-
-msgid "Top 10: Slowest SNMP polling"
-msgstr ""
 
 msgid "Top Talkers"
 msgstr "Vorbitori de top"
@@ -90760,6 +91030,11 @@ msgstr ""
 msgid "Try out"
 msgstr "Testeaza"
 
+msgid ""
+"Try out features that are not finished yet. They may change or be removed in "
+"a future version."
+msgstr ""
+
 msgid "Try pattern match"
 msgstr "Încercați potrivirea modelului"
 
@@ -91552,6 +91827,10 @@ msgstr "Tipul de cluster așteptat."
 
 #, fuzzy, python-format
 msgid "Unexpected dictionary type: %(raw_value_type)s"
+msgstr "Tipul de cluster așteptat."
+
+#, fuzzy
+msgid "Unexpected license token type"
 msgstr "Tipul de cluster așteptat."
 
 #, fuzzy, python-format
@@ -93054,6 +93333,9 @@ msgstr "Partea superioară"
 msgid "Uptime"
 msgstr "Timp de funcționare"
 
+msgid "Uptime (recent reboots): Lowest 10"
+msgstr ""
+
 msgid "Uptime since last reboot"
 msgstr "Timp de funcționare de la ultima repornire"
 
@@ -93107,10 +93389,6 @@ msgid ""
 msgstr ""
 "Utilizați <tt>\\1</tt>, <tt>\\2</tt> etc. pentru a înlocui subgrupurile "
 "potrivite, <tt>\\0</tt> pentru a insera la numele original al gazdei"
-
-#, fuzzy
-msgid "Use API v4 (Prism Central only)"
-msgstr "Luați în considerare alertele numai pentru Prism Central"
 
 msgid "Use CN from LDAP distinguished name (DN) string"
 msgstr "Utilizarea CN din șirul de nume distincte (DN) LDAP"
@@ -93458,9 +93736,6 @@ msgstr "Folosiți mangling inversabil în stil C"
 msgid "Use least critical of your and device's levels"
 msgstr "Utilizați cel mai puțin critic al dvs. și al dispozitivului's niveluri"
 
-msgid "Use legacy API v1/v2 (Prism Element or Prism Central)"
-msgstr ""
-
 msgid ""
 "Use legacy batch file plug-in (wmic_if.bat) instead of PowerShell plug-in"
 msgstr ""
@@ -93583,6 +93858,10 @@ msgstr "Utilizați modulul de autentificare conectabil"
 
 msgid "Use port name as service name"
 msgstr "Utilizați numele portului ca nume de serviciu"
+
+#, fuzzy
+msgid "Use port where this site is listening"
+msgstr "Portul UDP pe care ascultă Microcore"
 
 #, fuzzy
 msgid ""
@@ -98062,8 +98341,9 @@ msgstr ""
 #. weblate-flags: read-only, domain-specific
 msgid ""
 "Whether remote sites may write into this data backend, and the address at "
-"which they reach it. Opening this binds the service beyond the loopback "
-"interface."
+"which they reach it. Opening this binds the native protocol SSL/TLS port and "
+"the HTTP SSL/TLS port beyond the loopback interface, as remote sites use "
+"both."
 msgstr ""
 
 #. weblate-flags: read-only, domain-specific
@@ -98071,8 +98351,9 @@ msgid ""
 "Whether the central site may read the data this remote site keeps in its own "
 "data backend, the address the central site connects from and the address it "
 "reaches this data backend at. The central site authenticates with its data "
-"backend certificate. Opening this binds the service beyond the loopback "
-"interface."
+"backend certificate. Opening this binds only the native protocol SSL/TLS "
+"port beyond the loopback interface, as the central site reads through it "
+"alone."
 msgstr ""
 
 msgid ""
@@ -98786,12 +99067,15 @@ msgstr ""
 "permisiune acordă acces complet la toate condițiile predefinite."
 
 msgid ""
-"Without this, only the calls of the agent itself go through the proxy. With "
-"this, the agent also sets <tt>HTTPS_PROXY</tt> for a <tt>credential_process</"
-"tt> of the AWS config profile. Whether the command uses it is up to the "
-"command: <tt>aws_signing_helper</tt> of IAM Roles Anywhere needs <tt>--with-"
-"proxy</tt>. The variable contains the username and password of the proxy, so "
-"the command can read them."
+"Without this, only the calls of the agent itself follow the proxy setting. "
+"With this, the agent also passes it to a <tt>credential_process</tt> of the "
+"AWS config profile: for an explicit proxy it sets <tt>HTTPS_PROXY</tt>, for "
+"no proxy it sets <tt>NO_PROXY</tt> to <tt>*</tt>, and with the proxy from "
+"the environment the command already gets that environment. Whether the "
+"command uses these variables is up to the command: <tt>aws_signing_helper</"
+"tt> of IAM Roles Anywhere needs <tt>--with-proxy</tt>. <tt>HTTPS_PROXY</tt> "
+"contains the username and password of the proxy, so the command can read "
+"them."
 msgstr ""
 
 msgid "Words"
@@ -101853,6 +102137,9 @@ msgstr "numărare"
 msgid "cp437"
 msgstr "cp437"
 
+msgid "cpu"
+msgstr ""
+
 #, fuzzy
 msgid "crash report"
 msgid_plural "crash reports"
@@ -102255,6 +102542,9 @@ msgstr "de la sfârșit"
 
 msgid "from:"
 msgstr "de la:"
+
+msgid "gRPC"
+msgstr ""
 
 msgid "global"
 msgstr "global"
@@ -102725,6 +103015,10 @@ msgstr "durata maximă"
 
 msgid "maximum"
 msgstr "maxim"
+
+#, fuzzy
+msgid "mem"
+msgstr "mm"
 
 msgid "memory"
 msgstr "memorie"
@@ -103825,6 +104119,10 @@ msgstr "saptamanal"
 
 msgid "width"
 msgstr "latime"
+
+#, fuzzy
+msgid "winperf_processor"
+msgstr "Dimensiunea pe proces"
 
 msgid "with a timeout of"
 msgstr "cu un timeout de"
@@ -104950,6 +105248,10 @@ msgstr ""
 msgid "No data in this timeframe."
 msgstr "Nu există încă metrici în acest grafic."
 
+#, fuzzy
+msgid "Stale, last updated %{age} ago."
+msgstr "Vârsta ultimei actualizări AntiVirus"
+
 msgid "Rank"
 msgstr ""
 
@@ -105010,6 +105312,31 @@ msgid ""
 "    You can use these examples to identify hosts and services that must be "
 "filtered out in the top list configuration to resolve the problem."
 msgstr ""
+
+#, fuzzy
+msgid "%{n} day"
+msgid_plural "%{n} days"
+msgstr[0] "%d zile"
+msgstr[1] "%d zile"
+msgstr[2] "%d zile"
+
+#, fuzzy
+msgid "%{n} hour"
+msgid_plural "%{n} hours"
+msgstr[0] "%d oră"
+msgstr[1] "%d oră"
+msgstr[2] "%d oră"
+
+#, fuzzy
+msgid "%{n} minute"
+msgid_plural "%{n} minutes"
+msgstr[0] "minutminute"
+msgstr[1] "minutminute"
+msgstr[2] "minutminute"
+
+#, fuzzy
+msgid "less than a minute"
+msgstr "Creșterea dimensiunii pe minut"
 
 #, fuzzy
 msgid "Nothing matches the widget filter in the selected time frame."
@@ -105644,6 +105971,14 @@ msgid "Search target pages ..."
 msgstr "Potriviți etichetele gazdă"
 
 #, fuzzy
+msgid "Delete link %{n}?"
+msgstr "Ștergeți comentariile"
+
+#, fuzzy
+msgid "This action can’t be undone."
+msgstr "Această lucrare nu poate fi oprită"
+
+#, fuzzy
 msgid "Dashboard & widget filters are passed on, but no time range."
 msgstr "Filtre aplicate:"
 
@@ -106117,10 +106452,6 @@ msgid ""
 "opens no details, and the rows offer no actions. The graph links next to the "
 "names still open the graphs."
 msgstr ""
-
-#, fuzzy
-msgid "Links to views and dashboards"
-msgstr "Legături către toate tablourile de bord"
 
 #, fuzzy
 msgid "Value must be a valid URL"
@@ -106795,17 +107126,24 @@ msgstr "Numele serviciului"
 msgid "Show bar visualization"
 msgstr "Afișați vizualizarea barei"
 
+msgid "Hidden when the widget is narrow, sooner if the service name is shown."
+msgstr ""
+
 #, fuzzy
 msgid "Show rank numbers"
 msgstr "Numerele de port"
+
+#, fuzzy
+msgid "Hidden when the widget is narrow."
+msgstr "chiar și atunci când gazda este în timp de nefuncționare"
 
 #, fuzzy
 msgid "Data configuration"
 msgstr "Configurație implicită"
 
 #, fuzzy
-msgid "Please select a view."
-msgstr "Vă rugăm să selectați un fișier."
+msgid "Please select a data source."
+msgstr "Vă rugăm să selectați un serviciu"
 
 #, fuzzy
 msgid "%{columns}, %{rows}"
@@ -106830,11 +107168,7 @@ msgid "Next step: Data configuration"
 msgstr "Adăugați configurația de stare"
 
 #, fuzzy
-msgid "View selection"
-msgstr "Selecția fișierelor"
-
-#, fuzzy
-msgid "The monitoring page whose table the widget shows."
+msgid "The monitoring table whose data the widget shows."
 msgstr "Starea de monitorizare pe care o va declanșa acest eveniment."
 
 #, fuzzy
@@ -106963,6 +107297,10 @@ msgstr "Selectați sursa de date"
 msgid "You must select a view."
 msgstr "Trebuie să selectați o pictogramă."
 
+#, fuzzy
+msgid "View selection"
+msgstr "Selecția fișierelor"
+
 msgid "New view"
 msgstr "Vedere nouă"
 
@@ -106995,6 +107333,10 @@ msgstr "Editați proprietățile"
 #, fuzzy
 msgid "Add widget to dashboard"
 msgstr "Adăugați la tabloul de bord"
+
+msgid ""
+"The current layout could not be measured. Reload the page and try again."
+msgstr ""
 
 #, fuzzy
 msgid "Abort test"
@@ -107514,6 +107856,11 @@ msgstr "Valoarea de potrivire a atributului"
 msgid "Attribute kind"
 msgstr "Atributul"
 
+# georgem ##############
+#, fuzzy
+msgid "Metric: %{metric}"
+msgstr "Metrici de servicii"
+
 #, fuzzy
 msgid "Add pin"
 msgstr "Adăugați plugin-ul"
@@ -107790,10 +108137,6 @@ msgid_plural "Delete metrics %{names}?"
 msgstr[0] "Ștergeți utilizatorul"
 msgstr[1] "Ștergeți utilizatorul"
 msgstr[2] "Ștergeți utilizatorul"
-
-#, fuzzy
-msgid "This action can’t be undone."
-msgstr "Această lucrare nu poate fi oprită"
 
 msgid "Calculations that use this metric are also deleted:"
 msgid_plural "Calculations that use these metrics are also deleted:"
@@ -108578,6 +108921,9 @@ msgstr "Meniu de acțiune"
 msgid "Not shown in the Monitor menu"
 msgstr "Subiect în 'Monitor' meniu"
 
+msgid "↻ Rotates"
+msgstr ""
+
 msgid "Rotates every %{n} seconds, part of the rotation pools %{pools}"
 msgstr ""
 
@@ -108725,6 +109071,10 @@ msgstr "Eliminați toate"
 #, fuzzy
 msgid "Static"
 msgstr "Text static"
+
+#, fuzzy
+msgid "Flow map"
+msgstr "Fluxuri"
 
 #, fuzzy
 msgid "Radar"
@@ -109247,6 +109597,10 @@ msgid "Pinned %{name} out of the grid"
 msgstr ""
 
 #, fuzzy
+msgid "Search failed"
+msgstr "Filtru de căutare"
+
+#, fuzzy
 msgid "%{duration} ago"
 msgstr "durata medie"
 
@@ -109568,6 +109922,25 @@ msgid "Appearance"
 msgstr "Aparatură"
 
 #, fuzzy
+msgid "Text color"
+msgstr "Controlor agent"
+
+#, fuzzy
+msgid "Fixed color"
+msgstr "Culorile liniei de timp"
+
+#, fuzzy
+msgid "Show state as"
+msgstr "Arată starea de"
+
+#, fuzzy
+msgid "Border"
+msgstr "Comandă"
+
+msgid "Without a fixed color, the text shows the state."
+msgstr ""
+
+#, fuzzy
 msgid "Gadget default"
 msgstr "Editarea valorilor implicite"
 
@@ -109838,7 +110211,8 @@ msgstr "Cel mai lung"
 msgid ""
 "Available: {{name}}, {{state}}, {{output}}, {{host}}, {{service}}, "
 "{{address}}, {{state_type}}, {{attempts}}, {{last_check}}, "
-"{{state_duration}}, {{acknowledged}}, {{in_downtime}}, {{stale}}"
+"{{state_duration}}, {{acknowledged}}, {{in_downtime}}, {{stale}}, and "
+"{{labels}} or {{label:KEY}} for the host and service labels from Checkmk"
 msgstr ""
 
 #, fuzzy
@@ -110132,16 +110506,16 @@ msgid ""
 msgstr ""
 
 #, fuzzy
-msgid "Background color"
-msgstr "Locuri de muncă de fond"
-
-#, fuzzy
 msgid "%{field} is required."
 msgstr "este necesară"
 
 #, fuzzy
 msgid "The map view is out of range."
 msgstr "Valoarea trebuie să fie un șir de caractere"
+
+#, fuzzy
+msgid "The Livestatus filter is not valid."
+msgstr "Valoarea acestei reguli nu este valabilă."
 
 #, fuzzy
 msgid "Could not update the preview"
@@ -110182,6 +110556,12 @@ msgstr ", au apărut erori"
 #, fuzzy
 msgid "Delete map \"%{name}\"?"
 msgstr "Ștergeți gazda"
+
+#, fuzzy
+msgid ""
+"This map type is experimental. It may change or be replaced in a future "
+"version of Checkmk."
+msgstr "Această regulă este depășită. Vă rugăm să utilizați \"%s\" în schimb."
 
 #, fuzzy
 msgid "Hover preview:"
@@ -110422,13 +110802,13 @@ msgstr[0] " și %s '%s'"
 msgstr[1] " și %s '%s'"
 msgstr[2] " și %s '%s'"
 
-msgid "Site; outlined in the colour of its worst problem"
+msgid "Site; outlined in the color of its worst problem"
 msgstr ""
 
-msgid "Host, in the colour of its state"
+msgid "Host, in the color of its state"
 msgstr ""
 
-msgid "Grey host: up, while only problems show"
+msgid "Gray host: up, while only problems show"
 msgstr ""
 
 msgid "Group of hosts folded under their parent"
@@ -110450,7 +110830,7 @@ msgstr ""
 msgid "Glowing: down, and others unreachable because of it"
 msgstr ""
 
-msgid "Group ring: its hosts' states, handled problems grey"
+msgid "Group ring: its hosts' states, handled problems gray"
 msgstr ""
 
 msgid "Group number: its hosts that need attention, or else those unreachable"
@@ -111487,6 +111867,10 @@ msgstr "Ștergeți gazda"
 msgid "Grid (a map takes at most %{n})"
 msgstr ""
 
+#, fuzzy
+msgid "%{type} (experimental)"
+msgstr "Configurația stilului selectat"
+
 msgid "Percent"
 msgstr "procente"
 
@@ -111901,6 +112285,11 @@ msgstr "Statele serviciilor"
 msgid ""
 "The metric currently has no series for these hosts. Services are created as "
 "series appear."
+msgstr ""
+
+msgid ""
+"No data from these sites: %{sites}. They may hold no matching data or be "
+"unreachable."
 msgstr ""
 
 msgid "Service:"
@@ -112749,27 +113138,6 @@ msgstr[0] "secunde"
 msgstr[1] "secunde"
 msgstr[2] "secunde"
 
-#, fuzzy
-msgid "%{n} minute"
-msgid_plural "%{n} minutes"
-msgstr[0] "minutminute"
-msgstr[1] "minutminute"
-msgstr[2] "minutminute"
-
-#, fuzzy
-msgid "%{n} hour"
-msgid_plural "%{n} hours"
-msgstr[0] "%d oră"
-msgstr[1] "%d oră"
-msgstr[2] "%d oră"
-
-#, fuzzy
-msgid "%{n} day"
-msgid_plural "%{n} days"
-msgstr[0] "%d zile"
-msgstr[1] "%d zile"
-msgstr[2] "%d zile"
-
 msgid "This token remains valid for %{duration}."
 msgstr ""
 
@@ -113361,6 +113729,17 @@ msgid "Configure at least one OpenTelemetry Collector receiver."
 msgstr "Configurația stilului selectat"
 
 #, fuzzy
+msgid "Choose telemetry services"
+msgstr "Atributele serviciilor personalizate"
+
+msgid ""
+"Choose the services Checkmk creates from the telemetry data of the hosts. "
+"The choice applies to all hosts in the Telemetry folder. You can change this "
+"later in the rule set \"Enable/disable sections (Telemetry)\". Custom "
+"services are not affected."
+msgstr ""
+
+#, fuzzy
 msgid "Adjust your OpenTelemetry instrumentation"
 msgstr "Adaugp o noua configurație de utilizator"
 
@@ -113409,6 +113788,21 @@ msgstr "Configurație gazdă"
 #, fuzzy
 msgid "Could not save the Prometheus configuration"
 msgstr "Adaugp o noua configurație de utilizator"
+
+#, fuzzy
+msgid "Telemetry services"
+msgstr "Configurația stilului selectat"
+
+msgid ""
+"One service 'Metric <i>name</i>' for each metric a host receives, whatever "
+"its source. They also cover the metrics that other services monitor."
+msgstr ""
+
+msgid ""
+"The request rate, error rate and latency of a host's HTTP and RPC servers "
+"and of its traces, computed from the metrics http.server.request.duration, "
+"rpc.server.duration and traces.span.metrics.duration."
+msgstr ""
 
 #, fuzzy
 msgid "Username is required but not specified."
@@ -113734,6 +114128,14 @@ msgstr "Configurația stilului selectat"
 #, fuzzy
 msgid "Could not create the Prometheus scraper configuration"
 msgstr "Adaugp o noua configurație de utilizator"
+
+#, fuzzy
+msgid "Telemetry services rule"
+msgstr "Configurația stilului selectat"
+
+#, fuzzy
+msgid "Could not create the telemetry services rule"
+msgstr "Configurația stilului selectat"
 
 #, fuzzy
 msgid "Configuration bundle setup"
@@ -114830,40 +115232,6 @@ msgid "Choose the latest date & time"
 msgstr "Data și ora"
 
 #, fuzzy
-msgid "Open filter"
-msgstr "Fișiere deschise"
-
-#, fuzzy
-msgid "Sort ascending"
-msgstr "Ascendant"
-
-#, fuzzy
-msgid "Sort descending"
-msgstr "Coborâre"
-
-msgid "No sorting / default sorting"
-msgstr ""
-
-msgid "Extend active sorting of %{columns} by"
-msgstr ""
-
-#, fuzzy
-msgid "Close filter"
-msgstr "Filtru de căutare"
-
-#, fuzzy
-msgid "Next row"
-msgstr "Următoarea cursă"
-
-#, fuzzy
-msgid "Previous row"
-msgstr "Descoperit anterior"
-
-#, fuzzy
-msgid "Sort by this column"
-msgstr "Sortare după coloană"
-
-#, fuzzy
 msgid "Clear"
 msgstr "Starea \"Liber"
 
@@ -114908,6 +115276,40 @@ msgstr "Vă rugăm să adăugați cel puțin un nod copil."
 #, fuzzy
 msgid "Value range"
 msgstr "Intervalul de date"
+
+#, fuzzy
+msgid "Open filter"
+msgstr "Fișiere deschise"
+
+#, fuzzy
+msgid "Sort ascending"
+msgstr "Ascendant"
+
+#, fuzzy
+msgid "Sort descending"
+msgstr "Coborâre"
+
+msgid "No sorting / default sorting"
+msgstr ""
+
+msgid "Extend active sorting of %{columns} by"
+msgstr ""
+
+#, fuzzy
+msgid "Close filter"
+msgstr "Filtru de căutare"
+
+#, fuzzy
+msgid "Next row"
+msgstr "Următoarea cursă"
+
+#, fuzzy
+msgid "Previous row"
+msgstr "Descoperit anterior"
+
+#, fuzzy
+msgid "Sort by this column"
+msgstr "Sortare după coloană"
 
 #, fuzzy
 msgid "Contains ..."
@@ -115352,6 +115754,10 @@ msgid "Cancelled"
 msgstr "Anulat"
 
 #, fuzzy
+msgid "Interrupted"
+msgstr "Întrerupeți"
+
+#, fuzzy
 msgid "Error: %{code}"
 msgstr "Eroare: %s"
 
@@ -115453,12 +115859,12 @@ msgid ""
 msgstr ""
 
 #, fuzzy
-msgid "Context: Site"
-msgstr "Comutarea contextului"
-
-#, fuzzy
 msgid "Fold columns"
 msgstr "Coloane"
+
+#, fuzzy
+msgid "Could not load the labels of the test services"
+msgstr "Gazda/serviciul trebuie să aibă unul dintre contactele selectate."
 
 #, fuzzy
 msgid "Could not load the test executions"
@@ -115477,6 +115883,14 @@ msgid "How to set up the trace backend"
 msgstr "Configurația stilului selectat"
 
 #, fuzzy
+msgid "The filter is not valid"
+msgstr "Textul nu este un XML valid"
+
+#, fuzzy
+msgid "Clear filters"
+msgstr "Filtru de căutare"
+
+#, fuzzy
 msgid "No test cases"
 msgstr "Nici o gazdă de testare"
 
@@ -115487,6 +115901,22 @@ msgstr ""
 #, fuzzy
 msgid "Synthetic monitoring in the user guide"
 msgstr "Monitorizare sintetică"
+
+#, fuzzy
+msgid "Exclude match"
+msgstr "Potrivire exactă"
+
+#, fuzzy
+msgid "Test cases"
+msgstr "Test"
+
+#, fuzzy
+msgid "Filter test cases (active)"
+msgstr "Afișați coloana"
+
+#, fuzzy
+msgid "Filter test cases"
+msgstr "Nici o gazdă de testare"
 
 #, fuzzy
 msgid "+%{count} more"
@@ -115507,16 +115937,24 @@ msgstr ""
 msgid "Selected time slot"
 msgstr "Selectați o perioadă de timp"
 
-msgid "%{site}: no execution in range"
+#, fuzzy
+msgid "The labels are loading"
+msgstr "%(what)s a început să dea din aripi."
+
+#, fuzzy
+msgid "The labels could not be loaded"
+msgstr "DN-ul de bază al grupului nu a putut fi găsit."
+
+#, fuzzy
+msgid "No test service has labels"
+msgstr "Actualizarea etichetelor de serviciu"
+
+msgid "%{column}: no execution in range"
 msgstr ""
 
 #, fuzzy
-msgid "%{site}: not applicable"
+msgid "%{column}: not applicable"
 msgstr "Gazda devine inaccesibilă"
-
-#, fuzzy
-msgid "Test case"
-msgstr "Test"
 
 #, fuzzy
 msgid "%{count} failed"
@@ -115526,7 +115964,7 @@ msgstr "numărare"
 msgid "no failures"
 msgstr "eșecuri"
 
-msgid "Fails on every site that ran it"
+msgid "Fails in every column that ran it"
 msgstr ""
 
 #, fuzzy
@@ -117262,6 +117700,95 @@ msgstr ""
 msgid "To explore"
 msgstr "Procesul a expirat"
 
+#, fuzzy, python-format
+#~ msgid "%(title)s by host"
+#~ msgstr "%s de către gazdă"
+
+#, fuzzy
+#~ msgid "API version"
+#~ msgstr "Versiunea LDAP"
+
+#, fuzzy
+#~ msgid "Background colour"
+#~ msgstr "Locuri de muncă de fond"
+
+#~ msgid "Checkmk sidebar"
+#~ msgstr "Bara laterală Checkmk"
+
+#, fuzzy
+#~ msgid ""
+#~ "Choose a name here. If you choose <tt>foo</tt> then section header and "
+#~ "thus the name of the required check plug-in will be "
+#~ "&lt;&lt;&lt;winperf_foo&gt;&gt;&gt;."
+#~ msgstr ""
+#~ "Alegeți un nume aici. Dacă alegeți <tt>foo</tt>, atunci antetul secțiunii "
+#~ "și, prin urmare, numele pluginului de verificare necesar va fi "
+#~ "&lt;&lt;&lt;winperf_foo&gt;&gt;&gt;."
+
+#, fuzzy
+#~ msgid "Experimental flags"
+#~ msgstr "Caracteristica Enterprise"
+
+#, fuzzy
+#~ msgid "Experimental flags (for testing only)"
+#~ msgstr "Caracteristici experimentale"
+
+#, fuzzy
+#~ msgid "Highest process usage"
+#~ msgstr "Utilizarea procesului Apache"
+
+#, fuzzy
+#~ msgid "Link to dashboard or view"
+#~ msgstr "Legătura cu tabloul de bord"
+
+#, fuzzy
+#~ msgid "Oldest RMAN backups"
+#~ msgstr "Copii de rezervă Oracle RMAN"
+
+#, fuzzy
+#~ msgid "Proxy for credential_process"
+#~ msgstr "Configurarea agenților"
+
+#, fuzzy
+#~ msgid "Top 10: CPU utilization"
+#~ msgstr "Utilizare CPU Sophos"
+
+#, fuzzy
+#~ msgid "Top 10: CPU utilization (Windows)"
+#~ msgstr "Utilizare CPU"
+
+#, fuzzy
+#~ msgid "Top 10: Disk utilization"
+#~ msgstr "Sophos Utilizare disc"
+
+#, fuzzy
+#~ msgid "Top 10: Hottest temperature sensors"
+#~ msgstr "Alertă de temperatură"
+
+#, fuzzy
+#~ msgid "Top 10: Input bandwidth"
+#~ msgstr "Lățimea de bandă de intrare"
+
+#, fuzzy
+#~ msgid "Top 10: Output bandwidth"
+#~ msgstr "Lățimea de bandă de ieșire"
+
+#, fuzzy
+#~ msgid "Use API v4 (Prism Central only)"
+#~ msgstr "Luați în considerare alertele numai pentru Prism Central"
+
+#, fuzzy
+#~ msgid "Links to views and dashboards"
+#~ msgstr "Legături către toate tablourile de bord"
+
+#, fuzzy
+#~ msgid "Please select a view."
+#~ msgstr "Vă rugăm să selectați un fișier."
+
+#, fuzzy
+#~ msgid "Context: Site"
+#~ msgstr "Comutarea contextului"
+
 #, fuzzy
 #~ msgid "Host name lookup rule"
 #~ msgstr "Numele gazdei: %s"
@@ -117391,10 +117918,6 @@ msgstr "Procesul a expirat"
 #, fuzzy
 #~ msgid "Additional graph options"
 #~ msgstr "Opțiuni adiționale"
-
-#, fuzzy
-#~ msgid "Contextual link"
-#~ msgstr "Informații de context"
 
 #~ msgid ""
 #~ "Choose time levels (in seconds) for which a unit is allowed to be in a "
@@ -119758,10 +120281,6 @@ msgstr "Procesul a expirat"
 #~ msgstr "Replicați configurația Consola de evenimente pe acest site"
 
 #, fuzzy
-#~ msgid "(ntopng integration disabled)"
-#~ msgstr "Integrarea Ntopng"
-
-#, fuzzy
 #~ msgid "Maximum number of queries to execute per connection."
 #~ msgstr "Numărul maxim de re-executări"
 
@@ -121027,10 +121546,6 @@ msgstr "Procesul a expirat"
 #, python-format
 #~ msgid "Allowed values range from %s to %s."
 #~ msgstr "Valorile admise variază între %s și %s."
-
-#, python-format
-#~ msgid "Mean %s"
-#~ msgstr "Media %s"
 
 #, python-format
 #~ msgid "No view defined with the name '%s'."
@@ -124234,10 +124749,6 @@ msgstr "Procesul a expirat"
 #~ msgstr "Setați timeout-ul conexiunii"
 
 #, fuzzy
-#~ msgid "Cache per section"
-#~ msgstr "dezactivați această secțiune"
-
-#, fuzzy
 #~ msgid "HW/SW inventory property"
 #~ msgstr "Inventarul HW/SW"
 
@@ -125818,10 +126329,6 @@ msgstr "Procesul a expirat"
 #, fuzzy
 #~ msgid "ServicesOverview & graphs"
 #~ msgstr "Grafice de servicii"
-
-#, fuzzy
-#~ msgid "Invalid receipt"
-#~ msgstr "Raport invalid"
 
 #, fuzzy
 #~ msgid "Monitor Oracle Databases"

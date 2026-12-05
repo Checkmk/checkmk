@@ -231,16 +231,9 @@ def test_account_without_spoke_role_name_is_rejected() -> None:
         parse_arguments([*REQUIRED_ARGS, "--account", "333333333333"])
 
 
-@pytest.mark.parametrize(
-    "spoke_args",
-    [
-        pytest.param(["--spoke-role-name", "CheckmkMonitoring"], id="role name"),
-        pytest.param(["--spoke-external-id", "tenant-42"], id="external id"),
-    ],
-)
-def test_spoke_options_without_account_are_rejected(spoke_args: Sequence[str]) -> None:
+def test_spoke_external_id_without_role_name_is_rejected() -> None:
     with pytest.raises(SystemExit):
-        parse_arguments([*REQUIRED_ARGS, *spoke_args])
+        parse_arguments([*REQUIRED_ARGS, "--spoke-external-id", "tenant-42"])
 
 
 ORGANIZATION_ARGS = [*REQUIRED_ARGS, "--organization", "--spoke-role-name", "CheckmkMonitoring"]

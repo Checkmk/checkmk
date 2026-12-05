@@ -6,7 +6,13 @@
 import pytest
 
 from cmk.plugins.aws_v2.special_agent.agent_aws_v2 import agent_aws_main, parse_arguments
-from cmk.testlib.aws_v2.fake_sts import FakeSts, ROLE, ROLE_ACCOUNT, TEMPORARY_KEY_ID
+from cmk.testlib.aws_v2.fake_sts import (
+    FakeSts,
+    HUB_ACCOUNT,
+    ROLE,
+    ROLE_ACCOUNT,
+    TEMPORARY_KEY_ID,
+)
 
 # Keyless: no --access-key-identity and no --secret, so boto3 walks the provider chain.
 KEYLESS_ARGS = [
@@ -36,6 +42,16 @@ def test_empty_external_id_is_not_sent(fake_sts: FakeSts) -> None:
     assert exit_code == 0
     [call] = fake_sts.assume_role_calls
     assert (call.params["RoleArn"], "ExternalId" in call.params) == (ROLE, False)
+
+
+def test_role_without_accounts_is_assumed_in_the_account_of_the_login(fake_sts: FakeSts) -> None:
+    role_args = ["--spoke-role-name", "CheckmkMonitoring"]
+
+    exit_code = agent_aws_main(parse_arguments([*ACCESS_KEY_ARGS, *role_args, "--connection-test"]))
+
+    assert exit_code == 0
+    [call] = fake_sts.assume_role_calls
+    assert call.params["RoleArn"] == f"arn:aws:iam::{HUB_ACCOUNT}:role/CheckmkMonitoring"
 
 
 def test_assume_role_names_the_session_after_the_site(

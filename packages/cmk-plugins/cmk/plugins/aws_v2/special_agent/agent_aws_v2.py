@@ -50,6 +50,7 @@ from .credentials import (
     NamedProfile,
     NativeIdentity,
     Organization,
+    OwnAccount,
     redact_credentials,
     role_session_name,
     SpokeAccounts,
@@ -348,12 +349,13 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     parser.add_argument(
         "--spoke-role-name",
         help="The name of the role to assume in every monitored account. A role with a path"
-        " gets the path in front, for example monitoring/CheckmkMonitoring.",
+        " gets the path in front, for example monitoring/CheckmkMonitoring. Without --account"
+        " or --organization, the agent assumes it in the account of the login.",
     )
     parser.add_argument(
         "--spoke-external-id",
-        help="The external ID of the role in every account of --account or --organization. The"
-        " agent does not send it to the --account-list-role-arn role.",
+        help="The external ID of the --spoke-role-name role. The agent does not send it to the"
+        " --account-list-role-arn role.",
     )
     parser.add_argument(
         "--region",
@@ -521,10 +523,8 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     spokes = args.accounts or args.organization
     if spokes and not args.spoke_role_name:
         parser.error("--account and --organization require --spoke-role-name")
-    if (args.spoke_role_name or args.spoke_external_id) and not spokes:
-        parser.error(
-            "--spoke-role-name and --spoke-external-id require --account or --organization"
-        )
+    if args.spoke_external_id and not args.spoke_role_name:
+        parser.error("--spoke-external-id requires --spoke-role-name")
     if (args.excluded_accounts or args.account_list_role_arn) and not args.organization:
         parser.error("--exclude-account and --account-list-role-arn require --organization")
     if args.account_list_external_id and not args.account_list_role_arn:
@@ -730,13 +730,15 @@ def _hub_credentials_from_args(args: argparse.Namespace) -> HubCredentials:
 
 def _spoke_accounts_from_args(args: argparse.Namespace) -> SpokeAccounts | None:
     if args.organization:
-        accounts: Sequence[str] | Organization = Organization(
+        accounts: Sequence[str] | Organization | OwnAccount = Organization(
             args.excluded_accounts or (),
             args.account_list_role_arn,
             args.account_list_external_id or None,
         )
     elif args.accounts:
         accounts = args.accounts
+    elif args.spoke_role_name:
+        accounts = OwnAccount()
     else:
         return None
     return SpokeAccounts(accounts, args.spoke_role_name, args.spoke_external_id or None)

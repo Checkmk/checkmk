@@ -50,7 +50,7 @@ _FORM_DATA: ParsedFormData = {
             {
                 "access_key_id": "my_access_key",
                 "secret_access_key": _SECRET,
-                "accounts": ("single", None),
+                "accounts": ("single", {}),
             },
         )
     },

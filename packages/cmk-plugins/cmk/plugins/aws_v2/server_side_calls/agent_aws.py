@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Literal
+from typing import assert_never, Literal
 
 from pydantic import BaseModel
 
@@ -34,6 +34,14 @@ class AccountListRole(BaseModel):
     external_id: str | None = None
 
 
+class SameAccountRole(BaseModel):
+    role: SpokeRole
+
+
+class SingleAccount(BaseModel):
+    assume_role: SameAccountRole | None = None
+
+
 class AccountList(BaseModel):
     account_ids: list[str]
     role: SpokeRole
@@ -46,26 +54,26 @@ class OrganizationAccounts(BaseModel):
 
 
 Accounts = (
-    tuple[Literal["single"], None]
+    tuple[Literal["single"], SingleAccount]
     | tuple[Literal["list"], AccountList]
     | tuple[Literal["organization"], OrganizationAccounts]
 )
 
 
 class AccessKeyLogin(AccessKey):
-    accounts: Accounts = ("single", None)
+    accounts: Accounts = ("single", SingleAccount())
 
 
 class NativeIdentity(BaseModel):
     """IMDS, IRSA, EKS pod identity, ECS task role"""
 
     identity: Literal["instance", "workload"]
-    accounts: Accounts = ("single", None)
+    accounts: Accounts = ("single", SingleAccount())
 
 
 class NamedProfile(BaseModel):
     profile_name: str
-    accounts: Accounts = ("single", None)
+    accounts: Accounts = ("single", SingleAccount())
 
 
 class ProxyDetails(BaseModel):
@@ -170,9 +178,14 @@ def _auth_args(auth: AccessKey | NativeIdentity | NamedProfile) -> list[str | Se
 def _account_args(login: AccessKeyLogin | NativeIdentity | NamedProfile) -> list[str]:
     accounts = login.accounts[1]
     match accounts:
-        case AccountList():
+        case SingleAccount():
+            if accounts.assume_role is None:
+                return []
+            role = accounts.assume_role.role
+            args = []
+        case AccountList(role=role):
             args = [*("--account", account_id) for account_id in accounts.account_ids]
-        case OrganizationAccounts():
+        case OrganizationAccounts(role=role):
             args = ["--organization"]
             args += [
                 *("--exclude-account", account_id) for account_id in accounts.excluded_account_ids
@@ -182,10 +195,10 @@ def _account_args(login: AccessKeyLogin | NativeIdentity | NamedProfile) -> list
                 if list_role.external_id:
                     args += ["--account-list-external-id", list_role.external_id]
         case _:
-            return []
-    args += ["--spoke-role-name", accounts.role.name]
-    if accounts.role.external_id:
-        args += ["--spoke-external-id", accounts.role.external_id]
+            assert_never(accounts)
+    args += ["--spoke-role-name", role.name]
+    if role.external_id:
+        args += ["--spoke-external-id", role.external_id]
     return args
 
 

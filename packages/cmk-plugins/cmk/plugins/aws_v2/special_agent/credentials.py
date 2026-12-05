@@ -128,8 +128,13 @@ class Organization:
 
 
 @dataclass(frozen=True)
+class OwnAccount:
+    """The account of the login, found by GetCallerIdentity."""
+
+
+@dataclass(frozen=True)
 class SpokeAccounts:
-    accounts: Sequence[str] | Organization
+    accounts: Sequence[str] | Organization | OwnAccount
     role_name: str
     external_id: str | None = None
 
@@ -379,7 +384,10 @@ class AwsCredentials:
         session_account_id = self.session_account_id()
         if self._spokes is None:
             return [session_account_id]
-        if isinstance(accounts := self._spokes.accounts, Organization):
+        accounts = self._spokes.accounts
+        if isinstance(accounts, OwnAccount):
+            return [session_account_id]
+        if isinstance(accounts, Organization):
             return self._organization_account_ids(accounts, session_account_id)
         return accounts
 

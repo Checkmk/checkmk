@@ -358,9 +358,27 @@ _ACCOUNT_LIST = (
 
 def test_single_account_adds_no_account_options() -> None:
     assert (
-        _arguments(auth=("native", {"identity": "instance", "accounts": ("single", None)}))
+        _arguments(auth=("native", {"identity": "instance", "accounts": ("single", {})}))
         == _arguments()
     )
+
+
+def test_single_account_role_is_passed_without_accounts() -> None:
+    role = {"name": "CheckmkMonitoring", "external_id": "tenant-42"}
+
+    assert _arguments(
+        auth=(
+            "native",
+            {"identity": "instance", "accounts": ("single", {"assume_role": {"role": role}})},
+        )
+    ) == [
+        *_AUTH_ARGS,
+        "--spoke-role-name",
+        "CheckmkMonitoring",
+        "--spoke-external-id",
+        "tenant-42",
+        *_HOST_ARGS,
+    ]
 
 
 def test_account_list_is_passed_with_role_name_and_external_id() -> None:

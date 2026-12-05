@@ -420,9 +420,9 @@ def _accounts(single_title: Title, single_help: Help) -> Mapping[str, DictElemen
             parameter_form=CascadingSingleChoice(
                 title=Title("Accounts"),
                 help_text=Help(
-                    "<b>%(single_help)s:</b> monitor the account these credentials belong to. "
-                    "Its data goes to a piggyback host named aws_account_ followed by its "
-                    "account ID.<br>"
+                    "<b>%(single_help)s:</b> monitor the account these credentials belong to, "
+                    "with their own permissions or with a role in that account. Its data goes to "
+                    "a piggyback host named aws_account_ followed by its account ID.<br>"
                     "<b>List of accounts:</b> monitor several accounts with this one "
                     "rule. Every listed account needs a role with the same name that these "
                     "credentials may assume. The data of each account goes to a piggyback host "
@@ -438,7 +438,7 @@ def _accounts(single_title: Title, single_help: Help) -> Mapping[str, DictElemen
                     CascadingSingleChoiceElement(
                         name="single",
                         title=single_title,
-                        parameter_form=FixedValue(value=None),
+                        parameter_form=Dictionary(elements=_single_account()),
                     ),
                     CascadingSingleChoiceElement(
                         name="list",
@@ -467,6 +467,24 @@ def _account_id() -> String:
             ),
         ),
     )
+
+
+def _single_account() -> Mapping[str, DictElement]:
+    return {
+        "assume_role": DictElement(
+            parameter_form=Dictionary(
+                title=Title("Assume a role in this account"),
+                help_text=Help(
+                    "Check this when the login itself may only assume a role and the read "
+                    "permissions are in a role in the same account, for example an IAM user that "
+                    "may only call <tt>sts:AssumeRole</tt>. The agent finds the account ID of the "
+                    "login with <tt>sts:GetCallerIdentity</tt>, so you do not enter it. Leave this "
+                    "unchecked to monitor the account with the permissions of the login."
+                ),
+                elements=_spoke_role(Title("Name"), Title("External ID")),
+            ),
+        ),
+    }
 
 
 def _account_list() -> Mapping[str, DictElement]:
@@ -566,9 +584,10 @@ def _spoke_role(role_title: Title, external_id_title: Title) -> Mapping[str, Dic
                     "external_id": _external_id(
                         external_id_title,
                         Help(
-                            "Sent when the credentials assume the role in each account, the "
-                            "same for every account. Set it when the roles require one. A rule "
-                            "on this site can then use those roles only if it knows the ID."
+                            "Sent when the credentials assume the role. With several accounts, "
+                            "the same ID goes to the role in each of them. Set it when the trust "
+                            "policy of the role requires one. A rule on this site can then use "
+                            "the role only if it knows the ID."
                         ),
                     ),
                 },

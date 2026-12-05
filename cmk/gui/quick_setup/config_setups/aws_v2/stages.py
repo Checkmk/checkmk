@@ -156,7 +156,7 @@ def prepare_aws() -> QuickSetupStage:
             ),
             NoteText(
                 text=_(
-                    'Note: To monitor through an IAM role, select "Explicit list of account IDs" '
+                    'Note: To monitor through an IAM role, select "List of accounts" '
                     'under "Accounts", and enter the account and the name of the role.'
                 )
             ),

@@ -414,16 +414,16 @@ def _named_profile() -> Mapping[str, DictElement]:
     }
 
 
-def _accounts() -> Mapping[str, DictElement]:
+def _accounts(single_title: Title, single_help: Help) -> Mapping[str, DictElement]:
     return {
         "accounts": DictElement(
             parameter_form=CascadingSingleChoice(
                 title=Title("Accounts"),
                 help_text=Help(
-                    "<b>Single account:</b> monitor the account these credentials belong to. "
+                    "<b>%(single_help)s:</b> monitor the account these credentials belong to. "
                     "Its data goes to a piggyback host named aws_account_ followed by its "
                     "account ID.<br>"
-                    "<b>Explicit list of account IDs:</b> monitor several accounts with this one "
+                    "<b>List of accounts:</b> monitor several accounts with this one "
                     "rule. Every listed account needs a role with the same name that these "
                     "credentials may assume. The data of each account goes to a piggyback host "
                     "named aws_account_ followed by its account ID.<br>"
@@ -432,16 +432,17 @@ def _accounts() -> Mapping[str, DictElement]:
                     "monitored without changing the rule. Suspended and closed accounts are "
                     "skipped. The management account is one of the accounts: exclude it if it "
                     "has no such role."
-                ),
+                )
+                % {"single_help": single_help},
                 elements=[
                     CascadingSingleChoiceElement(
                         name="single",
-                        title=Title("Single account"),
+                        title=single_title,
                         parameter_form=FixedValue(value=None),
                     ),
                     CascadingSingleChoiceElement(
                         name="list",
-                        title=Title("Explicit list of account IDs"),
+                        title=Title("List of accounts"),
                         parameter_form=Dictionary(elements=_account_list()),
                     ),
                     CascadingSingleChoiceElement(
@@ -481,24 +482,15 @@ def _account_list() -> Mapping[str, DictElement]:
             ),
             required=True,
         ),
-        **_spoke_role(),
+        **_spoke_role(
+            Title("Role name in every account"),
+            Title("External ID of the role in every account"),
+        ),
     }
 
 
 def _organization() -> Mapping[str, DictElement]:
     return {
-        **_spoke_role(),
-        "excluded_account_ids": DictElement(
-            parameter_form=List(
-                title=Title("Excluded account IDs"),
-                help_text=Help(
-                    "Accounts in the organization that this rule does not monitor, for example "
-                    "the management account when it has no role of that name."
-                ),
-                element_template=_account_id(),
-                custom_validate=(_validate_unique_account_ids,),
-            ),
-        ),
         "account_list_role": DictElement(
             parameter_form=Dictionary(
                 title=Title("Role that lists the accounts"),
@@ -527,26 +519,41 @@ def _organization() -> Mapping[str, DictElement]:
                         required=True,
                     ),
                     "external_id": _external_id(
+                        Title("External ID of this role"),
                         Help(
                             "Sent only when the credentials assume this role. Set it when the "
                             "trust policy of this role requires one."
-                        )
+                        ),
                     ),
                 },
+            ),
+        ),
+        **_spoke_role(
+            Title("Role name in every account"),
+            Title("External ID of the role in every account"),
+        ),
+        "excluded_account_ids": DictElement(
+            parameter_form=List(
+                title=Title("Excluded account IDs"),
+                help_text=Help(
+                    "Accounts in the organization that this rule does not monitor, for example "
+                    "the management account when it has no role of that name."
+                ),
+                element_template=_account_id(),
+                custom_validate=(_validate_unique_account_ids,),
             ),
         ),
     }
 
 
-def _spoke_role() -> Mapping[str, DictElement]:
+def _spoke_role(role_title: Title, external_id_title: Title) -> Mapping[str, DictElement]:
     return {
         "role": DictElement(
             parameter_form=Dictionary(
-                title=Title("Role in every account"),
                 elements={
                     "name": DictElement(
                         parameter_form=String(
-                            title=Title("Name"),
+                            title=role_title,
                             help_text=Help(
                                 "For example <tt>CheckmkMonitoring</tt>. If the role has a "
                                 "path, put the path in front of the name, without the leading "
@@ -557,11 +564,12 @@ def _spoke_role() -> Mapping[str, DictElement]:
                         required=True,
                     ),
                     "external_id": _external_id(
+                        external_id_title,
                         Help(
                             "Sent when the credentials assume the role in each account, the "
                             "same for every account. Set it when the roles require one. A rule "
                             "on this site can then use those roles only if it knows the ID."
-                        )
+                        ),
                     ),
                 },
             ),
@@ -570,14 +578,14 @@ def _spoke_role() -> Mapping[str, DictElement]:
     }
 
 
-def _external_id(help_text: Help) -> DictElement:
+def _external_id(title: Title, help_text: Help) -> DictElement:
     # A String, not a Password: AWS does not treat the external ID as a secret.
     # Without the hub credentials it grants nothing. It only keeps a rule that does
     # not know it from using the roles through the hub login that all rules share.
     # A masked value would also keep admins from checking it against the trust policy.
     return DictElement(
         parameter_form=String(
-            title=Title("External ID"),
+            title=title,
             help_text=help_text
             + Help(
                 " It is not a secret: it is stored and passed in plain text, so every user "
@@ -647,7 +655,15 @@ def configuration_authentication(
                     CascadingSingleChoiceElement(
                         name="native",
                         title=Title("IAM role of the server (Checkmk on AWS)"),
-                        parameter_form=Dictionary(elements={**_native_identity(), **_accounts()}),
+                        parameter_form=Dictionary(
+                            elements={
+                                **_native_identity(),
+                                **_accounts(
+                                    Title("Account of the instance, pod, or task"),
+                                    Help("Account of the instance, pod, or task"),
+                                ),
+                            }
+                        ),
                     ),
                     CascadingSingleChoiceElement(
                         name="profile",
@@ -655,7 +671,10 @@ def configuration_authentication(
                         parameter_form=Dictionary(
                             elements={
                                 **_named_profile(),
-                                **_accounts(),
+                                **_accounts(
+                                    Title("Account of the profile"),
+                                    Help("Account of the profile"),
+                                ),
                             }
                         ),
                     ),
@@ -665,7 +684,10 @@ def configuration_authentication(
                         parameter_form=Dictionary(
                             elements={
                                 **configuration_access_key(),
-                                **_accounts(),
+                                **_accounts(
+                                    Title("Account of the access key"),
+                                    Help("Account of the access key"),
+                                ),
                             }
                         ),
                     ),

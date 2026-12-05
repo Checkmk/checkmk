@@ -2952,6 +2952,17 @@ msgstr ""
 msgid "A Relay with alias '%(new_alias)s' already exists."
 msgstr "エイリアス「%(new_alias)s」を持つリレーはすでに存在します。"
 
+#, fuzzy
+msgid ""
+"A Secret in the deployment namespace containing tls.crt and tls.key for the "
+"host name. TLS terminates at the Ingress controller. Without this, the "
+"Ingress serves HTTP."
+msgstr ""
+"tls.crt および tls.key を含むデプロイ名前空間内の「Secret」。その証明書は、"
+"Checkmk が使用するホスト名をカバーしている必要があります。これがなければ、プ"
+"ルエンドポイントは HTTP で提供されます。信頼できるネットワークを使用するか、"
+"外部 TLS ターミネーションを利用してください。"
+
 msgid ""
 "A Secret in the deployment namespace containing tls.crt and tls.key. Its "
 "certificate must cover the host name used by Checkmk. Without this, the pull "
@@ -3607,6 +3618,9 @@ msgstr "AIアシスタンス"
 
 msgid "AI features"
 msgstr "AI機能"
+
+msgid "AI features: Testing and debugging"
+msgstr ""
 
 msgid "AI provider"
 msgstr "AIプロバイダー"
@@ -5571,6 +5585,10 @@ msgstr "新しいシーケンスを追加"
 
 msgid "Add new service"
 msgstr "新しいサービスを追加する"
+
+#, fuzzy
+msgid "Add new share"
+msgstr "新しいスカラーを追加する"
 
 msgid "Add new smarthost"
 msgstr "新しいスマートホストを追加"
@@ -7738,6 +7756,10 @@ msgstr "許可されたポート"
 msgid "Allowed protocols (deprecated)"
 msgstr "使用可能なプロトコル(非推奨)"
 
+#, fuzzy
+msgid "Allowed source ranges"
+msgstr "割り当てられたストレージ"
+
 msgid "Allowed states (otherwise check will be critical)"
 msgstr "許可された状態(それ以外の場合はチェックが重要になります)"
 
@@ -9402,9 +9424,6 @@ msgstr "生成する"
 
 msgid "Auto-restart on crash"
 msgstr "クラッシュ時の自動再起動"
-
-msgid "Auto-rotate"
-msgstr "自動ローテーション"
 
 msgid "Auto-start"
 msgstr "自動起動"
@@ -15878,6 +15897,10 @@ msgstr "クラスター、インデックス、シャードの統計"
 msgid "Cluster-level aggregation exclusions"
 msgstr "クラスタレベルの集計除外"
 
+#, fuzzy
+msgid "ClusterIP Service only"
+msgstr "クラスター化されたサービス"
+
 msgid "Clustered"
 msgstr "クラスター化"
 
@@ -17073,6 +17096,11 @@ msgstr "サポートおよび診断プロパティの設定"
 
 msgid "Configures the AI assistant and MCP server integration"
 msgstr "AIアシスタントとMCPサーバーの統合を設定します"
+
+msgid ""
+"Configures the AI provider and assistant instructions for testing and "
+"debugging"
+msgstr ""
 
 msgid "Configures the Checkmk Micro Core, its helpers and check scheduling"
 msgstr "Checkmk Micro Core、ヘルパー、およびチェックのスケジュールを設定します"
@@ -20634,6 +20662,10 @@ msgstr "デフォルト"
 msgid "Default %(template)s template"
 msgstr "デフォルトの %(template)s テンプレート"
 
+#, fuzzy, python-format
+msgid "Default (%(seconds)s seconds)"
+msgstr "%(seconds)d 秒"
+
 #, python-format
 msgid "Default (%(style)s)"
 msgstr "デフォルト(%(style)s)"
@@ -21839,6 +21871,11 @@ msgstr "設定ファイルのデプロイ"
 
 msgid "Deploy custom files with agent"
 msgstr "エージェントを使用してカスタムファイルをデプロイする"
+
+msgid ""
+"Deploy only a ClusterIP Service and make it reachable from Checkmk yourself, "
+"for example with the Gateway API or an OpenShift Route."
+msgstr ""
 
 msgid "Deploy plug-in for Ceph"
 msgstr "Ceph用プラグインをデプロイする"
@@ -24477,6 +24514,20 @@ msgstr ""
 msgid "Each service monitors on Robot Framework tests.\n"
 msgstr "各サービスはロボット・フレームワークのテストを監視する。\n"
 
+#, python-format
+msgid "Each share must result in a unique service name. Duplicates: %(names)s"
+msgstr ""
+
+#, fuzzy
+msgid ""
+"Each share will result in its own service. If not specified or explicitly "
+"overwritten below the share, all standard settings will be used. You need to "
+"specify at least one share to monitor."
+msgstr ""
+"各エンドポイントは、それ自身のサービスとなります。エンドポイントの下で指定さ"
+"れていないか、明示的に上書きされていない場合は、すべての標準設定が使用されま"
+"す。監視するエンドポイントを少なくとも1つ指定する必要があります。"
+
 msgid ""
 "Each tag group will create one drop-down choice in the host configuration."
 msgstr ""
@@ -25936,6 +25987,12 @@ msgstr ""
 "通知するユーザーIDのリストをここに入力します。これらのユーザーは、通知を受け"
 "るために少なくとも1つの連絡先グループのメンバーである必要があります。"
 
+msgid "Enter a lowercase DNS name, for example checkmk-agent.example.com."
+msgstr ""
+
+msgid "Enter a network in CIDR notation, for example 192.0.2.10/32."
+msgstr ""
+
 msgid "Enter a plug-in output to define what to filter for."
 msgstr "プラグイン出力を入力して、フィルタリング対象を定義する。"
 
@@ -26640,9 +26697,6 @@ msgstr "イベント: Syslogアプリケーション"
 
 msgid "Events: syslog facility"
 msgstr "イベント:Syslogファシリティ"
-
-msgid "Every N seconds"
-msgstr "N秒ごとに"
 
 msgid "Every day"
 msgstr "毎日"
@@ -33878,6 +33932,13 @@ msgid ""
 "time to complete all its calls."
 msgstr ""
 
+#, python-format
+msgid ""
+"How long this map is shown when one of its rotation pools rotates, before "
+"the next map of the pool. By default %(seconds)s seconds, as in NagVis. A "
+"map rotates only in a rotation pool."
+msgstr ""
+
 msgid "How long to alert after the most recent watch error."
 msgstr "直近のwatchエラー発生後、アラートを継続する時間。"
 
@@ -37307,6 +37368,10 @@ msgstr "エージェントアクセスの代わりに個別のプログラム呼
 msgid "Individual settings for this endpoint"
 msgstr "このエンドポイントの個別設定"
 
+#, fuzzy
+msgid "Individual settings for this share"
+msgstr "このエンドポイントの個別設定"
+
 msgid ""
 "Individual settings overwrite or define additional options for this "
 "particular endpoint. Please note that you will overwrite the complete group "
@@ -37319,6 +37384,11 @@ msgstr ""
 "書きされることに注意してください。これにより、エンドポイントのオプションを設"
 "定解除することができますが、一部のオプションを保持したい場合は、標準から設定"
 "をコピーする必要があります。"
+
+msgid ""
+"Individual settings overwrite the standard settings for this share. Each "
+"option you select here replaces the corresponding standard option as a whole."
+msgstr ""
 
 msgid "Individual settings to use for this endpoint"
 msgstr "このエンドポイントに使用する個別設定"
@@ -37420,6 +37490,14 @@ msgstr "Informix テーブルエクステント"
 
 msgid "Infrastructure topology"
 msgstr "インフラストラクチャのトポロジー"
+
+#, fuzzy
+msgid "Ingress"
+msgstr "進行中"
+
+#, fuzzy
+msgid "Ingress class"
+msgstr "進行中"
 
 msgid "Ingress packet drop"
 msgstr "Ingressパケットドロップ"
@@ -41636,6 +41714,10 @@ msgstr "Citrixサーバーの負荷"
 #, fuzzy
 msgid "Load the users of the remote site"
 msgstr "リモートサイトにログインしていません。"
+
+#, fuzzy
+msgid "LoadBalancer"
+msgstr "ロードバランサー"
 
 msgid "Loading"
 msgstr "読み込んでいます"
@@ -52291,6 +52373,10 @@ msgstr ""
 "このサイトで監視されているすべてのOracleデータベースインスタンスの概要：フ"
 "リートヘルス、未処理の問題、および最も注意が必要なデータベース。"
 
+#, fuzzy
+msgid "Own time"
+msgstr "唯一の時間"
+
 msgid "Owned by other users"
 msgstr "他のユーザーが所有"
 
@@ -54212,6 +54298,10 @@ msgstr "少なくとも1つのサービスラベルを追加してください�
 
 msgid "Please add at least one service."
 msgstr "少なくとも1つのサービスを追加してください。"
+
+#, fuzzy
+msgid "Please add at least one share to monitor"
+msgstr "監視するエンドポイントを少なくとも1つ追加してください"
 
 msgid "Please add at least one site."
 msgstr "少なくとも1つのサイトを追加してください。"
@@ -58193,6 +58283,10 @@ msgstr "このルールパックを拡張パッケージモジュールから削
 msgid "Remove this session"
 msgstr "この関連付けを削除する"
 
+#, fuzzy
+msgid "Remove this share"
+msgstr "このラベルを削除する"
+
 msgid "Remove two-factor authentication"
 msgstr "2要素認証の解除"
 
@@ -58868,6 +58962,11 @@ msgstr "必要なポート"
 msgid "Required switch contact state"
 msgstr "必要なスイッチの接触状態"
 
+msgid ""
+"Requires an installed Ingress controller. Add controller-specific "
+"annotations to values.yaml if needed."
+msgstr ""
+
 msgid "Rescan"
 msgstr "再スキャン"
 
@@ -59143,6 +59242,12 @@ msgstr "IPアドレスへのアクセスを制限する"
 
 msgid "Restrict access to the following source IPv4/IPv6 addresses/networks"
 msgstr "次の送信元IPv4/IPv6アドレス、ネットワークへのアクセスを制限します"
+
+msgid ""
+"Restrict access to the load balancer to these networks, for example the "
+"address of the Checkmk site as 192.0.2.10/32. Without this, every client "
+"that can reach the load balancer can reach the pull endpoint."
+msgstr ""
 
 msgid "Restrict all"
 msgstr "全てを制限"
@@ -60427,8 +60532,13 @@ msgstr "SMARTハードディスク監視(Linux)"
 msgid "SMB Share fileinfo"
 msgstr "SMB共有ファイル情報"
 
-msgid "SMB share to check"
-msgstr "チェックするSMB共有"
+#, fuzzy
+msgid "SMB share"
+msgstr "共有"
+
+#, fuzzy
+msgid "SMB shares to monitor"
+msgstr "監視するインスタンス"
 
 msgid "SMS (using modem API) parameters"
 msgstr "SMS（モデムAPIを使用）パラメータ"
@@ -64132,18 +64242,6 @@ msgstr "設定されたタイトルでダッシュボードのヘッダーを表
 msgid "Show the list of hosts in this category"
 msgstr "このカテゴリのホストリストを表示する"
 
-#, fuzzy
-msgid ""
-"Show the next map in the rotation after the chosen interval. Pick Off to "
-"keep this map open until the operator switches manually. Rotation order "
-"follows the maps list; outside a rotation pool, only maps with auto-rotate "
-"enabled participate."
-msgstr ""
-"選択した間隔が経過した後、ローテーションの次のマップを表示します。「オフ」を"
-"選択すると、オペレーターが手動でスイッチするまでこのマップを開いたままにでき"
-"ます。ローテーションの順序はマップリストに従い、自動ローテーションが有効に"
-"なっているマップのみが対象となります。"
-
 msgid "Show the online state and last user activity on the users page"
 msgstr "ユーザーページにオンライン状態と直近のユーザーアクティビティを表示する"
 
@@ -66629,10 +66727,22 @@ msgstr ""
 "ントで使用されます。オプションの中には、すべてのエンドポイントに対してデフォ"
 "ルトのままでは常に意味をなさないものもあります。"
 
+#, fuzzy
+msgid ""
+"Standard settings are used for all shares unless overwritten by the "
+"individual settings of a share."
+msgstr ""
+"標準設定は、エンドポイントの個別設定で上書きされない限り、すべてのエンドポイ"
+"ントに使用されます。"
+
 msgid "Standard settings for all endpoints"
 msgstr "全エンドポイントの標準設定"
 
 msgid "Standard settings for all instances"
+msgstr "すべてのインスタンスに対する標準設定"
+
+#, fuzzy
+msgid "Standard settings for all shares"
 msgstr "すべてのインスタンスに対する標準設定"
 
 msgid "Standard topics"
@@ -70306,12 +70416,6 @@ msgstr "OMDサイト設定（「omd config show」）およびetc/omd以下の�
 msgid "The OTLP protocol of the receiver endpoint."
 msgstr ""
 
-#, python-format
-msgid ""
-"The OpenTelemetry Collector of site %(site)s keeps running, but the metrics "
-"it receives are no longer stored."
-msgstr ""
-
 msgid ""
 "The Oracle System Identifier (SID) that identifies a specific database "
 "instance on the host. "
@@ -71179,6 +71283,9 @@ msgid ""
 msgstr ""
 "証明書はこの接続を使用するすべてのサイトにコピーされます。サイトの割り当て"
 "は、「分散監視」のセットアップページで構成します。"
+
+msgid "The change log for Checkmk Cloud is published on the Werks page:"
+msgstr ""
 
 msgid ""
 "The channel states you leave out keep their factory default service state."
@@ -73672,6 +73779,18 @@ msgstr ""
 msgid "The name is \"%(host)s\" with \"%(token)s\" added."
 msgstr "名称は「%(host)s」、「%(token)s」が追加されています。"
 
+#, fuzzy, python-format
+msgid ""
+"The name is the individual part of the used service name. By default, the "
+"macro <tt>%(macro)s</tt> inserts the name of the share, without any <tt>$</"
+"tt> characters. You may use further macros in this field. The most common "
+"ones are $HOSTNAME$, $HOSTALIAS$ or $HOSTADDRESS$."
+msgstr ""
+"名前は、使用中サービスの説明の個々の部分です。Checkmkであなたのサービスを見つ"
+"けることができるように、全員が読みやすく、ユニークなタイトルを選択してくださ"
+"い。このフィールドにはマクロを使用できます。最も一般的なものは$HOSTNAME$、"
+"$HOSTALIAS$、$HOSTADDRESS$です。"
+
 msgid ""
 "The name is the individual part of the used service name. Choose a human "
 "readable and unique title to be able to find your service later in Checkmk."
@@ -74539,6 +74658,16 @@ msgstr ""
 "いる場合は HTTPS になります。プレフィックスオプションを使わないこともできま"
 "す。"
 
+#, fuzzy
+msgid ""
+"The prefix is automatically attached to each service name to be able to "
+"organize it. The prefix is static and will be <tt>SMB Share</tt>. "
+"Alternatively, you may choose not to use the prefix option."
+msgstr ""
+"接頭辞は、各サービス名に整理できるように自動的に付けられます。接頭辞は固定"
+"で、CERT となります。プレフィックスオプションを使わないよう設定することもでき"
+"ます。"
+
 msgid ""
 "The prefix is automatically attached to each service name to be able to "
 "organize it. The prefix is static and will be CERT. Alternatively, you may "
@@ -74998,10 +75127,9 @@ msgid "The role of the secondary device"
 msgstr "セカンダリデバイスの役割"
 
 msgid ""
-"The rotation pools this map takes part in, as in NagVis. A map opened with "
-"the URL parameter rotation set to a pool name rotates through the maps of "
-"that pool only, each shown for its own auto-rotate interval, or 60 seconds "
-"without one."
+"The rotation pools this map takes part in, as in NagVis. To start a pool, "
+"use the actions of one of its maps in the maps list. A pool shows its maps "
+"in the order of the maps list, each for its time in rotation pools."
 msgstr ""
 
 msgid ""
@@ -76124,14 +76252,6 @@ msgstr "通知ルールを編集しようとしているユーザーは存在し
 msgid "The user, used for login."
 msgstr "ログイン用のユーザー。"
 
-#, python-format
-msgid ""
-"The username returned by the %(connection_id)s connector is not of type "
-"string (%(user_id)r)."
-msgstr ""
-"%(connection_id)sコネクタによって返されるユーザー名は文字列(%(user_id)r)タイ"
-"プではありません。"
-
 msgid ""
 "The username that should be used for accessing the Gerrit API. Must have (at "
 "least) read permissions."
@@ -76571,6 +76691,11 @@ msgstr ""
 "これらの追加ヘッダー行はリクエストで使用されます。ヘッダエントリの規約に従っ"
 "た任意のヘッダ行を使うことができます。それぞれ専用の入力フィールドがあるの"
 "で、キーと値をコロンで区切る必要はないことに注意してください。"
+
+msgid ""
+"These are internal settings used by Checkmk developers. Changes here affect "
+"how the AI assistant works."
+msgstr ""
 
 msgid ""
 "These are internal settings used by Checkmk developers. Do not change them "
@@ -77763,6 +77888,12 @@ msgstr ""
 
 msgid "This does not affect hosts in subfolders."
 msgstr "サブフォルダー内のホストには影響しません。"
+
+#, python-format
+msgid ""
+"This does not change the OpenTelemetry Collector setting of site %(site)s. "
+"If the collector is running, the metrics it receives are no longer stored."
+msgstr ""
 
 #, python-format
 msgid "This does not work in Checkmk %(version)s."
@@ -82004,6 +82135,10 @@ msgstr "繰り返されるイベントの時間軸"
 
 msgid "Time horizon to keep in cache"
 msgstr "キャッシュに保持する期間"
+
+#, fuzzy
+msgid "Time in rotation pools"
+msgstr "注記"
 
 msgid "Time interval"
 msgstr "時間間隔"
@@ -87699,6 +87834,14 @@ msgstr "サービス名のプレフィックスとして「CERT」を使用"
 msgid "Use \"HTTP(S)\" as service name prefix"
 msgstr "サービス名のプレフィックスとして「HTTP(S)」を使用"
 
+#, fuzzy
+msgid "Use \"SMB Share\" as service name prefix"
+msgstr "サービス名のプレフィックスとして「CERT」を使用"
+
+#, fuzzy, python-format
+msgid "Use <tt>%(url)s</tt> as the pull mode base URL."
+msgstr "有効なプルモードのベースURLを入力してください。"
+
 msgid ""
 "Use <tt>127.0.0.1</tt> should be correct in almost every situation. It is "
 "possible - though uncommon - to do a remote monitoring here."
@@ -93044,6 +93187,11 @@ msgstr ""
 "た場合、このサイトは送信者のサイトCAを信頼する必要があります!"
 
 msgid ""
+"Without authentication, the check connects as the user <tt>guest</tt> with "
+"an empty password."
+msgstr ""
+
+msgid ""
 "Without levels all canisters are expected to be online. With fixed levels "
 "the warning and critical thresholds are applied to the number of online "
 "canisters."
@@ -93106,6 +93254,9 @@ msgid ""
 "tt> of IAM Roles Anywhere needs <tt>--with-proxy</tt>. <tt>HTTPS_PROXY</tt> "
 "contains the username and password of the proxy, so the command can read "
 "them."
+msgstr ""
+
+msgid "Without this, the cluster's default IngressClass is used."
 msgstr ""
 
 msgid "Words"
@@ -93565,6 +93716,16 @@ msgid "You are not permitted to access this rule set."
 msgstr "このルールセットへのアクセスは許可されていません。"
 
 msgid "You are not permitted to activate configuration changes."
+msgstr "構成変更をアクティブ化することは許可されていません。"
+
+#, fuzzy, python-format
+msgid "You are not permitted to change rules of the rule set \"%(ruleset)s\"."
+msgstr "このルールセットにアクセスすることは許可されていません。"
+
+#, fuzzy
+msgid ""
+"You are not permitted to change the connections of the dynamic host "
+"management."
 msgstr "構成変更をアクティブ化することは許可されていません。"
 
 #, fuzzy, python-format
@@ -96854,9 +97015,6 @@ msgstr "ロールとしてログイン"
 
 msgid "low threshold"
 msgstr "低いしきい値"
-
-msgid "lower edge"
-msgstr "下端"
 
 msgid "lower layer down"
 msgstr "下積み"
@@ -101285,6 +101443,11 @@ msgstr "このサイトが上書きする設定のみを表示"
 msgid "Show only the settings the sites override"
 msgstr "このサイトが上書きする設定のみを表示"
 
+msgid ""
+"Enable the MCP server to use the AI assistant. The assistant reads site data "
+"through the MCP server."
+msgstr ""
+
 #, fuzzy
 msgid "modified"
 msgstr "ファイルが変更されました"
@@ -102513,29 +102676,16 @@ msgid_plural "%{n} objects"
 msgstr[0] "オブジェクト"
 
 #, fuzzy
-msgid "Map flags"
-msgstr "デフォルト設定なし"
-
-#, fuzzy
-msgid "Not in menu"
-msgstr "アクションメニュー"
+msgid "Map flags and rotation pools"
+msgstr "注記"
 
 #, fuzzy
 msgid "Not shown in the Monitor menu"
 msgstr "\"モニターメニュー\"に表示"
 
-msgid "↻ Rotates"
-msgstr ""
-
-msgid "Rotates every %{n} seconds, part of the rotation pools %{pools}"
-msgstr ""
-
 #, fuzzy
-msgid "Rotates every %{n} seconds"
-msgstr "毎秒"
-
-msgid "Part of the rotation pools %{pools}"
-msgstr ""
+msgid "Not in menu"
+msgstr "アクションメニュー"
 
 msgid "No maps match \"%{q}\"."
 msgstr "「%{q}」に一致するマップはありません。"
@@ -102580,6 +102730,9 @@ msgstr "ホストを検索…"
 #, fuzzy
 msgid "Show maps"
 msgstr "表示方法"
+
+msgid "Start rotation pool %{pool}"
+msgstr ""
 
 #, fuzzy
 msgid "Edit properties of map \"%{name}\""
@@ -103093,6 +103246,14 @@ msgstr "プレゼンテーション"
 #, fuzzy
 msgid "Pause rotation"
 msgstr "一時停止したコンテナ"
+
+#, fuzzy
+msgid "Paused, resume rotation"
+msgstr "一時停止したコンテナ"
+
+#, fuzzy
+msgid "%{seconds}s, pause rotation"
+msgstr "操作の秒"
 
 #, fuzzy
 msgid "%{seconds}s"
@@ -109000,6 +109161,10 @@ msgid "Relation type: %{type}"
 msgstr "データ・タイプ"
 
 #, fuzzy
+msgid "+%{hidden}, show all %{count} entries"
+msgstr "全てのトピックを表示"
+
+#, fuzzy
 msgid "no match"
 msgstr "一致するものはありません"
 
@@ -109472,6 +109637,14 @@ msgstr ""
 #, fuzzy
 msgid "%{column}: not applicable"
 msgstr "ホストが到達不能になる"
+
+#, fuzzy
+msgid "%{column}: site unreachable"
+msgstr "ホストが到達不能になる"
+
+#, fuzzy
+msgid "Site unreachable"
+msgstr "到達不能"
 
 #, fuzzy
 msgid "%{count} failed"
@@ -111343,6 +111516,46 @@ msgstr ""
 #, fuzzy
 msgid "To explore"
 msgstr "取り上げるトピック"
+
+#~ msgid "Auto-rotate"
+#~ msgstr "自動ローテーション"
+
+#~ msgid "Every N seconds"
+#~ msgstr "N秒ごとに"
+
+#~ msgid "SMB share to check"
+#~ msgstr "チェックするSMB共有"
+
+#, fuzzy
+#~ msgid ""
+#~ "Show the next map in the rotation after the chosen interval. Pick Off to "
+#~ "keep this map open until the operator switches manually. Rotation order "
+#~ "follows the maps list; outside a rotation pool, only maps with auto-"
+#~ "rotate enabled participate."
+#~ msgstr ""
+#~ "選択した間隔が経過した後、ローテーションの次のマップを表示します。「オフ」"
+#~ "を選択すると、オペレーターが手動でスイッチするまでこのマップを開いたままに"
+#~ "できます。ローテーションの順序はマップリストに従い、自動ローテーションが有"
+#~ "効になっているマップのみが対象となります。"
+
+#, python-format
+#~ msgid ""
+#~ "The username returned by the %(connection_id)s connector is not of type "
+#~ "string (%(user_id)r)."
+#~ msgstr ""
+#~ "%(connection_id)sコネクタによって返されるユーザー名は文字列(%(user_id)r)タ"
+#~ "イプではありません。"
+
+#~ msgid "lower edge"
+#~ msgstr "下端"
+
+#, fuzzy
+#~ msgid "Map flags"
+#~ msgstr "デフォルト設定なし"
+
+#, fuzzy
+#~ msgid "Rotates every %{n} seconds"
+#~ msgstr "毎秒"
 
 #, python-format
 #~ msgid "%(title)s by host"
@@ -113644,10 +113857,6 @@ msgstr "取り上げるトピック"
 
 #~ msgid "Show details of %{endpoint}"
 #~ msgstr "%{endpoint}の詳細を表示"
-
-#, fuzzy
-#~ msgid "Ingress"
-#~ msgstr "進行中"
 
 #, fuzzy
 #~ msgid "Egress"
@@ -121509,9 +121718,6 @@ msgstr "取り上げるトピック"
 
 #~ msgid "Add new constant"
 #~ msgstr "新しい定数を追加する"
-
-#~ msgid "Add new scalar"
-#~ msgstr "新しいスカラーを追加する"
 
 #~ msgid "Apply operation on all checked metrics: "
 #~ msgstr "チェックされたすべてのメトリックに操作を適用します。 "

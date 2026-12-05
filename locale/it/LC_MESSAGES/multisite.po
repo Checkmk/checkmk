@@ -3038,6 +3038,12 @@ msgid "A Relay with alias '%(new_alias)s' already exists."
 msgstr "Un Relay con alias '%s' esiste già."
 
 msgid ""
+"A Secret in the deployment namespace containing tls.crt and tls.key for the "
+"host name. TLS terminates at the Ingress controller. Without this, the "
+"Ingress serves HTTP."
+msgstr ""
+
+msgid ""
 "A Secret in the deployment namespace containing tls.crt and tls.key. Its "
 "certificate must cover the host name used by Checkmk. Without this, the pull "
 "endpoint serves HTTP: use a trusted network or external TLS termination."
@@ -3723,6 +3729,9 @@ msgstr "Assistenza AI"
 
 msgid "AI features"
 msgstr "Funzionalità AI"
+
+msgid "AI features: Testing and debugging"
+msgstr ""
 
 #, fuzzy
 msgid "AI provider"
@@ -5778,6 +5787,10 @@ msgstr "Aggiungere una nuova sequenza"
 
 msgid "Add new service"
 msgstr "Aggiungere un nuovo servizio"
+
+#, fuzzy
+msgid "Add new share"
+msgstr "Aggiungere un nuovo scalare"
 
 msgid "Add new smarthost"
 msgstr "Aggiungere un nuovo smarthost"
@@ -8011,6 +8024,10 @@ msgstr "Porte consentite"
 msgid "Allowed protocols (deprecated)"
 msgstr "Protocolli consentiti (deprecati)"
 
+#, fuzzy
+msgid "Allowed source ranges"
+msgstr "Archiviazione assegnata"
+
 msgid "Allowed states (otherwise check will be critical)"
 msgstr "Stati consentiti (altrimenti il controllo sarà critico)"
 
@@ -9746,10 +9763,6 @@ msgstr "Genera"
 
 msgid "Auto-restart on crash"
 msgstr "Riavvio automatico in caso di crash"
-
-#, fuzzy
-msgid "Auto-rotate"
-msgstr "Avvio automatico"
 
 msgid "Auto-start"
 msgstr "Avvio automatico"
@@ -16723,6 +16736,10 @@ msgstr "Statistiche di cluster, indici e frammenti"
 msgid "Cluster-level aggregation exclusions"
 msgstr "Aggregazione di cloni %s"
 
+#, fuzzy
+msgid "ClusterIP Service only"
+msgstr "Servizi raggruppati"
+
 msgid "Clustered"
 msgstr "Cluster"
 
@@ -17987,6 +18004,11 @@ msgstr "Errore di configurazione"
 #, fuzzy
 msgid "Configures the AI assistant and MCP server integration"
 msgstr "Configurazione"
+
+msgid ""
+"Configures the AI provider and assistant instructions for testing and "
+"debugging"
+msgstr ""
 
 #, fuzzy
 msgid "Configures the Checkmk Micro Core, its helpers and check scheduling"
@@ -21732,6 +21754,10 @@ msgstr "Default"
 msgid "Default %(template)s template"
 msgstr "Modello predefinito %s"
 
+#, fuzzy, python-format
+msgid "Default (%(seconds)s seconds)"
+msgstr "secondi al secondo"
+
 #, python-format
 msgid "Default (%(style)s)"
 msgstr "Predefinito (%(style)s)"
@@ -22992,6 +23018,11 @@ msgstr "Directory per i file di configurazione"
 
 msgid "Deploy custom files with agent"
 msgstr "Distribuire file personalizzati con l'agente"
+
+msgid ""
+"Deploy only a ClusterIP Service and make it reachable from Checkmk yourself, "
+"for example with the Gateway API or an OpenShift Route."
+msgstr ""
 
 #, fuzzy
 msgid "Deploy plug-in for Ceph"
@@ -25834,6 +25865,20 @@ msgstr ""
 msgid "Each service monitors on Robot Framework tests.\n"
 msgstr "Ciascun servizio monitora i test su Robot Framework\n"
 
+#, python-format
+msgid "Each share must result in a unique service name. Duplicates: %(names)s"
+msgstr ""
+
+#, fuzzy
+msgid ""
+"Each share will result in its own service. If not specified or explicitly "
+"overwritten below the share, all standard settings will be used. You need to "
+"specify at least one share to monitor."
+msgstr ""
+"Ogni endpoint verrà configurato come servizio a sé stante. Se non "
+"esplicitamente configurato nelle sue impostazioni, verranno utilizzate le "
+"impostaioni standard. Devi specificare almetno un endpoint da monitorare."
+
 msgid ""
 "Each tag group will create one drop-down choice in the host configuration."
 msgstr ""
@@ -27306,6 +27351,12 @@ msgstr ""
 "Inserisci qui una lista di ID utente da notificare. Questi utenti devono "
 "essere membri di almeno un gruppo di contatto per essere notificati."
 
+msgid "Enter a lowercase DNS name, for example checkmk-agent.example.com."
+msgstr ""
+
+msgid "Enter a network in CIDR notation, for example 192.0.2.10/32."
+msgstr ""
+
 msgid "Enter a plug-in output to define what to filter for."
 msgstr ""
 
@@ -28045,10 +28096,6 @@ msgstr "Eventi: Applicazione Syslog"
 
 msgid "Events: syslog facility"
 msgstr "Eventi: Struttura Syslog"
-
-#, fuzzy
-msgid "Every N seconds"
-msgstr "al secondo"
 
 msgid "Every day"
 msgstr "Ogni giorno"
@@ -35874,6 +35921,13 @@ msgid ""
 "time to complete all its calls."
 msgstr ""
 
+#, python-format
+msgid ""
+"How long this map is shown when one of its rotation pools rotates, before "
+"the next map of the pool. By default %(seconds)s seconds, as in NagVis. A "
+"map rotates only in a rotation pool."
+msgstr ""
+
 msgid "How long to alert after the most recent watch error."
 msgstr ""
 
@@ -39461,6 +39515,10 @@ msgstr "Chiamata individuale al programma invece dell'accesso all'agente"
 msgid "Individual settings for this endpoint"
 msgstr "Impostazioni individuali per questo endpoint"
 
+#, fuzzy
+msgid "Individual settings for this share"
+msgstr "Impostazioni individuali per questo endpoint"
+
 msgid ""
 "Individual settings overwrite or define additional options for this "
 "particular endpoint. Please note that you will overwrite the complete group "
@@ -39473,6 +39531,11 @@ msgstr ""
 "quelle inferiori sovrascriverai tutto il gruppo di opzioni. Così facendo "
 "potrai scartare tutte le opzioni per un endpoint, ma ti sarà richiesto do "
 "copiare le impostazioni a mano da quelle standard se vuoi tenerne alcune."
+
+msgid ""
+"Individual settings overwrite the standard settings for this share. Each "
+"option you select here replaces the corresponding standard option as a whole."
+msgstr ""
 
 msgid "Individual settings to use for this endpoint"
 msgstr "Impostazioni individuali da utilizzare per questo endpoint"
@@ -39578,6 +39641,14 @@ msgstr "Estensioni delle tabelle Informix"
 #, fuzzy
 msgid "Infrastructure topology"
 msgstr "Efficienza dell'infrastruttura IT"
+
+#, fuzzy
+msgid "Ingress"
+msgstr "In corso"
+
+#, fuzzy
+msgid "Ingress class"
+msgstr "In corso"
 
 msgid "Ingress packet drop"
 msgstr "Caduta dei pacchetti in ingresso"
@@ -44094,6 +44165,10 @@ msgstr "Carico di Citrix Server"
 #, fuzzy
 msgid "Load the users of the remote site"
 msgstr "Non sei collegato al sito remoto."
+
+#, fuzzy
+msgid "LoadBalancer"
+msgstr "Bilanciatore di carico"
 
 #, fuzzy
 msgid "Loading"
@@ -55589,6 +55664,10 @@ msgid ""
 "health, unhandled problems, and the databases most in need of attention."
 msgstr ""
 
+#, fuzzy
+msgid "Own time"
+msgstr "Solo il tempo"
+
 msgid "Owned by other users"
 msgstr "Posseduto da altri utenti"
 
@@ -57624,6 +57703,10 @@ msgstr "Si prega di aggiungere almeno un nodo figlio."
 #, fuzzy
 msgid "Please add at least one service."
 msgstr "Si prega di aggiungere almeno un nodo figlio."
+
+#, fuzzy
+msgid "Please add at least one share to monitor"
+msgstr "Aggiungere almeno un endpoint da monitorare"
 
 #, fuzzy
 msgid "Please add at least one site."
@@ -61904,6 +61987,10 @@ msgstr ""
 msgid "Remove this session"
 msgstr "Rimuovere questo elemento"
 
+#, fuzzy
+msgid "Remove this share"
+msgstr "Rimuovere questa etichetta"
+
 msgid "Remove two-factor authentication"
 msgstr "Rimuovere l'autenticazione a due fattori"
 
@@ -62605,6 +62692,11 @@ msgstr "Porta richiesta"
 msgid "Required switch contact state"
 msgstr "Stato del contatto dell'interruttore richiesto"
 
+msgid ""
+"Requires an installed Ingress controller. Add controller-specific "
+"annotations to values.yaml if needed."
+msgstr ""
+
 msgid "Rescan"
 msgstr "Rescan"
 
@@ -62903,6 +62995,12 @@ msgstr "Limitare l'accesso agli indirizzi IP"
 
 msgid "Restrict access to the following source IPv4/IPv6 addresses/networks"
 msgstr "Limitare l'accesso ai seguenti indirizzi/reti IPv4/IPv6 di origine"
+
+msgid ""
+"Restrict access to the load balancer to these networks, for example the "
+"address of the Checkmk site as 192.0.2.10/32. Without this, every client "
+"that can reach the load balancer can reach the pull endpoint."
+msgstr ""
 
 msgid "Restrict all"
 msgstr "Limitare tutti"
@@ -64264,8 +64362,13 @@ msgstr "Monitoraggio SMART del disco rigido (Linux)"
 msgid "SMB Share fileinfo"
 msgstr "SMB Condividi fileinfo"
 
-msgid "SMB share to check"
-msgstr "Condivisione SMB da controllare"
+#, fuzzy
+msgid "SMB share"
+msgstr "Condiviso"
+
+#, fuzzy
+msgid "SMB shares to monitor"
+msgstr "Istanze da monitorare"
 
 #, fuzzy
 msgid "SMS (using modem API) parameters"
@@ -68125,13 +68228,6 @@ msgstr "Mostra l'intestazione della dashboard con il titolo configurato."
 msgid "Show the list of hosts in this category"
 msgstr "Mostra l'elenco degli host in questa categoria"
 
-msgid ""
-"Show the next map in the rotation after the chosen interval. Pick Off to "
-"keep this map open until the operator switches manually. Rotation order "
-"follows the maps list; outside a rotation pool, only maps with auto-rotate "
-"enabled participate."
-msgstr ""
-
 msgid "Show the online state and last user activity on the users page"
 msgstr ""
 "Mostrare lo stato online e l'ultima attività dell'utente nella pagina degli "
@@ -70685,11 +70781,23 @@ msgstr ""
 "Alcune delle opzioni predefinite potrebbero non avere sempre senso per tutti "
 "gli endpoint."
 
+#, fuzzy
+msgid ""
+"Standard settings are used for all shares unless overwritten by the "
+"individual settings of a share."
+msgstr ""
+"Le impostazioni standard sono utilizzate da tutti gli endpoint salvo "
+"sovrascrittura delle impostazioni individuali su di un endpoint."
+
 msgid "Standard settings for all endpoints"
 msgstr "Impostazioni standard per tutti gli endpoint"
 
 #, fuzzy
 msgid "Standard settings for all instances"
+msgstr "Impostazioni standard per tutti gli endpoint"
+
+#, fuzzy
+msgid "Standard settings for all shares"
 msgstr "Impostazioni standard per tutti gli endpoint"
 
 msgid "Standard topics"
@@ -74658,12 +74766,6 @@ msgstr ""
 msgid "The OTLP protocol of the receiver endpoint."
 msgstr ""
 
-#, python-format
-msgid ""
-"The OpenTelemetry Collector of site %(site)s keeps running, but the metrics "
-"it receives are no longer stored."
-msgstr ""
-
 #, fuzzy
 msgid ""
 "The Oracle System Identifier (SID) that identifies a specific database "
@@ -75483,6 +75585,9 @@ msgstr "Il titolo della colonna visualizzata nella vista."
 msgid ""
 "The certificate will be copied to all sites using this connection. Site "
 "assignment is configured on the \"Distributed monitoring\" setup page."
+msgstr ""
+
+msgid "The change log for Checkmk Cloud is published on the Werks page:"
 msgstr ""
 
 msgid ""
@@ -77937,6 +78042,18 @@ msgstr "Questo nome è già usato. Per favore sceglietene un altro."
 msgid "The name is \"%(host)s\" with \"%(token)s\" added."
 msgstr ""
 
+#, fuzzy, python-format
+msgid ""
+"The name is the individual part of the used service name. By default, the "
+"macro <tt>%(macro)s</tt> inserts the name of the share, without any <tt>$</"
+"tt> characters. You may use further macros in this field. The most common "
+"ones are $HOSTNAME$, $HOSTALIAS$ or $HOSTADDRESS$."
+msgstr ""
+"Il nome è la parte individuale della descrizione del servizio utilizzato. "
+"Scegli un titolo leggibile e univoco per poter trovare il tuo servizio in "
+"seguito in Checkmk. Puoi anche usare le macro Nagios in questo campo come "
+"$HOSTNAME$, $HOSTALIAS$ o $HOSTADDRESS$."
+
 msgid ""
 "The name is the individual part of the used service name. Choose a human "
 "readable and unique title to be able to find your service later in Checkmk."
@@ -78807,6 +78924,16 @@ msgstr ""
 #, fuzzy
 msgid ""
 "The prefix is automatically attached to each service name to be able to "
+"organize it. The prefix is static and will be <tt>SMB Share</tt>. "
+"Alternatively, you may choose not to use the prefix option."
+msgstr ""
+"Il prefisso viene automaticamente prepeso ad ogni nome di servizio per "
+"poterli organizzare. Il prefisso è statico e sarà CERT. In alternativa, puoi "
+"scegliere di non usare l'opzione del prefisso."
+
+#, fuzzy
+msgid ""
+"The prefix is automatically attached to each service name to be able to "
 "organize it. The prefix is static and will be CERT. Alternatively, you may "
 "choose not to use the prefix option."
 msgstr ""
@@ -79256,10 +79383,9 @@ msgid "The role of the secondary device"
 msgstr "Il ruolo del dispositivo secondario"
 
 msgid ""
-"The rotation pools this map takes part in, as in NagVis. A map opened with "
-"the URL parameter rotation set to a pool name rotates through the maps of "
-"that pool only, each shown for its own auto-rotate interval, or 60 seconds "
-"without one."
+"The rotation pools this map takes part in, as in NagVis. To start a pool, "
+"use the actions of one of its maps in the maps list. A pool shows its maps "
+"in the order of the maps list, each for its time in rotation pools."
 msgstr ""
 
 msgid ""
@@ -80399,14 +80525,6 @@ msgstr ""
 msgid "The user, used for login."
 msgstr "L'utente, utilizzato per il login."
 
-#, python-format
-msgid ""
-"The username returned by the %(connection_id)s connector is not of type "
-"string (%(user_id)r)."
-msgstr ""
-"Il nome utente restituito dal connettore %(connection_id)s non è di tipo "
-"stringa (%(user_id)r)."
-
 #, fuzzy
 msgid ""
 "The username that should be used for accessing the Gerrit API. Must have (at "
@@ -80852,6 +80970,11 @@ msgstr ""
 "Puoi utilizzare qualsiasi linea di intestazione che segua le convenzioni per "
 "le voci di intestazione. Nota che non necessiti di separare chiavi e valori "
 "con i due punti poiché vi è un campo di input dedicato per ciascuno."
+
+msgid ""
+"These are internal settings used by Checkmk developers. Changes here affect "
+"how the AI assistant works."
+msgstr ""
 
 msgid ""
 "These are internal settings used by Checkmk developers. Do not change them "
@@ -82039,6 +82162,12 @@ msgstr ""
 
 msgid "This does not affect hosts in subfolders."
 msgstr "Questo non influisce sugli host nelle sottocartelle."
+
+#, python-format
+msgid ""
+"This does not change the OpenTelemetry Collector setting of site %(site)s. "
+"If the collector is running, the metrics it receives are no longer stored."
+msgstr ""
 
 #, fuzzy, python-format
 msgid "This does not work in Checkmk %(version)s."
@@ -86452,6 +86581,10 @@ msgstr "Orizzonte temporale per eventi ripetuti"
 
 msgid "Time horizon to keep in cache"
 msgstr "Orizzonte temporale da tenere in cache"
+
+#, fuzzy
+msgid "Time in rotation pools"
+msgstr "Notifica"
 
 msgid "Time interval"
 msgstr "Intervallo di tempo"
@@ -92811,6 +92944,14 @@ msgstr "Utilizzare un prefisso dello spazio dei nomi"
 msgid "Use \"HTTP(S)\" as service name prefix"
 msgstr "Usa il nome della porta come nome del servizio"
 
+#, fuzzy
+msgid "Use \"SMB Share\" as service name prefix"
+msgstr "Utilizzare un prefisso dello spazio dei nomi"
+
+#, python-format
+msgid "Use <tt>%(url)s</tt> as the pull mode base URL."
+msgstr ""
+
 msgid ""
 "Use <tt>127.0.0.1</tt> should be correct in almost every situation. It is "
 "possible - though uncommon - to do a remote monitoring here."
@@ -98435,6 +98576,11 @@ msgstr ""
 "SiteCA dei mittenti!"
 
 msgid ""
+"Without authentication, the check connects as the user <tt>guest</tt> with "
+"an empty password."
+msgstr ""
+
+msgid ""
 "Without levels all canisters are expected to be online. With fixed levels "
 "the warning and critical thresholds are applied to the number of online "
 "canisters."
@@ -98497,6 +98643,9 @@ msgid ""
 "tt> of IAM Roles Anywhere needs <tt>--with-proxy</tt>. <tt>HTTPS_PROXY</tt> "
 "contains the username and password of the proxy, so the command can read "
 "them."
+msgstr ""
+
+msgid "Without this, the cluster's default IngressClass is used."
 msgstr ""
 
 msgid "Words"
@@ -98979,6 +99128,16 @@ msgid "You are not permitted to access this rule set."
 msgstr "Non ti è permesso l'accesso a questo insieme di regole."
 
 msgid "You are not permitted to activate configuration changes."
+msgstr "Non ti è permesso di attivare i cambiamenti di configurazione."
+
+#, fuzzy, python-format
+msgid "You are not permitted to change rules of the rule set \"%(ruleset)s\"."
+msgstr "Non ti è permesso l'accesso a questo insieme di regole."
+
+#, fuzzy
+msgid ""
+"You are not permitted to change the connections of the dynamic host "
+"management."
 msgstr "Non ti è permesso di attivare i cambiamenti di configurazione."
 
 #, fuzzy, python-format
@@ -102401,9 +102560,6 @@ msgstr "accesso come ruolo"
 
 msgid "low threshold"
 msgstr "soglia bassa"
-
-msgid "lower edge"
-msgstr "bordo inferiore"
 
 msgid "lower layer down"
 msgstr "strato inferiore in basso"
@@ -107045,6 +107201,11 @@ msgstr "Assegnare i servizi al seguente cluster:"
 msgid "Show only the settings the sites override"
 msgstr "Assegnare i servizi al seguente cluster:"
 
+msgid ""
+"Enable the MCP server to use the AI assistant. The assistant reads site data "
+"through the MCP server."
+msgstr ""
+
 #, fuzzy
 msgid "modified"
 msgstr "File modificato"
@@ -108285,29 +108446,16 @@ msgstr[0] "oggetti"
 msgstr[1] "oggetti"
 
 #, fuzzy
-msgid "Map flags"
-msgstr "È predefinito"
-
-#, fuzzy
-msgid "Not in menu"
-msgstr "Menu azione"
+msgid "Map flags and rotation pools"
+msgstr "Notifica"
 
 #, fuzzy
 msgid "Not shown in the Monitor menu"
 msgstr "Argomento nel menu 'Monitor"
 
-msgid "↻ Rotates"
-msgstr ""
-
-msgid "Rotates every %{n} seconds, part of the rotation pools %{pools}"
-msgstr ""
-
 #, fuzzy
-msgid "Rotates every %{n} seconds"
-msgstr "al secondo"
-
-msgid "Part of the rotation pools %{pools}"
-msgstr ""
+msgid "Not in menu"
+msgstr "Menu azione"
 
 #, fuzzy
 msgid "No maps match \"%{q}\"."
@@ -108351,6 +108499,9 @@ msgstr "Cerca host"
 #, fuzzy
 msgid "Show maps"
 msgstr "Mostra %s"
+
+msgid "Start rotation pool %{pool}"
+msgstr ""
 
 #, fuzzy
 msgid "Edit properties of map \"%{name}\""
@@ -108874,6 +109025,14 @@ msgstr "Presentazione"
 #, fuzzy
 msgid "Pause rotation"
 msgstr "Contenitori in pausa"
+
+#, fuzzy
+msgid "Paused, resume rotation"
+msgstr "Contenitori in pausa"
+
+#, fuzzy
+msgid "%{seconds}s, pause rotation"
+msgstr "Secondi di funzionamento"
 
 #, fuzzy
 msgid "%{seconds}s"
@@ -114732,6 +114891,10 @@ msgid "Relation type: %{type}"
 msgstr "Tipo di dati"
 
 #, fuzzy
+msgid "+%{hidden}, show all %{count} entries"
+msgstr "Mostra tutti gli argomenti"
+
+#, fuzzy
 msgid "no match"
 msgstr "Nessuna corrispondenza"
 
@@ -115182,6 +115345,14 @@ msgstr ""
 #, fuzzy
 msgid "%{column}: not applicable"
 msgstr "L'host diventa irraggiungibile"
+
+#, fuzzy
+msgid "%{column}: site unreachable"
+msgstr "L'host diventa irraggiungibile"
+
+#, fuzzy
+msgid "Site unreachable"
+msgstr "Irraggiungibile"
 
 #, fuzzy
 msgid "%{count} failed"
@@ -116924,6 +117095,36 @@ msgstr ""
 #, fuzzy
 msgid "To explore"
 msgstr "Prova scaduta"
+
+#, fuzzy
+#~ msgid "Auto-rotate"
+#~ msgstr "Avvio automatico"
+
+#, fuzzy
+#~ msgid "Every N seconds"
+#~ msgstr "al secondo"
+
+#~ msgid "SMB share to check"
+#~ msgstr "Condivisione SMB da controllare"
+
+#, python-format
+#~ msgid ""
+#~ "The username returned by the %(connection_id)s connector is not of type "
+#~ "string (%(user_id)r)."
+#~ msgstr ""
+#~ "Il nome utente restituito dal connettore %(connection_id)s non è di tipo "
+#~ "stringa (%(user_id)r)."
+
+#~ msgid "lower edge"
+#~ msgstr "bordo inferiore"
+
+#, fuzzy
+#~ msgid "Map flags"
+#~ msgstr "È predefinito"
+
+#, fuzzy
+#~ msgid "Rotates every %{n} seconds"
+#~ msgstr "al secondo"
 
 #, fuzzy, python-format
 #~ msgid "%(title)s by host"
@@ -118707,10 +118908,6 @@ msgstr "Prova scaduta"
 #, fuzzy
 #~ msgid "Show details of %{endpoint}"
 #~ msgstr "Mostra i dettagli di un host."
-
-#, fuzzy
-#~ msgid "Ingress"
-#~ msgstr "In corso"
 
 #, fuzzy
 #~ msgid "Egress"
@@ -126174,9 +126371,6 @@ msgstr "Prova scaduta"
 
 #~ msgid "Add new constant"
 #~ msgstr "Aggiungere una nuova costante"
-
-#~ msgid "Add new scalar"
-#~ msgstr "Aggiungere un nuovo scalare"
 
 #~ msgid "Apply operation on all checked metrics: "
 #~ msgstr "Applica l'operazione su tutte le metriche controllate: "

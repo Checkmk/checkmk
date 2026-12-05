@@ -3039,6 +3039,12 @@ msgid "A Relay with alias '%(new_alias)s' already exists."
 msgstr "Există deja un pachet de reguli cu acest ID."
 
 msgid ""
+"A Secret in the deployment namespace containing tls.crt and tls.key for the "
+"host name. TLS terminates at the Ingress controller. Without this, the "
+"Ingress serves HTTP."
+msgstr ""
+
+msgid ""
 "A Secret in the deployment namespace containing tls.crt and tls.key. Its "
 "certificate must cover the host name used by Checkmk. Without this, the pull "
 "endpoint serves HTTP: use a trusted network or external TLS termination."
@@ -3733,6 +3739,9 @@ msgstr "Instanța"
 #, fuzzy
 msgid "AI features"
 msgstr "Începeți restaurarea"
+
+msgid "AI features: Testing and debugging"
+msgstr ""
 
 #, fuzzy
 msgid "AI provider"
@@ -5863,6 +5872,10 @@ msgstr "Adăugați un nou serviciu"
 #, fuzzy
 msgid "Add new service"
 msgstr "Adăugați un nou serviciu"
+
+#, fuzzy
+msgid "Add new share"
+msgstr "Adăugați un nou scalar"
 
 #, fuzzy
 msgid "Add new smarthost"
@@ -8162,6 +8175,10 @@ msgstr "Porturi permise"
 msgid "Allowed protocols (deprecated)"
 msgstr "Protocoale permise (depreciat)"
 
+#, fuzzy
+msgid "Allowed source ranges"
+msgstr "Stocarea alocată"
+
 msgid "Allowed states (otherwise check will be critical)"
 msgstr "Stări permise (în caz contrar, verificarea va fi critică)"
 
@@ -9906,10 +9923,6 @@ msgstr "Generați"
 
 msgid "Auto-restart on crash"
 msgstr "Repornire automată la avarie"
-
-#, fuzzy
-msgid "Auto-rotate"
-msgstr "Autostart"
 
 msgid "Auto-start"
 msgstr "Autostart"
@@ -16970,6 +16983,10 @@ msgstr "Statisticile privind clusterele, indicii și fragmentele"
 msgid "Cluster-level aggregation exclusions"
 msgstr "Agregare clonă %s"
 
+#, fuzzy
+msgid "ClusterIP Service only"
+msgstr "Servicii grupate"
+
 msgid "Clustered"
 msgstr "Clusterizat"
 
@@ -18233,6 +18250,11 @@ msgstr "Eroare de configurare"
 #, fuzzy
 msgid "Configures the AI assistant and MCP server integration"
 msgstr "Configurație"
+
+msgid ""
+"Configures the AI provider and assistant instructions for testing and "
+"debugging"
+msgstr ""
 
 #, fuzzy
 msgid "Configures the Checkmk Micro Core, its helpers and check scheduling"
@@ -22006,6 +22028,10 @@ msgstr "Implicit"
 msgid "Default %(template)s template"
 msgstr "Șablonul implicit %s"
 
+#, fuzzy, python-format
+msgid "Default (%(seconds)s seconds)"
+msgstr "secunde pe secundă"
+
 #, python-format
 msgid "Default (%(style)s)"
 msgstr "Implicit (%(style)s)"
@@ -23271,6 +23297,11 @@ msgstr "Director pentru fișierele de configurare"
 
 msgid "Deploy custom files with agent"
 msgstr "Distribuie fișiere personalizate cu agentul"
+
+msgid ""
+"Deploy only a ClusterIP Service and make it reachable from Checkmk yourself, "
+"for example with the Gateway API or an OpenShift Route."
+msgstr ""
 
 #, fuzzy
 msgid "Deploy plug-in for Ceph"
@@ -26086,6 +26117,16 @@ msgstr ""
 msgid "Each service monitors on Robot Framework tests.\n"
 msgstr "Fiecare serviciu monitorizează testele Robot Framework.\n"
 
+#, python-format
+msgid "Each share must result in a unique service name. Duplicates: %(names)s"
+msgstr ""
+
+msgid ""
+"Each share will result in its own service. If not specified or explicitly "
+"overwritten below the share, all standard settings will be used. You need to "
+"specify at least one share to monitor."
+msgstr ""
+
 msgid ""
 "Each tag group will create one drop-down choice in the host configuration."
 msgstr ""
@@ -27586,6 +27627,12 @@ msgstr ""
 "notificate. Acești utilizatori trebuie să fie membri ai cel puțin unui grup "
 "de contacte pentru a fi notificați."
 
+msgid "Enter a lowercase DNS name, for example checkmk-agent.example.com."
+msgstr ""
+
+msgid "Enter a network in CIDR notation, for example 192.0.2.10/32."
+msgstr ""
+
 msgid "Enter a plug-in output to define what to filter for."
 msgstr ""
 
@@ -28325,10 +28372,6 @@ msgstr "Evenimente: Aplicație Syslog"
 
 msgid "Events: syslog facility"
 msgstr "Evenimente: Facilitatea Syslog"
-
-#, fuzzy
-msgid "Every N seconds"
-msgstr "pe secundă"
 
 msgid "Every day"
 msgstr "În fiecare zi"
@@ -36182,6 +36225,13 @@ msgid ""
 "time to complete all its calls."
 msgstr ""
 
+#, python-format
+msgid ""
+"How long this map is shown when one of its rotation pools rotates, before "
+"the next map of the pool. By default %(seconds)s seconds, as in NagVis. A "
+"map rotates only in a rotation pool."
+msgstr ""
+
 msgid "How long to alert after the most recent watch error."
 msgstr ""
 
@@ -39785,12 +39835,21 @@ msgstr "Apelarea individuală a programului în loc de accesarea agentului"
 msgid "Individual settings for this endpoint"
 msgstr "Setări individuale pentru acest punct final"
 
+#, fuzzy
+msgid "Individual settings for this share"
+msgstr "Setări individuale pentru acest punct final"
+
 msgid ""
 "Individual settings overwrite or define additional options for this "
 "particular endpoint. Please note that you will overwrite the complete group "
 "of options, if you select any of the options below. This enables you to "
 "unset options for an endpoint, but requires to copy settings from the "
 "standard if you want to keep some of them."
+msgstr ""
+
+msgid ""
+"Individual settings overwrite the standard settings for this share. Each "
+"option you select here replaces the corresponding standard option as a whole."
 msgstr ""
 
 msgid "Individual settings to use for this endpoint"
@@ -39902,6 +39961,14 @@ msgstr "Extensiile tabelelor Informix"
 #, fuzzy
 msgid "Infrastructure topology"
 msgstr "Eficiența infrastructurii IT"
+
+#, fuzzy
+msgid "Ingress"
+msgstr "În curs de desfășurare"
+
+#, fuzzy
+msgid "Ingress class"
+msgstr "În curs de desfășurare"
 
 msgid "Ingress packet drop"
 msgstr "Scăderea pachetelor de intrare"
@@ -44425,6 +44492,10 @@ msgstr "Încărcarea serverului Citrix"
 #, fuzzy
 msgid "Load the users of the remote site"
 msgstr "Nu sunteți conectat la site-ul la distanță."
+
+#, fuzzy
+msgid "LoadBalancer"
+msgstr "Balansator de încărcare"
 
 #, fuzzy
 msgid "Loading"
@@ -55982,6 +56053,10 @@ msgid ""
 "health, unhandled problems, and the databases most in need of attention."
 msgstr ""
 
+#, fuzzy
+msgid "Own time"
+msgstr "Doar timpul"
+
 msgid "Owned by other users"
 msgstr "Deținută de alți utilizatori"
 
@@ -58008,6 +58083,10 @@ msgstr "Vă rugăm să adăugați cel puțin un nod copil."
 #, fuzzy
 msgid "Please add at least one service."
 msgstr "Vă rugăm să adăugați cel puțin un nod copil."
+
+#, fuzzy
+msgid "Please add at least one share to monitor"
+msgstr "Vă rugăm să adăugați cel puțin un punct final pentru a monitoriza"
 
 #, fuzzy
 msgid "Please add at least one site."
@@ -62320,6 +62399,10 @@ msgstr "Eliminați acest pachet de reguli din modulul Pachete de extensii"
 msgid "Remove this session"
 msgstr "Eliminați acest element"
 
+#, fuzzy
+msgid "Remove this share"
+msgstr "Îndepărtați această etichetă"
+
 msgid "Remove two-factor authentication"
 msgstr "Îndepărtați autentificarea cu doi factori"
 
@@ -63010,6 +63093,11 @@ msgstr "Port necesar"
 msgid "Required switch contact state"
 msgstr "Starea de contact necesară a comutatorului"
 
+msgid ""
+"Requires an installed Ingress controller. Add controller-specific "
+"annotations to values.yaml if needed."
+msgstr ""
+
 msgid "Rescan"
 msgstr "Rescan"
 
@@ -63306,6 +63394,12 @@ msgstr "Restricționarea accesului la adresele IP"
 
 msgid "Restrict access to the following source IPv4/IPv6 addresses/networks"
 msgstr "Restricționați accesul la următoarele adrese/rețele IPv4/IPv6 sursă"
+
+msgid ""
+"Restrict access to the load balancer to these networks, for example the "
+"address of the Checkmk site as 192.0.2.10/32. Without this, every client "
+"that can reach the load balancer can reach the pull endpoint."
+msgstr ""
 
 msgid "Restrict all"
 msgstr "Restricționează toate"
@@ -64678,8 +64772,13 @@ msgstr "Monitorizarea SMART a harddisk-ului (Linux)"
 msgid "SMB Share fileinfo"
 msgstr "SMB Share fileinfo"
 
-msgid "SMB share to check"
-msgstr "Share SMB de verificat"
+#, fuzzy
+msgid "SMB share"
+msgstr "Partajat"
+
+#, fuzzy
+msgid "SMB shares to monitor"
+msgstr "Instanțe de monitorizat"
 
 #, fuzzy
 msgid "SMS (using modem API) parameters"
@@ -68608,13 +68707,6 @@ msgstr "Afișează antetul tabloului de bord cu titlul configurat."
 msgid "Show the list of hosts in this category"
 msgstr "Afișează lista de gazde din această categorie"
 
-msgid ""
-"Show the next map in the rotation after the chosen interval. Pick Off to "
-"keep this map open until the operator switches manually. Rotation order "
-"follows the maps list; outside a rotation pool, only maps with auto-rotate "
-"enabled participate."
-msgstr ""
-
 msgid "Show the online state and last user activity on the users page"
 msgstr ""
 "Afișați starea online și ultima activitate a utilizatorului pe pagina "
@@ -71176,11 +71268,20 @@ msgid ""
 "all times as default for all endpoints."
 msgstr ""
 
+msgid ""
+"Standard settings are used for all shares unless overwritten by the "
+"individual settings of a share."
+msgstr ""
+
 msgid "Standard settings for all endpoints"
 msgstr "Setări standard pentru toate punctele finale"
 
 #, fuzzy
 msgid "Standard settings for all instances"
+msgstr "Setări standard pentru toate punctele finale"
+
+#, fuzzy
+msgid "Standard settings for all shares"
 msgstr "Setări standard pentru toate punctele finale"
 
 msgid "Standard topics"
@@ -75177,12 +75278,6 @@ msgstr ""
 msgid "The OTLP protocol of the receiver endpoint."
 msgstr ""
 
-#, python-format
-msgid ""
-"The OpenTelemetry Collector of site %(site)s keeps running, but the metrics "
-"it receives are no longer stored."
-msgstr ""
-
 #, fuzzy
 msgid ""
 "The Oracle System Identifier (SID) that identifies a specific database "
@@ -76001,6 +76096,9 @@ msgstr "Titlul coloanei afișate în vizualizare."
 msgid ""
 "The certificate will be copied to all sites using this connection. Site "
 "assignment is configured on the \"Distributed monitoring\" setup page."
+msgstr ""
+
+msgid "The change log for Checkmk Cloud is published on the Werks page:"
 msgstr ""
 
 msgid ""
@@ -78466,6 +78564,14 @@ msgstr "Acest nume este deja utilizat. Vă rugăm să alegeți un alt nume."
 msgid "The name is \"%(host)s\" with \"%(token)s\" added."
 msgstr ""
 
+#, python-format
+msgid ""
+"The name is the individual part of the used service name. By default, the "
+"macro <tt>%(macro)s</tt> inserts the name of the share, without any <tt>$</"
+"tt> characters. You may use further macros in this field. The most common "
+"ones are $HOSTNAME$, $HOSTALIAS$ or $HOSTADDRESS$."
+msgstr ""
+
 msgid ""
 "The name is the individual part of the used service name. Choose a human "
 "readable and unique title to be able to find your service later in Checkmk."
@@ -79324,6 +79430,12 @@ msgstr ""
 
 msgid ""
 "The prefix is automatically attached to each service name to be able to "
+"organize it. The prefix is static and will be <tt>SMB Share</tt>. "
+"Alternatively, you may choose not to use the prefix option."
+msgstr ""
+
+msgid ""
+"The prefix is automatically attached to each service name to be able to "
 "organize it. The prefix is static and will be CERT. Alternatively, you may "
 "choose not to use the prefix option."
 msgstr ""
@@ -79764,10 +79876,9 @@ msgid "The role of the secondary device"
 msgstr "Rolul dispozitivului secundar"
 
 msgid ""
-"The rotation pools this map takes part in, as in NagVis. A map opened with "
-"the URL parameter rotation set to a pool name rotates through the maps of "
-"that pool only, each shown for its own auto-rotate interval, or 60 seconds "
-"without one."
+"The rotation pools this map takes part in, as in NagVis. To start a pool, "
+"use the actions of one of its maps in the maps list. A pool shows its maps "
+"in the order of the maps list, each for its time in rotation pools."
 msgstr ""
 
 msgid ""
@@ -80874,14 +80985,6 @@ msgstr ""
 msgid "The user, used for login."
 msgstr "Utilizatorul, utilizat pentru autentificare."
 
-#, python-format
-msgid ""
-"The username returned by the %(connection_id)s connector is not of type "
-"string (%(user_id)r)."
-msgstr ""
-"Numele de utilizator returnat de conectorul %(connection_id)s nu este de tip "
-"string (%(user_id)r)."
-
 #, fuzzy
 msgid ""
 "The username that should be used for accessing the Gerrit API. Must have (at "
@@ -81331,6 +81434,11 @@ msgid ""
 "header lines that follow the conventions for header entries. Please note "
 "that you don't need a colon to separate key and value as you have a "
 "dedicated input field for each."
+msgstr ""
+
+msgid ""
+"These are internal settings used by Checkmk developers. Changes here affect "
+"how the AI assistant works."
 msgstr ""
 
 msgid ""
@@ -82546,6 +82654,12 @@ msgstr ""
 
 msgid "This does not affect hosts in subfolders."
 msgstr "Acest lucru nu afectează gazdele din subfoldere."
+
+#, python-format
+msgid ""
+"This does not change the OpenTelemetry Collector setting of site %(site)s. "
+"If the collector is running, the metrics it receives are no longer stored."
+msgstr ""
 
 #, fuzzy, python-format
 msgid "This does not work in Checkmk %(version)s."
@@ -86994,6 +87108,10 @@ msgstr "Orizontul de timp pentru evenimente repetate"
 
 msgid "Time horizon to keep in cache"
 msgstr "Orizontul de timp de păstrat în memoria cache"
+
+#, fuzzy
+msgid "Time in rotation pools"
+msgstr "Notificare"
 
 msgid "Time interval"
 msgstr "Interval de timp"
@@ -93370,6 +93488,14 @@ msgstr "Utilizați un prefix de spațiu de nume"
 msgid "Use \"HTTP(S)\" as service name prefix"
 msgstr "Utilizați numele portului ca nume de serviciu"
 
+#, fuzzy
+msgid "Use \"SMB Share\" as service name prefix"
+msgstr "Utilizați un prefix de spațiu de nume"
+
+#, python-format
+msgid "Use <tt>%(url)s</tt> as the pull mode base URL."
+msgstr ""
+
 msgid ""
 "Use <tt>127.0.0.1</tt> should be correct in almost every situation. It is "
 "possible - though uncommon - to do a remote monitoring here."
@@ -99015,6 +99141,11 @@ msgstr ""
 "încredere în SiteCA al expeditorilor!"
 
 msgid ""
+"Without authentication, the check connects as the user <tt>guest</tt> with "
+"an empty password."
+msgstr ""
+
+msgid ""
 "Without levels all canisters are expected to be online. With fixed levels "
 "the warning and critical thresholds are applied to the number of online "
 "canisters."
@@ -99076,6 +99207,9 @@ msgid ""
 "tt> of IAM Roles Anywhere needs <tt>--with-proxy</tt>. <tt>HTTPS_PROXY</tt> "
 "contains the username and password of the proxy, so the command can read "
 "them."
+msgstr ""
+
+msgid "Without this, the cluster's default IngressClass is used."
 msgstr ""
 
 msgid "Words"
@@ -99561,6 +99695,16 @@ msgid "You are not permitted to access this rule set."
 msgstr "Nu aveți permisiunea de a accesa acest set de reguli."
 
 msgid "You are not permitted to activate configuration changes."
+msgstr "Nu vi se permite să activați modificările de configurare."
+
+#, fuzzy, python-format
+msgid "You are not permitted to change rules of the rule set \"%(ruleset)s\"."
+msgstr "Nu aveți permisiunea de a accesa acest set de reguli."
+
+#, fuzzy
+msgid ""
+"You are not permitted to change the connections of the dynamic host "
+"management."
 msgstr "Nu vi se permite să activați modificările de configurare."
 
 #, fuzzy, python-format
@@ -102965,9 +103109,6 @@ msgstr "autentificare ca rol"
 
 msgid "low threshold"
 msgstr "prag scăzut"
-
-msgid "lower edge"
-msgstr "marginea inferioară"
 
 msgid "lower layer down"
 msgstr "stratul inferior de jos"
@@ -107665,6 +107806,11 @@ msgstr "Atribuiți servicii la următorul cluster:"
 msgid "Show only the settings the sites override"
 msgstr "Atribuiți servicii la următorul cluster:"
 
+msgid ""
+"Enable the MCP server to use the AI assistant. The assistant reads site data "
+"through the MCP server."
+msgstr ""
+
 #, fuzzy
 msgid "modified"
 msgstr "Fișier modificat"
@@ -108910,29 +109056,16 @@ msgstr[1] "obiecte"
 msgstr[2] "obiecte"
 
 #, fuzzy
-msgid "Map flags"
-msgstr "Este implicit"
-
-#, fuzzy
-msgid "Not in menu"
-msgstr "Meniu de acțiune"
+msgid "Map flags and rotation pools"
+msgstr "Notificare"
 
 #, fuzzy
 msgid "Not shown in the Monitor menu"
 msgstr "Subiect în 'Monitor' meniu"
 
-msgid "↻ Rotates"
-msgstr ""
-
-msgid "Rotates every %{n} seconds, part of the rotation pools %{pools}"
-msgstr ""
-
 #, fuzzy
-msgid "Rotates every %{n} seconds"
-msgstr "pe secundă"
-
-msgid "Part of the rotation pools %{pools}"
-msgstr ""
+msgid "Not in menu"
+msgstr "Meniu de acțiune"
 
 #, fuzzy
 msgid "No maps match \"%{q}\"."
@@ -108977,6 +109110,9 @@ msgstr "Căutare gazde"
 #, fuzzy
 msgid "Show maps"
 msgstr "Arată %s"
+
+msgid "Start rotation pool %{pool}"
+msgstr ""
 
 #, fuzzy
 msgid "Edit properties of map \"%{name}\""
@@ -109507,6 +109643,14 @@ msgstr "Prezentare"
 #, fuzzy
 msgid "Pause rotation"
 msgstr "Containere în pauză"
+
+#, fuzzy
+msgid "Paused, resume rotation"
+msgstr "Containere în pauză"
+
+#, fuzzy
+msgid "%{seconds}s, pause rotation"
+msgstr "Secunde de funcționare"
 
 #, fuzzy
 msgid "%{seconds}s"
@@ -115496,6 +115640,10 @@ msgid "Relation type: %{type}"
 msgstr "Tipul de date"
 
 #, fuzzy
+msgid "+%{hidden}, show all %{count} entries"
+msgstr "Afișați toate subiectele"
+
+#, fuzzy
 msgid "no match"
 msgstr "Nu există meciuri"
 
@@ -115955,6 +116103,14 @@ msgstr ""
 #, fuzzy
 msgid "%{column}: not applicable"
 msgstr "Gazda devine inaccesibilă"
+
+#, fuzzy
+msgid "%{column}: site unreachable"
+msgstr "Gazda devine inaccesibilă"
+
+#, fuzzy
+msgid "Site unreachable"
+msgstr "De neatins"
 
 #, fuzzy
 msgid "%{count} failed"
@@ -117699,6 +117855,36 @@ msgstr ""
 #, fuzzy
 msgid "To explore"
 msgstr "Procesul a expirat"
+
+#, fuzzy
+#~ msgid "Auto-rotate"
+#~ msgstr "Autostart"
+
+#, fuzzy
+#~ msgid "Every N seconds"
+#~ msgstr "pe secundă"
+
+#~ msgid "SMB share to check"
+#~ msgstr "Share SMB de verificat"
+
+#, python-format
+#~ msgid ""
+#~ "The username returned by the %(connection_id)s connector is not of type "
+#~ "string (%(user_id)r)."
+#~ msgstr ""
+#~ "Numele de utilizator returnat de conectorul %(connection_id)s nu este de "
+#~ "tip string (%(user_id)r)."
+
+#~ msgid "lower edge"
+#~ msgstr "marginea inferioară"
+
+#, fuzzy
+#~ msgid "Map flags"
+#~ msgstr "Este implicit"
+
+#, fuzzy
+#~ msgid "Rotates every %{n} seconds"
+#~ msgstr "pe secundă"
 
 #, fuzzy, python-format
 #~ msgid "%(title)s by host"
@@ -119480,10 +119666,6 @@ msgstr "Procesul a expirat"
 #, fuzzy
 #~ msgid "Show details of %{endpoint}"
 #~ msgstr "Afișează detalii despre o gazdă."
-
-#, fuzzy
-#~ msgid "Ingress"
-#~ msgstr "În curs de desfășurare"
 
 #, fuzzy
 #~ msgid "Egress"
@@ -126982,9 +127164,6 @@ msgstr "Procesul a expirat"
 
 #~ msgid "Add new constant"
 #~ msgstr "Adăugați o nouă constantă"
-
-#~ msgid "Add new scalar"
-#~ msgstr "Adăugați un nou scalar"
 
 #~ msgid "Apply operation on all checked metrics: "
 #~ msgstr "Aplicați operațiunea pe toate metricile verificate: "

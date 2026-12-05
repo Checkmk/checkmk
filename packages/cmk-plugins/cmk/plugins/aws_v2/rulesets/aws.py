@@ -430,8 +430,7 @@ def _accounts(single_title: Title, single_help: Help) -> Mapping[str, DictElemen
                     "<b>All accounts in the organization:</b> like the list, but the agent queries "
                     "AWS Organizations for the accounts on every run, so new accounts are "
                     "monitored without changing the rule. Suspended and closed accounts are "
-                    "skipped. The management account is one of the accounts: exclude it if it "
-                    "has no such role."
+                    "skipped, and so is the management account unless you include it."
                 )
                 % {"single_help": single_help},
                 elements=[
@@ -550,12 +549,25 @@ def _organization() -> Mapping[str, DictElement]:
             Title("Role name in every account"),
             Title("External ID of the role in every account"),
         ),
+        "exclude_management_account": DictElement(
+            required=True,
+            parameter_form=BooleanChoice(
+                title=Title("Management account"),
+                label=Label("Exclude the management account"),
+                help_text=Help(
+                    "Checked, the rule skips the management account of the organization. "
+                    "It usually has no monitoring role, and AWS advises keeping workloads "
+                    "out of it. Uncheck this only if the management account has the role too."
+                ),
+                prefill=DefaultValue(True),
+            ),
+        ),
         "excluded_account_ids": DictElement(
             parameter_form=List(
                 title=Title("Excluded account IDs"),
                 help_text=Help(
-                    "Accounts in the organization that this rule does not monitor, for example "
-                    "the management account when it has no role of that name."
+                    "Accounts in the organization that this rule does not monitor, for "
+                    "example accounts without a role of that name."
                 ),
                 element_template=_account_id(),
                 custom_validate=(_validate_unique_account_ids,),

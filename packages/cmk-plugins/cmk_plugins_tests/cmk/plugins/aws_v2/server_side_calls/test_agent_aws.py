@@ -440,6 +440,7 @@ _ORGANIZATION = (
     "organization",
     {
         "role": {"name": "CheckmkMonitoring", "external_id": "tenant-42"},
+        "exclude_management_account": False,
         "excluded_account_ids": ["333333333333", "444444444444"],
         "account_list_role": {
             "arn": "arn:aws:iam::888888888888:role/CheckmkAccountList",
@@ -453,6 +454,7 @@ def test_organization_is_passed_with_its_options() -> None:
     assert _arguments(auth=("native", {"identity": "instance", "accounts": _ORGANIZATION})) == [
         *_AUTH_ARGS,
         "--organization",
+        "--include-management-account",
         "--exclude-account",
         "333333333333",
         "--exclude-account",

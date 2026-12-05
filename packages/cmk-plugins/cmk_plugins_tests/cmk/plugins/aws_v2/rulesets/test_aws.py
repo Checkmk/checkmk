@@ -209,7 +209,7 @@ def test_organization_offers_every_option_of_the_server_side_call() -> None:
 
     assert (set(elements), {key for key, element in elements.items() if element.required}) == (
         set(OrganizationAccounts.model_fields),
-        {"role"},
+        {"role", "exclude_management_account"},
     )
 
 

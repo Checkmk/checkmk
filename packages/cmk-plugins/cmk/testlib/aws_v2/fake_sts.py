@@ -43,6 +43,12 @@ MANAGEMENT_ACCOUNT = "888888888888"
 LIST_ROLE = f"arn:aws:iam::{MANAGEMENT_ACCOUNT}:role/CheckmkAccountList"
 NO_LIST_KEY_ID = "AKIANOLIST"
 
+
+def _account_arn(account: str) -> str:
+    # The account in the ARN is the management account of the organization.
+    return f"arn:aws:organizations::{MANAGEMENT_ACCOUNT}:account/o-example/{account}"
+
+
 ORGANIZATION_ACCOUNT_NAMES = {
     MANAGEMENT_ACCOUNT: "management",
     "333333333333": "production",
@@ -52,30 +58,47 @@ ORGANIZATION_PAGES = [
     [
         {
             "Id": MANAGEMENT_ACCOUNT,
+            "Arn": _account_arn(MANAGEMENT_ACCOUNT),
             "Name": ORGANIZATION_ACCOUNT_NAMES[MANAGEMENT_ACCOUNT],
             "State": "ACTIVE",
             "Status": "ACTIVE",
         },
         {
             "Id": "333333333333",
+            "Arn": _account_arn("333333333333"),
             "Name": ORGANIZATION_ACCOUNT_NAMES["333333333333"],
             "State": "ACTIVE",
             "Status": "ACTIVE",
         },
-        {"Id": "666666666666", "Name": "suspended", "State": "SUSPENDED", "Status": "SUSPENDED"},
+        {
+            "Id": "666666666666",
+            "Arn": _account_arn("666666666666"),
+            "Name": "suspended",
+            "State": "SUSPENDED",
+            "Status": "SUSPENDED",
+        },
     ],
     [
         # An answer from before AWS added State.
         {
             "Id": "444444444444",
+            "Arn": _account_arn("444444444444"),
             "Name": ORGANIZATION_ACCOUNT_NAMES["444444444444"],
             "Status": "ACTIVE",
         },
         # State wins over the deprecated Status.
-        {"Id": "777777777777", "Name": "closed", "State": "CLOSED", "Status": "ACTIVE"},
+        {
+            "Id": "777777777777",
+            "Arn": _account_arn("777777777777"),
+            "Name": "closed",
+            "State": "CLOSED",
+            "Status": "ACTIVE",
+        },
     ],
 ]
 ACTIVE_ORGANIZATION_ACCOUNTS = [MANAGEMENT_ACCOUNT, "333333333333", "444444444444"]
+# Without the management account, which the agent skips unless told otherwise.
+MONITORED_ORGANIZATION_ACCOUNTS = ["333333333333", "444444444444"]
 
 _ACCESS_DENIED_RESPONSE = """\
 <ErrorResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">

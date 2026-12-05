@@ -49,6 +49,7 @@ class AccountList(BaseModel):
 
 class OrganizationAccounts(BaseModel):
     role: SpokeRole
+    exclude_management_account: bool = True
     excluded_account_ids: list[str] = []
     account_list_role: AccountListRole | None = None
 
@@ -187,6 +188,8 @@ def _account_args(login: AccessKeyLogin | NativeIdentity | NamedProfile) -> list
             args = [*("--account", account_id) for account_id in accounts.account_ids]
         case OrganizationAccounts(role=role):
             args = ["--organization"]
+            if not accounts.exclude_management_account:
+                args.append("--include-management-account")
             args += [
                 *("--exclude-account", account_id) for account_id in accounts.excluded_account_ids
             ]

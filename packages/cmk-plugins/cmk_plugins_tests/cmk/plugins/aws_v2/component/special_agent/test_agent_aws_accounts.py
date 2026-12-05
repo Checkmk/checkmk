@@ -19,6 +19,7 @@ from cmk.testlib.aws_v2.fake_sts import (
     HUB_ACCOUNT,
     LIST_ROLE,
     MANAGEMENT_ACCOUNT,
+    MONITORED_ORGANIZATION_ACCOUNTS,
     NO_LIST_KEY_ID,
     NOT_ENABLED_REGION,
     ORGANIZATION_ACCOUNT_NAMES,
@@ -279,7 +280,7 @@ def test_organization_mode_gives_every_active_account_its_own_host(
 ) -> None:
     hosts = _hosts(fake_sts, monkeypatch, capsys, [*LOGIN_ARGS, "--organization"])
 
-    assert hosts == {None, *map(_account_host, ACTIVE_ORGANIZATION_ACCOUNTS)}
+    assert hosts == {None, *map(_account_host, MONITORED_ORGANIZATION_ACCOUNTS)}
 
 
 def test_organization_mode_labels_every_account_host_with_its_name(
@@ -294,16 +295,18 @@ def test_organization_mode_labels_every_account_host_with_its_name(
         if host is not None
     }
     assert names == {
-        _account_host(account): name for account, name in ORGANIZATION_ACCOUNT_NAMES.items()
+        _account_host(account): name
+        for account, name in ORGANIZATION_ACCOUNT_NAMES.items()
+        if account in MONITORED_ORGANIZATION_ACCOUNTS
     }
 
 
 def test_excluded_account_of_the_organization_gets_no_host(
     fake_sts: FakeSts, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    args = [*LOGIN_ARGS, "--organization", "--exclude-account", MANAGEMENT_ACCOUNT]
+    args = [*LOGIN_ARGS, "--organization", "--exclude-account", "333333333333"]
 
-    assert _account_host(MANAGEMENT_ACCOUNT) not in _hosts(fake_sts, monkeypatch, capsys, args)
+    assert _account_host("333333333333") not in _hosts(fake_sts, monkeypatch, capsys, args)
 
 
 def test_account_list_role_lists_the_accounts_of_the_organization(
@@ -353,7 +356,7 @@ def test_failed_listing_after_success_is_a_run_error_beside_the_known_accounts(
     rows = [json.loads(line) for line in lines[lines.index("<<<aws_v2_agent_info:sep(0)>>>") + 1 :]]
     assert [(row["status"], row.get("account")) for row in rows] == [
         ("error", None),
-        *(("ok", account) for account in ACTIVE_ORGANIZATION_ACCOUNTS),
+        *(("ok", account) for account in MONITORED_ORGANIZATION_ACCOUNTS),
     ]
 
 

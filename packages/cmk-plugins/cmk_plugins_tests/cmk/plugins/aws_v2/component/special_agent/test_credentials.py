@@ -33,6 +33,7 @@ from cmk.testlib.aws_v2.fake_sts import (
     HUB_ACCOUNT,
     LIST_ROLE,
     MANAGEMENT_ACCOUNT,
+    MONITORED_ORGANIZATION_ACCOUNTS,
     NO_LIST_KEY_ID,
     ORGANIZATION_ACCOUNT_NAMES,
     temporary_key_id,
@@ -296,7 +297,14 @@ def test_organization_mode_reads_every_page_of_the_account_list() -> None:
 
 @pytest.mark.usefixtures("fake_sts")
 def test_organization_mode_monitors_only_the_active_accounts() -> None:
-    assert _organization_account_ids(Organization()) == ACTIVE_ORGANIZATION_ACCOUNTS
+    assert _organization_account_ids(Organization()) == MONITORED_ORGANIZATION_ACCOUNTS
+
+
+@pytest.mark.usefixtures("fake_sts")
+def test_organization_mode_can_include_the_management_account() -> None:
+    organization = Organization(include_management_account=True)
+
+    assert _organization_account_ids(organization) == ACTIVE_ORGANIZATION_ACCOUNTS
 
 
 @pytest.mark.usefixtures("fake_sts")
@@ -306,14 +314,17 @@ def test_organization_accounts_have_their_names_from_the_account_list() -> None:
     assert {
         account.id: account.name
         for account in map(credentials.open_account, credentials.monitored_account_ids())
-    } == ORGANIZATION_ACCOUNT_NAMES
+    } == {
+        account: name
+        for account, name in ORGANIZATION_ACCOUNT_NAMES.items()
+        if account in MONITORED_ORGANIZATION_ACCOUNTS
+    }
 
 
 @pytest.mark.usefixtures("fake_sts")
 def test_excluded_accounts_are_not_monitored() -> None:
-    assert _organization_account_ids(Organization(excluded_ids=[MANAGEMENT_ACCOUNT])) == [
-        "333333333333",
-        "444444444444",
+    assert _organization_account_ids(Organization(excluded_ids=["333333333333"])) == [
+        "444444444444"
     ]
 
 
@@ -328,7 +339,7 @@ def test_hub_lists_the_accounts_itself_without_a_list_role(fake_sts: FakeSts) ->
 
 def test_account_list_role_is_assumed_only_to_list_the_accounts(fake_sts: FakeSts) -> None:
     credentials = _organization(Organization(list_role_arn=LIST_ROLE))
-    credentials.open_account(credentials.monitored_account_ids()[1])
+    credentials.open_account(credentials.monitored_account_ids()[0])
 
     assert (
         {call.key_id for call in fake_sts.list_accounts_calls},
@@ -344,7 +355,7 @@ def test_account_list_role_is_assumed_only_to_list_the_accounts(fake_sts: FakeSt
 
 def test_account_list_role_and_spoke_roles_get_their_own_external_id(fake_sts: FakeSts) -> None:
     credentials = _organization(Organization(list_role_arn=LIST_ROLE, list_external_id="org-7"))
-    credentials.open_account(credentials.monitored_account_ids()[1])
+    credentials.open_account(credentials.monitored_account_ids()[0])
 
     assert [
         (call.params["RoleArn"], call.params["ExternalId"]) for call in fake_sts.assume_role_calls
@@ -374,7 +385,7 @@ def test_failed_listing_monitors_the_accounts_of_the_last_listing() -> None:
 
     assert (
         _organization(Organization(), key_id=NO_LIST_KEY_ID, store=store).monitored_account_ids()
-        == ACTIVE_ORGANIZATION_ACCOUNTS
+        == MONITORED_ORGANIZATION_ACCOUNTS
     )
 
 

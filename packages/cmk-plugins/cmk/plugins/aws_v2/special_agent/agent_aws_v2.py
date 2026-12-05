@@ -337,6 +337,12 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         help="Do not monitor this account of the --organization. Repeat it for several accounts.",
     )
     parser.add_argument(
+        "--include-management-account",
+        action="store_true",
+        help="Also monitor the management account of the --organization. Without it, the agent"
+        " skips it.",
+    )
+    parser.add_argument(
         "--account-list-role-arn",
         help="Assume this role in the management account to list the accounts of the"
         " --organization. Without it, the credentials list them themselves.",
@@ -525,8 +531,13 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         parser.error("--account and --organization require --spoke-role-name")
     if args.spoke_external_id and not args.spoke_role_name:
         parser.error("--spoke-external-id requires --spoke-role-name")
-    if (args.excluded_accounts or args.account_list_role_arn) and not args.organization:
-        parser.error("--exclude-account and --account-list-role-arn require --organization")
+    if (
+        args.excluded_accounts or args.account_list_role_arn or args.include_management_account
+    ) and not args.organization:
+        parser.error(
+            "--exclude-account, --account-list-role-arn and --include-management-account"
+            " require --organization"
+        )
     if args.account_list_external_id and not args.account_list_role_arn:
         parser.error("--account-list-external-id requires --account-list-role-arn")
     if args.ec2_piggyback_name_tag_add_instance_id and args.ec2_piggyback_name_tag is None:
@@ -734,6 +745,7 @@ def _spoke_accounts_from_args(args: argparse.Namespace) -> SpokeAccounts | None:
             args.excluded_accounts or (),
             args.account_list_role_arn,
             args.account_list_external_id or None,
+            args.include_management_account,
         )
     elif args.accounts:
         accounts = args.accounts

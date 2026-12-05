@@ -125,6 +125,7 @@ class Organization:
     excluded_ids: Sequence[str] = ()
     list_role_arn: str | None = None
     list_external_id: str | None = None
+    include_management_account: bool = False
 
 
 @dataclass(frozen=True)
@@ -280,7 +281,7 @@ class AccountListStore:
                     "accounts": [
                         {
                             key: account[key]
-                            for key in ("Id", "Name", "State", "Status")
+                            for key in ("Id", "Arn", "Name", "State", "Status")
                             if key in account
                         }
                         for account in accounts
@@ -293,6 +294,12 @@ class AccountListStore:
 def _is_active(account: Mapping[str, str]) -> bool:
     # AWS replaces Status with State, which also knows PENDING_ACTIVATION and CLOSED.
     return account.get("State", account.get("Status")) == "ACTIVE"
+
+
+def _is_management_account(account: Mapping[str, str]) -> bool:
+    # arn:<partition>:organizations::<management account>:account/<org>/<account>
+    # A listing stored before the ARN was kept has none, so no account is skipped then.
+    return account.get("Arn", "").split(":")[4:5] == [account["Id"]]
 
 
 @dataclass(frozen=True)
@@ -413,7 +420,9 @@ class AwsCredentials:
         return [
             account["Id"]
             for account in accounts
-            if _is_active(account) and account["Id"] not in organization.excluded_ids
+            if _is_active(account)
+            and account["Id"] not in organization.excluded_ids
+            and (organization.include_management_account or not _is_management_account(account))
         ]
 
     def _list_accounts(self, organization: Organization) -> Sequence[Mapping[str, str]]:

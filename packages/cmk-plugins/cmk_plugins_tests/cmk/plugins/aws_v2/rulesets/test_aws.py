@@ -41,7 +41,7 @@ def _parameter_form[T](
 def _values_of(option: str, params: Mapping[str, object]) -> set[str | Secret]:
     (command,) = special_agent_aws_v2(
         {
-            "auth": ("none", None),
+            "auth": ("native", {"identity": "instance"}),
             "piggyback_naming_convention": {
                 "ec2": ("ip_region_instance", None),
                 "non_ec2": ("disabled", None),
@@ -97,7 +97,7 @@ def _login_forms() -> dict[str, object]:
 
 
 def _account_choice_form(choice: str) -> Dictionary:
-    login = _login_forms()["none"]
+    login = _login_forms()["native"]
     assert isinstance(login, Dictionary)
     accounts = _parameter_form(login.elements, "accounts", CascadingSingleChoice)
     (form,) = (e.parameter_form for e in accounts.elements if e.name == choice)
@@ -131,7 +131,7 @@ def test_every_login_offers_an_account_list() -> None:
         if isinstance(form, Dictionary) and "accounts" in form.elements
     }
 
-    assert offering == {"access_key", "none", "profile"}
+    assert offering == {"access_key", "native", "profile"}
 
 
 @pytest.mark.parametrize("account_id", ["12345678901", "1234567890123", "12345678901a"])

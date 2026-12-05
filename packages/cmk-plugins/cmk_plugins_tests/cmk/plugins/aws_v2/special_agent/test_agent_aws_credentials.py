@@ -16,8 +16,7 @@ import pytest
 
 from cmk.plugins.aws_v2.special_agent.agent_aws_v2 import agent_aws_main, parse_arguments
 
-# Keyless: no --access-key-identity and no --secret, so boto3 walks the provider chain.
-KEYLESS_ARGS = [
+AGENT_ARGS = [
     "--hostname",
     "aws-host",
     "--piggyback-naming-convention",
@@ -27,6 +26,10 @@ KEYLESS_ARGS = [
     "--service",
     "ec2",
 ]
+
+# Keyless: the default profile of the AWS config file, which the tests point at a
+# credential_process.
+KEYLESS_ARGS = [*AGENT_ARGS, "--profile", "default"]
 
 
 # Whatever a credential_process prints may hold secrets, so the agent must not repeat it.
@@ -159,29 +162,24 @@ def test_connection_test_reports_a_bad_region_as_a_bad_region(
     assert "credential_process" not in reported
 
 
-@pytest.fixture(name="missing_aws_profile")
-def _missing_aws_profile(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A profile that does not exist. boto3 raises in the Session constructor."""
-    monkeypatch.setenv("AWS_PROFILE", "doesnotexist")
-    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+# A profile that does not exist. boto3 raises in the Session constructor.
+MISSING_PROFILE_ARGS = [*AGENT_ARGS, "--profile", "doesnotexist"]
 
 
-@pytest.mark.usefixtures("missing_aws_profile")
 def test_connection_test_reports_a_missing_profile(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     """The session constructor can fail too, not only the client call."""
-    exit_code = agent_aws_main(parse_arguments([*KEYLESS_ARGS, "--connection-test"]))
+    exit_code = agent_aws_main(parse_arguments([*MISSING_PROFILE_ARGS, "--connection-test"]))
 
     assert exit_code == 2
     assert "Connection failed with:" in capsys.readouterr().err
 
 
-@pytest.mark.usefixtures("missing_aws_profile")
 def test_agent_run_reports_a_missing_profile_in_the_agent_info(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    exit_code = agent_aws_main(parse_arguments(KEYLESS_ARGS))
+    exit_code = agent_aws_main(parse_arguments(MISSING_PROFILE_ARGS))
 
     assert (exit_code, _agent_info_status(capsys.readouterr().out)) == (0, "error")
 
@@ -225,6 +223,20 @@ def test_connection_test_reports_a_missing_named_profile(
 
     assert exit_code == 2
     assert "checkmk" in capsys.readouterr().err
+
+
+def test_native_login_does_not_use_the_aws_config_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran = tmp_path / "ran"
+    process = tmp_path / "credential_process.sh"
+    process.write_text(f"#!/bin/sh\ntouch {ran}\nexit 1\n")
+    process.chmod(process.stat().st_mode | stat.S_IEXEC)
+    _use_aws_config(tmp_path, monkeypatch, f"[default]\ncredential_process = {process}\n")
+
+    agent_aws_main(parse_arguments([*AGENT_ARGS, "--auth-native", "workload", "--connection-test"]))
+
+    assert not ran.exists()
 
 
 PROXY_ARGS = ["--proxy", "http://proxy.example.com:3128"]

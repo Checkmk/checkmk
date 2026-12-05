@@ -22,7 +22,14 @@ from cmk.plugins.aws_v2.special_agent.config import (
 )
 
 # These have to always exist, so just set them here
-REQUIRED_ARGS = ["--hostname", "foo", "--piggyback-naming-convention", "ip_region_instance"]
+REQUIRED_ARGS = [
+    "--hostname",
+    "foo",
+    "--piggyback-naming-convention",
+    "ip_region_instance",
+    "--auth-native",
+    "instance",
+]
 
 
 @pytest.mark.parametrize(
@@ -145,7 +152,9 @@ def test_parse_arguments(args: Sequence[str], expected: Mapping[str, Any]) -> No
 def test_ec2_host_naming_follows_the_arguments(
     naming_args: Sequence[str], expected: NamingConvention | TagNaming
 ) -> None:
-    config = configure_aws(parse_arguments(["--hostname", "foo", *naming_args]))
+    config = configure_aws(
+        parse_arguments(["--hostname", "foo", "--auth-native", "instance", *naming_args])
+    )
 
     assert config.host_naming.ec2 == expected
 
@@ -165,6 +174,15 @@ def test_add_instance_id_without_name_tag_is_rejected(
         "--ec2-piggyback-name-tag-add-instance-id requires --ec2-piggyback-name-tag"
         in capsys.readouterr().err
     )
+
+
+def test_arguments_without_login_are_rejected(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        parse_arguments(
+            ["--hostname", "foo", "--piggyback-naming-convention", "ip_region_instance"]
+        )
+
+    assert "No authentication method given" in capsys.readouterr().err
 
 
 def test_access_key_without_secret_is_rejected(capsys: pytest.CaptureFixture[str]) -> None:

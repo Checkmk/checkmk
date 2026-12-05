@@ -46,9 +46,9 @@ from .credentials import (
     AwsAccount,
     AwsCredentials,
     CLIENT_LOCK,
-    DefaultCredentials,
     HubCredentials,
     NamedProfile,
+    NativeIdentity,
     Organization,
     redact_credentials,
     role_session_name,
@@ -288,8 +288,13 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--profile",
-        help="Log in with this profile of the AWS config files instead of the default"
-        " credential chain.",
+        help="Log in with this named profile, defined in ~/.aws/config",
+    )
+    parser.add_argument(
+        "--auth-native",
+        choices=["instance", "workload"],
+        help="Log in with the AWS-native identity of the instance (IMDS) or of the workload"
+        " (EKS pod identity, IRSA, ECS task role). Neither falls back to the other.",
     )
     parser.add_argument(
         "--proxy",
@@ -508,6 +513,11 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.access_key_identity and args.secret is None and args.secret_id is None:
         parser.error("--access-key-identity requires --secret or --secret-id")
+    if not args.access_key_identity and not args.profile and not args.auth_native:
+        parser.error(
+            "No authentication method given: Must provide --access-key-identity, --profile, "
+            "or --auth-native"
+        )
     spokes = args.accounts or args.organization
     if spokes and not args.spoke_role_name:
         parser.error("--account and --organization require --spoke-role-name")
@@ -702,7 +712,7 @@ def configure_aws(args: argparse.Namespace) -> AWSConfig:
 
 
 def _hub_credentials_from_args(args: argparse.Namespace) -> HubCredentials:
-    login: AccessKey | DefaultCredentials | NamedProfile
+    login: AccessKey | NativeIdentity | NamedProfile
     if args.access_key_identity:
         login = AccessKey(
             args.access_key_identity,
@@ -710,8 +720,11 @@ def _hub_credentials_from_args(args: argparse.Namespace) -> HubCredentials:
         )
     elif args.profile:
         login = NamedProfile(args.profile)
+    elif args.auth_native:
+        login = NativeIdentity(args.auth_native)
     else:
-        login = DefaultCredentials()
+        # Flags are checked at arg parse, so this shouldn't happen
+        raise ValueError("No authentication flag given")
     return HubCredentials(login, role_session_name(os.environ.get("OMD_SITE")))
 
 

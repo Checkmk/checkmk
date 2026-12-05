@@ -187,13 +187,16 @@ def test_failed_login_is_a_run_error_in_the_agent_info(
     fake_sts: FakeSts, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("AWS_ENDPOINT_URL", fake_sts.url)
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
     login_args = [
         arg
         for arg in LOGIN_ARGS
         if arg not in ("--access-key-identity", "AKIAHUB", "--secret", "secret")
     ]
 
-    agent_aws_main(parse_arguments([*login_args, *_account_args(ACCOUNTS)]))
+    agent_aws_main(
+        parse_arguments([*login_args, "--auth-native", "instance", *_account_args(ACCOUNTS)])
+    )
 
     [header, row] = _sections_by_host(capsys.readouterr().out)[None][-2:]
     assert (header, set(json.loads(row))) == (

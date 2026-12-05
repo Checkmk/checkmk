@@ -13,6 +13,8 @@ BASE_ARGS = [
     "foo",
     "--piggyback-naming-convention",
     "ip_region_instance",
+    "--auth-native",
+    "instance",
 ]
 
 

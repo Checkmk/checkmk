@@ -30,6 +30,8 @@ ARGS = [
     "eu-central-1",
     "--service",
     "ec2",
+    "--profile",
+    "doesnotexist",
 ]
 
 
@@ -46,8 +48,7 @@ def _restore_root_logger() -> Iterator[None]:
 
 @pytest.fixture(name="missing_aws_profile")
 def _missing_aws_profile(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every agent run fails, and boto3 logs while it looks for the profile."""
-    monkeypatch.setenv("AWS_PROFILE", "doesnotexist")
+    """Every agent run fails, and boto3 logs while it looks for the profile of ARGS."""
     monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
 
 

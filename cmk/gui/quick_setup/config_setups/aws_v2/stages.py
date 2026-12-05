@@ -55,7 +55,7 @@ from cmk.plugins.aws_v2.rulesets import (  # astrein: disable=module-layers
 )
 from cmk.ruleset_matcher.definition import RuleGroup
 from cmk.rulesets.v1 import Message, Title
-from cmk.rulesets.v1.form_specs import DictElement, Dictionary, validators
+from cmk.rulesets.v1.form_specs import DefaultValue, DictElement, Dictionary, validators
 
 RULESET_NAME = RuleGroup.SpecialAgents("aws_v2")
 PREV_BUTTON_LABEL = _("Back")
@@ -99,11 +99,18 @@ def _other_options() -> Mapping[str, DictElement[object]]:
     }
 
 
+def _authentication() -> Mapping[str, DictElement[object]]:
+    # For collecting the rule value only: the Quick Setup fills in the defaults of the whole
+    # rule before it adds the form data, and a choice without a default value is invalid there.
+    # The form of the stage offers the choice without a default, like the rule.
+    return aws.configuration_authentication(prefill=DefaultValue("access_key"))
+
+
 def quick_setup_formspec() -> Dictionary:
     """All fields of the Quick Setup, as the stages put them on the first level"""
     return Dictionary(
         elements={
-            **aws.configuration_authentication(),
+            **_authentication(),
             **_regions(),
             **aws.configuration_services(),
             **_other_options(),

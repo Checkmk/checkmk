@@ -5,9 +5,13 @@
 
 import json
 import stat
+import threading
 import tracemalloc
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
@@ -16,9 +20,9 @@ from cmk.plugins.aws_v2.special_agent.credentials import (
     AccessKey,
     AccountListStore,
     AwsCredentials,
-    DefaultCredentials,
     HubCredentials,
     NamedProfile,
+    NativeIdentity,
     Organization,
     SpokeAccounts,
 )
@@ -45,11 +49,54 @@ def test_access_key_logs_in_to_the_hub_account() -> None:
 
 
 @pytest.mark.usefixtures("fake_sts")
-def test_default_credentials_log_in_to_the_hub_account(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_native_identity_does_not_use_keys_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIAENV")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secret")
+    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
 
-    assert _session_account_id(HubCredentials(DefaultCredentials())) == HUB_ACCOUNT
+    with pytest.raises(AwsAccessError):
+        _session_account_id(HubCredentials(NativeIdentity("instance")))
+
+
+@pytest.fixture(name="imds_requests")
+def _imds_requests(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[str]]:
+    """Point IMDS at a server that records each request and answers none of them."""
+    requests: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def _record(self) -> None:
+            requests.append(self.path)
+            self.send_response(HTTPStatus.NOT_FOUND)
+            self.end_headers()
+
+        do_GET = do_PUT = _record
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv(
+        "AWS_EC2_METADATA_SERVICE_ENDPOINT", f"http://127.0.0.1:{server.server_port}"
+    )
+    monkeypatch.delenv("AWS_EC2_METADATA_DISABLED", raising=False)
+    yield requests
+    server.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("identity", "asks_imds"),
+    [
+        pytest.param("instance", True, id="instance"),
+        pytest.param("workload", False, id="workload"),
+    ],
+)
+def test_only_the_instance_identity_uses_the_instance_profile(
+    imds_requests: list[str], identity: Literal["instance", "workload"], asks_imds: bool
+) -> None:
+    with pytest.raises(AwsAccessError):
+        _session_account_id(HubCredentials(NativeIdentity(identity)))
+
+    assert bool(imds_requests) is asks_imds
 
 
 def _configure_profiles(

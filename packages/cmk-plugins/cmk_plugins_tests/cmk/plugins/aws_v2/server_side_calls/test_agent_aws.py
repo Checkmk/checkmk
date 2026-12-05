@@ -12,12 +12,14 @@ from cmk.plugins.aws_v2.special_agent.agent_aws_v2 import parse_arguments
 from cmk.server_side_calls.v1 import EnvProxy, HostConfig, NoProxy, Secret, URLProxy
 
 _MINIMAL_PARAMS: Mapping[str, object] = {
-    "auth": ("none", None),
+    "auth": ("native", {"identity": "instance"}),
     "piggyback_naming_convention": {
         "ec2": ("ip_region_instance", None),
         "non_ec2": ("disabled", None),
     },
 }
+
+_AUTH_ARGS = ["--auth-native", "instance"]
 
 _HOST_ARGS = [
     "--hostname",
@@ -54,6 +56,14 @@ def test_named_profile_is_passed() -> None:
     assert arguments == ["--profile", "checkmk", *_HOST_ARGS]
 
 
+def test_native_identity_is_passed() -> None:
+    assert _arguments(auth=("native", {"identity": "workload"})) == [
+        "--auth-native",
+        "workload",
+        *_HOST_ARGS,
+    ]
+
+
 @pytest.mark.parametrize(
     ("proxy", "expected"),
     [
@@ -69,7 +79,7 @@ def test_named_profile_is_passed() -> None:
 def test_proxy_is_passed(proxy: URLProxy | EnvProxy | NoProxy, expected: str) -> None:
     arguments = _arguments(proxy_details={"proxy": proxy})
 
-    assert arguments == ["--proxy", expected, *_HOST_ARGS]
+    assert arguments == [*_AUTH_ARGS, "--proxy", expected, *_HOST_ARGS]
 
 
 def test_proxy_for_credential_process_is_requested() -> None:
@@ -81,6 +91,7 @@ def test_proxy_for_credential_process_is_requested() -> None:
     )
 
     assert arguments == [
+        *_AUTH_ARGS,
         "--proxy",
         "http://proxy.example.com:3128",
         "--proxy-credential-process",
@@ -94,6 +105,7 @@ def test_regions_are_passed_with_their_aws_ids() -> None:
     )
 
     assert arguments == [
+        *_AUTH_ARGS,
         "--global-service-region",
         "us-gov-west-1",
         "--region",
@@ -105,11 +117,12 @@ def test_regions_are_passed_with_their_aws_ids() -> None:
 
 
 def test_service_that_is_not_monitored_is_not_passed() -> None:
-    assert _arguments(regional_services={"ec2": ("none", None)}) == _HOST_ARGS
+    assert _arguments(regional_services={"ec2": ("none", None)}) == [*_AUTH_ARGS, *_HOST_ARGS]
 
 
 def test_global_service_is_passed_as_global_service() -> None:
     assert _arguments(global_services={"ce": ("all", {})}) == [
+        *_AUTH_ARGS,
         "--global-service",
         "ce",
         *_HOST_ARGS,
@@ -118,6 +131,7 @@ def test_global_service_is_passed_as_global_service() -> None:
 
 def test_service_limits_are_requested() -> None:
     assert _arguments(regional_services={"ec2": ("all", {"limits": True})}) == [
+        *_AUTH_ARGS,
         "--service",
         "ec2",
         "--ec2-limits",
@@ -129,6 +143,7 @@ def test_service_is_restricted_to_the_given_names() -> None:
     arguments = _arguments(regional_services={"ebs": ("names", {"names": ["vol1", "vol2"]})})
 
     assert arguments == [
+        *_AUTH_ARGS,
         "--service",
         "ebs",
         "--ebs-name",
@@ -145,6 +160,7 @@ def test_tag_key_is_repeated_for_every_tag_value() -> None:
     )
 
     assert arguments == [
+        *_AUTH_ARGS,
         "--service",
         "s3",
         "--s3-tag-key",
@@ -165,6 +181,7 @@ def test_cloudwatch_alarms_are_restricted_by_alarm_name() -> None:
     )
 
     assert arguments == [
+        *_AUTH_ARGS,
         "--service",
         "cloudwatch_alarms",
         "--cloudwatch-alarm",
@@ -185,13 +202,14 @@ def test_cloudwatch_alarms_are_restricted_by_alarm_name() -> None:
 def test_service_specific_option_is_passed(
     params: Mapping[str, object], expected: Sequence[str]
 ) -> None:
-    assert _arguments(**params) == [*expected, *_HOST_ARGS]
+    assert _arguments(**params) == [*_AUTH_ARGS, *expected, *_HOST_ARGS]
 
 
 def test_overall_tags_are_passed() -> None:
     arguments = _arguments(overall_tags=[{"key": "team", "values": ["cloud"]}])
 
     assert arguments == [
+        *_AUTH_ARGS,
         "--overall-tag-key",
         "team",
         "--overall-tag-value",
@@ -211,7 +229,7 @@ def test_overall_tags_are_passed() -> None:
 def test_tag_import_follows_the_rule(
     import_tags: tuple[str, str | None], expected: Sequence[str]
 ) -> None:
-    assert _arguments(import_tags=import_tags) == [*expected, *_HOST_ARGS]
+    assert _arguments(import_tags=import_tags) == [*_AUTH_ARGS, *expected, *_HOST_ARGS]
 
 
 @pytest.mark.parametrize(
@@ -240,6 +258,7 @@ def test_ec2_host_naming_follows_the_rule(
     assert _arguments(
         piggyback_naming_convention={"ec2": naming, "non_ec2": ("disabled", None)}
     ) == [
+        *_AUTH_ARGS,
         "--hostname",
         "testhost",
         *expected,
@@ -263,7 +282,7 @@ def test_non_ec2_naming_follows_the_rule(non_ec2: tuple[str, object], expected: 
 
 
 def test_connection_test_is_requested() -> None:
-    assert _arguments(connection_test=True) == [*_HOST_ARGS, "--connection-test"]
+    assert _arguments(connection_test=True) == [*_AUTH_ARGS, *_HOST_ARGS, "--connection-test"]
 
 
 def test_agent_accepts_the_arguments_of_every_option() -> None:
@@ -338,11 +357,15 @@ _ACCOUNT_LIST = (
 
 
 def test_single_account_adds_no_account_options() -> None:
-    assert _arguments(auth=("none", {"accounts": ("single", None)})) == _arguments()
+    assert (
+        _arguments(auth=("native", {"identity": "instance", "accounts": ("single", None)}))
+        == _arguments()
+    )
 
 
 def test_account_list_is_passed_with_role_name_and_external_id() -> None:
-    assert _arguments(auth=("none", {"accounts": _ACCOUNT_LIST})) == [
+    assert _arguments(auth=("native", {"identity": "instance", "accounts": _ACCOUNT_LIST})) == [
+        *_AUTH_ARGS,
         "--account",
         "333333333333",
         "--account",
@@ -358,7 +381,9 @@ def test_account_list_is_passed_with_role_name_and_external_id() -> None:
 def test_account_list_without_external_id_omits_it() -> None:
     accounts = ("list", {"account_ids": ["333333333333"], "role": {"name": "CheckmkMonitoring"}})
 
-    assert "--spoke-external-id" not in _arguments(auth=("none", {"accounts": accounts}))
+    assert "--spoke-external-id" not in _arguments(
+        auth=("native", {"identity": "instance", "accounts": accounts})
+    )
 
 
 def test_access_key_carries_the_account_list() -> None:
@@ -407,7 +432,8 @@ _ORGANIZATION = (
 
 
 def test_organization_is_passed_with_its_options() -> None:
-    assert _arguments(auth=("none", {"accounts": _ORGANIZATION})) == [
+    assert _arguments(auth=("native", {"identity": "instance", "accounts": _ORGANIZATION})) == [
+        *_AUTH_ARGS,
         "--organization",
         "--exclude-account",
         "333333333333",
@@ -428,7 +454,8 @@ def test_organization_is_passed_with_its_options() -> None:
 def test_organization_without_options_passes_only_the_role_name() -> None:
     accounts = ("organization", {"role": {"name": "CheckmkMonitoring"}})
 
-    assert _arguments(auth=("none", {"accounts": accounts})) == [
+    assert _arguments(auth=("native", {"identity": "instance", "accounts": accounts})) == [
+        *_AUTH_ARGS,
         "--organization",
         "--spoke-role-name",
         "CheckmkMonitoring",
@@ -438,7 +465,12 @@ def test_organization_without_options_passes_only_the_role_name() -> None:
 
 def test_agent_accepts_the_organization_options() -> None:
     parsed = parse_arguments(
-        [str(arg) for arg in _arguments(auth=("none", {"accounts": _ORGANIZATION}))]
+        [
+            str(arg)
+            for arg in _arguments(
+                auth=("native", {"identity": "instance", "accounts": _ORGANIZATION})
+            )
+        ]
     )
 
     assert (

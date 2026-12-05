@@ -24,6 +24,7 @@ from cmk.rulesets.v1.form_specs import (
     Dictionary,
     FieldSize,
     FixedValue,
+    InputHint,
     List,
     MatchingScope,
     MultipleChoice,
@@ -587,53 +588,89 @@ def _external_id(help_text: Help) -> DictElement:
     )
 
 
-def configuration_authentication() -> Mapping[str, DictElement]:
+def _native_identity() -> Mapping[str, DictElement]:
+    return {
+        "identity": DictElement(
+            parameter_form=SingleChoice(
+                title=Title("Checkmk runs on"),
+                help_text=Help(
+                    "<b>EC2 instance:</b> the instance profile of the EC2 instance that Checkmk "
+                    "runs on, from the instance metadata service.<br>"
+                    "<b>EKS pod or ECS task:</b> the role of the pod, from EKS Pod Identity or IAM "
+                    "roles for service accounts (IRSA), or the task role on ECS. The agent never "
+                    "uses the role of the node or host instead: without a role of its own, it "
+                    "stops with an error."
+                ),
+                elements=[
+                    SingleChoiceElement(
+                        name="instance",  # IMDS
+                        title=Title("EC2 instance"),
+                    ),
+                    SingleChoiceElement(
+                        name="workload",  # EKS pod identity, IRSA, ECS task role
+                        title=Title("EKS pod or ECS task"),
+                    ),
+                ],
+            ),
+            required=True,
+        ),
+    }
+
+
+def configuration_authentication(
+    prefill: DefaultValue[str] | InputHint[Title] = InputHint(Title("Please choose")),
+) -> Mapping[str, DictElement]:
     return {
         "auth": DictElement(
             parameter_form=CascadingSingleChoice(
                 title=Title("Authentication type"),
                 help_text=Help(
-                    "Choose how Checkmk logs in to AWS.<br>"
-                    "<b>Access key:</b> the access key ID and secret access key of an IAM user.<br>"
-                    "<b>Default AWS credentials:</b> Checkmk stores no secret. The agent uses the "
-                    "default credential chain of the AWS SDK: environment variables, the files in "
-                    "<tt>~/.aws</tt>, and the instance profile or EKS Pod Identity "
-                    "when Checkmk runs on AWS. Recommended on AWS, because AWS renews the "
-                    "instance profile and EKS Pod Identity credentials itself.<br>"
-                    "<b>Named profile:</b> Checkmk stores no secret. The agent uses a profile "
-                    "from <tt>~/.aws/config</tt>, for example one whose "
-                    "<tt>credential_process</tt> gets temporary credentials from IAM Roles "
-                    "Anywhere.<br>"
+                    "Choose how Checkmk logs in to AWS. Then choose the accounts to monitor under "
+                    "<b>Accounts</b>.<br><br>"
+                    "<b>IAM role of the server (Checkmk on AWS)</b>: the role of the EC2 "
+                    "instance, EKS pod or ECS task Checkmk runs on. No secret is stored. "
+                    "<br>"
+                    "<b>AWS profile</b>: a profile in <tt>~/.aws/config</tt> of the site user. "
+                    "Also works outside AWS."
+                    "<br>"
+                    "<b>Access key</b>: the access key of an IAM user."
+                    "<br>"
                     "Without an access key, the agent takes the credentials from the system "
                     "that runs it: the Checkmk site, or the Relay if the host is monitored "
                     "through one.<br>"
-                    "To monitor through an IAM role, choose <b>Explicit list of account IDs</b> "
-                    "under <b>Accounts</b>, and enter the account and the name of the role. The "
-                    "agent then assumes the role in that account. The AWS CloudTrail log shows "
-                    "these calls with the session name "
-                    "<tt>checkmk-&lt;site&gt;</tt>, or <tt>checkmk</tt> if the host is "
-                    "monitored through a Relay."
+                    "Checkmk needs read permissions in every account it monitors. For details on "
+                    "how to set up the necessary permissions refer to the user guide section on "
+                    "<a href='https://docs.checkmk.com/latest/en/monitoring_aws.html#preparation'>"
+                    "Preparing AWS for Checkmk</a>."
                 ),
                 elements=[
+                    CascadingSingleChoiceElement(
+                        name="native",
+                        title=Title("IAM role of the server (Checkmk on AWS)"),
+                        parameter_form=Dictionary(elements={**_native_identity(), **_accounts()}),
+                    ),
+                    CascadingSingleChoiceElement(
+                        name="profile",
+                        title=Title("AWS profile"),
+                        parameter_form=Dictionary(
+                            elements={
+                                **_named_profile(),
+                                **_accounts(),
+                            }
+                        ),
+                    ),
                     CascadingSingleChoiceElement(
                         name="access_key",
                         title=Title("Access key"),
                         parameter_form=Dictionary(
-                            elements={**configuration_access_key(), **_accounts()}
+                            elements={
+                                **configuration_access_key(),
+                                **_accounts(),
+                            }
                         ),
                     ),
-                    CascadingSingleChoiceElement(
-                        name="none",
-                        title=Title("Default AWS credentials"),
-                        parameter_form=Dictionary(elements=_accounts()),
-                    ),
-                    CascadingSingleChoiceElement(
-                        name="profile",
-                        title=Title("Named profile"),
-                        parameter_form=Dictionary(elements={**_named_profile(), **_accounts()}),
-                    ),
                 ],
-                prefill=DefaultValue("access_key"),
+                prefill=prefill,
             ),
             required=True,
         ),

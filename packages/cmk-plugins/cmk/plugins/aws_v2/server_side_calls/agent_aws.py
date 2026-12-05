@@ -56,7 +56,10 @@ class AccessKeyLogin(AccessKey):
     accounts: Accounts = ("single", None)
 
 
-class DefaultCredentials(BaseModel):
+class NativeIdentity(BaseModel):
+    """IMDS, IRSA, EKS pod identity, ECS task role"""
+
+    identity: Literal["instance", "workload"]
     accounts: Accounts = ("single", None)
 
 
@@ -121,7 +124,7 @@ class PiggybackNamingConvention(BaseModel):
 class AwsParams(BaseModel):
     auth: (
         tuple[Literal["access_key"], AccessKeyLogin]
-        | tuple[Literal["none"], DefaultCredentials | None]
+        | tuple[Literal["native"], NativeIdentity]
         | tuple[Literal["profile"], NamedProfile]
     )
     global_service_region: str = "default"
@@ -149,29 +152,37 @@ def _service_from_formspec_name(formspec_name: str) -> str:
     return "lambda" if formspec_name == "aws_lambda" else formspec_name
 
 
-def _auth_args(auth: AccessKey | DefaultCredentials | NamedProfile | None) -> list[str | Secret]:
-    if isinstance(auth, AccessKey):
-        return ["--access-key-identity", auth.access_key_id, "--secret-id", auth.secret_access_key]
-    if isinstance(auth, NamedProfile):
-        return ["--profile", auth.profile_name]
-    return []
+def _auth_args(auth: AccessKey | NativeIdentity | NamedProfile) -> list[str | Secret]:
+    match auth:
+        case AccessKey():
+            return [
+                "--access-key-identity",
+                auth.access_key_id,
+                "--secret-id",
+                auth.secret_access_key,
+            ]
+        case NamedProfile():
+            return ["--profile", auth.profile_name]
+        case NativeIdentity(identity=identity):
+            return ["--auth-native", identity]
 
 
-def _account_args(login: AccessKeyLogin | DefaultCredentials | NamedProfile | None) -> list[str]:
-    if login is None:
-        return []
+def _account_args(login: AccessKeyLogin | NativeIdentity | NamedProfile) -> list[str]:
     accounts = login.accounts[1]
-    if isinstance(accounts, AccountList):
-        args = [*("--account", account_id) for account_id in accounts.account_ids]
-    elif isinstance(accounts, OrganizationAccounts):
-        args = ["--organization"]
-        args += [*("--exclude-account", account_id) for account_id in accounts.excluded_account_ids]
-        if list_role := accounts.account_list_role:
-            args += ["--account-list-role-arn", list_role.arn]
-            if list_role.external_id:
-                args += ["--account-list-external-id", list_role.external_id]
-    else:
-        return []
+    match accounts:
+        case AccountList():
+            args = [*("--account", account_id) for account_id in accounts.account_ids]
+        case OrganizationAccounts():
+            args = ["--organization"]
+            args += [
+                *("--exclude-account", account_id) for account_id in accounts.excluded_account_ids
+            ]
+            if list_role := accounts.account_list_role:
+                args += ["--account-list-role-arn", list_role.arn]
+                if list_role.external_id:
+                    args += ["--account-list-external-id", list_role.external_id]
+        case _:
+            return []
     args += ["--spoke-role-name", accounts.role.name]
     if accounts.role.external_id:
         args += ["--spoke-external-id", accounts.role.external_id]

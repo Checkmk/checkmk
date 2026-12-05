@@ -31,12 +31,13 @@ import re
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Final
+from typing import Final, Literal
 
 import boto3
 import botocore
 import botocore.loaders
 import botocore.session
+from botocore.credentials import CredentialResolver
 
 from cmk.server_side_programs.v1 import Storage
 
@@ -90,13 +91,14 @@ class AccessKey:
 
 
 @dataclass(frozen=True)
-class DefaultCredentials:
-    """The boto3 default credential chain.
+class NativeIdentity:
+    """AWS-native auth identity
 
-    Environment variables, the ~/.aws files, and the instance profile or EKS Pod
-    Identity of the machine that runs the agent: the site or the Relay. Checkmk stores
-    no secret.
+    The instance profile, or the role of the EKS pod or ECS task, of the machine that runs
+    the agent on AWS: the site or the Relay.
     """
+
+    identity: Literal["instance", "workload"]
 
 
 @dataclass(frozen=True)
@@ -112,7 +114,7 @@ class NamedProfile:
 
 @dataclass(frozen=True)
 class HubCredentials:
-    login: AccessKey | DefaultCredentials | NamedProfile
+    login: AccessKey | NativeIdentity | NamedProfile
     session_name: str = "checkmk"
 
 
@@ -161,10 +163,19 @@ def _new_session(
     secret_access_key: str | None = None,
     session_token: str | None = None,
     profile_name: str | None = None,
+    credential_resolvers: Sequence[str] = (),
 ) -> boto3.session.Session:
     loader = _model_loader()
     botocore_session = botocore.session.get_session()
     botocore_session.register_component("data_loader", loader)
+
+    if credential_resolvers:
+        default = botocore_session.get_component("credential_provider")
+        botocore_session.register_component(
+            "credential_provider",
+            CredentialResolver([p for p in default.providers if p.METHOD in credential_resolvers]),
+        )
+
     # Under the lock: boto3 appends its own data path to the shared loader, which other
     # threads read while they create clients.
     with CLIENT_LOCK:
@@ -180,16 +191,28 @@ def _new_session(
     return API_CALLS.watch(session)
 
 
+# The boto3 credential providers of each native identity. The workload never gets the
+# instance profile: in a pod or task, that is the role of the host, which every workload on
+# the host shares.
+_NATIVE_PROVIDERS: Final[Mapping[Literal["instance", "workload"], Sequence[str]]] = {
+    "instance": ("iam-role",),  # EC2 IMDS
+    "workload": (
+        "container-role",  # EKS pod identity, ECS task role
+        "assume-role-with-web-identity",  # IRSA
+    ),
+}
+
+
 def _login_session(
-    login: AccessKey | DefaultCredentials | NamedProfile, region: str
+    login: AccessKey | NativeIdentity | NamedProfile, region: str
 ) -> boto3.session.Session:
     # Reads the shared config, so a missing profile or a bad config file raises a
     # BotoCoreError here. The callers build the session inside their own try.
     match login:
         case AccessKey(key_id=key_id, secret=secret):
             return _new_session(region, access_key_id=key_id, secret_access_key=secret)
-        case DefaultCredentials():
-            return _new_session(region)
+        case NativeIdentity(identity=identity):
+            return _new_session(region, credential_resolvers=_NATIVE_PROVIDERS[identity])
         case NamedProfile(name=name):
             return _new_session(region, profile_name=name)
 

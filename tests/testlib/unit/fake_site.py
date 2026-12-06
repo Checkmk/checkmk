@@ -232,6 +232,11 @@ def setup_fake_omd_site(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
         # needed for visuals.load()
         makedirs(cmk.utils.paths.local_reports_dir)
     _touch(cmk.utils.paths.default_config_dir / "mkeventd.mk")
+    # as written by the OMD hook MKEVENTD for CONFIG_MKEVENTD='on' below
+    _dump(
+        cmk.utils.paths.default_config_dir / "multisite.d/mkeventd.mk",
+        "mkeventd_enabled = True\n",
+    )
     _touch(cmk.utils.paths.default_config_dir / "multisite.mk")
     _touch(cmk.utils.paths.omd_root / "etc/passwordlist.txt")
     _dump(

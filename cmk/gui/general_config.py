@@ -12,7 +12,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from cmk.ccc.version import Edition, edition
 from cmk.checkengine.discovery import DiscoverySettingFlags
 from cmk.gui.role_types import BuiltInUserRole, CustomUserRole
 from cmk.gui.type_defs import (
@@ -39,7 +38,6 @@ from cmk.livestatus_client import (
 )
 from cmk.profiling.backend import ProfilingOptions
 from cmk.ruleset_matcher.tags import TagConfigSpec
-from cmk.utils import paths
 
 
 def make_default_user_profile() -> UserSpec:
@@ -550,7 +548,8 @@ class GeneralConfig:
     #   |                                                                      |
     #   '----------------------------------------------------------------------'
 
-    mkeventd_enabled: bool = edition(paths.omd_root) is not Edition.CLOUD  # disabled in Cloud
+    # Set by the OMD hook MKEVENTD (multisite.d/mkeventd.mk), which knows the site's setting
+    mkeventd_enabled: bool = False
     mkeventd_pprint_rules: bool = False
     mkeventd_notify_contactgroup: str = ""
     mkeventd_notify_facility: int = 16

@@ -169,6 +169,12 @@ def test_automation_get_config_sync_state() -> None:
                 None,
                 "718908c63cb855cdc56236425e995ff78b48d3d6024afa28af81dd609e07ba00",
             ),
+            "etc/check_mk/multisite.d/mkeventd.mk": (
+                33200,
+                24,
+                None,
+                "e82e716b3d59a67f70b9deb58e9002edd35ab510ea9cef13031c6636fa48ab7e",
+            ),
             "etc/check_mk/mkeventd.d/wato/rules.mk": (
                 33200,
                 147,

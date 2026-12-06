@@ -186,6 +186,12 @@ String get_docker_artifact_name(String edition, String cmk_version) {
     return "check-mk-${edition}-docker-${cmk_version}.tar.gz";
 }
 
+/// Named like the site's BOM, with "<edition>-docker" as pseudo edition,
+/// see meta_file_name() in assert_build_artifacts.py
+String get_docker_bom_name(String edition, String cmk_version) {
+    return "check-mk-${edition}-docker-${cmk_version}-bill-of-materials.json";
+}
+
 String select_docker_tag(String build_tag, String branch_name) {
     // build_tag > branch_name
     return build_tag ?: "${branch_name}-latest";

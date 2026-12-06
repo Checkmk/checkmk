@@ -2,8 +2,6 @@
 
 per-file test_notify.py=file:/component_owners/notifications/OWNERS_DEFINITION
 per-file test_notify.py=set noparent
-per-file test_host_storage.py=file:/component_owners/ui_setup/OWNERS_DEFINITION
-per-file test_host_storage.py=set noparent
 per-file test_certs.py=file:/component_owners/security/OWNERS_DEFINITION
 per-file test_certs.py=set noparent
 

@@ -161,6 +161,7 @@ Shell scripts, e.g. the init scripts in ``skel/etc/init.d``, use ``cmk-flags`` (
     fi
 
 It exits with 0 if the flag is on and 1 if it is off.
+Derived flags can be queried as well (see `Flags are independent`_).
 It exits with 2 on any error (a flag that is not declared, ``OMD_ROOT`` unset or empty, wrong usage) and names the problem on stderr.
 Test for 0 (``if cmk-flags enabled ...``), not for "not 1", so that an error, e.g. a misspelled or removed flag, counts as off.
 The command is the wheel's console script, so it runs ``read()`` in the site Python, and the parsing rules and the file name stay in ``cmk.flags.config``.

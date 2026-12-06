@@ -2,6 +2,7 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,23 @@ def test_a_flag_that_is_off_exits_with_1(omd_root: Path, flag: str) -> None:
 @pytest.mark.usefixtures("omd_root")
 def test_a_flag_without_a_file_is_off(flag: str) -> None:
     assert main(["enabled", flag]) == 1
+
+
+@dataclass(frozen=True)
+class _ConfigWithDerivedFlag(FlagConfig):
+    """Stand-in with a derived flag, since ``FlagConfig`` declares none."""
+
+    exp_no_ai_assistant: bool = field(init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "exp_no_ai_assistant", not self.exp_ai_assistant)
+
+
+@pytest.mark.usefixtures("omd_root")
+def test_a_derived_flag_can_be_queried() -> None:
+    assert (
+        main(["enabled", "exp_no_ai_assistant"], read_flags=lambda _: _ConfigWithDerivedFlag()) == 0
+    )
 
 
 @pytest.mark.usefixtures("omd_root")

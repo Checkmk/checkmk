@@ -6,6 +6,7 @@
 from logging import Logger
 from typing import Final, override
 
+from cmk.flags.gui.descriptions import features
 from cmk.flags.gui.global_config import ConfigDomainFeatureFlags
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
 from cmk.update_config.registry import update_action_registry
@@ -29,13 +30,16 @@ def _rename_pre_3_0_files(domain: ConfigDomainFeatureFlags) -> None:
 
 
 class UpdateFeatureFlags(UpdateAction):
-    """Move the flag files to their current names, and store exactly the declared flags in them."""
+    """Move the flag files to their current names, and store exactly the declared flags in them.
+
+    Existing sites keep their deprecated features: their new flags are stored as on.
+    """
 
     @override
     def __call__(self, logger: Logger, *, debug: bool) -> None:
         domain = ConfigDomainFeatureFlags()
         _rename_pre_3_0_files(domain)
-        domain.store_all_declared_flags()
+        domain.update_declared_flags(features())
 
 
 update_action_registry.register(

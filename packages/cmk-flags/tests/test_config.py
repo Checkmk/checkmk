@@ -8,7 +8,14 @@ from pathlib import Path
 
 import pytest
 
-from cmk.flags.config import CONFIG_FILENAME, flag_names, FlagConfig, read, write
+from cmk.flags.config import (
+    CONFIG_FILENAME,
+    flag_names,
+    FlagConfig,
+    read,
+    stored_flag_names,
+    write,
+)
 
 
 def _all(value: bool) -> FlagConfig:
@@ -88,3 +95,17 @@ def test_written_flags_are_read_back(tmp_path: Path, value: bool) -> None:
     write(_all(value), path := tmp_path / CONFIG_FILENAME)
 
     assert read(path) == _all(value)
+
+
+def test_stored_names_include_undeclared_ones(tmp_path: Path) -> None:
+    (path := tmp_path / CONFIG_FILENAME).write_text('{"exp_gone": true, "exp_ai_assistant": false}')
+
+    assert stored_flag_names(path) == {"exp_gone", "exp_ai_assistant"}
+
+
+@pytest.mark.parametrize("content", [None, "{", "[]"])
+def test_a_missing_or_broken_file_stores_no_names(tmp_path: Path, content: str | None) -> None:
+    if content is not None:
+        (tmp_path / CONFIG_FILENAME).write_text(content)
+
+    assert stored_flag_names(tmp_path / CONFIG_FILENAME) == frozenset()

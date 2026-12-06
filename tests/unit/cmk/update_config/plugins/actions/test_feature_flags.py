@@ -10,8 +10,11 @@ from pathlib import Path
 import pytest
 
 import cmk.utils.paths
-from cmk.flags.config import CONFIG_FILENAME, flag_names
+from cmk.flags.config import CONFIG_FILENAME, flag_names, read
 from cmk.flags.gui import global_config
+from cmk.flags.gui.descriptions import DeprecatedFeature, ExperimentalFeature
+from cmk.flags.gui.global_config import ConfigDomainFeatureFlags
+from cmk.rulesets.v1 import Help, Title
 from cmk.update_config.plugins.actions import (  # noqa: F401
     feature_flags,
     global_settings,
@@ -151,3 +154,53 @@ def test_moved_files_survive_the_actions_resaving_all_config_domains(tmp_path: P
     assert json.loads(
         (tmp_path / global_config.FEATURE_FLAGS_STAGED_FILENAME).read_text()
     ) == dict.fromkeys(flag_names(), False)
+
+
+_DEPRECATED = DeprecatedFeature(ticket="CMK-00000", title=Title("Old"), help=Help("Old."))
+_EXPERIMENTAL = ExperimentalFeature(ticket="CMK-00000", title=Title("New"), help=Help("New."))
+
+
+@pytest.mark.usefixtures("_feature_flags_config_dir")
+def test_an_existing_site_keeps_a_newly_deprecated_feature(tmp_path: Path) -> None:
+    (config_file := tmp_path / CONFIG_FILENAME).write_text("{}")
+
+    ConfigDomainFeatureFlags().update_declared_flags({"exp_ai_assistant": _DEPRECATED})
+
+    assert read(config_file).exp_ai_assistant
+
+
+@pytest.mark.usefixtures("_feature_flags_config_dir")
+def test_an_existing_site_without_flag_file_keeps_a_newly_deprecated_feature(
+    tmp_path: Path,
+) -> None:
+    ConfigDomainFeatureFlags().update_declared_flags({"exp_ai_assistant": _DEPRECATED})
+
+    assert read(tmp_path / CONFIG_FILENAME).exp_ai_assistant
+
+
+@pytest.mark.usefixtures("_feature_flags_config_dir")
+def test_a_deprecated_feature_switched_off_stays_off(tmp_path: Path) -> None:
+    (config_file := tmp_path / CONFIG_FILENAME).write_text('{"exp_ai_assistant": false}')
+
+    ConfigDomainFeatureFlags().update_declared_flags({"exp_ai_assistant": _DEPRECATED})
+
+    assert not read(config_file).exp_ai_assistant
+
+
+@pytest.mark.usefixtures("_feature_flags_config_dir")
+def test_pending_changes_keep_a_newly_deprecated_feature(tmp_path: Path) -> None:
+    (tmp_path / CONFIG_FILENAME).write_text("{}")
+    (staged := tmp_path / global_config.FEATURE_FLAGS_STAGED_FILENAME).write_text("{}")
+
+    ConfigDomainFeatureFlags().update_declared_flags({"exp_ai_assistant": _DEPRECATED})
+
+    assert read(staged).exp_ai_assistant
+
+
+@pytest.mark.usefixtures("_feature_flags_config_dir")
+def test_a_newly_declared_flag_of_another_stage_is_off(tmp_path: Path) -> None:
+    (config_file := tmp_path / CONFIG_FILENAME).write_text("{}")
+
+    ConfigDomainFeatureFlags().update_declared_flags({"exp_ai_assistant": _EXPERIMENTAL})
+
+    assert not read(config_file).exp_ai_assistant

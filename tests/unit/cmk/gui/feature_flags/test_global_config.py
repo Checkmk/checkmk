@@ -13,6 +13,7 @@ from cmk.ccc.version import Edition
 from cmk.flags import gui as feature_flags
 from cmk.flags.config import flag_names
 from cmk.flags.gui.descriptions import (
+    DeprecatedFeature,
     ExperimentalFeature,
     FallbackToPrevious,
     Feature,
@@ -40,6 +41,9 @@ _EXPERIMENTAL = ExperimentalFeature(
 )
 _FALLBACK = FallbackToPrevious(
     ticket="CMK-00000", title=Title("Use the old thing"), help=Help("The old thing.")
+)
+_DEPRECATED = DeprecatedFeature(
+    ticket="CMK-00000", title=Title("Keep the old thing"), help=Help("The old thing.")
 )
 
 
@@ -111,6 +115,10 @@ def test_a_fallback_flag_is_shown_on_a_non_dev_site() -> None:
     assert _variable(_FALLBACK, dev_site=False).in_global_settings()
 
 
+def test_a_deprecated_flag_is_shown_on_a_non_dev_site() -> None:
+    assert _variable(_DEPRECATED, dev_site=False).in_global_settings()
+
+
 _CONTEXT = GlobalSettingsContext(
     target_site_id=SiteId("test"),
     edition_of_local_site=Edition.COMMUNITY,
@@ -140,3 +148,10 @@ def test_a_fallback_flag_tells_that_it_brings_back_the_previous_behavior() -> No
 
     assert form_spec.help_text is not None
     assert "go back to the previous behavior" in form_spec.help_text.localize(lambda text: text)
+
+
+def test_a_deprecated_flag_says_that_the_feature_will_be_removed() -> None:
+    form_spec = _variable(_DEPRECATED, dev_site=False).value_model(_CONTEXT)
+
+    assert form_spec.help_text is not None
+    assert "deprecated" in form_spec.help_text.localize(lambda text: text)

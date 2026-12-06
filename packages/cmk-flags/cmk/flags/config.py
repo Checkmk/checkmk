@@ -36,6 +36,7 @@ __all__ = [
     "flag_names",
     "read",
     "site_config_file",
+    "stored_flag_names",
     "write",
 ]
 
@@ -112,6 +113,18 @@ def read(path: Path) -> FlagConfig:
         return FlagConfig.parse(json.loads(path.read_text()))
     except OSError, ValueError:
         return FlagConfig()
+
+
+def stored_flag_names(path: Path) -> frozenset[str]:
+    """The names stored in ``path``, whether they are declared or not.
+
+    A missing or broken file stores none.
+    """
+    try:
+        raw = json.loads(path.read_text())
+    except OSError, ValueError:
+        return frozenset()
+    return frozenset(raw) if isinstance(raw, dict) else frozenset()
 
 
 def write(config: FlagConfig, path: Path) -> None:

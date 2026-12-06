@@ -11,6 +11,7 @@ Design
 The flags are persisted as JSON in ``$OMD_ROOT/etc/check_mk/feature_flags.json``.
 The file always holds every declared flag, so any reader can take the values as they are, without knowing the defaults:
 a new site gets it from the sample config, and on every update the ``feature_flags`` update action (``cmk/update_config/plugins/actions/feature_flags.py``) adds newly declared flags with their defaults and drops undeclared ones.
+The one exception: an existing site keeps its deprecated features, so the update action stores the newly declared flag of a ``DeprecatedFeature`` as on.
 ``cmk.flags.config`` (``packages/cmk-flags/cmk/flags/config.py``) declares them and reads and writes their state.
 It imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so that ``sitecustomize.py`` can read the flags in every site Python process (see :doc:`arch-import-filter`).
 
@@ -75,6 +76,9 @@ Who sees a flag in the "Experimental features" group of Global Settings depends 
 * ``FallbackToPrevious(ticket, title, help)`` -- the new behavior is the default, and users can go back to the previous one, in case the new implementation misses something.
   Every user sees the toggle.
   It is a new flag; the feature's own flag becomes its negation (see `Moving a feature on`_).
+* ``DeprecatedFeature(ticket, title, help)`` -- kept for existing sites until it is removed.
+  Every user sees the toggle.
+  It is a new flag, off by default like every flag, so new sites don't get the feature; the update action switches it on for existing sites.
 
 A hidden toggle is still registered, so flags already set in ``feature_flags.json`` stay in effect.
 On the Cloud edition the flags are exempt from the SaaS allow list of global settings, so an experimental feature is shown to SaaS users as well.
@@ -239,6 +243,9 @@ Moving a feature on
   The code that reads ``exp_new_monitoring_views``, shell scripts that query it, and the tag of a gated wheel stay as they are.
   On update, the stored value of the old flag is dropped and the fallback flag is added as off: every site gets the new behavior, and can go back to the previous one.
 * **To the standard:** remove the flags in one commit (see `Removing a flag`_).
+* **Deprecation:** a feature that is part of the standard gets a new flag, described as ``DeprecatedFeature``.
+  Gate the feature by it like any other.
+  The update action switches the flag on for existing sites, while new sites store it as off from the sample config.
 
 Removing a flag
 ---------------

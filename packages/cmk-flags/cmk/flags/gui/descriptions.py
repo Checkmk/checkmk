@@ -10,6 +10,10 @@ global settings:
 * :class:`UnfinishedFeature` -- only developers, on development sites.
 * :class:`ExperimentalFeature` -- every user.
 * :class:`FallbackToPrevious` -- every user.
+* :class:`DeprecatedFeature` -- every user.
+
+Like every flag, a deprecated feature's flag is off by default, so a new site
+doesn't get the feature. The update switches it on for existing sites.
 
 Every flag carries the metadata that keeps it from rotting: a description and
 the ticket tracking its removal. Responsibility for the removal follows that
@@ -62,8 +66,22 @@ class FallbackToPrevious:
     help: Help
 
 
-# More lifecycle stages (e.g. deprecated) will follow.
-Feature = UnfinishedFeature | ExperimentalFeature | FallbackToPrevious
+@dataclass(frozen=True, kw_only=True)
+class DeprecatedFeature:
+    """Kept for existing sites until it is removed.
+
+    A new flag, off by default like every flag, so a new site doesn't get the
+    feature. When an existing site is updated, the flag is switched on (see
+    ``ConfigDomainFeatureFlags.update_declared_flags``). Every user sees the
+    toggle, so title and help are localized.
+    """
+
+    ticket: str
+    title: Title
+    help: Help
+
+
+Feature = UnfinishedFeature | ExperimentalFeature | FallbackToPrevious | DeprecatedFeature
 
 
 class FlagDescriptions(ConfigurableFlags[Feature]):

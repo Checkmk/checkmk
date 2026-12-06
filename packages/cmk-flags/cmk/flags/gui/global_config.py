@@ -20,12 +20,21 @@ other stages every user.
 import os
 import subprocess
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Final, override
 
 from cmk.flags.config import CONFIG_FILENAME as FEATURE_FLAGS_CONFIG_FILENAME
-from cmk.flags.config import flag_names, FlagConfig, read, STAGED_CONFIG_FILENAME, write
+from cmk.flags.config import (
+    flag_names,
+    FlagConfig,
+    read,
+    STAGED_CONFIG_FILENAME,
+    stored_flag_names,
+    write,
+)
 from cmk.flags.gui.descriptions import (
+    DeprecatedFeature,
     ExperimentalFeature,
     FallbackToPrevious,
     Feature,
@@ -165,6 +174,20 @@ class ConfigDomainFeatureFlags(ABCConfigDomain):
         if (staged := self.config_file(site_specific=False)).exists():
             write(read(staged), staged)
 
+    def update_declared_flags(self, flag_features: Mapping[str, Feature]) -> None:
+        """Like :meth:`store_all_declared_flags`, for the update of an existing site.
+
+        The site keeps its deprecated features: the flag of a newly deprecated
+        feature is stored as on (see :func:`keep_deprecated_features`).
+        """
+        paths = [self.active_config_file()]
+        if (staged := self.config_file(site_specific=False)).exists():
+            paths.append(staged)
+        for path in paths:
+            write(
+                keep_deprecated_features(stored_flag_names(path), read(path), flag_features), path
+            )
+
     @override
     def activate(
         self, settings: SerializedSettings | None = None, *, ctx: ActivationContext
@@ -189,6 +212,24 @@ class ConfigDomainFeatureFlags(ABCConfigDomain):
     @override
     def default_globals(self) -> GlobalSettings:
         return dict.fromkeys(flag_names(), False)
+
+
+def keep_deprecated_features(
+    stored: frozenset[str], config: FlagConfig, flag_features: Mapping[str, Feature]
+) -> FlagConfig:
+    """``config``, with the flags of deprecated features switched on that aren't ``stored`` yet.
+
+    A deprecated feature gets a new flag, so a site that stores it already has
+    made its choice. A site that doesn't store it yet had the feature until now.
+    """
+    return replace(
+        config,
+        **{
+            name: True
+            for name, feature in flag_features.items()
+            if isinstance(feature, DeprecatedFeature) and name not in stored
+        },
+    )
 
 
 class ConfigGeneratorFeatureFlags(SampleConfigGenerator):
@@ -227,6 +268,9 @@ _HELP_WITH_DISCLAIMER: Final = Help(
 )
 
 
+_HELP_FOR_DEPRECATED: Final = Help(
+    "%(description)s<br><br>This feature is deprecated and will be removed in a future version."
+)
 _HELP_FOR_FALLBACK: Final = Help(
     "%(description)s<br><br>Switch this on to go back to the previous behavior. "
     "This option will be removed in a future version."
@@ -243,13 +287,15 @@ def _title_and_help(name: str, feature: Feature) -> tuple[Title, Help]:
             return title, _HELP_WITH_DISCLAIMER % {"description": help_text}
         case FallbackToPrevious(title=title, help=help_text):
             return title, _HELP_FOR_FALLBACK % {"description": help_text}
+        case DeprecatedFeature(title=title, help=help_text):
+            return title, _HELP_FOR_DEPRECATED % {"description": help_text}
 
 
 def _is_shown(feature: Feature, *, dev_site: bool) -> bool:
     match feature:
         case UnfinishedFeature():
             return dev_site
-        case ExperimentalFeature() | FallbackToPrevious():
+        case ExperimentalFeature() | FallbackToPrevious() | DeprecatedFeature():
             return True
 
 

@@ -64,6 +64,7 @@ defineSlots<{
 }>()
 
 const id = useId()
+const validationId = useId()
 
 const hasValidationErrors = computed(() => {
   return externalErrors && externalErrors.length > 0
@@ -88,6 +89,8 @@ const hasValidationErrors = computed(() => {
         class="cmk-checkbox__button"
         :class="{ 'cmk-checkbox__button--error': hasValidationErrors }"
         :disabled="disabled"
+        :aria-invalid="hasValidationErrors || undefined"
+        :aria-describedby="hasValidationErrors ? validationId : undefined"
       >
         <CheckboxIndicator class="cmk-checkbox__indicator" aria-hidden="true">
           <span v-if="value === 'indeterminate'" class="cmk-checkbox__dash" />
@@ -122,7 +125,7 @@ const hasValidationErrors = computed(() => {
           <div v-if="$slots.default" class="cmk-checkbox__extra"><slot /></div>
         </div>
       </template>
-      <CmkInlineValidation :validation="externalErrors"></CmkInlineValidation>
+      <CmkInlineValidation :id="validationId" :validation="externalErrors" />
     </div>
   </span>
 </template>

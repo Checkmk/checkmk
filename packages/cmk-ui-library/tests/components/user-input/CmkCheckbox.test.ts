@@ -104,6 +104,33 @@ test('CmkCheckbox renders updated validation', async () => {
   await screen.findByText('some new validation')
 })
 
+test('CmkCheckbox with validation is marked invalid and described by it', async () => {
+  render(CmkCheckbox, {
+    props: {
+      modelValue: false,
+      externalErrors: ['some validation']
+    }
+  })
+
+  const checkbox = screen.getByRole('checkbox')
+
+  expect(checkbox).toBeInvalid()
+  expect(checkbox).toHaveAccessibleDescription('some validation')
+})
+
+test('CmkCheckbox without validation is neither marked nor described', async () => {
+  render(CmkCheckbox, {
+    props: {
+      modelValue: false
+    }
+  })
+
+  const checkbox = screen.getByRole('checkbox')
+
+  expect(checkbox).not.toBeInvalid()
+  expect(checkbox).toHaveAccessibleDescription('')
+})
+
 test('slotted content renders below the label without joining the accessible name', async () => {
   render(CmkCheckbox, {
     props: { label: 'Expire on' },

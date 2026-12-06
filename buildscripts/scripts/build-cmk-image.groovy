@@ -216,14 +216,42 @@ def main() {
                     }
 
                     def filename = versioning.get_docker_artifact_name(EDITION, cmk_version);
-                    stage("Upload to internal registry") {
-                        artifacts_helper.upload_via_rsync(
-                            "${package_dir}",
-                            "${cmk_version_rc_aware}",
-                            "${filename}",
-                            "${INTERNAL_DEPLOY_DEST}",
-                            "${INTERNAL_DEPLOY_PORT}",
+                    def bom_filename = versioning.get_docker_bom_name(EDITION, cmk_version);
+
+                    stage("Create BOM") {
+                        // The BOM is published next to the image tarball. The security
+                        // team's collector uploads it to Dependency-Track from the
+                        // download server, so this job does not talk to Dependency-Track
+                        // (see CMK-29576).
+                        // The --user helps us so the bill-of-materials has the
+                        // correct owner. The --cache-dir is necessary because the
+                        // working-dir seems to be /root and we cannot write there
+                        // thanks to the --user. --scanners "" only lists the
+                        // components, the findings come from Dependency-Track.
+                        sh("""docker run \
+                            --rm \
+                            -v ${source_dir}:/work \
+                            --user "\$(id -u):\$(id -g)" \
+                            ${docker_registry_no_http}/trivy:0.61.1 \
+                                --cache-dir /tmp/.cache \
+                                image \
+                                --scanners "" \
+                                --format cyclonedx \
+                                --output /work/${bom_filename} \
+                                --input /work/${filename}"""
                         );
+                    }
+
+                    stage("Upload to internal registry") {
+                        [filename, bom_filename].each { artifact ->
+                            artifacts_helper.upload_via_rsync(
+                                "${package_dir}",
+                                "${cmk_version_rc_aware}",
+                                "${artifact}",
+                                "${INTERNAL_DEPLOY_DEST}",
+                                "${INTERNAL_DEPLOY_PORT}",
+                            );
+                        }
                     }
 
                     def perform_public_upload = true;
@@ -239,13 +267,15 @@ def main() {
                         name: "Upload to public registry",
                         condition: perform_public_upload
                     ) {
-                        artifacts_helper.upload_via_rsync(
-                            "${package_dir}",
-                            "${cmk_version_rc_aware}",
-                            "${filename}",
-                            "${WEB_DEPLOY_DEST}",
-                            "${WEB_DEPLOY_PORT}",
-                        );
+                        [filename, bom_filename].each { artifact ->
+                            artifacts_helper.upload_via_rsync(
+                                "${package_dir}",
+                                "${cmk_version_rc_aware}",
+                                "${artifact}",
+                                "${WEB_DEPLOY_DEST}",
+                                "${WEB_DEPLOY_PORT}",
+                            );
+                        }
                     }
                 }
 

@@ -51,6 +51,11 @@ def test_a_derived_flag_that_is_on_is_not_disabled() -> None:
     assert "exp_no_ai_assistant" not in _ConfigWithDerivedFlag().disabled()
 
 
+def test_a_stored_value_of_a_derived_flag_is_ignored() -> None:
+    # A flag that became derived ignores the value it had stored as a configurable flag.
+    assert _ConfigWithDerivedFlag.parse({"exp_no_ai_assistant": False}).exp_no_ai_assistant
+
+
 def test_unknown_flags_are_dropped() -> None:
     assert FlagConfig.parse({"exp_gone": True}) == FlagConfig()
 

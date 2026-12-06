@@ -69,10 +69,12 @@ class FlagConfig(ConfigurableFlags[bool]):
     """The state of the flags. Every flag is off by default.
 
     Besides the configurable flags of :class:`ConfigurableFlags`, this class may
-    hold the negation of exactly one configurable flag, so that an alternative
-    wheel can be gated by it; there are no other derived flags. Declare such a flag with ``field(init=False)`` and set it in
-    ``__post_init__`` via ``object.__setattr__``. It is never stored, but
-    :meth:`disabled` names it.
+    hold derived flags, each the negation of exactly one configurable flag; there
+    are no other derived flags. One gates an alternative wheel, or keeps the flag
+    of a feature that became the default, as the negation of its fallback flag.
+    Declare such a flag with ``field(init=False)`` and set it in
+    ``__post_init__`` via ``object.__setattr__``, as the class is frozen. It is
+    never stored, but :meth:`disabled` names it.
     """
 
     exp_ai_assistant: bool = False

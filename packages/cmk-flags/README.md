@@ -5,6 +5,7 @@ A feature flag lets developers merge unfinished work without exposing it to user
 
 `cmk.flags.config` declares the flags and reads and writes their state in `$OMD_ROOT/etc/check_mk/feature_flags.json`.
 The file always holds every declared flag, so other readers need not know the defaults.
+Derived flags, the negations of configurable ones, are never stored: read them through `cmk.flags.config.read()` or `cmk-flags`.
 It is cheap to import, because `sitecustomize.py` reads the flags in every site Python process to gate wheels.
 `cmk.flags.gui` shows the flags in the global settings.
 `cmk-flags enabled <flag>` lets shell scripts, e.g. init scripts, query a flag.

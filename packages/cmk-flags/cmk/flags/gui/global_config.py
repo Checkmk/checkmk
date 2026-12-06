@@ -13,8 +13,8 @@ The config variables are generated from
 flag is enough to make it appear in the UI -- no per-flag boilerplate here.
 
 Who sees a flag depends on the lifecycle stage of its feature: unfinished
-features only on development sites (see :func:`is_development_site`),
-experimental features for every user.
+features only on development sites (see :func:`is_development_site`), all
+other stages every user.
 """
 
 import os
@@ -25,7 +25,12 @@ from typing import Final, override
 
 from cmk.flags.config import CONFIG_FILENAME as FEATURE_FLAGS_CONFIG_FILENAME
 from cmk.flags.config import flag_names, FlagConfig, read, STAGED_CONFIG_FILENAME, write
-from cmk.flags.gui.descriptions import ExperimentalFeature, Feature, UnfinishedFeature
+from cmk.flags.gui.descriptions import (
+    ExperimentalFeature,
+    FallbackToPrevious,
+    Feature,
+    UnfinishedFeature,
+)
 from cmk.gui.i18n import _, _l
 from cmk.gui.type_defs import GlobalSettings
 from cmk.gui.watolib.config_domain_name import (
@@ -222,6 +227,12 @@ _HELP_WITH_DISCLAIMER: Final = Help(
 )
 
 
+_HELP_FOR_FALLBACK: Final = Help(
+    "%(description)s<br><br>Switch this on to go back to the previous behavior. "
+    "This option will be removed in a future version."
+)
+
+
 def _title_and_help(name: str, feature: Feature) -> tuple[Title, Help]:
     match feature:
         case UnfinishedFeature(description=description):
@@ -230,13 +241,15 @@ def _title_and_help(name: str, feature: Feature) -> tuple[Title, Help]:
             return title, _HELP_WITH_DISCLAIMER % {"description": description}
         case ExperimentalFeature(title=title, help=help_text):
             return title, _HELP_WITH_DISCLAIMER % {"description": help_text}
+        case FallbackToPrevious(title=title, help=help_text):
+            return title, _HELP_FOR_FALLBACK % {"description": help_text}
 
 
 def _is_shown(feature: Feature, *, dev_site: bool) -> bool:
     match feature:
         case UnfinishedFeature():
             return dev_site
-        case ExperimentalFeature():
+        case ExperimentalFeature() | FallbackToPrevious():
             return True
 
 

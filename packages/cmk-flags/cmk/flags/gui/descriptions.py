@@ -9,6 +9,7 @@ global settings:
 
 * :class:`UnfinishedFeature` -- only developers, on development sites.
 * :class:`ExperimentalFeature` -- every user.
+* :class:`FallbackToPrevious` -- every user.
 
 Every flag carries the metadata that keeps it from rotting: a description and
 the ticket tracking its removal. Responsibility for the removal follows that
@@ -46,8 +47,23 @@ class ExperimentalFeature:
     help: Help
 
 
+@dataclass(frozen=True, kw_only=True)
+class FallbackToPrevious:
+    """Brings back the previous behavior, in case the new one misses something.
+
+    When a feature becomes the default, it gets this new flag, off by default, and
+    its own flag becomes the negation of it (see "Moving a feature on" in
+    ``packages/cmk-flags/docs/arch-comp-feature-flags.rst``). Every user sees the
+    toggle, so title and help are localized.
+    """
+
+    ticket: str
+    title: Title
+    help: Help
+
+
 # More lifecycle stages (e.g. deprecated) will follow.
-Feature = UnfinishedFeature | ExperimentalFeature
+Feature = UnfinishedFeature | ExperimentalFeature | FallbackToPrevious
 
 
 class FlagDescriptions(ConfigurableFlags[Feature]):

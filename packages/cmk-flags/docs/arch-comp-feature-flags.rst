@@ -53,10 +53,11 @@ Each flag gates one feature and does not depend on any other flag.
 Every combination of flags is valid: code never combines flags (``a and b``), and no flag implies another.
 Combinations are not tested, and a flag must be removable in one commit without touching the other flags.
 
-The only exception is a negation pair for alternative wheels:
-``FlagConfig`` may hold a derived flag that is the negation of exactly one configurable flag.
+The only exception is a negation pair, for alternative wheels and for fallbacks:
+``FlagConfig`` may hold derived flags, each the negation of exactly one configurable flag.
 It is computed and never stored, and it is neither in ``ConfigurableFlags`` nor in ``FlagDescriptions``, so the GUI shows only the configurable flag.
 For example, the new implementation is a wheel gated by the flag, and the old one a wheel gated by its negation (see `Gate a whole wheel`_), so exactly one of the two wheels is importable.
+Or the flag of a feature that became the default is the negation of its fallback flag (see `Moving a feature on`_).
 There are no other derived flags: no ``and`` or ``or``, and no derived flag built on another derived flag.
 Removing the configurable flag removes its negation in the same commit.
 
@@ -71,6 +72,9 @@ Who sees a flag in the "Experimental features" group of Global Settings depends 
   The title is the flag name and the description is plain text; neither is localized.
 * ``ExperimentalFeature(ticket, title, help)`` -- ready for users to try out.
   Every user sees the toggle, so ``title`` and ``help`` are localizable ``cmk.rulesets.v1.Title`` and ``Help``.
+* ``FallbackToPrevious(ticket, title, help)`` -- the new behavior is the default, and users can go back to the previous one, in case the new implementation misses something.
+  Every user sees the toggle.
+  It is a new flag; the feature's own flag becomes its negation (see `Moving a feature on`_).
 
 A hidden toggle is still registered, so flags already set in ``feature_flags.json`` stay in effect.
 On the Cloud edition the flags are exempt from the SaaS allow list of global settings, so an experimental feature is shown to SaaS users as well.
@@ -209,6 +213,32 @@ Nothing checks the tag: a misspelled flag leaves the wheel importable, so test t
 Code that uses the wheel must cope with its absence.
 To replace an old wheel with a new one, gate the old wheel by the negation of the flag (see `Flags are independent`_).
 See :doc:`arch-import-filter` for the exact semantics.
+
+Moving a feature on
+-------------------
+
+* **Unfinished to experimental:** describe the flag as an ``ExperimentalFeature`` instead of an ``UnfinishedFeature``.
+  Its value doesn't change.
+* **Experimental to the default, with a fallback:** the stored value of a flag never changes when its description does, so switching the feature on for existing sites needs a new flag.
+  Declare ``<flag>_fallback``, described as ``FallbackToPrevious`` and off like every flag.
+  The feature's own flag leaves ``ConfigurableFlags`` and ``FlagDescriptions`` and becomes its negation in ``FlagConfig``::
+
+      @dataclass(frozen=True)
+      class FlagConfig(ConfigurableFlags[bool]):
+          exp_new_monitoring_views_fallback: bool = False
+          exp_new_monitoring_views: bool = field(init=False)
+
+          def __post_init__(self) -> None:
+              object.__setattr__(
+                  self, "exp_new_monitoring_views", not self.exp_new_monitoring_views_fallback
+              )
+
+  ``FlagConfig`` is frozen, so a plain assignment in ``__post_init__`` would raise ``FrozenInstanceError``; ``object.__setattr__`` is how the dataclasses documentation sets a field of a frozen class.
+  Being frozen keeps the derived flag in step with its fallback flag: nothing can change one without the other.
+  A field, unlike a property, is in ``fields()``, so ``disabled()`` and ``cmk-flags`` see it.
+  The code that reads ``exp_new_monitoring_views``, shell scripts that query it, and the tag of a gated wheel stay as they are.
+  On update, the stored value of the old flag is dropped and the fallback flag is added as off: every site gets the new behavior, and can go back to the previous one.
+* **To the standard:** remove the flags in one commit (see `Removing a flag`_).
 
 Removing a flag
 ---------------

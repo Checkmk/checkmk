@@ -12,7 +12,12 @@ from cmk.ccc.site import SiteId
 from cmk.ccc.version import Edition
 from cmk.flags import gui as feature_flags
 from cmk.flags.config import flag_names
-from cmk.flags.gui.descriptions import ExperimentalFeature, Feature, UnfinishedFeature
+from cmk.flags.gui.descriptions import (
+    ExperimentalFeature,
+    FallbackToPrevious,
+    Feature,
+    UnfinishedFeature,
+)
 from cmk.flags.gui.global_config import feature_flag_config_variables, is_development_site
 from cmk.gui.config import Config
 from cmk.gui.global_settings.pages import global_settings
@@ -32,6 +37,9 @@ FLAG_NAMES = flag_names()
 _UNFINISHED = UnfinishedFeature(ticket="CMK-00000", description="Half done.")
 _EXPERIMENTAL = ExperimentalFeature(
     ticket="CMK-00000", title=Title("Try the new thing"), help=Help("Try it out.")
+)
+_FALLBACK = FallbackToPrevious(
+    ticket="CMK-00000", title=Title("Use the old thing"), help=Help("The old thing.")
 )
 
 
@@ -99,6 +107,10 @@ def test_an_experimental_flag_is_shown_on_a_non_dev_site() -> None:
     assert _variable(_EXPERIMENTAL, dev_site=False).in_global_settings()
 
 
+def test_a_fallback_flag_is_shown_on_a_non_dev_site() -> None:
+    assert _variable(_FALLBACK, dev_site=False).in_global_settings()
+
+
 _CONTEXT = GlobalSettingsContext(
     target_site_id=SiteId("test"),
     edition_of_local_site=Edition.COMMUNITY,
@@ -121,3 +133,10 @@ def test_an_experimental_flag_shows_the_help_of_its_feature() -> None:
 
     assert form_spec.help_text is not None
     assert form_spec.help_text.localize(lambda text: text).startswith("Try it out.")
+
+
+def test_a_fallback_flag_tells_that_it_brings_back_the_previous_behavior() -> None:
+    form_spec = _variable(_FALLBACK, dev_site=False).value_model(_CONTEXT)
+
+    assert form_spec.help_text is not None
+    assert "go back to the previous behavior" in form_spec.help_text.localize(lambda text: text)

@@ -16,7 +16,7 @@ const acceptance = defineModel<DataBackendImpliedChangesAcceptance>('acceptance'
 
 defineProps<{ validation: string[] }>()
 
-const { _t } = usei18n()
+const { _t, _tn, _tp } = usei18n()
 
 function setAccepted(accepted: boolean): void {
   const impliedChanges = acceptance.value.implied_changes
@@ -34,14 +34,26 @@ function setAccepted(accepted: boolean): void {
   <div class="data-backend-implied-changes-acceptance">
     <CmkAlert
       variant="warning"
-      :text="_t('This also makes these implied changes:')"
+      :heading="
+        _tn(
+          'Saving also makes %{n} implied change',
+          'Saving also makes %{n} implied changes',
+          acceptance.implied_changes.length,
+          { n: acceptance.implied_changes.length }
+        )
+      "
+      :text="
+        _t(
+          'The configured settings require additional changes so that the saved configuration is functional.'
+        )
+      "
       class="data-backend-implied-changes-acceptance__alert"
     />
     <ul class="data-backend-implied-changes-acceptance__changes">
       <li v-for="change in acceptance.implied_changes" :key="change.identity">
         <CmkTag
           v-if="change.new"
-          :content="_t('New')"
+          :content="_tp('an implied change that appeared after the admin accepted', 'New')"
           color="warning"
           variant="fill"
           size="small"
@@ -52,7 +64,7 @@ function setAccepted(accepted: boolean): void {
     <div class="data-backend-implied-changes-acceptance__footer">
       <CmkCheckbox
         :model-value="acceptance.accepted"
-        :label="_t('Make these changes')"
+        :label="_t('Accept these implied changes')"
         :external-errors="validation"
         @update:model-value="setAccepted"
       />

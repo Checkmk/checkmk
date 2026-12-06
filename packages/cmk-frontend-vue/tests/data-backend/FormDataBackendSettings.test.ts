@@ -172,9 +172,10 @@ test('the connection test sends the settings as entered', async () => {
   )
 })
 
-const MAKE_THESE_CHANGES = 'Make these changes'
-const BOX_WARNING = 'This also makes these implied changes:'
-const REFUSAL_MESSAGE = 'Check "Make these changes" to save and make them.'
+const ACCEPT_THESE_IMPLIED_CHANGES = 'Accept these implied changes'
+const BOX_WARNING =
+  'The configured settings require additional changes so that the saved configuration is functional.'
+const REFUSAL_MESSAGE = 'Accept the implied changes to save.'
 const DISABLED_TELEMETRY_OF_REMOTE1: FormSpec.DataBackendImpliedChange = {
   identity: 'feature_disabled:remote1:telemetry',
   text: 'Site remote1: "OpenTelemetry metrics" is set from "Central data backend" to "Disabled".',
@@ -194,8 +195,8 @@ function refusal(impliedChanges: FormSpec.DataBackendImpliedChange[]): FormSpec.
   }
 }
 
-function makeTheseChanges(): HTMLElement {
-  return screen.getByRole('checkbox', { name: MAKE_THESE_CHANGES })
+function acceptTheseImpliedChanges(): HTMLElement {
+  return screen.getByRole('checkbox', { name: ACCEPT_THESE_IMPLIED_CHANGES })
 }
 
 function shownLines(): Array<string | undefined> {
@@ -212,6 +213,18 @@ test('the settings still render when a save is refused for acceptance', async ()
   expect(screen.getByRole('combobox', { name: 'OpenTelemetry metrics' })).toBeVisible()
 })
 
+test.each([
+  { lines: [DISABLED_TELEMETRY_OF_REMOTE1], heading: 'Saving also makes 1 implied change' },
+  {
+    lines: [DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2],
+    heading: 'Saving also makes 2 implied changes'
+  }
+])('the box is headed by the number of implied changes ($heading)', async ({ lines, heading }) => {
+  await renderSettings([refusal(lines)])
+
+  expect(screen.getByRole('heading', { name: heading })).toBeVisible()
+})
+
 test('every refusal lists its implied changes', async () => {
   const { rerender } = await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
 
@@ -225,29 +238,29 @@ test('every refusal lists its implied changes', async () => {
   ])
 })
 
-test('a new refusal unchecks "Make these changes"', async () => {
+test('a new refusal unchecks "Accept these implied changes"', async () => {
   const { rerender } = await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
-  await userEvent.click(makeTheseChanges())
+  await userEvent.click(acceptTheseImpliedChanges())
 
   await rerender({
     backendValidation: [refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])]
   })
 
-  expect(makeTheseChanges()).not.toBeChecked()
+  expect(acceptTheseImpliedChanges()).not.toBeChecked()
 })
 
-test('a refusal shows its message at "Make these changes"', async () => {
+test('a refusal shows its message at "Accept these implied changes"', async () => {
   await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
 
   expect(screen.getByText(REFUSAL_MESSAGE)).toBeVisible()
 })
 
-test('checking "Make these changes" accepts exactly the implied changes shown', async () => {
+test('checking "Accept these implied changes" accepts exactly the implied changes shown', async () => {
   const { getCurrentData } = await renderSettings([
     refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
   ])
 
-  await userEvent.click(makeTheseChanges())
+  await userEvent.click(acceptTheseImpliedChanges())
 
   expect(JSON.parse(getCurrentData()!)).toMatchObject({
     implied_changes_acceptance: {
@@ -307,7 +320,7 @@ describe('while the admin edits', () => {
     await locateTelemetry('Central data backend')
 
     expect(await screen.findByText(DISABLED_TELEMETRY_OF_REMOTE1.text)).toBeVisible()
-    expect(makeTheseChanges()).not.toBeChecked()
+    expect(acceptTheseImpliedChanges()).not.toBeChecked()
     expect(screen.queryByText('New')).toBeNull()
   })
 
@@ -354,7 +367,7 @@ describe('while the admin edits', () => {
 
   test('a box that comes back after a check appears unchecked and without marks', async () => {
     await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
-    await userEvent.click(makeTheseChanges())
+    await userEvent.click(acceptTheseImpliedChanges())
     answering([])
     await locateTelemetry('Central data backend')
     await waitFor(() => expect(screen.queryByRole('checkbox')).toBeNull())
@@ -363,25 +376,25 @@ describe('while the admin edits', () => {
     await locateTelemetry('Disabled')
 
     await screen.findByText(DISABLED_TELEMETRY_OF_REMOTE2.text)
-    expect(makeTheseChanges()).not.toBeChecked()
+    expect(acceptTheseImpliedChanges()).not.toBeChecked()
     expect(markedNew()).toEqual([false])
   })
 
-  test('a line that appears after a check unchecks "Make these changes"', async () => {
+  test('a line that appears after a check unchecks "Accept these implied changes"', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
     await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
-    await userEvent.click(makeTheseChanges())
+    await userEvent.click(acceptTheseImpliedChanges())
 
     await locateTelemetry('Central data backend')
 
     await screen.findByText(DISABLED_TELEMETRY_OF_REMOTE2.text)
-    expect(makeTheseChanges()).not.toBeChecked()
+    expect(acceptTheseImpliedChanges()).not.toBeChecked()
   })
 
   test('only a line that appears after a check is marked "New"', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
     await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
-    await userEvent.click(makeTheseChanges())
+    await userEvent.click(acceptTheseImpliedChanges())
 
     await locateTelemetry('Central data backend')
 
@@ -389,20 +402,20 @@ describe('while the admin edits', () => {
     expect(markedNew()).toEqual([false, true])
   })
 
-  test('a line that no longer applies keeps "Make these changes" checked', async () => {
+  test('a line that no longer applies keeps "Accept these implied changes" checked', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE1])
     await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])])
-    await userEvent.click(makeTheseChanges())
+    await userEvent.click(acceptTheseImpliedChanges())
 
     await locateTelemetry('Central data backend')
 
     await waitFor(() => expect(shownLines()).toEqual([DISABLED_TELEMETRY_OF_REMOTE1.text]))
-    expect(makeTheseChanges()).toBeChecked()
+    expect(acceptTheseImpliedChanges()).toBeChecked()
   })
 
   test('a line that comes back after a check is marked "New"', async () => {
     await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])])
-    await userEvent.click(makeTheseChanges())
+    await userEvent.click(acceptTheseImpliedChanges())
     answering([DISABLED_TELEMETRY_OF_REMOTE1])
     await locateTelemetry('Central data backend')
     await waitFor(() => expect(shownLines()).toEqual([DISABLED_TELEMETRY_OF_REMOTE1.text]))
@@ -446,29 +459,29 @@ describe('while the admin edits', () => {
     expect(markedNew()).toEqual([true, false])
   })
 
-  test('checking "Make these changes" clears the "New" marks', async () => {
+  test('checking "Accept these implied changes" clears the "New" marks', async () => {
     await renderSettings([
       refusal([DISABLED_TELEMETRY_OF_REMOTE1, { ...DISABLED_TELEMETRY_OF_REMOTE2, new: true }])
     ])
 
-    await userEvent.click(makeTheseChanges())
+    await userEvent.click(acceptTheseImpliedChanges())
 
     expect(markedNew()).toEqual([false, false])
   })
 
-  test('an edit with the same implied changes keeps "Make these changes" checked', async () => {
+  test('an edit with the same implied changes keeps "Accept these implied changes" checked', async () => {
     const otherCause = { ...DISABLED_TELEMETRY_OF_REMOTE1, text: 'Site remote1: another cause.' }
     answering([otherCause])
     await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
-    await userEvent.click(makeTheseChanges())
+    await userEvent.click(acceptTheseImpliedChanges())
 
     await locateTelemetry('Central data backend')
 
     await screen.findByText(otherCause.text)
-    expect(makeTheseChanges()).toBeChecked()
+    expect(acceptTheseImpliedChanges()).toBeChecked()
   })
 
-  test('the refusal stays at "Make these changes" while the box updates', async () => {
+  test('the refusal stays at "Accept these implied changes" while the box updates', async () => {
     answering([DISABLED_TELEMETRY_OF_REMOTE1, DISABLED_TELEMETRY_OF_REMOTE2])
     await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
 
@@ -491,10 +504,10 @@ describe('while the admin edits', () => {
     expect(screen.queryByText(REFUSAL_MESSAGE)).toBeNull()
   })
 
-  test('checking "Make these changes" clears the refusal', async () => {
+  test('checking "Accept these implied changes" clears the refusal', async () => {
     await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
 
-    await userEvent.click(makeTheseChanges())
+    await userEvent.click(acceptTheseImpliedChanges())
 
     expect(screen.queryByText(REFUSAL_MESSAGE)).toBeNull()
   })
@@ -545,16 +558,20 @@ describe('while the admin edits', () => {
     await pauseEditing()
 
     expect(shownLines()).toEqual([DISABLED_TELEMETRY_OF_REMOTE1.text])
-    expect(screen.getAllByRole('alert').map((alert) => alert.textContent?.trim())).toEqual([
-      BOX_WARNING,
-      REFUSAL_MESSAGE
+    expect(screen.getAllByRole('alert').map((alert) => alert.textContent)).toEqual([
+      expect.stringContaining(BOX_WARNING),
+      expect.stringContaining(REFUSAL_MESSAGE)
     ])
   })
 
   test.each([
     { trigger: 'on load', formSpec: globalSpec, act: async () => {} },
     { trigger: 'without a value scope', formSpec: spec, act: () => locateTelemetry('Disabled') },
-    { trigger: 'for a check', formSpec: globalSpec, act: () => userEvent.click(makeTheseChanges()) }
+    {
+      trigger: 'for a check',
+      formSpec: globalSpec,
+      act: () => userEvent.click(acceptTheseImpliedChanges())
+    }
   ])('the box stays as the refused save left it $trigger', async ({ formSpec, act }) => {
     answering([DISABLED_TELEMETRY_OF_REMOTE2])
     // Without an address, its element fills in its default while it mounts

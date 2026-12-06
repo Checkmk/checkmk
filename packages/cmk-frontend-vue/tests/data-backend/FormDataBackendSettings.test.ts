@@ -529,6 +529,24 @@ describe('while the admin edits', () => {
     expect(shownLines()).toEqual([DISABLED_TELEMETRY_OF_REMOTE2.text])
   })
 
+  test('focus moves on to the settings when the box goes from under it', async () => {
+    const asked = replyingOnRelease(() => HttpResponse.json({ implied_changes: [] }))
+    await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+    await locateTelemetry('Central data backend')
+    const release = await asked
+    acceptTheseImpliedChanges().focus()
+
+    release()
+    await pauseEditing()
+
+    await waitFor(() => {
+      expect(screen.queryByRole('checkbox')).toBeNull()
+      expect(document.body).not.toHaveFocus()
+    })
+    await userEvent.tab()
+    expect(screen.getByRole('combobox', { name: 'OpenTelemetry metrics' })).toHaveFocus()
+  })
+
   test('an answer that arrives after the form is left changes no data', async () => {
     const asked = replyingOnRelease(() =>
       HttpResponse.json({ implied_changes: [DISABLED_TELEMETRY_OF_REMOTE1] })

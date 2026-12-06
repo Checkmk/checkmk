@@ -10,7 +10,7 @@ import type {
   DataBackendSettings
 } from 'cmk-shared-typing/typescript/vue_formspec_components'
 import client, { unwrap } from 'cmk-ui-library/lib/rest-api-client/client'
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue'
 
 import FormDictionary from '@/form/private/forms/FormDictionary/FormDictionary.vue'
 import { type ValidationMessages, useValidation } from '@/form/private/validation'
@@ -35,6 +35,9 @@ const props = defineProps<{
 }>()
 
 const data = defineModel<Record<string, unknown>>('data', { required: true })
+
+const impliedChangesBox = useTemplateRef('impliedChangesBox')
+const settingsContainer = useTemplateRef('settingsContainer')
 
 // FormDictionary fixes its elements on mount, so the address needs its own
 const settings = computed(() =>
@@ -114,18 +117,23 @@ async function askForImpliedChanges(question: number): Promise<void> {
     data.value[IMPLIED_CHANGES_ACCEPTANCE] = answered
     if (answered === undefined) {
       acceptanceValidation.value = []
+      // Removing the focused box would drop the focus to the start of the page
+      if (impliedChangesBox.value?.contains(document.activeElement)) {
+        await nextTick()
+        settingsContainer.value?.focus()
+      }
     }
   }
 }
 </script>
 
 <template>
-  <ImpliedChangesAcceptance
-    v-if="acceptance"
-    v-model:acceptance="acceptance"
-    :validation="acceptanceValidation"
-  />
-  <FormDictionary v-model:data="data" :spec="settings" :backend-validation="settingsValidation" />
+  <div v-if="acceptance" ref="impliedChangesBox">
+    <ImpliedChangesAcceptance v-model:acceptance="acceptance" :validation="acceptanceValidation" />
+  </div>
+  <div ref="settingsContainer" tabindex="-1">
+    <FormDictionary v-model:data="data" :spec="settings" :backend-validation="settingsValidation" />
+  </div>
   <FormDictionary
     v-if="showAddress"
     v-model:data="data"

@@ -2134,9 +2134,6 @@ allows = []
 [components."cmk.utils.config_warnings"]
 allows = ["cmk.ccc.tty", "cmk.utils.log"]
 
-[components."cmk.utils.crypto"]
-allows = []
-
 [components."cmk.utils.dateutils"]
 allows = ["cmk.ccc.i18n"]
 

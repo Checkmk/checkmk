@@ -189,6 +189,8 @@ def test_release_with_all_artifacts_reports_no_errors(
                 "check-mk-cloud-2.4.0p1-bill-of-materials.csv.hash",
                 "check-mk-cloud-docker-2.4.0p1.tar.gz",
                 "check-mk-cloud-docker-2.4.0p1.tar.gz.hash",
+                "check-mk-cloud-docker-2.4.0p1-bill-of-materials.json",
+                "check-mk-cloud-docker-2.4.0p1-bill-of-materials.json.hash",
             }
         ),
     )
@@ -243,6 +245,34 @@ def test_missing_public_and_present_internal_artifacts_are_errors(
     assert (
         f"File's sha256 sum does not match the hash file {DOWNLOAD_URL}/check-mk-pro-2.4.0p1-bill-of-materials.csv"
         in message
+    )
+
+
+@pytest.mark.usefixtures("credentials_file", "registries_with_images")
+def test_missing_docker_image_bom_is_an_error(
+    editions_file: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _install_download_server(
+        monkeypatch,
+        _FakeDownloadServer(missing={"check-mk-pro-docker-2.4.0p1-bill-of-materials.json"}),
+    )
+
+    with pytest.raises(RuntimeError) as excinfo:
+        _run(
+            [
+                "--editions_file",
+                str(editions_file),
+                "--skip_docker",
+                "assert_build_artifacts",
+                "--version",
+                "2.4.0p1",
+            ],
+            monkeypatch,
+        )
+
+    assert (
+        "ARTIFACT_MISSING: check-mk-pro-docker-2.4.0p1-bill-of-materials.json should be available"
+        in str(excinfo.value)
     )
 
 
@@ -367,6 +397,7 @@ def test_dump_meta_artifacts_mapping_maps_branch_latest_names_to_version(
     assert json.loads(capsys.readouterr().out) == {
         "check-mk-pro-2.4.0-latest-bill-of-materials.json": "check-mk-pro-2.4.0p1-bill-of-materials.json",
         "check-mk-pro-2.4.0-latest-bill-of-materials.csv": "check-mk-pro-2.4.0p1-bill-of-materials.csv",
+        "check-mk-pro-docker-2.4.0-latest-bill-of-materials.json": "check-mk-pro-docker-2.4.0p1-bill-of-materials.json",
         "check-mk-relay-2.4.0-latest-bill-of-materials.json": "check-mk-relay-2.4.0p1-bill-of-materials.json",
     }
 
@@ -390,6 +421,7 @@ def test_dump_meta_artifacts_mapping_version_agnostic_uses_plain_latest(
     assert set(mapping) == {
         "check-mk-pro-latest-bill-of-materials.json",
         "check-mk-pro-latest-bill-of-materials.csv",
+        "check-mk-pro-docker-latest-bill-of-materials.json",
         "check-mk-relay-latest-bill-of-materials.json",
     }
 

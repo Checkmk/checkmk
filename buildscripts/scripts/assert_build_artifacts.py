@@ -107,9 +107,13 @@ def build_docker_artifacts(
         if not config.get(use_case):
             continue
         file_name = f"check-mk-{edition}-docker-{version.version_without_rc}.tar.gz"
+        bom_file_name = meta_file_name(
+            docker_pseudo_edition(edition), version.version_without_rc, "json"
+        )
         internal_only = edition in loaded_yaml.get("internal_editions", [])
-        yield file_name, internal_only
-        yield hash_file(file_name), internal_only
+        for name in (file_name, bom_file_name):
+            yield name, internal_only
+            yield hash_file(name), internal_only
 
 
 def build_docker_image_name_and_registry(
@@ -196,6 +200,11 @@ def meta_file_name(edition: str, version: str, extension: MetaFileExtension) -> 
     return f"check-mk-{edition}-{version}-bill-of-materials.{extension}"
 
 
+def docker_pseudo_edition(edition: str) -> str:
+    """The BOM of an edition's Docker image is published as a pseudo edition"""
+    return f"{edition}-docker"
+
+
 def build_meta_artifacts(
     version: Version, loaded_yaml: dict, use_case: UseCase
 ) -> Iterator[tuple[str, bool]]:
@@ -227,6 +236,16 @@ def build_meta_file_latest_mapping(
     return {
         meta_file_name(edition, latest_version_alias(args), file_type): meta_file_name(
             edition, args.version, file_type
+        )
+        for edition in loaded_yaml["editions"]
+        if edition not in loaded_yaml.get("internal_editions", [])
+    }
+
+
+def build_docker_meta_file_latest_mapping(args: Args, loaded_yaml: dict) -> dict[str, str]:
+    return {
+        meta_file_name(docker_pseudo_edition(edition), latest_version_alias(args), "json"): (
+            meta_file_name(docker_pseudo_edition(edition), args.version, "json")
         )
         for edition in loaded_yaml["editions"]
         if edition not in loaded_yaml.get("internal_editions", [])
@@ -556,6 +575,7 @@ def dump_meta_artifacts_mapping(args: Args, loaded_yaml: dict) -> None:
             {
                 **build_meta_file_latest_mapping(args, loaded_yaml, "json"),
                 **build_meta_file_latest_mapping(args, loaded_yaml, "csv"),
+                **build_docker_meta_file_latest_mapping(args, loaded_yaml),
                 **build_relay_meta_file_latest_mapping(args),
             }
         )

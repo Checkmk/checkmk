@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Final, Literal
 
 from cryptography import x509
-from cryptography.hazmat.primitives.serialization import Encoding, load_pem_private_key
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from dateutil.relativedelta import relativedelta
 
 from cmk.ccc.site import omd_site, SiteId
@@ -217,10 +217,6 @@ def agent_root_ca_path(site_root_dir: Path) -> Path:
     return cert_dir(site_root_dir) / "agents" / "ca.pem"
 
 
-def agent_ca_exists(site_root_dir: Path) -> bool:
-    return agent_root_ca_path(site_root_dir).exists()
-
-
 def issued_certificates_path(site_root_dir: Path, component: IssuedCertificatesComponent) -> Path:
     return issued_certificates_file(site_root_dir / "var" / "log", component)
 
@@ -256,16 +252,6 @@ def revoke_certificate(
         else IssuedCertificateEntry.revocation_of_unrecorded_certificate(serial_number)
     ).append_to(cert_log)
     return issued
-
-
-def write_cert_store(source_dir: Path, store_path: Path) -> None:
-    """Extract certificate part out of PEM files and concat
-    to single cert store file."""
-    pem_certs = (
-        x509.load_pem_x509_certificate(pem_path.read_bytes()).public_bytes(Encoding.PEM)
-        for pem_path in source_dir.glob("*.pem")
-    )
-    store_path.write_bytes(b"".join(pem_certs))
 
 
 def _save_cert_chain(

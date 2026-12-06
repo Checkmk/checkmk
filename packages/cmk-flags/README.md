@@ -1,7 +1,7 @@
 # cmk-flags
 
 Feature flags for Checkmk: site-wide, file-backed boolean toggles.
-A feature flag lets developers merge unfinished work without exposing it to users, until the ticket that tracks its removal is done.
+A feature flag hides a feature, or the old behavior it replaces, during one stage of its life cycle (unfinished, experimental, fallback to the previous behavior, deprecated), until the ticket that tracks its removal is done.
 
 `cmk.flags.config` declares the flags and reads and writes their state in `$OMD_ROOT/etc/check_mk/feature_flags.json`.
 The file always holds every declared flag, so other readers need not know the defaults.

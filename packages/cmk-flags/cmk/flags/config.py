@@ -4,7 +4,8 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 """The feature flags: which ones exist, their state, and where it is stored.
 
-A feature flag lets us merge unfinished work without exposing it to users. Flags are persisted as JSON in
+A feature flag hides a feature, or the old behavior it replaces, during one stage of
+its life cycle (see ``cmk.flags.gui.descriptions``). Flags are persisted as JSON in
 ``$OMD_ROOT/etc/check_mk/feature_flags.json``.
 
 :class:`ConfigurableFlags` declares the flags, one abstract property each. Every

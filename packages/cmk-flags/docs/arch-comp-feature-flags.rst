@@ -2,8 +2,9 @@
 Feature flags
 =============
 
-A feature flag is a site-wide, file-backed boolean that lets developers merge unfinished work into the development and stable branches without exposing it to users.
+A feature flag is a site-wide, file-backed boolean that hides a feature, or the old behavior it replaces, during one stage of its life cycle: while it is unfinished, while users try it out, while they can still go back to the previous behavior, or while it is deprecated (see `Lifecycle stages`_).
 Unlike a config option, it does not live forever: every flag names the ticket that tracks its removal.
+License options are not feature flags: they decide whether a customer may use a feature, not whether it is ready.
 
 Design
 ======
@@ -62,10 +63,12 @@ Or the flag of a feature that became the default is the negation of its fallback
 There are no other derived flags: no ``and`` or ``or``, and no derived flag built on another derived flag.
 Removing the configurable flag removes its negation in the same commit.
 
-Visibility
-----------
+Lifecycle stages
+----------------
 
-Who sees a flag in the "Experimental features" group of Global Settings depends on the lifecycle stage of its feature, declared in ``FlagDescriptions``:
+``FlagDescriptions`` declares the lifecycle stage of each feature.
+Every flag is off by default, whatever its stage.
+The stage decides who sees the flag in the "Experimental features" group of Global Settings:
 
 * ``UnfinishedFeature(ticket, description)`` -- work in progress.
   The toggle appears only on development sites, i.e. sites with the environment variable ``CMK_DEV=true``.
@@ -79,6 +82,9 @@ Who sees a flag in the "Experimental features" group of Global Settings depends 
 * ``DeprecatedFeature(ticket, title, help)`` -- kept for existing sites until it is removed.
   Every user sees the toggle.
   It is a new flag, off by default like every flag, so new sites don't get the feature; the update action switches it on for existing sites.
+
+Unfinished features are internal; the other stages are customer-facing.
+Code reads only the value of a flag, never the stage of its feature: the stage decides who can switch the flag, not how the feature behaves.
 
 A hidden toggle is still registered, so flags already set in ``feature_flags.json`` stay in effect.
 On the Cloud edition the flags are exempt from the SaaS allow list of global settings, so an experimental feature is shown to SaaS users as well.
@@ -141,7 +147,7 @@ In ``packages/cmk-flags/cmk/flags/gui/descriptions.py``::
         )
 
 The description makes the flag appear in the "Experimental features" group of Global Settings on development sites.
-To let users try the feature, describe it as an ``ExperimentalFeature`` instead (see `Visibility`_).
+To let users try the feature, describe it as an ``ExperimentalFeature`` instead (see `Lifecycle stages`_).
 
 Reading a flag
 --------------

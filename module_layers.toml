@@ -2114,9 +2114,6 @@ allows = ["cmk.ccc.site"]
 [components."cmk.utils.caching"]
 allows = []
 
-[components."cmk.utils.caching_redis"]
-allows = ["cmk.utils.caching", "cmk.utils.redis"]
-
 [components."cmk.utils.certs"]
 allows = [
   "@crypto",

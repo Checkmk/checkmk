@@ -97,10 +97,7 @@ py_library(
 
 py_library(
     name = "redis",
-    srcs = [
-        "caching_redis.py",
-        "redis.py",
-    ],
+    srcs = ["redis.py"],
     visibility = [
         "//cmk:__subpackages__",
         "//non-free/packages:__subpackages__",
@@ -163,7 +160,6 @@ py_library(
     srcs = glob(
         include = ["**/*.py"],
         exclude = [
-            "caching_redis.py",
             "encryption.py",
             "man_pages.py",
             "msi_patch.py",

@@ -1397,8 +1397,11 @@ OPERATORS: dict[str, OperatorFunc] = {
 LIST_OPERATORS: dict[str, OperatorFunc] = {
     ">=": lambda values, value: value in values,
     "<": lambda values, value: value not in values,
+    "~": lambda values, value: any(re.search(value, v) for v in values),
+    "~~": lambda values, value: any(re.search(value, v, re.IGNORECASE) for v in values),
 }
-"""The comparison operators with their own meaning on a list column: contains, lacks."""
+"""The comparison operators with their own meaning on a list column: contains, lacks, and
+any element matches the regex (case-sensitive, case-insensitive)."""
 
 _QUOTED_DICT_ENTRY = re.compile(r"'((?:[^']|'')*)' '((?:[^']|'')*)'")
 

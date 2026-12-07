@@ -89,3 +89,49 @@ def test_an_error_answers_only_its_own_query() -> None:
         site.sendall(f"{_QUERY}\n\n".encode())
 
         assert site.recv(16).startswith(b"200 ")
+
+
+@pytest.mark.parametrize(
+    ("filter_line", "expected"),
+    [
+        pytest.param(
+            "Filter: metrics ~ requests",
+            [["web01"]],
+            id="~ and one element contains the regex -> row matches",
+        ),
+        pytest.param(
+            "Filter: metrics ~ REQUESTS",
+            [],
+            id="~ and only a different case matches -> no row",
+        ),
+        pytest.param(
+            "Filter: metrics ~~ REQUESTS",
+            [["web01"]],
+            id="~~ and only a different case matches -> row matches",
+        ),
+        pytest.param(
+            "Filter: metrics ~~ ^requests",
+            [],
+            id="~~ and no element matches the anchored regex -> no row",
+        ),
+    ],
+)
+def test_a_regex_filter_on_a_list_column_matches_any_element(
+    filter_line: str, expected: list[list[str]]
+) -> None:
+    query = f"GET services\nColumns: host_name\n{filter_line}"
+    live = MockLiveStatusConnection()
+    live.set_sites(["NO_SITE"])
+    live.add_table(
+        "services",
+        [
+            {"host_name": "web01", "metrics": ["cpu_util", "azure_metadatarequests_count"]},
+            {"host_name": "web02", "metrics": ["cpu_util"]},
+        ],
+    )
+    live.expect_query(query)
+
+    with live(expect_status_query=False):
+        result = live.result_of_next_query(query)[0]
+
+    assert result == expected

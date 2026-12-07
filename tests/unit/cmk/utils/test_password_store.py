@@ -11,23 +11,11 @@ import pytest
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.password_store.v1 import Secret
 from cmk.utils import password_store
-from cmk.utils.local_secrets import PasswordStoreSecret
 from cmk.utils.password_store import PasswordId
 
 PW_STORE = Secret("pw_from_store")
 PW_EXPL = Secret("pw_explicit")
 PW_STORE_KEY = "from_store"
-
-
-@pytest.fixture(name="fixed_secret")
-def fixture_fixed_secret(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Write a fixed value to a tmp file and use that file for the password store secret
-
-    we need the old value since other tests rely on the general path mocking"""
-    secret = b"password-secret"
-    secret_path = tmp_path / "password_store_fixed.secret"
-    secret_path.write_bytes(secret)
-    monkeypatch.setattr(PasswordStoreSecret, "path", secret_path)
 
 
 def test_save(tmp_path: Path) -> None:

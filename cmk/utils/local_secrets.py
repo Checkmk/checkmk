@@ -3,7 +3,6 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-import hashlib
 import secrets
 from pathlib import Path
 from typing import assert_never, override
@@ -22,29 +21,6 @@ class AuthenticationSecret(LocalSecret):
     @override
     def path(self) -> Path:
         return paths.auth_secret_file
-
-
-class PasswordStoreSecret(LocalSecret):
-    """Secret used to obfuscate passwords in the password store
-
-    Note: Previously these secrets were created as 256 letters and uppercase digits.
-    These existing secrets will be loaded and used, even if they look different from
-    the secrets created now.
-    """
-
-    @property
-    @override
-    def path(self) -> Path:
-        return paths.password_store_secret_file
-
-    def derive_secret_key(self, salt: bytes) -> bytes:
-        """Derive a symmetric key from the local secret"""
-        # TODO: in a future step (that requires migration of passwords) we could switch to HKDF.
-        # Scrypt is slow by design but that isn't necessary here because the secret is not just a
-        # password but "real" random data.
-        # Note that key derivation and encryption/decryption of passwords is duplicated in omd
-        # cmk_password_store.h and must be kept compatible!
-        return hashlib.scrypt(self.secret.reveal(), salt=salt, n=2**14, r=8, p=1, dklen=32)
 
 
 class SiteInternalSecret(LocalSecret):

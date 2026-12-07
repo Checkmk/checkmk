@@ -12,7 +12,24 @@ from unittest.mock import patch
 
 import pytest
 
-from cmk.dev_deploy.core.output import print_parallel_result, set_verbosity
+import cmk.dev_deploy.core.output as output_mod
+from cmk.dev_deploy.core.output import (
+    _deploy_prefix,
+    error,
+    flush_buffer,
+    info,
+    print_deploy_total,
+    print_deployer_deployed,
+    print_deployer_skipped_line,
+    print_parallel_result,
+    reset,
+    set_combined_mode,
+    set_verbosity,
+    start_buffering,
+    success,
+    warn,
+    write_buffered_output,
+)
 from cmk.dev_deploy.types import StepResult
 
 # ---------------------------------------------------------------------------
@@ -23,8 +40,6 @@ from cmk.dev_deploy.types import StepResult
 @pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
 def _reset_output_config() -> Iterator[None]:
     """Reset all output configuration before and after each test."""
-    from cmk.dev_deploy.core.output import reset  # ruff: ignore[import-outside-top-level]
-
     reset()
     yield
     reset()
@@ -39,21 +54,15 @@ class TestDeployPrefix:
     """_deploy_prefix() returns the [deploy] prefix conditionally."""
 
     def test_returns_empty_when_default(self) -> None:
-        from cmk.dev_deploy.core.output import _deploy_prefix  # ruff: ignore[import-outside-top-level]
-
         assert _deploy_prefix() == ""
 
     def test_returns_prefix_when_combined_mode(self) -> None:
-        from cmk.dev_deploy.core.output import _deploy_prefix, set_combined_mode  # ruff: ignore[import-outside-top-level]
-
         set_combined_mode(True)
         result = _deploy_prefix()
         assert "[deploy]" in result
         assert result.endswith(" ")
 
     def test_toggle_on_off(self) -> None:
-        from cmk.dev_deploy.core.output import _deploy_prefix, set_combined_mode  # ruff: ignore[import-outside-top-level]
-
         set_combined_mode(True)
         assert "[deploy]" in _deploy_prefix()
         set_combined_mode(False)
@@ -69,8 +78,6 @@ class TestInfoWithPrefix:
     """info() output includes [deploy] only when combined mode is on."""
 
     def test_info_no_prefix_by_default(self) -> None:
-        from cmk.dev_deploy.core.output import info  # ruff: ignore[import-outside-top-level]
-
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
             info("hello world")
             call_text = mock_print.call_args[0][0]
@@ -79,8 +86,6 @@ class TestInfoWithPrefix:
             assert "hello world" in call_text
 
     def test_info_with_deploy_prefix(self) -> None:
-        from cmk.dev_deploy.core.output import info, set_combined_mode  # ruff: ignore[import-outside-top-level]
-
         set_combined_mode(True)
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
             info("deploying files")
@@ -99,8 +104,6 @@ class TestWarnWithPrefix:
     """warn() output includes [deploy] on stderr in combined mode."""
 
     def test_warn_no_prefix_by_default(self) -> None:
-        from cmk.dev_deploy.core.output import warn  # ruff: ignore[import-outside-top-level]
-
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
             warn("something off")
             call_text = mock_print.call_args[0][0]
@@ -110,8 +113,6 @@ class TestWarnWithPrefix:
             assert mock_print.call_args[1].get("file") is sys.stderr
 
     def test_warn_with_deploy_prefix(self) -> None:
-        from cmk.dev_deploy.core.output import set_combined_mode, warn  # ruff: ignore[import-outside-top-level]
-
         set_combined_mode(True)
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
             warn("caution")
@@ -129,8 +130,6 @@ class TestErrorWithPrefix:
     """error() output includes [deploy] on stderr in combined mode."""
 
     def test_error_with_deploy_prefix(self) -> None:
-        from cmk.dev_deploy.core.output import error, set_combined_mode  # ruff: ignore[import-outside-top-level]
-
         set_combined_mode(True)
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
             error("failure")
@@ -148,8 +147,6 @@ class TestSuccessWithPrefix:
     """success() output includes [deploy] in combined mode."""
 
     def test_success_with_deploy_prefix(self) -> None:
-        from cmk.dev_deploy.core.output import set_combined_mode, success  # ruff: ignore[import-outside-top-level]
-
         set_combined_mode(True)
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
             success("done")
@@ -167,11 +164,6 @@ class TestDeployerOutputWithPrefix:
     """Deployer output lines include [deploy] prefix in combined mode."""
 
     def test_deployer_deployed_with_prefix(self) -> None:
-        from cmk.dev_deploy.core.output import (  # ruff: ignore[import-outside-top-level]
-            print_deployer_deployed,
-            set_combined_mode,
-        )
-
         set_combined_mode(True)
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
             print_deployer_deployed("python", 1.2, "3 deployed")
@@ -181,19 +173,12 @@ class TestDeployerOutputWithPrefix:
             assert "deployed" in call_text
 
     def test_deployer_deployed_no_prefix_default(self) -> None:
-        from cmk.dev_deploy.core.output import print_deployer_deployed  # ruff: ignore[import-outside-top-level]
-
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
             print_deployer_deployed("python", 1.2)
             call_text = mock_print.call_args[0][0]
             assert "[deploy]" not in call_text
 
     def test_deployer_skipped_with_prefix(self) -> None:
-        from cmk.dev_deploy.core.output import (  # ruff: ignore[import-outside-top-level]
-            print_deployer_skipped_line,
-            set_combined_mode,
-        )
-
         set_combined_mode(True)
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
             print_deployer_skipped_line("config", "no changes")
@@ -213,15 +198,8 @@ class TestDefaultModeNoPrefixes:
     def test_no_deploy_prefix_in_default_mode(self) -> None:
         """Verify that common output calls produce no [deploy] prefix when
         combined mode is not enabled (the default for backend-only usage)."""
-        from cmk.dev_deploy.core.output import (  # ruff: ignore[import-outside-top-level]
-            _config,
-            info,
-            success,
-            warn,
-        )
-
         # Verify module default
-        assert _config.combined_mode is False
+        assert output_mod._config.combined_mode is False  # noqa: SLF001
 
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
             info("test message")
@@ -244,8 +222,6 @@ class TestPrintDeployTotal:
 
     def test_always_visible_at_default_verbosity(self) -> None:
         """print_deploy_total produces output at DEFAULT verbosity."""
-        from cmk.dev_deploy.core.output import print_deploy_total  # ruff: ignore[import-outside-top-level]
-
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
             print_deploy_total(3.7)
             assert mock_print.call_count >= 1
@@ -255,8 +231,6 @@ class TestPrintDeployTotal:
 
     def test_combined_mode_includes_deploy_prefix(self) -> None:
         """print_deploy_total includes [deploy] prefix when combined mode is active."""
-        from cmk.dev_deploy.core.output import print_deploy_total, set_combined_mode  # ruff: ignore[import-outside-top-level]
-
         set_combined_mode(True)
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
             print_deploy_total(2.1)
@@ -334,8 +308,6 @@ class TestOutputBuffer:
 
     def test_buffering_captures_instead_of_printing(self) -> None:
         """start_buffering() causes info() to buffer instead of printing to stdout."""
-        from cmk.dev_deploy.core.output import flush_buffer, info, start_buffering  # ruff: ignore[import-outside-top-level]
-
         start_buffering()
         with patch("builtins.print") as mock_print:
             info("hello")
@@ -350,14 +322,6 @@ class TestOutputBuffer:
 
     def test_flush_returns_entries_and_clears(self) -> None:
         """flush_buffer() returns accumulated entries, then returns empty on second call."""
-        from cmk.dev_deploy.core.output import (  # ruff: ignore[import-outside-top-level]
-            flush_buffer,
-            info,
-            start_buffering,
-            success,
-            warn,
-        )
-
         start_buffering()
         info("msg1")
         warn("msg2")
@@ -372,8 +336,6 @@ class TestOutputBuffer:
 
     def test_no_buffering_prints_immediately(self) -> None:
         """Without start_buffering(), info() delegates to _print_locked which prints."""
-        from cmk.dev_deploy.core.output import info  # ruff: ignore[import-outside-top-level]
-
         with patch("cmk.dev_deploy.core.output._print_locked") as mock_pl:
             info("direct")
             mock_pl.assert_called_once()
@@ -381,13 +343,6 @@ class TestOutputBuffer:
 
     def test_stderr_entries_preserved(self) -> None:
         """warn() and error() entries preserve file=sys.stderr in the buffer tuple."""
-        from cmk.dev_deploy.core.output import (  # ruff: ignore[import-outside-top-level]
-            error,
-            flush_buffer,
-            start_buffering,
-            warn,
-        )
-
         start_buffering()
         warn("oops")
         error("fail")
@@ -404,9 +359,6 @@ class TestOutputBuffer:
         Verifies atomicity by replacing _OUTPUT_LOCK with a counting wrapper
         that tracks how many times the lock context is entered.
         """
-        import cmk.dev_deploy.core.output as output_mod  # ruff: ignore[import-outside-top-level]
-        from cmk.dev_deploy.core.output import write_buffered_output  # ruff: ignore[import-outside-top-level]
-
         entries: list[tuple[str, TextIO | None]] = [(f"line-{i}", None) for i in range(5)]
 
         acquire_count = 0
@@ -448,8 +400,6 @@ class TestOutputBuffer:
 
     def test_thread_isolation(self) -> None:
         """Two threads buffering independently see only their own entries."""
-        from cmk.dev_deploy.core.output import flush_buffer, info, start_buffering  # ruff: ignore[import-outside-top-level]
-
         results_a: list[tuple[str, object]] = []
         results_b: list[tuple[str, object]] = []
 
@@ -486,13 +436,11 @@ class TestOutputBuffer:
 
     def test_buffering_off_by_default(self) -> None:
         """Thread-local buffering flag is False by default on a fresh thread."""
-        from cmk.dev_deploy.core.output import _config  # ruff: ignore[import-outside-top-level]
-
         result: list[bool] = []
 
         def check_default() -> None:
             # Fresh thread -- thread_local should not have buffering set to True
-            result.append(getattr(_config.thread_local, "buffering", False))
+            result.append(getattr(output_mod._config.thread_local, "buffering", False))  # noqa: SLF001
 
         t = threading.Thread(target=check_default)
         t.start()

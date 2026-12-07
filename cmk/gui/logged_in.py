@@ -10,7 +10,6 @@
 """Manage the currently logged in user"""
 
 import contextlib
-import logging
 import os
 import time
 from collections.abc import Container, Sequence
@@ -37,7 +36,6 @@ from cmk.utils.security_event import log_security_event
 from cmk.web.utils.permission_verification import BasePerm
 from cmk.web.utils.user_frontend_settings_cookie import UserFrontendConfig
 
-_logger = logging.getLogger(__name__)  # astrein: disable=unused-private-name
 _ContactgroupName = str
 UserFileName = Literal[
     "acknowledged_notifications",

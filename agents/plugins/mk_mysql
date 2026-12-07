@@ -54,57 +54,124 @@ do_query() {
 
 }
 
-# The following logic exists as well in the windows vbs script mk_mysql
-if [ ! -f "${MK_CONFDIR}/mysql.local.cfg" ]; then
-    cat <<EOF >"${MK_CONFDIR}/mysql.local.cfg"
+# The accounts whose mysqld may tell this plugin where a socket is.
+#
+# Any local user can name a binary "mysqld" and advertise a socket path of
+# their own. do_query connects to that path as root and sends the credentials
+# from mysql.cfg, so a hint from an untrusted process hands those credentials
+# to a server that the user controls, and the server's answer reaches the
+# agent output unchanged.
+trusted_uids() {
+    echo 0
+    # Neither account exists on a host that runs no packaged server; that is not an error.
+    for account in mysql mariadb; do
+        id -u "$account" 2>/dev/null || true
+    done
+}
+
+# Check whether a trusted account owns a Unix socket.
+#
+# A trusted mysqld process may advertise an untrusted socket path, so the
+# socket owner is validated independently of the process owner. A missing
+# socket and a failed ownership lookup count as untrusted.
+#
+# This check does not protect against socket replacement in a writable
+# directory, or against a race between the validation and the connection.
+is_trusted_socket() {
+    local socket_uid
+    # -S resolves a symbolic link, so the ownership lookup has to resolve it as well.
+    [ -S "$1" ] || return 1
+    socket_uid=$(stat -Lc %u -- "$1" 2>/dev/null) || return 1
+    case " $(trusted_uids | tr '\n' ' ') " in
+        *" $socket_uid "*) return 0 ;;
+    esac
+    return 1
+}
+
+# Reads socket paths, writes back the ones is_trusted_socket accepts.
+keep_trusted_sockets() {
+    local socket
+    while IFS= read -r socket; do
+        if is_trusted_socket "$socket"; then
+            printf '%s\n' "$socket"
+        fi
+    done
+}
+
+# The socket paths on the command line of a mysqld that runs under one of them.
+sockets_from_process_list() {
+    local trusted
+    trusted=" $(trusted_uids | tr '\n' ' ')"
+    # The uid, not the user name: ps truncates a name longer than eight characters.
+    ps -o uid= -o args= -C mysqld 2>/dev/null | while read -r process_uid process_args; do
+        case "$trusted" in
+            *" $process_uid "*) ;;
+            *) continue ;;
+        esac
+        echo "$process_args" | sed -ne 's/.*socket=\([^ ]*\).*/\1/p'
+    done
+}
+
+main() {
+    # The following logic exists as well in the windows vbs script mk_mysql
+    if [ ! -f "${MK_CONFDIR}/mysql.local.cfg" ]; then
+        cat <<EOF >"${MK_CONFDIR}/mysql.local.cfg"
 # This file is created because some versions of mysqladmin
 # issue a warning if there are missing includes.
 EOF
-fi
+    fi
 
-if type mariadb-admin &>/dev/null; then
-    MYSQL=mariadb
-    MYSQLADMIN=mariadb-admin
-elif type mysqladmin &>/dev/null; then
-    MYSQL=mysql
-    MYSQLADMIN=mysqladmin
-else
+    if type mariadb-admin &>/dev/null; then
+        MYSQL=mariadb
+        MYSQLADMIN=mariadb-admin
+    elif type mysqladmin &>/dev/null; then
+        MYSQL=mysql
+        MYSQLADMIN=mysqladmin
+    else
+        return 0
+    fi
+
+    # A socket named in the configuration is the administrator's choice and is used as
+    # it stands. Only the autodetected ones below pass keep_trusted_sockets: the
+    # configuration files hold the database credentials and are not writable by an
+    # unprivileged user, the process list and /run are.
+    mysql_socket_string=$(grep -F -h socket "$MK_CONFDIR"/mysql{.local,}.cfg | sed -ne 's/.*socket=\([^ ]*\).*/\1/p')
+    alias_string=$(grep -F -h alias "$MK_CONFDIR"/mysql{.local,}.cfg | sed -ne 's/.*aliases=\([^ ]*\).*/\1/p')
+
+    if [ -z "$mysql_socket_string" ]; then
+        mysql_socket_string=$(sockets_from_process_list | keep_trusted_sockets)
+    fi
+    if [ -z "$mysql_socket_string" ]; then
+        # Default location on Debian/Ubuntu. The X Protocol socket (mysqlx.sock) of
+        # MySQL 8 is skipped, as it cannot be used by the classic client.
+        mysql_socket_string=$(find /run/mysqld -type s ! -name 'mysqlx*' 2>/dev/null | sort | keep_trusted_sockets)
+        mysql_sockets_autodetected=1
+    fi
+    if [ -z "$mysql_socket_string" ]; then
+        do_query "" ""
+    else
+        IFS=" " mapfile -t mysql_sockets <<<"$mysql_socket_string"
+        IFS="," read -r -a aliases <<<"$alias_string"
+
+        for i in "${!mysql_sockets[@]}"; do
+            socket="${mysql_sockets[i]}"
+            alias="${aliases[i]}"
+            if [ -n "$alias" ]; then
+                do_query "$socket" "$alias"
+            elif [ -n "$mysql_sockets_autodetected" ] && [ "$socket" = "/run/mysqld/mysqld.sock" ]; then
+                # keep the instance name "mysql" for the auto-detected default socket,
+                # which was monitored under this name before auto-detection existed
+                do_query "$socket" ""
+            else
+                do_query "$socket" "$socket"
+            fi
+        done
+    fi
+}
+
+if [ -z "${MK_SOURCE_ONLY}" ]; then
+    main "$@"
+    # In async execution the cache file would be removed if the plugin exits with non-zero exit code.
+    # Avoid this from happening, just because the last mysql command failed (due to missing permissions).
     exit 0
 fi
-
-mysql_socket_string=$(grep -F -h socket "$MK_CONFDIR"/mysql{.local,}.cfg | sed -ne 's/.*socket=\([^ ]*\).*/\1/p')
-alias_string=$(grep -F -h alias "$MK_CONFDIR"/mysql{.local,}.cfg | sed -ne 's/.*aliases=\([^ ]*\).*/\1/p')
-
-if [ -z "$mysql_socket_string" ]; then
-    mysql_socket_string=$(ps -fww -C mysqld | grep "socket" | sed -ne 's/.*socket=\([^ ]*\).*/\1/p')
-fi
-if [ -z "$mysql_socket_string" ]; then
-    # Default location on Debian/Ubuntu. The X Protocol socket (mysqlx.sock) of
-    # MySQL 8 is skipped, as it cannot be used by the classic client.
-    mysql_socket_string=$(find /run/mysqld -type s ! -name 'mysqlx*' 2>/dev/null | sort)
-    mysql_sockets_autodetected=1
-fi
-if [ -z "$mysql_socket_string" ]; then
-    do_query "" ""
-else
-    IFS=" " mapfile -t mysql_sockets <<<"$mysql_socket_string"
-    IFS="," read -r -a aliases <<<"$alias_string"
-
-    for i in "${!mysql_sockets[@]}"; do
-        socket="${mysql_sockets[i]}"
-        alias="${aliases[i]}"
-        if [ -n "$alias" ]; then
-            do_query "$socket" "$alias"
-        elif [ -n "$mysql_sockets_autodetected" ] && [ "$socket" = "/run/mysqld/mysqld.sock" ]; then
-            # keep the instance name "mysql" for the auto-detected default socket,
-            # which was monitored under this name before auto-detection existed
-            do_query "$socket" ""
-        else
-            do_query "$socket" "$socket"
-        fi
-    done
-fi
-
-# In async execution the cache file would be removed if the plugin exits with non-zero exit code.
-# Avoid this from happening, just because the last mysql command failed (due to missing permissions).
-exit 0

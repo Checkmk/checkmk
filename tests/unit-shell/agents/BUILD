@@ -32,6 +32,13 @@ shunit2_test(
 )
 
 shunit2_test(
+    name = "test_mk_mysql",
+    src = "plugins/test_mk_mysql.sh",
+    env = {"UNIT_SH_PLUGINS_DIR": "${UNIT_SH_REPO_PATH}/agents/plugins"},
+    deps = [":test_mk_mysql_shell_script"],
+)
+
+shunit2_test(
     name = "test_super_server_setup",
     src = "scripts/super-server/test_setup.sh",
     env = {"UNIT_SH_AGENTS_DIR": "${UNIT_SH_REPO_PATH}/agents"},
@@ -72,6 +79,14 @@ sh_library(
     srcs = [
         "plugins/test_kaspersky_av.sh",
         "//cmk/plugins/collection/agents:kaspersky_av",
+    ],
+)
+
+sh_library(
+    name = "test_mk_mysql_shell_script",
+    srcs = [
+        "plugins/test_mk_mysql.sh",
+        "//agents/plugins:mk_mysql",
     ],
 )
 

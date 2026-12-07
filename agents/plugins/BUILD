@@ -6,6 +6,11 @@ exports_files(
     ],
 )
 
+exports_files(
+    ["mk_mysql"],
+    visibility = ["//tests/unit-shell/agents:__pkg__"],
+)
+
 filegroup(
     name = "srcs",
     srcs = glob(

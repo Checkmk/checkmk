@@ -177,7 +177,6 @@ def test_generated_class_visibility_follows_the_custom_element_permission() -> N
 
 BUILTIN_SNAPINS_RENDERED_AS_HTML = frozenset(
     {
-        "a_welcome",
         "admin_mini",
         "biaggr_groups",
         "biaggr_groups_tree",

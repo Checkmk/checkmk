@@ -7,6 +7,7 @@
 
 import contextlib
 from collections.abc import Iterator
+from dataclasses import asdict
 
 import pytest
 
@@ -17,6 +18,7 @@ from cmk.gui.permissions import all_permissions
 from cmk.gui.type_defs import UserSpec
 from cmk.gui.utils.output_funnel import output_funnel
 from cmk.gui.utils.roles import UserPermissions
+from cmk.gui.welcome.pages import get_stage_information, get_welcome_cards
 from cmk.gui.welcome.snapin import SidebarWelcomeSnapin
 from tests.testlib.unit.gui.users import create_and_destroy_user
 
@@ -84,3 +86,13 @@ def test_snapin_does_not_carry_the_start_page_flag(with_admin_login: UserId) -> 
         rendered = output_funnel.drain()
 
     assert "is_start_url" not in rendered
+
+
+def test_snapin_hands_the_welcome_data_to_its_component(with_admin_login: UserId) -> None:
+    component = SidebarWelcomeSnapin().component(Config())
+
+    assert component.type == "welcome"
+    assert component.props == {
+        "cards": asdict(get_welcome_cards()),
+        "stage_information": asdict(get_stage_information()),
+    }

@@ -11,17 +11,18 @@ from cmk.gui.config import Config
 from cmk.gui.htmllib.html import html
 from cmk.gui.i18n import _
 from cmk.gui.logged_in import user
-from cmk.gui.sidebar import SidebarSnapin, SnapinRegistry
+from cmk.gui.sidebar import SnapinRegistry, VueSidebarSnapin
 from cmk.gui.utils.roles import UserPermissions
-from cmk.gui.welcome.pages import get_welcome_data
+from cmk.gui.welcome.pages import get_stage_information, get_welcome_cards, get_welcome_data
 from cmk.gui.welcome.utils import WELCOME_PERMISSIONS
+from cmk.shared_typing.sidebar import SidebarSnapinComponent
 
 
 def register(snapin_registry: SnapinRegistry) -> None:
     snapin_registry.register(SidebarWelcomeSnapin)
 
 
-class SidebarWelcomeSnapin(SidebarSnapin):
+class SidebarWelcomeSnapin(VueSidebarSnapin):
     @staticmethod
     @override
     def type_name() -> str:
@@ -66,6 +67,16 @@ class SidebarWelcomeSnapin(SidebarSnapin):
         if created_version is None:
             return False  # User from before 2.5
         return bool(Version.from_str(created_version) >= Version.from_str("2.5.0"))
+
+    @override
+    def component(self, config: Config) -> SidebarSnapinComponent:
+        return SidebarSnapinComponent(
+            type="welcome",
+            props={
+                "cards": asdict(get_welcome_cards()),
+                "stage_information": asdict(get_stage_information()),
+            },
+        )
 
     @override
     def show(self, config: Config) -> None:

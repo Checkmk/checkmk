@@ -7,17 +7,23 @@ import userEvent from '@testing-library/user-event'
 import { render, screen, waitFor } from '@testing-library/vue'
 import { untypedHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
 import { HttpResponse } from 'msw'
-import { beforeEach, expect, vi } from 'vitest'
+import { afterEach, beforeEach, expect, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 
+import communitySnapins from '@/navSidebarSnapins.community'
 import SidebarApp from '@/sidebar/SidebarApp.vue'
 import { snapinComponentRegistry } from '@/sidebar/lib/snapin-components'
+import { resetSharedStageInformation } from '@/welcome/composables/useSharedStageInformation'
+
+import { createMockCards } from '../welcome/mockCards'
 
 useMswServer(
   untypedHttp.get('*/sidebar_snapin.py', () =>
     HttpResponse.json(['<input id="mk_side_search_field" type="text" />'])
   )
 )
+
+afterEach(() => resetSharedStageInformation())
 
 beforeEach(() => {
   // the legacy global is only stubbed for the snapin content hook
@@ -95,6 +101,29 @@ test('a component snapin renders the component registered for its type with its 
   })
 
   expect(await screen.findByText('Hello sidebar')).toBeInTheDocument()
+})
+
+test('the welcome snapin renders its component from the sidebar config', async () => {
+  snapinComponentRegistry.register(communitySnapins)
+
+  render(SidebarApp, {
+    props: {
+      snapins: [
+        {
+          name: 'a_welcome',
+          title: 'Welcome',
+          open: true,
+          component: {
+            type: 'welcome',
+            props: { cards: createMockCards(), stage_information: { finished: [] } }
+          }
+        }
+      ],
+      update_interval: 30
+    }
+  })
+
+  expect(await screen.findByRole('button', { name: 'Continue exploration' })).toBeInTheDocument()
 })
 
 test('a component snapin without a registered component shows an error instead of server HTML', async () => {

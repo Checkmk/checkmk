@@ -4,7 +4,10 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import type { SnapinComponents } from '@/sidebar/lib/snapin-components'
+import WelcomeSnapin from '@/welcome/components/snapin/WelcomeSnapin.vue'
 
-const snapins: SnapinComponents = {}
+const snapins: SnapinComponents = {
+  welcome: WelcomeSnapin
+}
 
 export default snapins

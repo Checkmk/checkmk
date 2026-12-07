@@ -273,19 +273,3 @@ def test_recur_mode_fixed_with_duration() -> None:
 
 def test_recur_mode_second_week_no_duration() -> None:
     assert downtimes.recur_mode("second_week", 0) == 9
-
-
-def test_deduplicate_list() -> None:
-    assert downtimes._deduplicate([1, 1, 2, 1, 3, 4, 5, 1, 2, 3, 6, 1]) == [1, 2, 3, 4, 5, 6]  # noqa: SLF001
-
-
-def test_deduplicate_tuple() -> None:
-    assert downtimes._deduplicate((1, 1, 2, 1, 3, 4, 5, 1, 2, 3, 6, 1)) == [1, 2, 3, 4, 5, 6]  # noqa: SLF001
-
-
-def test_deduplicate_strings() -> None:
-    assert downtimes._deduplicate(["Hello", "Hello", "World", "World", "World", "!", "!", "!"]) == [  # noqa: SLF001
-        "Hello",
-        "World",
-        "!",
-    ]

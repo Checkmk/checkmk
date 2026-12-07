@@ -5,7 +5,7 @@
 """This module contains commands for managing downtimes through LiveStatus."""
 
 import datetime as dt
-from collections.abc import Collection, Hashable, Sequence
+from collections.abc import Collection
 from typing import Literal
 
 from cmk.ccc.hostaddress import HostName
@@ -871,30 +871,6 @@ def recur_mode(recur: RecurMode, duration: int) -> int:
         rv += 1
 
     return rv
-
-
-def _deduplicate[T: Hashable](seq: Sequence[T]) -> list[T]:  # astrein: disable=unused-private-name
-    """Like set() but retains sorting order of input.
-
-    Args:
-        seq:
-            Any sequence with hashable contents.
-
-    Returns:
-        Deduplicated sequence. The first entry of duplications is kept, any repeating entries
-        are discarded.
-
-
-    """
-    result: list[T] = []
-    seen: set[T] = set()
-    for entry in seq:
-        if entry in seen:
-            continue
-        seen.add(entry)
-        result.append(entry)
-
-    return result
 
 
 def _modify_downtime(

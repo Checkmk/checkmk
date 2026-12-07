@@ -119,4 +119,4 @@ def test_custom_dashboard_links_to_its_settings_page(
 def test_saving_dashboards_requests_a_search_index_update(with_user_login: UserId) -> None:
     _save_custom_dashboard(with_user_login)
 
-    assert index._read_and_remove_update_requests()["change_actions"] == ["save-dashboards"]  # noqa: SLF001
+    assert index.read_and_remove_update_requests()["change_actions"] == ["save-dashboards"]

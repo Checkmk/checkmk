@@ -39,7 +39,7 @@ from cmk.shared_typing.unified_search import ProviderName, UnifiedSearchResultIt
 from cmk.utils.redis import get_redis_client, redis_enabled, redis_server_reachable
 
 from .._routing import CompositePermissionsHandler
-from ..index import _read_and_remove_update_requests, _UpdateRequests, _updates_requested
+from ..index import _UpdateRequests, read_and_remove_update_requests, updates_requested
 from ..matchers import (
     ABCMatchItemGenerator,
     match_item_generator_registry,
@@ -489,7 +489,7 @@ def _build_index(
 # TODO: need to pass the active config dependency during registration of this hook.
 # For now, it will still rely on the global `active_config` proxy.
 def launch_requests_processing_background() -> None:
-    if not _updates_requested() or not redis_enabled():
+    if not updates_requested() or not redis_enabled():
         return
     job = SearchIndexBackgroundJob()
     # Don't report any error from job.start() to not spam the logs
@@ -536,9 +536,9 @@ def _process_update_requests_background(
             return
 
         try:
-            while _updates_requested():
+            while updates_requested():
                 _process_update_requests(
-                    _read_and_remove_update_requests(),
+                    read_and_remove_update_requests(),
                     job_interface,
                     redis_client,
                     user_permissions,

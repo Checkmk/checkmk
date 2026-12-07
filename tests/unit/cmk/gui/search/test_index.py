@@ -16,23 +16,23 @@ def update_requests_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 def test_updates_requested_false_when_no_file_exists() -> None:
-    assert index._updates_requested() is False  # noqa: SLF001
+    assert index.updates_requested() is False
 
 
 def test_updates_requested_true_after_rebuild_request() -> None:
     index.request_rebuild()
-    assert index._updates_requested() is True  # noqa: SLF001
+    assert index.updates_requested() is True
 
 
 def test_updates_requested_true_after_update_request() -> None:
     index.request_update("some_change")
-    assert index._updates_requested() is True  # noqa: SLF001
+    assert index.updates_requested() is True
 
 
 def test_request_index_rebuild_sets_rebuild_flag() -> None:
     index.request_rebuild()
 
-    value = index._read_and_remove_update_requests()  # noqa: SLF001
+    value = index.read_and_remove_update_requests()
     expected = {"rebuild": True, "change_actions": []}
 
     assert value == expected
@@ -42,7 +42,7 @@ def test_request_index_update_appends_change_action() -> None:
     index.request_update("foo")
     index.request_update("bar")
 
-    value = index._read_and_remove_update_requests()  # noqa: SLF001
+    value = index.read_and_remove_update_requests()
     expected = {"rebuild": False, "change_actions": ["foo", "bar"]}
 
     assert value == expected
@@ -52,7 +52,7 @@ def test_request_index_rebuild_preserves_existing_change_actions() -> None:
     index.request_update("foo")
     index.request_rebuild()
 
-    value = index._read_and_remove_update_requests()  # noqa: SLF001
+    value = index.read_and_remove_update_requests()
     expected = {"rebuild": True, "change_actions": ["foo"]}
 
     assert value == expected
@@ -60,18 +60,18 @@ def test_request_index_rebuild_preserves_existing_change_actions() -> None:
 
 def test_read_and_remove_update_requests_removes_file() -> None:
     index.request_rebuild()
-    index._read_and_remove_update_requests()  # noqa: SLF001
-    assert index._updates_requested() is False  # noqa: SLF001
+    index.read_and_remove_update_requests()
+    assert index.updates_requested() is False
 
 
 def test_read_and_remove_update_requests_defaults_when_no_file_exists() -> None:
-    assert index._read_and_remove_update_requests() == {"rebuild": False, "change_actions": []}  # noqa: SLF001
+    assert index.read_and_remove_update_requests() == {"rebuild": False, "change_actions": []}
 
 
 def test_read_and_remove_update_requests_defaults_on_corrupted_json() -> None:
     index._PATH_UPDATE_REQUESTS.write_text("not valid json")  # noqa: SLF001
 
-    value = index._read_and_remove_update_requests()  # noqa: SLF001
+    value = index.read_and_remove_update_requests()
     expected = {"rebuild": False, "change_actions": []}
 
     assert value == expected
@@ -80,7 +80,7 @@ def test_read_and_remove_update_requests_defaults_on_corrupted_json() -> None:
 def test_read_and_remove_update_requests_defaults_on_missing_keys() -> None:
     index._PATH_UPDATE_REQUESTS.write_text('{"rebuild": true}')  # noqa: SLF001
 
-    value = index._read_and_remove_update_requests()  # noqa: SLF001
+    value = index.read_and_remove_update_requests()
     expected = {"rebuild": False, "change_actions": []}
 
     assert value == expected
@@ -89,7 +89,7 @@ def test_read_and_remove_update_requests_defaults_on_missing_keys() -> None:
 def test_read_and_remove_update_requests_coerces_change_action_types() -> None:
     index._PATH_UPDATE_REQUESTS.write_text('{"rebuild": false, "change_actions": [1, 2]}')  # noqa: SLF001
 
-    value = index._read_and_remove_update_requests()  # noqa: SLF001
+    value = index.read_and_remove_update_requests()
     expected = {"rebuild": False, "change_actions": ["1", "2"]}
 
     assert value == expected
@@ -98,7 +98,7 @@ def test_read_and_remove_update_requests_coerces_change_action_types() -> None:
 def test_main_requests_an_index_rebuild() -> None:
     index.main()
 
-    assert index._read_and_remove_update_requests() == {"rebuild": True, "change_actions": []}  # noqa: SLF001
+    assert index.read_and_remove_update_requests() == {"rebuild": True, "change_actions": []}
 
 
 def test_main_reports_a_failed_request_without_raising(
@@ -114,4 +114,4 @@ def test_main_reports_a_failed_request_without_raising(
     index.main()
 
     assert "Failed to request building of Setup search index" in caplog.text
-    assert index._updates_requested() is False  # noqa: SLF001
+    assert index.updates_requested() is False

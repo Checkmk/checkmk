@@ -44,8 +44,8 @@ from cmk.graphing_engine import (
 from cmk.graphing_engine._evaluation._graph_evaluation import _evaluate_graph, _resolve_series_title
 
 from .._fixtures import (
-    _FakeRRDFetchData,
     _TR,
+    FakeRRDFetchData,
     make_data,
     make_fetched,
     make_metric,
@@ -487,7 +487,7 @@ def _colours(graph: EvaluatedGraph) -> Sequence[str]:
 def test_fanned_series_take_consecutive_palette_colours_across_rows() -> None:
     graph = _graph(_fanned_curve("A", layout=_LINE, series=2), _fanned_curve("B", layout=_LINE))
 
-    [evaluated] = evaluate_graphs(time_range=_TR, graphs=[graph], fetch_data=_FakeRRDFetchData())
+    [evaluated] = evaluate_graphs(time_range=_TR, graphs=[graph], fetch_data=FakeRRDFetchData())
 
     assert _colours(evaluated) == [distinct_color(0), distinct_color(1), distinct_color(2)]
 
@@ -495,7 +495,7 @@ def test_fanned_series_take_consecutive_palette_colours_across_rows() -> None:
 def test_fanned_lines_continue_the_palette_colours_of_fanned_stacks() -> None:
     graph = _graph(_fanned_curve("A", layout=_STACKED), _fanned_curve("B", layout=_LINE))
 
-    [evaluated] = evaluate_graphs(time_range=_TR, graphs=[graph], fetch_data=_FakeRRDFetchData())
+    [evaluated] = evaluate_graphs(time_range=_TR, graphs=[graph], fetch_data=FakeRRDFetchData())
 
     assert _colours(evaluated) == [distinct_color(0), distinct_color(1)]
 
@@ -504,7 +504,7 @@ def test_a_curve_that_is_not_fanned_keeps_its_colour_between_fanned_rows() -> No
     plain = _curve(Constant(1.0), "plain", layout=_LINE, color="#123456")
     graph = _graph(_fanned_curve("A", layout=_LINE), plain, _fanned_curve("B", layout=_LINE))
 
-    [evaluated] = evaluate_graphs(time_range=_TR, graphs=[graph], fetch_data=_FakeRRDFetchData())
+    [evaluated] = evaluate_graphs(time_range=_TR, graphs=[graph], fetch_data=FakeRRDFetchData())
 
     assert _colours(evaluated) == [distinct_color(0), "#123456", distinct_color(1)]
 
@@ -512,7 +512,7 @@ def test_a_curve_that_is_not_fanned_keeps_its_colour_between_fanned_rows() -> No
 def test_each_graph_starts_again_at_the_first_palette_colour() -> None:
     graphs = [_graph(_fanned_curve("A", layout=_LINE)), _graph(_fanned_curve("B", layout=_LINE))]
 
-    evaluated = evaluate_graphs(time_range=_TR, graphs=graphs, fetch_data=_FakeRRDFetchData())
+    evaluated = evaluate_graphs(time_range=_TR, graphs=graphs, fetch_data=FakeRRDFetchData())
 
     assert [_colours(graph) for graph in evaluated] == [[distinct_color(0)], [distinct_color(0)]]
 

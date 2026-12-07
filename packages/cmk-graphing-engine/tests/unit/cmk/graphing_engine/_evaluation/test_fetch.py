@@ -32,7 +32,7 @@ from cmk.graphing_engine import (
 )
 from cmk.graphing_engine._data._timeseries import constant_time_series
 
-from .._fixtures import _FakeRRDFetchData
+from .._fixtures import FakeRRDFetchData
 
 _UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 
@@ -81,7 +81,7 @@ def _fetched(value: float | None, series: TimeSeries | None) -> Sequence[Fetched
 
 def _update(
     *graphs: Graph,
-    fetch_data: _FakeRRDFetchData,
+    fetch_data: FakeRRDFetchData,
 ) -> Sequence[EvaluatedGraph]:
     return evaluate_graphs(
         time_range=_time_range(),
@@ -91,14 +91,14 @@ def _update(
 
 
 def test_empty_graphs_returns_empty_list() -> None:
-    assert _update(fetch_data=_FakeRRDFetchData()) == []
+    assert _update(fetch_data=FakeRRDFetchData()) == []
 
 
 def test_fetches_performance_data_and_time_series() -> None:
     cpu_user = _rrd("cpu_user")
     graph = Graph(name="cpu", title="CPU", kind="test", curves=[_curve(cpu_user, layout=_LINE)])
     series = _ts(1.0, 2.0, 3.0)
-    fetch_data = _FakeRRDFetchData({cpu_user: _fetched(42.0, series)})
+    fetch_data = FakeRRDFetchData({cpu_user: _fetched(42.0, series)})
 
     [evaluated] = _update(graph, fetch_data=fetch_data)
 
@@ -111,7 +111,7 @@ def test_returns_one_evaluated_graph_per_graph_in_order() -> None:
     x, y = _rrd("x"), _rrd("y")
     graph_x = Graph(name="x", title="x", kind="test", curves=[_curve(x, layout=_LINE)])
     graph_y = Graph(name="y", title="y", kind="test", curves=[_curve(y, layout=_LINE)])
-    fetch_data = _FakeRRDFetchData({x: _fetched(1.0, _ts(1.0)), y: _fetched(2.0, _ts(2.0))})
+    fetch_data = FakeRRDFetchData({x: _fetched(1.0, _ts(1.0)), y: _fetched(2.0, _ts(2.0))})
 
     results = _update(graph_x, graph_y, fetch_data=fetch_data)
 
@@ -123,7 +123,7 @@ def test_reports_the_time_range_the_fetched_series_sit_on() -> None:
     graph = Graph(name="cpu", title="CPU", kind="test", curves=[_curve(cpu_user, layout=_LINE)])
     served = TimeRange(start=0, end=120, step=60)
     series = TimeSeries(time_range=served, values=[1.0, 2.0])
-    fetch_data = _FakeRRDFetchData({cpu_user: _fetched(42.0, series)})
+    fetch_data = FakeRRDFetchData({cpu_user: _fetched(42.0, series)})
 
     [evaluated] = _update(graph, fetch_data=fetch_data)
 
@@ -158,7 +158,7 @@ def test_reports_the_time_range_of_curves_computed_beyond_the_fetch() -> None:
         curves=[_curve(_BeyondTheFetch(), layout=_LINE)],
     )
 
-    [evaluated] = _update(graph, fetch_data=_FakeRRDFetchData())
+    [evaluated] = _update(graph, fetch_data=FakeRRDFetchData())
 
     assert evaluated.time_range == TimeRange(start=60, end=660, step=10)
 
@@ -166,7 +166,7 @@ def test_reports_the_time_range_of_curves_computed_beyond_the_fetch() -> None:
 def test_reports_the_requested_time_range_without_fetched_series() -> None:
     graph = Graph(name="empty", title="Empty", kind="test")
 
-    [evaluated] = _update(graph, fetch_data=_FakeRRDFetchData())
+    [evaluated] = _update(graph, fetch_data=FakeRRDFetchData())
 
     assert evaluated.time_range == _time_range()
 
@@ -177,7 +177,7 @@ def _fetched_on_the_grid_of_the_first(values: Sequence[float | None]) -> TimeSer
         name="g", title="g", kind="test", curves=[_curve(x, layout=_LINE), _curve(y, layout=_LINE)]
     )
     grid = _ts(1.0, 2.0, 3.0).time_range
-    fetch_data = _FakeRRDFetchData(
+    fetch_data = FakeRRDFetchData(
         {
             x: _fetched(3.0, _ts(1.0, 2.0, 3.0)),
             y: _fetched(None, TimeSeries(time_range=grid, values=list(values))),
@@ -205,7 +205,7 @@ def test_evaluates_lines_in_both_directions() -> None:
         kind="test",
         curves=[_curve(out, layout=_LINE), _curve(in_, layout=_LINE_MIRRORED)],
     )
-    fetch_data = _FakeRRDFetchData({in_: _fetched(1.0, _ts(1.0)), out: _fetched(2.0, _ts(2.0))})
+    fetch_data = FakeRRDFetchData({in_: _fetched(1.0, _ts(1.0)), out: _fetched(2.0, _ts(2.0))})
 
     [evaluated] = _update(graph, fetch_data=fetch_data)
 
@@ -228,7 +228,7 @@ def test_resolves_a_title_expression_against_a_non_drawn_metric() -> None:
         kind="test",
         curves=[_curve(load, layout=_LINE)],
     )
-    fetch_data = _FakeRRDFetchData(
+    fetch_data = FakeRRDFetchData(
         {
             load: _fetched(1.0, _ts(1.0)),
             cores: [FetchedData(performance_data=_perf(4.0, maximum=8.0), time_series=None)],

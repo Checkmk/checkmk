@@ -25,7 +25,7 @@ from cmk.graphing_engine import (
     Unit,
 )
 
-from .._fixtures import _FakeRRDFetchData, _TR, make_time_series
+from .._fixtures import _TR, FakeRRDFetchData, make_time_series
 
 _UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 
@@ -78,7 +78,7 @@ def _evaluated(*curves: Curve) -> EvaluatedGraph:
     [evaluated] = evaluate_graphs(
         time_range=_TR,
         graphs=[Graph(name="g", title="g", kind="test", curves=curves)],
-        fetch_data=_FakeRRDFetchData(),
+        fetch_data=FakeRRDFetchData(),
     )
     return evaluated
 

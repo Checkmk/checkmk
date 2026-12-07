@@ -28,9 +28,9 @@ from cmk.graphing_engine import (
 from .._fixtures import (
     _DAY,
     _FakeRRDWithOneArchive,
-    _FIVE_MINUTES,
-    _HALF_HOUR_A_WEEK_AGO,
     _NOW,
+    FIVE_MINUTES,
+    HALF_HOUR_A_WEEK_AGO,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -238,13 +238,13 @@ def test_the_performance_data_is_read_once_when_the_rrd_is_queried_again() -> No
     _fetch_data(
         performance_data,
         TimeSeriesWithEdgeNeighbours(_FakeRRDWithOneArchive(archive_step=_DAY), now=_NOW),
-    )([_metric("x")], time_range=_HALF_HOUR_A_WEEK_AGO)
+    )([_metric("x")], time_range=HALF_HOUR_A_WEEK_AGO)
     assert performance_data.reads == 1
 
 
 def test_a_fetch_without_edge_neighbours_asks_for_exactly_the_range() -> None:
-    rrd = _FakeRRDWithOneArchive(archive_step=_FIVE_MINUTES)
+    rrd = _FakeRRDWithOneArchive(archive_step=FIVE_MINUTES)
     _fetch_data(_FakePerformanceDataRows("x=5"), rrd)(
-        [_metric("x")], time_range=_HALF_HOUR_A_WEEK_AGO
+        [_metric("x")], time_range=HALF_HOUR_A_WEEK_AGO
     )
-    assert rrd.asked_ranges == [_HALF_HOUR_A_WEEK_AGO]
+    assert rrd.asked_ranges == [HALF_HOUR_A_WEEK_AGO]

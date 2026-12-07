@@ -71,7 +71,7 @@ def make_fetched(
     return fetched
 
 
-class _FakeRRDFetchData:  # astrein: disable=unused-private-name
+class FakeRRDFetchData:
     def __init__(
         self, fetched: Mapping[MetricProtocol, Sequence[FetchedData]] | None = None
     ) -> None:
@@ -88,9 +88,9 @@ class _FakeRRDFetchData:  # astrein: disable=unused-private-name
 
 _NOW = 1_800_000_000
 _DAY = 24 * 60 * 60
-_FIVE_MINUTES = 5 * 60  # astrein: disable=unused-private-name
+FIVE_MINUTES = 5 * 60
 _MIDNIGHT_A_WEEK_AGO = (_NOW - 7 * _DAY) // _DAY * _DAY
-_HALF_HOUR_A_WEEK_AGO = TimeRange(  # astrein: disable=unused-private-name
+HALF_HOUR_A_WEEK_AGO = TimeRange(
     start=_MIDNIGHT_A_WEEK_AGO, end=_MIDNIGHT_A_WEEK_AGO + 30 * 60, step=60
 )
 

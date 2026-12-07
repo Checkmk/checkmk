@@ -6,6 +6,8 @@ per-file mk_oracle*=file:/component_owners/plugins_oracle/OWNERS_DEFINITION
 per-file mk_oracle*=set noparent
 per-file mssql*=file:/component_owners/plugins_databases/OWNERS_DEFINITION
 per-file mssql*=set noparent
+per-file arcserve_backup.ps1=file:/component_owners/plugins_arcserve/OWNERS_DEFINITION
+per-file arcserve_backup.ps1=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

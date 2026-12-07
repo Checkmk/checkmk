@@ -29,15 +29,14 @@ def _vs_disk_elements() -> Sequence[tuple[str, ValueSpec]]:
     ]
 
 
-# astrein: disable=unused-private-name
-def _vs_network_elements() -> Sequence[tuple[str, ValueSpec]]:
+def vs_network_elements() -> Sequence[tuple[str, ValueSpec]]:
     return [
         ("net_data_sent", SimpleLevels(title=_("Data sent"), unit="bytes/s")),
         ("net_data_recv", SimpleLevels(title=_("Data received"), unit="bytes/s")),
     ]
 
 
-def _vs_cpu() -> ValueSpec:  # astrein: disable=unused-private-name
+def vs_cpu() -> ValueSpec:
     return Dictionary(
         title=_("Levels CPU"),
         elements=[
@@ -46,7 +45,7 @@ def _vs_cpu() -> ValueSpec:  # astrein: disable=unused-private-name
     )
 
 
-def _vs_percentile_choice(  # astrein: disable=unused-private-name
+def vs_percentile_choice(
     dropdown_title: str, choice_title: str, choice_unit: str
 ) -> CascadingDropdown:
     return CascadingDropdown(

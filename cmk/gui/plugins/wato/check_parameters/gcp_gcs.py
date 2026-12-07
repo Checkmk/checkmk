@@ -6,7 +6,7 @@
 # mypy: disable-error-code="type-arg"
 
 from cmk.gui.i18n import _
-from cmk.gui.plugins.wato.check_parameters.gcp import _vs_network_elements, _vs_percentile_choice
+from cmk.gui.plugins.wato.check_parameters.gcp import vs_network_elements, vs_percentile_choice
 from cmk.gui.plugins.wato.utils import (
     CheckParameterRulespecWithItem,
     Levels,
@@ -46,9 +46,7 @@ rulespec_registry.register(
 
 
 def _vs_gcs_bucket_network() -> ValueSpec:
-    return Dictionary(
-        title=_("Parameters for the bucket network io"), elements=_vs_network_elements
-    )
+    return Dictionary(title=_("Parameters for the bucket network io"), elements=vs_network_elements)
 
 
 rulespec_registry.register(
@@ -117,7 +115,7 @@ def _vs_gcs_http_lb_latencies() -> ValueSpec:
         elements=[
             (
                 "latencies",
-                _vs_percentile_choice("Parameters for the latencies", "Latencies", "second"),
+                vs_percentile_choice("Parameters for the latencies", "Latencies", "second"),
             ),
         ],
     )

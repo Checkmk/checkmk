@@ -7,9 +7,9 @@
 
 from cmk.gui.i18n import _
 from cmk.gui.plugins.wato.check_parameters.gcp import (
-    _vs_cpu,
     _vs_disk_elements,
-    _vs_network_elements,
+    vs_cpu,
+    vs_network_elements,
 )
 from cmk.gui.plugins.wato.utils import (
     CheckParameterRulespecWithItem,
@@ -60,7 +60,7 @@ rulespec_registry.register(
         check_group_name="gcp_sql_cpu",
         group=RulespecGroupCheckParametersApplications,
         match_type="dict",
-        parameter_valuespec=_vs_cpu,
+        parameter_valuespec=vs_cpu,
         title=lambda: _("GCP/Cloud SQL CPU utilization"),
         item_spec=_item_spec_sql,
     )
@@ -95,7 +95,7 @@ def _vs_sql_network() -> ValueSpec:
     return Dictionary(
         title=_("Levels on network traffic"),
         elements=[
-            *_vs_network_elements(),
+            *vs_network_elements(),
             ("connections", SimpleLevels(title=_("Active connections"))),
         ],
     )

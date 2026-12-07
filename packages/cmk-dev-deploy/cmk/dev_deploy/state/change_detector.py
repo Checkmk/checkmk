@@ -97,15 +97,8 @@ def _match_basename_rule(basename: str, rule: _BasenameRule) -> bool:
     return any(fnmatch.fnmatchcase(basename, p) for p in rule.globs)
 
 
-# Cached combined rules: computed once on first call, reset by reset_categorization_cache().
-_cached_rules: tuple[CategorizationRule, ...] | None = None
-
-
 def _load_rules() -> tuple[CategorizationRule, ...]:
     """Load categorization rules: structural rules + manifest-derived rules.
-
-    The combined result is cached in the module-level _cached_rules variable
-    to avoid repeated tuple concatenation on every categorize_file() call.
 
     Structural rules have unconditional priority (applied first).  Most
     match path prefixes disjoint from the manifest-derived ones (tests/,
@@ -114,10 +107,6 @@ def _load_rules() -> tuple[CategorizationRule, ...]:
 
     Within manifest-derived rules, ordering is longest-prefix-first.
     """
-    global _cached_rules
-    if _cached_rules is not None:
-        return _cached_rules
-
     try:
         manifest_rules = get_categorization_rules()
     except FileNotFoundError, json.JSONDecodeError, KeyError:
@@ -126,23 +115,9 @@ def _load_rules() -> tuple[CategorizationRule, ...]:
             "using structural-only fallback (all files categorize as OTHER). "
             "Run with --rebuild-manifest to regenerate."
         )
-        _cached_rules = _STRUCTURAL_RULES
-        return _cached_rules
+        return _STRUCTURAL_RULES
 
-    _cached_rules = _STRUCTURAL_RULES + manifest_rules
-    return _cached_rules
-
-
-def reset_categorization_cache() -> None:
-    """Reset the cached combined rules (called after manifest rebuild).
-
-    This is a public function (no underscore prefix) because it is called
-    from staleness.py after a manifest rebuild.  Naming it without an
-    underscore avoids the convention violation of importing a private name
-    across module boundaries.
-    """
-    global _cached_rules
-    _cached_rules = None
+    return _STRUCTURAL_RULES + manifest_rules
 
 
 def categorize_file(path: str) -> ChangeCategory:
@@ -155,12 +130,16 @@ def categorize_file(path: str) -> ChangeCategory:
        happen to live under it.
     2. Prefix rules (structural + manifest-derived) -- everything else.
     """
+    return _categorize(path, _load_rules())
+
+
+def _categorize(path: str, rules: tuple[CategorizationRule, ...]) -> ChangeCategory:
     basename = path.rsplit("/", 1)[-1]
     for basename_rule in _BASENAME_RULES:
         if _match_basename_rule(basename, basename_rule):
             return basename_rule.category
 
-    for rule in _load_rules():
+    for rule in rules:
         if path.startswith(rule.prefix):
             if rule.extensions is None:
                 return rule.category
@@ -213,9 +192,10 @@ def detect_changes(
         )
 
     # Categorize all files
+    rules = _load_rules()
     categorized: dict[ChangeCategory, list[str]] = {}
     for file_path in changed_files:
-        cat = categorize_file(file_path)
+        cat = _categorize(file_path, rules)
         categorized.setdefault(cat, []).append(file_path)
 
     # Convert to frozen structure

@@ -5,13 +5,12 @@
 """Unit tests for cmk.dev_deploy.change_detector (git diff, file categorization)."""
 
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-import cmk.dev_deploy.state.change_detector as _cd
 from cmk.dev_deploy.errors import ChangeDetectionError, DeployError
-from cmk.dev_deploy.manifest.reader import get_categorization_rules
 from cmk.dev_deploy.state.change_detector import (
     _STRUCTURAL_RULES,
     categorize_file,
@@ -20,26 +19,6 @@ from cmk.dev_deploy.state.change_detector import (
 )
 from cmk.dev_deploy.state.deploy_state import compute_file_hash, DeployerState, DeployState
 from cmk.dev_deploy.types import CategorizationRule, ChangeCategory, ChangeSet, DiffBaseSource
-
-
-@pytest.fixture(autouse=True)  # ruff: ignore[pytest-fixture-autouse]
-def _inject_computed_rules() -> None:
-    """Inject categorization rules computed from checked-in data.
-
-    Uses the real _compute_categorization_rules() pipeline with:
-    - Install specs from deploy_specs.toml (checked in)
-    - Supplementary rules from deploy_specs.toml (checked in)
-    - Representative wheel/config specs for tested paths
-    - _TEST_INSTALL_SPEC_EXTENSIONS from conftest (the only test constant)
-
-    This does NOT depend on deploy_manifest.json (gitignored).
-    """
-    # get_categorization_rules reads from the manifest cache, which is either
-    # the real manifest (local dev) or the seed manifest (CI).  Both have
-    # categorization_rules computed by the real pipeline (see conftest.py).
-    manifest_rules = get_categorization_rules()
-    _cd._cached_rules = _cd._STRUCTURAL_RULES + manifest_rules  # noqa: SLF001
-
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -65,6 +44,22 @@ def _make_mock_run(
         )
 
     return _mock_run
+
+
+# ---------------------------------------------------------------------------
+# Module import tests
+# ---------------------------------------------------------------------------
+
+
+def test_imports_as_the_first_module_of_a_fresh_interpreter() -> None:
+    result = subprocess.run(
+        [sys.executable, "-c", "import cmk.dev_deploy.state.change_detector"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
 
 
 # ---------------------------------------------------------------------------

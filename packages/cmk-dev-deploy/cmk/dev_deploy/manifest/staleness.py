@@ -24,7 +24,6 @@ from cmk.dev_deploy.manifest.reader import (
     manifest_path,
     MANIFEST_VERSION,
 )
-from cmk.dev_deploy.state.change_detector import reset_categorization_cache
 
 # Directories to skip when scanning for BUILD / .bzl files.
 # These are bazel output symlinks, caches, and non-source directories.
@@ -240,7 +239,6 @@ def _rebuild_manifest(repo_root: Path, hashes: dict[str, str] | None = None) -> 
     # (a BUILD file edited mid-rebuild then re-triggers on the next run).
     save_manifest_hashes(repo_root, hashes)
     clear_cache()
-    reset_categorization_cache()
     elapsed = time.monotonic() - t0
     output.info(f"Manifest: rebuilt in {elapsed:.1f}s")
 

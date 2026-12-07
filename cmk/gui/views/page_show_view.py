@@ -50,7 +50,6 @@ from cmk.gui.visuals import (
 )
 from cmk.gui.visuals.filter import Filter
 from cmk.web.utils.request_cache import RequestCache
-from cmk.web.utils.urls import makeuri_contextless
 
 from . import availability
 from .drilldown_filters import dropped_filters_warning
@@ -663,15 +662,6 @@ def get_limit(
     if request_limit_mode == "none" and may_ignore_hard_limit:
         return None
     return soft_query_limit
-
-
-def _link_to_folder_by_path(path: str) -> str:  # astrein: disable=unused-private-name
-    """Return an URL to a certain Setup folder when we just know its path"""
-    return makeuri_contextless(
-        request,
-        [("mode", "folder"), ("folder", path)],
-        filename="wato.py",
-    )
 
 
 def _sort_data(

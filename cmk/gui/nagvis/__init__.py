@@ -49,7 +49,7 @@ def _register_hooks() -> None:
     args: Sequence[tuple[str, Callable]] = (
         (
             "userdb-job",
-            lambda: _auth_php._on_userdb_job(  # noqa: SLF001
+            lambda: _auth_php.on_userdb_job(
                 (users := userdb.load_users()), _make_user_permissions(users)
             ),
         ),
@@ -79,7 +79,7 @@ def _register_hooks() -> None:
         ),
         # FIXME: We do some funky monkeypatching in test_tag_config_save(),
         # so the evaluation needs to be delayed. :-/
-        ("tags-saved", lambda x: _hosttags._export_hosttags_to_php(x)),  # noqa: PLW0108, SLF001
+        ("tags-saved", lambda x: _hosttags.export_hosttags_to_php(x)),  # noqa: PLW0108
     )
     for name, func in args:
         hooks.register_builtin(name, func)

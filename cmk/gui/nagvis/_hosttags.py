@@ -12,7 +12,7 @@ from cmk.ruleset_matcher.tags import TagConfigSpec
 from ._php_formatter import format_php
 
 
-def _export_hosttags_to_php(cfg: TagConfigSpec) -> None:  # astrein: disable=unused-private-name
+def export_hosttags_to_php(cfg: TagConfigSpec) -> None:
     """Make host tags available to NagVis
 
     Creates a includable PHP file which provides some functions which

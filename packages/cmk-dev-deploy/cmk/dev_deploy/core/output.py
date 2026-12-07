@@ -29,6 +29,7 @@ from types import MappingProxyType
 from typing import TextIO, TYPE_CHECKING
 
 from cmk.dev_deploy.execution.step_registry import STEP_DISPLAY_NAMES
+from cmk.dev_deploy.manifest.reader import get_frontend_supervised_prefixes
 from cmk.dev_deploy.types import ChangeCategory, DiffBaseSource
 
 if TYPE_CHECKING:
@@ -647,13 +648,7 @@ def print_verbose_changes(
     frontend_supervised: bool = False,
 ) -> None:
     """Display a per-file listing of all detected changes."""
-    _fs_prefixes: frozenset[str]
-    if frontend_supervised:
-        from cmk.dev_deploy.manifest.reader import get_frontend_supervised_prefixes  # ruff: ignore[import-outside-top-level]
-
-        _fs_prefixes = get_frontend_supervised_prefixes()
-    else:
-        _fs_prefixes = frozenset()
+    supervised_prefixes = get_frontend_supervised_prefixes() if frontend_supervised else frozenset()
     for category in ChangeCategory:
         if category == ChangeCategory.IGNORED:
             continue  # non-actionable; the summary count is enough
@@ -663,7 +658,7 @@ def print_verbose_changes(
             _print_locked(f"  {label}:")
             for filepath in files:
                 if category == ChangeCategory.VUE and any(
-                    filepath.startswith(p) for p in _fs_prefixes
+                    filepath.startswith(p) for p in supervised_prefixes
                 ):
                     _print_locked(f"    {filepath} {DIM}(Vite HMR){RESET}")
                 else:
@@ -678,8 +673,6 @@ def print_frontend_hint(changes: ChangeSet) -> None:
     vue_files = changes.categories.get(ChangeCategory.VUE, ())
     if not vue_files:
         return
-    from cmk.dev_deploy.manifest.reader import get_frontend_supervised_prefixes  # ruff: ignore[import-outside-top-level]
-
     prefixes = get_frontend_supervised_prefixes()
     if any(f.startswith(p) for f in vue_files for p in prefixes):
         _print_locked(f"  {DIM}Tip: use --frontend for subsecond Vue feedback via Vite HMR{RESET}")

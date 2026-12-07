@@ -34,3 +34,5 @@ per-file test_license_usage_counters.py=file:/component_owners/licensing/OWNERS_
 per-file test_license_usage_counters.py=set noparent
 per-file test_main_menu.py=file:/component_owners/navigation_and_sidebar/OWNERS_DEFINITION
 per-file test_main_menu.py=set noparent
+per-file test_plugins_post_rename_site.py=file:/component_owners/site_management_omd/OWNERS_DEFINITION
+per-file test_plugins_post_rename_site.py=set noparent

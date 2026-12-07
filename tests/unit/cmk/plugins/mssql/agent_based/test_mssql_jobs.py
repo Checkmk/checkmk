@@ -14,25 +14,6 @@ from cmk.plugins.mssql.agent_based.mssql_jobs import (
     parse_mssql_jobs,
 )
 
-# astrein: disable=unused-private-name
-_STRING_TABLE_SINGLE_INSTANCE_SINGLE_NO_SCHEDULE_ENABLED_JOB: StringTable = [
-    ["MSSQLSERVER"],
-    [
-        "{2C32E575-3C76-48E0-9E04-43BD2A15B2E1}",
-        "teststsssss",
-        "1",
-        "",
-        "",
-        "5",
-        "",
-        "0",
-        "0",
-        "0",
-        "",
-        "2021-02-08 07:38:50",
-    ],
-]
-
 
 def _make_job(*, enabled: bool, scheduled: bool) -> StringTable:
     return [
@@ -53,44 +34,6 @@ def _make_job(*, enabled: bool, scheduled: bool) -> StringTable:
         ],
     ]
 
-
-# astrein: disable=unused-private-name
-_STRING_TABLE_SINGLE_INSTANCE_SINGLE_NO_SCHEDULE_DISABLED_JOB = [
-    ["MSSQLSERVER"],
-    [
-        "{2C32E575-3C76-48E0-9E04-43BD2A15B2E1}",
-        "teststsssss",
-        "0",
-        "20200929",
-        "300",
-        "5",
-        "",
-        "0",
-        "0",
-        "0",
-        "",
-        "2021-02-08 07:38:50",
-    ],
-]
-
-# astrein: disable=unused-private-name
-_STRING_TABLE_SINGLE_INSTANCE_SINGLE_WITH_SCHEDULE_ENABLED_JOB = [
-    ["MSSQLSERVER"],
-    [
-        "{2C32E575-3C76-48E0-9E04-43BD2A15B2E1}",
-        "teststsssss",
-        "1",
-        "",
-        "",
-        "5",
-        "",
-        "0",
-        "0",
-        "0",
-        "1",
-        "2021-02-08 07:38:50",
-    ],
-]
 
 _STRING_TABLE_SINGLE_INSTANCE_MULTIPLE_JOBS = [
     [

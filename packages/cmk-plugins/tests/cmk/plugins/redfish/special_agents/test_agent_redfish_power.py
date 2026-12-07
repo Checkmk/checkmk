@@ -8,8 +8,10 @@ found even when the service root does not advertise ``PowerEquipment``."""
 
 from collections.abc import Mapping
 from http import HTTPStatus
+from typing import override
 
 import pytest
+from redfish.rest.v1 import HttpClient
 
 from cmk.plugins.redfish.special_agents import agent_redfish_power
 
@@ -67,18 +69,26 @@ class _Response:
         self.dict = payload
 
 
-class _FakeClient:
+class _FakeClient(HttpClient):
     """Minimal stand-in for redfish.rest.v1.HttpClient."""
 
     def __init__(self, routes: Mapping[str, object]) -> None:
         self._routes = routes
         self.requested: list[str] = []
 
-    def get(self, url: str, _args: object = None) -> _Response:
-        self.requested.append(url)
-        if url not in self._routes:
+    @override
+    def get(
+        self,
+        path: str,
+        args: object = None,
+        headers: object = None,
+        timeout: int | None = None,
+        max_retry: int | None = None,
+    ) -> _Response:
+        self.requested.append(path)
+        if path not in self._routes:
             return _Response(HTTPStatus.NOT_FOUND, {})
-        return _Response(HTTPStatus.OK, self._routes[url])
+        return _Response(HTTPStatus.OK, self._routes[path])
 
 
 def _panduit_routes() -> Mapping[str, object]:
@@ -242,9 +252,17 @@ def test_service_root_without_any_power_link_still_aborts() -> None:
 
 
 class _LoginClient(_FakeClient):
-    def login(self, auth: str) -> None:
+    @override
+    def login(
+        self,
+        username: str | None = None,
+        password: str | None = None,
+        auth: str = "session",
+        headers: object = None,
+    ) -> None:
         pass
 
+    @override
     def logout(self) -> None:
         pass
 

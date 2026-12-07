@@ -18,11 +18,11 @@ import time
 from collections.abc import Mapping, Sequence
 from http import HTTPStatus
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 from unittest import mock
 
 import pytest
-from redfish.rest.v1 import SessionCreationError  # type: ignore[import-not-found]
+from redfish.rest.v1 import HttpClient, SessionCreationError
 
 from cmk.password_store.v1 import Obfuscator, Secret
 from cmk.plugins.redfish.special_agents import agent_redfish
@@ -479,14 +479,22 @@ def test_fetch_list_of_elements_leaves_out_partially_fetched_section() -> None:
     assert "Drives" not in redfishobj.section_data
 
 
-class _FakeDevice:
+class _FakeDevice(HttpClient):
     """Answers each GET with the next response listed for its URL, repeating the last one"""
 
     def __init__(self, responses: Mapping[str, Sequence[mock.Mock | Exception]]) -> None:
         self._responses = {url: list(answers) for url, answers in responses.items()}
 
-    def get(self, url: str, **_kwargs: object) -> mock.Mock:
-        answers = self._responses[url]
+    @override
+    def get(
+        self,
+        path: str,
+        args: object = None,
+        headers: object = None,
+        timeout: int | None = None,
+        max_retry: int | None = None,
+    ) -> mock.Mock:
+        answers = self._responses[path]
         answer = answers.pop(0) if len(answers) > 1 else answers[0]
         if isinstance(answer, Exception):
             raise answer
@@ -1118,7 +1126,7 @@ def test_client_session_loadf_ignores_empty_session_file(
     assert agent_redfish.ClientSession.loadf(secrets) is None
 
 
-class _SessionClient:
+class _SessionClient(HttpClient):
     """Logs in with a new session, and accepts only the session it handed out last."""
 
     def __init__(self, valid_key: str | None = None) -> None:
@@ -1126,23 +1134,42 @@ class _SessionClient:
         self._valid_key = valid_key
         self._key: str | None = None
 
-    def login(self, **_kw: str) -> None:
+    @override
+    def login(
+        self,
+        username: str | None = None,
+        password: str | None = None,
+        auth: str = "session",
+        headers: object = None,
+    ) -> None:
         self.logins += 1
         self._key = self._valid_key = "secret-session-key"
 
+    @override
     def get_session_location(self) -> str:
         return "/redfish/v1/SessionService/Sessions/1"
 
+    @override
     def get_session_key(self) -> str | None:
         return self._key
 
-    def set_session_location(self, location: str | None) -> None:
+    @override
+    def set_session_location(self, session_location: str | None) -> None:
         pass
 
-    def set_session_key(self, key: str | None) -> None:
-        self._key = key
+    @override
+    def set_session_key(self, session_key: str | None) -> None:
+        self._key = session_key
 
-    def get(self, _url: str, _timeout: int | None) -> mock.Mock:
+    @override
+    def get(
+        self,
+        path: str,
+        args: object = None,
+        headers: object = None,
+        timeout: int | None = None,
+        max_retry: int | None = None,
+    ) -> mock.Mock:
         ok = self._key is not None and self._key == self._valid_key
         return mock.Mock(status=HTTPStatus.OK if ok else HTTPStatus.UNAUTHORIZED)
 
@@ -1166,8 +1193,20 @@ def test_the_session_is_not_stored_in_plain_text(
     assert b"secret-session-key" not in stored
 
 
-class _SessionRefusingClient:
-    def login(self, **_kw: str) -> None:
+class _SessionRefusingClient(HttpClient):
+    """Refuses every login, like a BMC without the session service."""
+
+    def __init__(self) -> None:
+        """Doesn't connect, unlike HttpClient's constructor."""
+
+    @override
+    def login(
+        self,
+        username: str | None = None,
+        password: str | None = None,
+        auth: str = "session",
+        headers: object = None,
+    ) -> None:
         raise SessionCreationError("HTTP 404: Failed to create the session")
 
 

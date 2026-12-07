@@ -8,6 +8,11 @@ import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from cmk.dev_deploy import watcher
+from cmk.dev_deploy.state.deploy_state import DeployerState, DeployState
+from cmk.dev_deploy.types import DeployCycleResult
+from cmk.dev_deploy.watcher import _get_content_hash, _get_state_diff_base, watch_loop
+
 # ---------------------------------------------------------------------------
 # Helpers for subprocess mocking
 # ---------------------------------------------------------------------------
@@ -51,8 +56,6 @@ class TestGetContentHash:
 
     def test_returns_hex_digest_for_dirty_files(self, tmp_path: Path) -> None:
         """Hash of 2 dirty files is a 32-char hex string (MD5 hex digest)."""
-        from cmk.dev_deploy.watcher import _get_content_hash  # ruff: ignore[import-outside-top-level]
-
         (tmp_path / "a.py").write_text("hello")
         (tmp_path / "b.py").write_text("world")
 
@@ -69,8 +72,6 @@ class TestGetContentHash:
 
     def test_same_content_produces_same_hash(self, tmp_path: Path) -> None:
         """Identical file content on two calls produces the same hash."""
-        from cmk.dev_deploy.watcher import _get_content_hash  # ruff: ignore[import-outside-top-level]
-
         (tmp_path / "a.py").write_text("hello")
 
         mock_run = _make_subprocess_mock(unstaged="a.py\n")
@@ -91,8 +92,6 @@ class TestGetContentHash:
         file would not trigger a deploy. The new _get_content_hash hashes
         file contents, so content changes are always detected.
         """
-        from cmk.dev_deploy.watcher import _get_content_hash  # ruff: ignore[import-outside-top-level]
-
         (tmp_path / "a.py").write_text("version 1")
 
         mock_run = _make_subprocess_mock(unstaged="a.py\n")
@@ -110,8 +109,6 @@ class TestGetContentHash:
 
     def test_deleted_file_uses_sentinel(self, tmp_path: Path) -> None:
         """A file in git diff that does not exist on disk does not crash."""
-        from cmk.dev_deploy.watcher import _get_content_hash  # ruff: ignore[import-outside-top-level]
-
         # "missing.py" does NOT exist on disk
         mock_run = _make_subprocess_mock(unstaged="missing.py\n")
         with (
@@ -125,8 +122,6 @@ class TestGetContentHash:
 
     def test_deleted_file_changes_hash(self, tmp_path: Path) -> None:
         """Deleting a dirty file changes the hash (deletion is detected)."""
-        from cmk.dev_deploy.watcher import _get_content_hash  # ruff: ignore[import-outside-top-level]
-
         (tmp_path / "a.py").write_text("content")
 
         mock_run = _make_subprocess_mock(unstaged="a.py\n")
@@ -144,8 +139,6 @@ class TestGetContentHash:
 
     def test_includes_untracked_files(self, tmp_path: Path) -> None:
         """Untracked file content changes are detected in the hash."""
-        from cmk.dev_deploy.watcher import _get_content_hash  # ruff: ignore[import-outside-top-level]
-
         (tmp_path / "new_file.py").write_text("initial")
 
         mock_run = _make_subprocess_mock(unstaged="")
@@ -165,8 +158,6 @@ class TestGetContentHash:
 
     def test_empty_diff_returns_stable_hash(self, tmp_path: Path) -> None:
         """When all git commands return empty stdout, hash is stable across calls."""
-        from cmk.dev_deploy.watcher import _get_content_hash  # ruff: ignore[import-outside-top-level]
-
         mock_run = _make_subprocess_mock(unstaged="", staged="", untracked="")
         with (
             patch("cmk.dev_deploy.watcher.subprocess.run", side_effect=mock_run),
@@ -180,8 +171,6 @@ class TestGetContentHash:
 
     def test_subprocess_timeout_returns_empty_string(self, tmp_path: Path) -> None:
         """TimeoutExpired from subprocess.run returns empty string."""
-        from cmk.dev_deploy.watcher import _get_content_hash  # ruff: ignore[import-outside-top-level]
-
         with patch(
             "cmk.dev_deploy.watcher.subprocess.run",
             side_effect=subprocess.TimeoutExpired(cmd=["git"], timeout=5),
@@ -192,8 +181,6 @@ class TestGetContentHash:
 
     def test_oserror_returns_empty_string(self, tmp_path: Path) -> None:
         """OSError from subprocess.run returns empty string."""
-        from cmk.dev_deploy.watcher import _get_content_hash  # ruff: ignore[import-outside-top-level]
-
         with patch(
             "cmk.dev_deploy.watcher.subprocess.run",
             side_effect=OSError("git not found"),
@@ -204,8 +191,6 @@ class TestGetContentHash:
 
     def test_sorted_deduplication(self, tmp_path: Path) -> None:
         """Same filename in both unstaged and staged is deduplicated; hash is deterministic."""
-        from cmk.dev_deploy.watcher import _get_content_hash  # ruff: ignore[import-outside-top-level]
-
         (tmp_path / "a.py").write_text("content")
 
         # "a.py" appears in both unstaged and staged
@@ -222,8 +207,6 @@ class TestGetContentHash:
 
     def test_file_read_oserror_uses_error_sentinel(self, tmp_path: Path) -> None:
         """OSError during file read uses ERROR sentinel instead of crashing."""
-        from cmk.dev_deploy.watcher import _get_content_hash  # ruff: ignore[import-outside-top-level]
-
         (tmp_path / "locked.py").write_text("content")
 
         mock_run = _make_subprocess_mock(unstaged="locked.py\n")
@@ -263,8 +246,6 @@ class TestWatchLoopHeartbeat:
 
     def test_heartbeat_emitted_after_60_idle_polls(self) -> None:
         """Heartbeat is emitted once after 60 consecutive idle polls."""
-        from cmk.dev_deploy.watcher import watch_loop  # ruff: ignore[import-outside-top-level]
-
         site = self._make_site()
         sleep_count = 0
 
@@ -300,8 +281,6 @@ class TestWatchLoopHeartbeat:
 
     def test_heartbeat_resets_on_change(self) -> None:
         """Heartbeat counter resets when a change is detected before reaching 60."""
-        from cmk.dev_deploy.watcher import watch_loop  # ruff: ignore[import-outside-top-level]
-
         site = self._make_site()
         call_count = 0
         sleep_count = 0
@@ -358,8 +337,6 @@ class TestWatchLoopHeartbeat:
 
     def test_no_heartbeat_before_60_polls(self) -> None:
         """No heartbeat is emitted if fewer than 60 idle polls occur."""
-        from cmk.dev_deploy.watcher import watch_loop  # ruff: ignore[import-outside-top-level]
-
         site = self._make_site()
         sleep_count = 0
 
@@ -398,8 +375,6 @@ class TestWatchLoopHeartbeat:
 
 
 def _cycle_result(exit_code: int = 0) -> object:
-    from cmk.dev_deploy.types import DeployCycleResult  # ruff: ignore[import-outside-top-level]
-
     return DeployCycleResult(
         exit_code=exit_code,
         deployed=("wheels",),
@@ -416,8 +391,6 @@ def _run_watch_loop(hash_sequence: list[str], deploy_fn: MagicMock) -> None:
     The loop is terminated by raising KeyboardInterrupt once the
     sequence is exhausted (clean shutdown path, exit code 0).
     """
-    from cmk.dev_deploy import watcher  # ruff: ignore[import-outside-top-level]
-
     hashes = iter(hash_sequence)
 
     def _scripted_hash(_base: object, _repo_root: object) -> str:
@@ -497,9 +470,6 @@ class TestGetStateDiffBase:
     """The watcher must poll against the same diff base the cycle maintains."""
 
     def test_prefers_global_diff_base(self) -> None:
-        from cmk.dev_deploy.state.deploy_state import DeployerState, DeployState  # ruff: ignore[import-outside-top-level]
-        from cmk.dev_deploy.watcher import _get_state_diff_base  # ruff: ignore[import-outside-top-level]
-
         state = DeployState(
             diff_base_commit="d" * 40,
             deployers={
@@ -515,9 +485,6 @@ class TestGetStateDiffBase:
             assert _get_state_diff_base(MagicMock()) == "d" * 40
 
     def test_falls_back_to_deployer_commit(self) -> None:
-        from cmk.dev_deploy.state.deploy_state import DeployerState, DeployState  # ruff: ignore[import-outside-top-level]
-        from cmk.dev_deploy.watcher import _get_state_diff_base  # ruff: ignore[import-outside-top-level]
-
         state = DeployState(
             deployers={
                 "config_spec": DeployerState(
@@ -532,8 +499,6 @@ class TestGetStateDiffBase:
             assert _get_state_diff_base(MagicMock()) == "0" * 40
 
     def test_falls_back_to_site_build_commit(self) -> None:
-        from cmk.dev_deploy.watcher import _get_state_diff_base  # ruff: ignore[import-outside-top-level]
-
         site = MagicMock()
         site.build_commit = "b" * 40
         with patch("cmk.dev_deploy.watcher.load_state", return_value=None):

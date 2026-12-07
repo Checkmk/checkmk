@@ -34,7 +34,10 @@ pkg_files(
             ":mk-oracle.solaris": "lib/python3.15/site-packages/cmk/plugins/oracle/agents/mk-oracle-v2.solaris",
         },
     }),
-    tags = ["manual"],
+    tags = [
+        "manual",
+        "no-python-extension-checker",
+    ],
 )
 
 # Built hermetically against the glibc of the gcc_toolchain sysroot, so
@@ -55,6 +58,9 @@ pkg_tar(
         ":mk-oracle_pkg",
     ],
     stamp = 1,
-    tags = ["manual"],
+    tags = [
+        "manual",
+        "no-python-extension-checker",
+    ],
     visibility = ["//omd:__subpackages__"],
 )

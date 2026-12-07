@@ -57,6 +57,7 @@ alias(
         ":remote_vms": ":worker-cpu",
         "//conditions:default": "@qemu_host_cpu//:fingerprint",
     }),
+    tags = ["manual"],
     visibility = ["//visibility:public"],
 )
 

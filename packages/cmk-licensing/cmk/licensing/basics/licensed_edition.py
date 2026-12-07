@@ -8,12 +8,15 @@ The full verification response needs pydantic and cryptography to parse.
 ``sitecustomize.py`` decides on the license options at the start of every
 site Python process, so it reads this summary instead. Keep this module
 free of anything beyond the standard library and :mod:`cmk.ccc.fileio`.
+The latter is imported lazily, so that it is only loaded once a file is read
+or written.
 """
 
 from enum import auto, Enum
 from pathlib import Path
 
-from cmk.ccc.fileio import ObjectStore, TextSerializer
+# important: keeps sitecustomize fast.
+lazy from cmk.ccc.fileio import ObjectStore, TextSerializer
 
 __all__ = ["CheckmkEdition", "read_licensed_edition", "write_licensed_edition"]
 

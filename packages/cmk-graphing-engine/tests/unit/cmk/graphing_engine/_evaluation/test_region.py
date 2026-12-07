@@ -16,7 +16,7 @@ from cmk.graphing_engine import (
     Unit,
 )
 
-from .._fixtures import _FakeRRDFetchData, _metric, _time_series, _TR
+from .._fixtures import _FakeRRDFetchData, _time_series, _TR, make_metric
 
 _UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 _ATTRIBUTES = CurveAttributes(title="confidence interval", unit=_UNIT, color="#F4E750")
@@ -41,7 +41,7 @@ def _fetched(metric: RRDMetric, *values: float | None) -> _FakeRRDFetchData:
 
 
 def test_a_region_carries_the_series_of_both_bounds_it_declares() -> None:
-    lower, upper = _metric("low"), _metric("high")
+    lower, upper = make_metric("low"), make_metric("high")
     fetched = _FakeRRDFetchData(
         {
             lower: [FetchedData(performance_data=None, time_series=_time_series(1.0, 2.0, 3.0))],
@@ -58,7 +58,7 @@ def test_a_region_carries_the_series_of_both_bounds_it_declares() -> None:
 
 
 def test_a_region_open_at_the_top_carries_no_upper_bound() -> None:
-    lower = _metric("low")
+    lower = make_metric("low")
 
     evaluated = _evaluate(
         Region(lower=lower, upper=None, attributes=_ATTRIBUTES),
@@ -69,7 +69,7 @@ def test_a_region_open_at_the_top_carries_no_upper_bound() -> None:
 
 
 def test_a_region_open_at_the_bottom_carries_no_lower_bound() -> None:
-    upper = _metric("high")
+    upper = make_metric("high")
 
     evaluated = _evaluate(
         Region(lower=None, upper=upper, attributes=_ATTRIBUTES),
@@ -81,7 +81,7 @@ def test_a_region_open_at_the_bottom_carries_no_lower_bound() -> None:
 
 def test_a_region_is_absent_when_a_bound_it_declares_is() -> None:
     evaluated = _evaluate(
-        Region(lower=_metric("low"), upper=_metric("high"), attributes=_ATTRIBUTES),
+        Region(lower=make_metric("low"), upper=make_metric("high"), attributes=_ATTRIBUTES),
         _FakeRRDFetchData(),
     )
 
@@ -89,7 +89,7 @@ def test_a_region_is_absent_when_a_bound_it_declares_is() -> None:
 
 
 def test_a_regions_bounds_are_fetched_like_any_other_drawn_curve() -> None:
-    lower, upper = _metric("low"), _metric("high")
+    lower, upper = make_metric("low"), make_metric("high")
 
     metrics = _graph_of(Region(lower=lower, upper=upper, attributes=_ATTRIBUTES)).metrics()
 

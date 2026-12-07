@@ -25,13 +25,13 @@ from cmk.graphing_engine import (
 _TR = TimeRange(start=0, end=30, step=10)  # three data points
 
 
-def _metric(name: str) -> RRDMetric:  # astrein: disable=unused-private-name
+def make_metric(name: str) -> RRDMetric:
     return RRDMetric(
         host_name=HostName("h"), service_name=ServiceName("svc"), metric_name=MetricName(name)
     )
 
 
-def _data(  # astrein: disable=unused-private-name
+def make_data(
     *,
     value: float | None,
     warning: float | None = None,

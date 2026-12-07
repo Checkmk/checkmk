@@ -44,12 +44,12 @@ from cmk.graphing_engine import (
 from cmk.graphing_engine._evaluation._graph_evaluation import _evaluate_graph, _resolve_series_title
 
 from .._fixtures import (
-    _data,
     _FakeRRDFetchData,
     _fetched,
-    _metric,
     _time_series,
     _TR,
+    make_data,
+    make_metric,
 )
 
 _STACKED = AreaLayout(base="previous_area", inverse=False)
@@ -81,7 +81,7 @@ def _context(
 
 
 def test_evaluate_graph_keeps_stacks_and_lines_with_their_direction() -> None:
-    a, b = _metric("a"), _metric("b")
+    a, b = make_metric("a"), make_metric("b")
     graph = Graph(
         name="g",
         title="g",
@@ -89,7 +89,7 @@ def test_evaluate_graph_keeps_stacks_and_lines_with_their_direction() -> None:
         curves=[_curve(a, "a", layout=_STACKED_MIRRORED), _curve(b, "b", layout=_LINE)],
     )
     time_series = {a: _time_series(1.0, 2.0, 3.0), b: _time_series(4.0, 5.0, 6.0)}
-    metric_data = {a: _data(value=3.0), b: _data(value=6.0)}
+    metric_data = {a: make_data(value=3.0), b: make_data(value=6.0)}
 
     # Stacks (filled areas) and lines stay separate, each keeping its direction; curves carry
     # their definition title/unit/colour.
@@ -127,23 +127,23 @@ def test_evaluate_graph_keeps_stacks_and_lines_with_their_direction() -> None:
 
 
 def test_evaluate_graph_drops_curves_of_missing_metrics() -> None:
-    a = _metric("a")
+    a = make_metric("a")
     graph = Graph(
         name="g",
         title="g",
         kind="test",
-        curves=[_curve(_metric("gone"), "gone", layout=_STACKED), _curve(a, "a", layout=_LINE)],
+        curves=[_curve(make_metric("gone"), "gone", layout=_STACKED), _curve(a, "a", layout=_LINE)],
     )
     # "gone" has no metric data, so its stack is dropped; only the line for "a" remains.
     result = _evaluate_graph(
-        graph, _context({a: _data(value=3.0)}, {a: _time_series(1.0, 2.0, 3.0)})
+        graph, _context({a: make_data(value=3.0)}, {a: _time_series(1.0, 2.0, 3.0)})
     )
     assert result.stacks == []
     assert [line.curve.attributes.title for line in result.lines] == ["a"]
 
 
 def test_evaluate_graph_builds_rules_from_thresholds_and_constants() -> None:
-    a = _metric("a")
+    a = make_metric("a")
     graph = Graph(
         name="g",
         title="g",
@@ -163,7 +163,7 @@ def test_evaluate_graph_builds_rules_from_thresholds_and_constants() -> None:
             ),
         ],
     )
-    result = _evaluate_graph(graph, _context({a: _data(value=3.0, warning=80.0)}, {}))
+    result = _evaluate_graph(graph, _context({a: make_data(value=3.0, warning=80.0)}, {}))
     assert result.rules == [
         EvaluatedRule(
             id="scalar_of(warning,rrd_metric(h/svc/a))",
@@ -181,7 +181,7 @@ def test_evaluate_graph_builds_rules_from_thresholds_and_constants() -> None:
 
 
 def test_evaluate_graph_drops_rules_without_a_value() -> None:
-    a = _metric("a")
+    a = make_metric("a")
     graph = Graph(
         name="g",
         title="g",
@@ -195,13 +195,13 @@ def test_evaluate_graph_drops_rules_without_a_value() -> None:
             ),
             # ... and "gone" has no data at all (not present).
             Rule(
-                quantity=ScalarOf(metric=_metric("gone"), scalar_kind=ScalarKind.WARNING),
+                quantity=ScalarOf(metric=make_metric("gone"), scalar_kind=ScalarKind.WARNING),
                 attributes=CurveAttributes(title="w", unit=_UNIT, color="#ff0000"),
                 inverse=False,
             ),
         ],
     )
-    result = _evaluate_graph(graph, _context({a: _data(value=3.0)}, {}))
+    result = _evaluate_graph(graph, _context({a: make_data(value=3.0)}, {}))
     assert result.rules == []
 
 
@@ -226,10 +226,10 @@ def test_evaluate_graph_evaluates_a_fixed_range_with_an_open_upper_bound() -> No
 
 
 def test_evaluate_graph_resolves_a_minimal_range_bound_expression() -> None:
-    a = _metric("a")
+    a = make_metric("a")
     # The upper bound is a metric reference, resolved against the metric data; the lower is a number.
     graph = Graph(name="g", title="g", kind="test", vertical_range=MinimalRange(lower=0, upper=a))
-    result = _evaluate_graph(graph, _context({a: _data(value=42.0)}, {}))
+    result = _evaluate_graph(graph, _context({a: make_data(value=42.0)}, {}))
     assert result.vertical_range == EvaluatedVerticalRange(
         range_kind=VerticalRangeKind.MINIMAL, lower=0.0, upper=42.0
     )
@@ -240,7 +240,7 @@ def test_evaluate_graph_range_bound_of_a_missing_metric_is_none() -> None:
         name="g",
         title="g",
         kind="test",
-        vertical_range=MinimalRange(lower=0, upper=_metric("gone")),
+        vertical_range=MinimalRange(lower=0, upper=make_metric("gone")),
     )
     result = _evaluate_graph(graph, _context({}, {}))
     assert result.vertical_range == EvaluatedVerticalRange(
@@ -252,7 +252,7 @@ def test_evaluate_graph_range_bound_of_a_missing_metric_is_none() -> None:
 
 
 def test_evaluate_graph_disambiguates_repeated_curves() -> None:
-    a = _metric("a")
+    a = make_metric("a")
     graph = Graph(
         name="g",
         title="g",
@@ -260,7 +260,7 @@ def test_evaluate_graph_disambiguates_repeated_curves() -> None:
         curves=[_curve(a, "a", layout=_LINE), _curve(a, "a", layout=_LINE)],
     )
     result = _evaluate_graph(
-        graph, _context({a: _data(value=1.0)}, {a: _time_series(1.0, 2.0, 3.0)})
+        graph, _context({a: make_data(value=1.0)}, {a: _time_series(1.0, 2.0, 3.0)})
     )
     # The same metric drawn twice gets distinct ids: the base, then the base with a "#n" suffix.
     assert [line.curve.id for line in result.lines] == [
@@ -270,7 +270,7 @@ def test_evaluate_graph_disambiguates_repeated_curves() -> None:
 
 
 def test_evaluate_graph_folds_direction_into_the_id() -> None:
-    a = _metric("a")
+    a = make_metric("a")
     graph = Graph(
         name="g",
         title="g",
@@ -278,7 +278,7 @@ def test_evaluate_graph_folds_direction_into_the_id() -> None:
         curves=[_curve(a, "a", layout=_STACKED_MIRRORED), _curve(a, "a", layout=_LINE)],
     )
     result = _evaluate_graph(
-        graph, _context({a: _data(value=1.0)}, {a: _time_series(1.0, 2.0, 3.0)})
+        graph, _context({a: make_data(value=1.0)}, {a: _time_series(1.0, 2.0, 3.0)})
     )
     # The inverted (lower) half of a bidirectional graph and the upright half share a metric but not
     # an id: direction is folded into the base, so no "#n" disambiguation is needed.
@@ -287,7 +287,7 @@ def test_evaluate_graph_folds_direction_into_the_id() -> None:
 
 
 def test_evaluate_graph_rule_id_reflects_the_scalar_and_metric() -> None:
-    a = _metric("a")
+    a = make_metric("a")
     graph = Graph(
         name="g",
         title="g",
@@ -300,12 +300,12 @@ def test_evaluate_graph_rule_id_reflects_the_scalar_and_metric() -> None:
             )
         ],
     )
-    result = _evaluate_graph(graph, _context({a: _data(value=1.0, warning=80.0)}, {}))
+    result = _evaluate_graph(graph, _context({a: make_data(value=1.0, warning=80.0)}, {}))
     assert result.rules[0].id == "scalar_of(warning,rrd_metric(h/svc/a))"
 
 
 def test_evaluate_graph_preserves_ids_across_recalculation() -> None:
-    a, b = _metric("a"), _metric("b")
+    a, b = make_metric("a"), make_metric("b")
     graph = Graph(
         name="g",
         title="g",
@@ -315,7 +315,7 @@ def test_evaluate_graph_preserves_ids_across_recalculation() -> None:
     first = _evaluate_graph(
         graph,
         _context(
-            {a: _data(value=1.0), b: _data(value=2.0)},
+            {a: make_data(value=1.0), b: make_data(value=2.0)},
             {a: _time_series(1.0, 2.0, 3.0), b: _time_series(4.0, 5.0, 6.0)},
         ),
     )
@@ -325,7 +325,7 @@ def test_evaluate_graph_preserves_ids_across_recalculation() -> None:
     second = _evaluate_graph(
         graph,
         _context(
-            {b: _data(value=9.0)},
+            {b: make_data(value=9.0)},
             {b: TimeSeries(time_range=other_tr, values=[9.0] * 6)},
             other_tr,
         ),
@@ -367,7 +367,7 @@ class _FannedQuantity:
 
 
 def test_evaluate_graph_carries_the_curve_source_id() -> None:
-    a, b = _metric("a"), _metric("b")
+    a, b = make_metric("a"), make_metric("b")
     graph = Graph(
         name="g",
         title="g",
@@ -380,7 +380,7 @@ def test_evaluate_graph_carries_the_curve_source_id() -> None:
     result = _evaluate_graph(
         graph,
         _context(
-            {a: _data(value=1.0), b: _data(value=2.0)},
+            {a: make_data(value=1.0), b: make_data(value=2.0)},
             {a: _time_series(1.0), b: _time_series(2.0)},
         ),
     )
@@ -390,7 +390,7 @@ def test_evaluate_graph_carries_the_curve_source_id() -> None:
 
 
 def test_evaluate_graph_ids_a_curve_by_its_source_id() -> None:
-    metric = _metric("a")
+    metric = make_metric("a")
     graph = Graph(
         name="g",
         title="g",
@@ -399,7 +399,7 @@ def test_evaluate_graph_ids_a_curve_by_its_source_id() -> None:
     )
 
     result = _evaluate_graph(
-        graph, _context({metric: _data(value=1.0)}, {metric: _time_series(1.0)})
+        graph, _context({metric: make_data(value=1.0)}, {metric: _time_series(1.0)})
     )
 
     assert [line.curve.id for line in result.lines] == ["A"]
@@ -435,10 +435,10 @@ def test_evaluate_graph_colours_a_fan_out_apart_even_at_a_single_series() -> Non
 
 
 def test_evaluate_graph_keeps_the_curve_colour_of_a_quantity_that_never_fans_out() -> None:
-    plain = _metric("a")
+    plain = make_metric("a")
     [line] = _evaluate_graph(
         Graph(name="g", title="g", kind="test", curves=[_curve(plain, "a", layout=_LINE)]),
-        _context({plain: _data(value=1.0)}, {plain: _time_series(1.0)}),
+        _context({plain: make_data(value=1.0)}, {plain: _time_series(1.0)}),
     ).lines
     assert line.curve.attributes.color == "#28a2f3"
 
@@ -519,16 +519,16 @@ def test_each_graph_starts_again_at_the_first_palette_colour() -> None:
 
 
 def test_evaluate_graph_keeps_zero_curves_by_default() -> None:
-    flat = _metric("flat")
+    flat = make_metric("flat")
     graph = Graph(name="g", title="g", kind="test", curves=[_curve(flat, "flat", layout=_LINE)])
     result = _evaluate_graph(
-        graph, _context({flat: _data(value=0.0)}, {flat: _time_series(0.0, 0.0, 0.0)})
+        graph, _context({flat: make_data(value=0.0)}, {flat: _time_series(0.0, 0.0, 0.0)})
     )
     assert [line.curve.attributes.title for line in result.lines] == ["flat"]
 
 
 def test_evaluate_graph_omits_zero_and_dataless_curves() -> None:
-    flat, dataless, live = _metric("flat"), _metric("dataless"), _metric("live")
+    flat, dataless, live = make_metric("flat"), make_metric("dataless"), make_metric("live")
     graph = Graph(
         name="g",
         title="g",
@@ -543,7 +543,7 @@ def test_evaluate_graph_omits_zero_and_dataless_curves() -> None:
     result = _evaluate_graph(
         graph,
         _context(
-            {flat: _data(value=0.0), live: _data(value=4.0)},
+            {flat: make_data(value=0.0), live: make_data(value=4.0)},
             {
                 flat: _time_series(0.0, 0.0, 0.0),
                 dataless: _time_series(None, None, None),
@@ -627,7 +627,7 @@ def test_evaluate_graph_carries_the_macros_of_an_operation_over_one_series() -> 
 def test_evaluate_graph_pads_an_operation_over_operands_of_different_lengths() -> None:
     # A fetch that snapped one series differently leaves the operands on grids of different lengths.
     # The short one's missing points are gaps, not a reason to cut the whole curve short.
-    long_metric, short_metric = _metric("long"), _metric("short")
+    long_metric, short_metric = make_metric("long"), make_metric("short")
     graph = Graph(
         name="g",
         title="g",
@@ -638,7 +638,7 @@ def test_evaluate_graph_pads_an_operation_over_operands_of_different_lengths() -
     result = _evaluate_graph(
         graph,
         _context(
-            {long_metric: _data(value=1.0), short_metric: _data(value=2.0)},
+            {long_metric: make_data(value=1.0), short_metric: make_data(value=2.0)},
             {long_metric: _time_series(1.0, 1.0, 1.0), short_metric: _time_series(2.0)},
         ),
     )
@@ -685,11 +685,11 @@ def test_evaluate_graph_carries_the_attributes_of_an_operation_over_one_series()
 
 
 def test_evaluate_graph_leaves_an_rrd_curve_without_attributes() -> None:
-    metric = _metric("a")
+    metric = make_metric("a")
     graph = Graph(name="g", title="g", kind="test", curves=[_curve(metric, "a", layout=_LINE)])
 
     result = _evaluate_graph(
-        graph, _context({metric: _data(value=1.0)}, {metric: _time_series(1.0)})
+        graph, _context({metric: make_data(value=1.0)}, {metric: _time_series(1.0)})
     )
 
     assert [line.curve.series_attributes for line in result.lines] == [{}]

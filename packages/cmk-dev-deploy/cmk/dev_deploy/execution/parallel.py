@@ -10,6 +10,14 @@ from concurrent.futures import as_completed, Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from graphlib import TopologicalSorter
 
+from cmk.dev_deploy.core.output import (
+    clear_active_spinner,
+    flush_buffer,
+    set_active_spinner,
+    Spinner,
+    start_buffering,
+    write_buffered_output,
+)
 from cmk.dev_deploy.types import StepResult
 
 
@@ -45,12 +53,8 @@ def execute_parallel(
     cycle_start = time.monotonic()
 
     # Spinner for visual progress on TTY
-    from cmk.dev_deploy.core.output import Spinner  # ruff: ignore[import-outside-top-level]
-
     spinner = Spinner()
     spinner.start()
-    from cmk.dev_deploy.core.output import clear_active_spinner, set_active_spinner  # ruff: ignore[import-outside-top-level]
-
     set_active_spinner(spinner)
 
     try:
@@ -91,8 +95,6 @@ def execute_parallel(
                     ts.done(name)
 
                 # Flush captured output per-wave in deterministic (alphabetical) order
-                from cmk.dev_deploy.core.output import write_buffered_output  # ruff: ignore[import-outside-top-level]
-
                 spinner.pause()
                 for wr in sorted(wave_results, key=lambda r: r.name):
                     if wr.captured_output:
@@ -109,8 +111,6 @@ def execute_parallel(
 
 def _run_step(name: str, action: Callable[[], str | None], cycle_start: float) -> StepResult:
     """Execute a single step action, capturing timing, output, and exceptions."""
-    from cmk.dev_deploy.core.output import flush_buffer, start_buffering  # ruff: ignore[import-outside-top-level]
-
     start_buffering()
     t0 = time.monotonic()
     start_offset = t0 - cycle_start

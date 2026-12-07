@@ -16,3 +16,6 @@ per-file open_ldap.py=file:/component_owners/user_management_and_authentication/
 per-file open_ldap.py=set noparent
 per-file user_sync_migration.py=file:/component_owners/user_management_and_authentication/OWNERS_DEFINITION
 per-file user_sync_migration.py=set noparent
+per-file graphing.py=file:/component_owners/graphing_and_metrics/OWNERS_DEFINITION
+per-file graphing.py=set noparent
+

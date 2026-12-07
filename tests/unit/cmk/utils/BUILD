@@ -19,7 +19,6 @@ py_cmk_test(
     use_project_pytest_config = True,
     visibility = ["//visibility:private"],
     deps = [
-        "//cmk/gui:request_globals",
         "//cmk/utils",
         "//cmk/utils:man_pages",
         "//cmk/utils:msi_patch",
@@ -31,7 +30,6 @@ py_cmk_test(
         "//packages/cmk-crypto",
         "//packages/cmk-relay-protocols",
         "//packages/cmk-ruleset-matcher",
-        "//packages/cmk-wsgi",
         "//tests/testlib/unit",
         "//tests/unit:conftest",
         requirement("time-machine"),
@@ -41,8 +39,6 @@ py_cmk_test(
         requirement("redis"),
         requirement("requests"),
         requirement("pytest-asyncio"),
-        requirement("werkzeug"),
-        requirement("flask"),
         requirement("pytest-random-order"),
     ],
 )

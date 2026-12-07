@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from cmk.dev_deploy.manifest.deps import expand_dependencies
 
-_GET_DEPLOY_DEPS = "cmk.dev_deploy.manifest.reader.get_deploy_deps"
+_GET_DEPLOY_DEPS = "cmk.dev_deploy.manifest.deps.get_deploy_deps"
 
 
 # ---------------------------------------------------------------------------

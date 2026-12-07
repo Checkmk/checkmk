@@ -667,6 +667,46 @@ def test_custom_host_attribute_has_form_spec() -> None:
     assert fs.help_text == Help("Custom attribute for testing")
 
 
+@pytest.mark.usefixtures("load_config")
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        pytest.param("customer", True, id="macro set in ultimatemt"),
+        pytest.param("Customer", True, id="macros are case insensitive"),
+        pytest.param("tags", True, id="macro"),
+        pytest.param("address_family", True, id="macro"),
+        pytest.param("addresses_4_1", True, id="numbered macro"),
+        pytest.param("_TAG_foo", True, id="tag macro prefix"),
+        pytest.param("_label_foo", True, id="label macro prefix"),
+        pytest.param("nodeips", True, id="cluster macro"),
+        pytest.param("alias", True, id="registered built-in attribute"),
+        pytest.param("meta_data", True, id="unregistered built-in attribute"),
+        pytest.param("tag_agent", True, id="built-in tag group"),
+        pytest.param("tag_criticality", True, id="configured tag group"),
+        pytest.param("my_customer", False, id="not reserved"),
+        pytest.param("serial", False, id="not reserved"),
+        pytest.param("ALIAS", False, id="attribute names are case sensitive"),
+    ],
+)
+def test_is_reserved_custom_host_attribute_name(name: str, expected: bool) -> None:
+    assert (
+        attrs.is_reserved_custom_host_attribute_name(
+            name, active_config.tags.get_tag_groups_by_topic()
+        )
+        is expected
+    )
+
+
+def test_registered_host_attributes_are_reserved_in_all_editions() -> None:
+    """Custom host attribute names must be reserved independent of the edition
+
+    Attributes that are only registered in some editions have to be part of BuiltInHostAttributes.
+    Otherwise a custom host attribute could be created in one edition that clashes with a built-in
+    attribute of another edition.
+    """
+    assert set(attrs.host_attribute_registry) <= set(attrs.BuiltInHostAttributes.__annotations__)
+
+
 @pytest.mark.parametrize(
     "crit, value, expected",
     [

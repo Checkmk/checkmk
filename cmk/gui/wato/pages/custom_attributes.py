@@ -49,7 +49,10 @@ from cmk.gui.watolib.custom_attributes import (
     update_host_custom_attrs,
     update_user_custom_attrs,
 )
-from cmk.gui.watolib.host_attributes import host_attribute_topic_registry
+from cmk.gui.watolib.host_attributes import (
+    host_attribute_topic_registry,
+    is_reserved_custom_host_attribute_name,
+)
 from cmk.gui.watolib.hosts_and_folders import folder_preserving_link
 from cmk.gui.watolib.mode import mode_url, ModeRegistry, redirect, WatoMode
 from cmk.gui.watolib.users import remove_custom_attribute_from_all_users, user_features_registry
@@ -145,6 +148,9 @@ class ModeEditCustomAttr[T: CustomAttrSpec](WatoMode):
     def _add_extra_form_sections(self) -> None:
         pass
 
+    def _validate_new_name(self, name: str, config: Config) -> None:
+        pass
+
     def action(self, config: Config) -> ActionResult:
         if not transactions.check_transaction():
             return None
@@ -180,6 +186,7 @@ class ModeEditCustomAttr[T: CustomAttrSpec](WatoMode):
                 )
             if [a for a in self._attrs if a["name"] == self._name]:
                 raise MKUserError("name", _("Sorry, there is already an attribute with that name."))
+            self._validate_new_name(self._name, config)
 
             ty = request.get_ascii_input_mandatory("type", "").strip()
             if ty not in [t[0] for t in custom_attr_types()]:
@@ -421,6 +428,17 @@ class ModeEditCustomHostAttr(ModeEditCustomAttr[CustomHostAttrSpec]):
         self, custom_attributes: Sequence[CustomHostAttrSpec], *, pprint_value: bool
     ) -> None:
         update_host_custom_attrs(custom_attributes, pprint_value=pprint_value)
+
+    def _validate_new_name(self, name: str, config: Config) -> None:
+        if is_reserved_custom_host_attribute_name(name, config.tags.get_tag_groups_by_topic()):
+            raise MKUserError(
+                "name",
+                _(
+                    "The name <tt>%s</tt> is reserved for internal use. "
+                    "Please choose a different name."
+                )
+                % name,
+            )
 
     def _show_in_table_option(self) -> None:
         self._render_table_option(

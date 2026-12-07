@@ -1,0 +1,12 @@
+per-file setup_postfix.sh=file:/component_owners/system_testing/OWNERS_DEFINITION
+per-file setup_postfix.sh=set noparent
+per-file teardown_postfix.sh=file:/component_owners/system_testing/OWNERS_DEFINITION
+per-file teardown_postfix.sh=set noparent
+
+# Please
+#  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead
+#  - consider a `per-file <PATH>=set noparent` line for each `per-file` rule
+#
+# Find information about code-owners (+ find-owners syntax) here:
+#  - https://android-review.googlesource.com/plugins/code-owners/Documentation/backend-find-owners-cookbook.html
+#  - https://android-review.googlesource.com/plugins/code-owners/Documentation/backend-find-owners.html#syntax

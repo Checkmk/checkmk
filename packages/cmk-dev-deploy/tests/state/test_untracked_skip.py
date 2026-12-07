@@ -56,7 +56,7 @@ def _git(*, untracked: list[str], tracked_diff: str = "") -> Iterator[None]:
 
     with (
         patch(
-            "cmk.dev_deploy.execution.source_paths.resolve_source_paths",
+            "cmk.dev_deploy.state.path_skip.resolve_source_paths",
             return_value=(PREFIX,),
         ),
         patch("cmk.dev_deploy.state.path_skip.run_checked", _run_checked),

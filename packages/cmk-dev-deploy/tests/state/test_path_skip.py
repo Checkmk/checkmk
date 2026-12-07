@@ -22,7 +22,7 @@ from cmk.dev_deploy.types import SkipResult
 # Module-level mock target constants
 # ---------------------------------------------------------------------------
 
-_RESOLVE = "cmk.dev_deploy.execution.source_paths.resolve_source_paths"
+_RESOLVE = "cmk.dev_deploy.state.path_skip.resolve_source_paths"
 _DIRTY = "cmk.dev_deploy.state.path_skip.compute_dirty_hashes"
 _SUBPROCESS = "cmk.dev_deploy.state.path_skip.run_checked"
 _BUILD_COMMIT = "cmk.dev_deploy.state.path_skip.read_build_commit"

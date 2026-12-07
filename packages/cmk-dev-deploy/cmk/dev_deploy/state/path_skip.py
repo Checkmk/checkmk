@@ -11,6 +11,7 @@ from pathlib import Path
 
 from cmk.dev_deploy.core.subprocess_utils import run_checked
 from cmk.dev_deploy.core.timeouts import GIT_DIFF_PATHS, GIT_QUICK
+from cmk.dev_deploy.execution.source_paths import resolve_source_paths
 from cmk.dev_deploy.site.site_resolver import read_build_commit
 from cmk.dev_deploy.state.deploy_state import compute_dirty_hashes, DeployState
 from cmk.dev_deploy.types import SkipResult
@@ -61,9 +62,6 @@ def check_skip(
     head_commit: str,
 ) -> SkipResult:
     """Decide whether a deployer can be skipped based on path-filtered git diff."""
-    # Lazy import to avoid circular imports (consistent with source_paths.py pattern)
-    from cmk.dev_deploy.execution.source_paths import resolve_source_paths  # ruff: ignore[import-outside-top-level]
-
     # Step 1: Resolve source paths
     paths = resolve_source_paths(deployer_name)
 

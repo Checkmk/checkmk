@@ -27,6 +27,8 @@ from cmk.dev_deploy.core.timeouts import (
     VERSION_CMD,
 )
 from cmk.dev_deploy.errors import BazelBuildError
+from cmk.dev_deploy.manifest.reader import get_install_specs
+from cmk.dev_deploy.site.privilege import try_setcap
 from cmk.dev_deploy.types import (
     BazelTargetSet,
     BuildResult,
@@ -54,8 +56,6 @@ def specs_for_packages(
 ) -> tuple[InstallSpec, ...]:
     """Return InstallSpecs matching any of the given Bazel package paths."""
     if all_specs is None:
-        from cmk.dev_deploy.manifest.reader import get_install_specs  # ruff: ignore[import-outside-top-level]
-
         all_specs = get_install_specs()
     return tuple(s for s in all_specs if s.package in packages)
 
@@ -255,8 +255,6 @@ def _run_setcap(installed: Path, cap: str) -> bool:
     Must run after every fresh install since ``shutil.copy2`` does not
     preserve extended attributes.
     """
-    from cmk.dev_deploy.site.privilege import try_setcap  # ruff: ignore[import-outside-top-level]
-
     if _has_capability(installed, cap):
         output.verbose(f"  {installed.name}: {cap} already set, skipping")
         return False
@@ -333,9 +331,7 @@ def build_and_install(
     if frontend_supervised:
         filtered = filter_frontend_supervised(all_specs, True)
         if len(filtered) < len(all_specs):
-            from cmk.dev_deploy.core import output as _output  # ruff: ignore[import-outside-top-level]
-
-            _output.print_frontend_skip("cmk-frontend-vue")
+            output.print_frontend_skip("cmk-frontend-vue")
         all_specs = filtered
 
     # 2-3. Filter by edition, source directory existence, and faked artifacts

@@ -4,6 +4,10 @@ per-file notification_configuration.py=file:/component_owners/notifications/OWNE
 per-file notification_configuration.py=set noparent
 per-file notification_rules.py=file:/component_owners/notifications/OWNERS_DEFINITION
 per-file notification_rules.py=set noparent
+per-file agent_bakery.py=file:/component_owners/agent_bakery_updater/OWNERS_DEFINITION
+per-file agent_bakery.py=set noparent
+per-file signature_keys.py=file:/component_owners/agent_bakery_updater/OWNERS_DEFINITION
+per-file signature_keys.py=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

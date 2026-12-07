@@ -277,6 +277,7 @@ py_library(
         ":lib",
         ":section-parser",
         ":specs",
+        "//packages/cmk-ccc:exceptions",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-check-engine/cmk/checkengine/parser",
         "//packages/cmk-check-engine/cmk/checkengine/plugins",

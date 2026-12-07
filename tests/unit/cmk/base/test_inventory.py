@@ -7,7 +7,7 @@
 
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Protocol
 
 import pytest
 
@@ -18,6 +18,7 @@ from cmk.base.inventory import (
     execute_active_check_inventory_of_cluster,
 )
 from cmk.ccc.cpu_tracking import Snapshot
+from cmk.ccc.exceptions import MKTimeout
 from cmk.ccc.hostaddress import HostName
 from cmk.checkengine.auto_queue import AutoQueue
 from cmk.checkengine.discovery import DiscoverySettings
@@ -51,6 +52,7 @@ from cmk.inventory.config import (
     LabelPickerSource,
 )
 from cmk.inventory.host_labels import InventorizedHostLabelsStore
+from cmk.inventory.paths import InventoryPaths
 from cmk.inventory.serialization import (
     deserialize_tree,
     serialize_tree,
@@ -1536,6 +1538,10 @@ def _rediscovery(*, update_host_labels: bool) -> DiscoverySettings:
     )
 
 
+class _InventoryFunction(Protocol):
+    def __call__(self, **kwargs: object) -> Iterable[Attributes | TableRow]: ...
+
+
 def _execute_active_check_inventory(
     host_name: HostName,
     tmp_path: Path,
@@ -1543,6 +1549,10 @@ def _execute_active_check_inventory(
     raw_data: result.Result[AgentRawData, Exception] = result.OK(AgentRawData(b"<<<data>>>")),
     label_picker_configs: Sequence[LabelPickerConfig] = (_PRODUCT_LABEL_PICKER_CONFIG,),
     rediscovery: DiscoverySettings = _rediscovery(update_host_labels=False),
+    inventorize: _InventoryFunction = lambda **_kw: [
+        Attributes(path=["hardware", "system"], inventory_attributes={"product": "foo"})
+    ],
+    debug: bool = True,
 ) -> Sequence[ActiveCheckResult]:
     return execute_active_check_inventory(
         host_name,
@@ -1568,9 +1578,7 @@ def _execute_active_check_inventory(
             InventoryPluginName("test_inv"): InventoryPlugin(
                 name=InventoryPluginName("test_inv"),
                 sections=[ParsedSectionName("data")],
-                function=lambda **_kw: [
-                    Attributes(path=["hardware", "system"], inventory_attributes={"product": "foo"})
-                ],
+                function=inventorize,
                 ruleset_name=None,
                 defaults={},
                 location=PluginLocation("test", "test_inv"),
@@ -1584,7 +1592,7 @@ def _execute_active_check_inventory(
         inventorized_host_labels_dir=tmp_path / "inventorized_host_labels",
         discovered_host_labels_dir=tmp_path / "discovered_host_labels",
         autodiscovery_dir=tmp_path / "autodiscovery",
-        debug=True,
+        debug=debug,
     )
 
 
@@ -1610,6 +1618,25 @@ def test_execute_active_check_inventory_keeps_labels_when_processing_fails(tmp_p
     _execute_active_check_inventory(host_name, tmp_path, raw_data=result.Error(Exception()))
 
     assert store.load() == {"cmk/inventory/product": "bar"}
+
+
+def test_execute_active_check_inventory_keeps_the_mark_when_its_time_is_up(
+    tmp_path: Path,
+) -> None:
+    """The host stays marked for the next run of cmk --inventorize-marked-hosts"""
+    host_name = HostName("my-host")
+    marked_hosts = AutoQueue(InventoryPaths(tmp_path).auto_dir)
+    marked_hosts.add(host_name)
+
+    def run_out_of_time(**_kw: object) -> Iterable[Attributes]:
+        raise MKTimeout("the time of the job is up")
+
+    with pytest.raises(MKTimeout):
+        _execute_active_check_inventory(
+            host_name, tmp_path, inventorize=run_out_of_time, debug=False
+        )
+
+    assert list(marked_hosts) == [host_name]
 
 
 def test_execute_active_check_inventory_reports_labels_not_accepted_yet(tmp_path: Path) -> None:

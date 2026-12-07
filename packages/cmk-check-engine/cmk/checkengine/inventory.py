@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import assert_never
 
 from cmk.agent_based.v1 import Attributes, TableRow
+from cmk.ccc.exceptions import MKTimeout
 from cmk.ccc.hostaddress import HostName
 from cmk.checkengine.fetcher_abc import FetchResult
 from cmk.checkengine.helper_interface import HostKey, SourceType
@@ -350,6 +351,8 @@ def _collect_inventory_plugin_items(
                     )
                     for item in inventory_plugin.function(**kwargs)
                 ]
+            except MKTimeout:
+                raise  # The job ran out of time, the plug-in did not fail.
             except Exception:
                 if debug:
                     raise

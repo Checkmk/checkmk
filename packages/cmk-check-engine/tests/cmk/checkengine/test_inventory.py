@@ -3,18 +3,31 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 import pytest
 
-from cmk.agent_based.v1 import TableRow
+from cmk.agent_based.v1 import Attributes, TableRow
+from cmk.ccc.exceptions import MKTimeout
+from cmk.ccc.hostaddress import HostName
+from cmk.checkengine.helper_interface import HostKey, SourceType
 from cmk.checkengine.inventory import (
     _check_trees,
     _create_trees_from_inventory_plugin_items,
     HWSWInventoryParameters,
+    inventorize_status_data_of_real_host,
     ItemsOfInventoryPlugin,
 )
+from cmk.checkengine.parser import AgentRawDataSection, HostSections
+from cmk.checkengine.plugins import (
+    InventoryPlugin,
+    InventoryPluginName,
+    ParsedSectionName,
+    SectionName,
+)
+from cmk.checkengine.sectionparser import make_providers, SectionPlugin
 from cmk.checkengine.specs.checkresults import ActiveCheckResult
+from cmk.discover_plugins import PluginLocation
 from cmk.inventory.trees import ImmutableTree, MutableTree, SDKey, SDNodeName
 
 
@@ -219,3 +232,39 @@ def test_hwsw_inventory_parameters_from_raw_defaults_an_unusable_entry() -> None
     assert HWSWInventoryParameters.from_raw({"hw_changes": ["not a state"]}) == (
         HWSWInventoryParameters(0, 0, 0, 0, 1, 1, 0, 1)
     )
+
+
+def test_status_data_inventory_ends_when_its_time_is_up() -> None:
+    def run_out_of_time(**_kw: object) -> Iterable[Attributes]:
+        raise MKTimeout("the time of the job is up")
+
+    host_name = HostName("heute")
+    plugin_name = InventoryPluginName("data")
+
+    with pytest.raises(MKTimeout):
+        inventorize_status_data_of_real_host(
+            host_name,
+            inventory_parameters=lambda _host_name, _plugin: {},
+            providers=make_providers(
+                {
+                    HostKey(host_name, SourceType.HOST): HostSections[AgentRawDataSection](
+                        sections={SectionName("data"): [["x"]]}
+                    )
+                },
+                {SectionName("data"): SectionPlugin.trivial(SectionName("data"))},
+                error_handling=lambda _section_name, _raw_data: "",
+                debug=False,
+            ),
+            inventory_plugins={
+                plugin_name: InventoryPlugin(
+                    name=plugin_name,
+                    sections=[ParsedSectionName("data")],
+                    function=run_out_of_time,
+                    ruleset_name=None,
+                    defaults={},
+                    location=PluginLocation("test", "data"),
+                )
+            },
+            run_plugin_names={plugin_name},
+            debug=False,
+        )

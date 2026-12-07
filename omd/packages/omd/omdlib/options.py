@@ -556,13 +556,6 @@ def _get_command(command_arg: str) -> Command:
     sys.exit(1)
 
 
-def _parse_command_options(  # astrein: disable=unused-private-name
-    description: str, args: Arguments, options: list[Option]
-) -> tuple[Arguments, CommandOptions]:
-    args, given_options = _parse_command_option_list(description, args, options)
-    return args, dict(given_options)
-
-
 def _parse_command_option_list(
     description: str, args: Arguments, options: list[Option]
 ) -> tuple[Arguments, list[tuple[str, str | None]]]:

@@ -11,7 +11,7 @@ import omdlib
 from omdlib.global_options import GlobalOptions
 from omdlib.options import (
     _get_command,
-    _parse_command_options,
+    _parse_command_option_list,
     ExecOtherOmd,
     parse_args_or_exec_other_omd,
     RmCommand,
@@ -49,7 +49,7 @@ def test_parse_command_options_help_argument_position(
 ) -> None:
     command = _get_command("create")
     with pytest.raises(SystemExit) as pytest_wrapped_e:
-        args, options = _parse_command_options(command.description, arguments, command.options)
+        args, options = _parse_command_option_list(command.description, arguments, command.options)
     stdout = capsys.readouterr()[0]
     assert expected_output in stdout
     assert pytest_wrapped_e.value.code == expected_rc
@@ -120,9 +120,9 @@ def test_parse_command_options_restore(
     expected_parsed_args: list[str],
 ) -> None:
     command = _get_command("restore")
-    args, options = _parse_command_options(command.description, arguments, command.options)
+    args, options = _parse_command_option_list(command.description, arguments, command.options)
     assert args == expected_parsed_args
-    assert options == expected_command_options
+    assert dict(options) == expected_command_options
 
 
 @pytest.mark.parametrize(
@@ -142,9 +142,9 @@ def test_parse_command_options_backup(
     expected_parsed_args: list[str],
 ) -> None:
     command = _get_command("backup")
-    args, options = _parse_command_options(command.description, arguments, command.options)
+    args, options = _parse_command_option_list(command.description, arguments, command.options)
     assert args == expected_parsed_args
-    assert options == expected_command_options
+    assert dict(options) == expected_command_options
 
 
 @pytest.mark.parametrize(
@@ -235,9 +235,9 @@ def test_parse_command_options_create(
     expected_parsed_args: list[str],
 ) -> None:
     command = _get_command("create")
-    args, options = _parse_command_options(command.description, arguments, command.options)
+    args, options = _parse_command_option_list(command.description, arguments, command.options)
     assert args == expected_parsed_args
-    assert options == expected_command_options
+    assert dict(options) == expected_command_options
 
 
 @pytest.mark.parametrize(
@@ -254,14 +254,14 @@ def test_parse_command_options_help(
     expected_parsed_args: list[str],
 ) -> None:
     command = _get_command("help")
-    args, options = _parse_command_options(command.description, arguments, command.options)
+    args, options = _parse_command_option_list(command.description, arguments, command.options)
     assert args == expected_parsed_args
-    assert options == expected_command_options
+    assert dict(options) == expected_command_options
 
 
 def test_parse_command_options_update() -> None:
     command = _get_command("update")
-    args, options = _parse_command_options(
+    args, options = _parse_command_option_list(
         command.description,
         [
             "--confirm-version",
@@ -272,27 +272,27 @@ def test_parse_command_options_update() -> None:
         command.options,
     )
     assert not args
-    prepare_conflict_resolution(options, False)
+    prepare_conflict_resolution(dict(options), False)
 
 
 def test_parse_command_options_update_incorrect_usage() -> None:
     command = _get_command("update")
     with pytest.raises(SystemExit):
-        _parse_command_options(command.description, ["--confirm-choice"], command.options)
+        _parse_command_option_list(command.description, ["--confirm-choice"], command.options)
 
 
 def test_parse_command_options_update_force() -> None:
     command = _get_command("update")
-    args, options = _parse_command_options(command.description, [], command.options)
+    args, options = _parse_command_option_list(command.description, [], command.options)
     assert not args
-    prepare_conflict_resolution(options, True)
+    prepare_conflict_resolution(dict(options), True)
 
 
 def test_parse_command_options_update_default() -> None:
     command = _get_command("update")
-    args, options = _parse_command_options(command.description, [], command.options)
+    args, options = _parse_command_option_list(command.description, [], command.options)
     assert not args
-    prepare_conflict_resolution(options, False)
+    prepare_conflict_resolution(dict(options), False)
 
 
 @pytest.mark.parametrize(

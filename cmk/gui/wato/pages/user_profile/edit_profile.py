@@ -11,7 +11,7 @@
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 from http import HTTPStatus
-from typing import Any, override
+from typing import override
 
 from cmk.ccc.version import Edition
 from cmk.gui import forms, userdb
@@ -29,7 +29,6 @@ from cmk.gui.type_defs import CustomUserAttrSpec, UserSpec
 from cmk.gui.userdb import get_user_attributes, get_user_attributes_by_topic, UserAttribute
 from cmk.gui.utils.transaction_manager import transactions
 from cmk.gui.utils.user_errors import user_errors
-from cmk.gui.valuespec import ValueSpec
 from cmk.gui.verify_requirements import verify_requirements
 from cmk.gui.wato.pages.users import select_language
 from cmk.gui.watolib.users import get_enabled_remote_sites_for_logged_in_user
@@ -37,12 +36,6 @@ from cmk.web.utils.flashed_messages import flash, get_flashed_messages
 from cmk.web.utils.language_cookie import set_language_cookie
 
 from .page_menu import user_profile_page_menu
-
-
-def _get_input(valuespec: ValueSpec, varprefix: str) -> Any:  # astrein: disable=unused-private-name
-    value = valuespec.from_html_vars(varprefix)
-    valuespec.validate_value(value, varprefix)
-    return value
 
 
 def register(edition: Edition, page_registry: PageRegistry) -> None:

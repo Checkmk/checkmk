@@ -1,1 +1,1 @@
-A plain text source, no Python code.
+# A plain text source, no Python code.

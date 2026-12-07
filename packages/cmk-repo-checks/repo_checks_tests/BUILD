@@ -1,8 +1,10 @@
 load("@aspect_rules_py//py:defs.bzl", "py_library")
 load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
-load(":repo_checks_reports.bzl", "repo_checks_reports")
+load(":repo_checks_reports.bzl", "lint_repo_checks_reports", "repo_checks_reports")
 
-# Fixtures, only checked by the repo_checks aspect through :reports below
+# Fixtures for the repo_checks aspect, which :reports below runs on them. Lint and
+# mypy see them, too, as manual targets; repo-checks-fixture keeps a deliberate
+# finding out of `bazel lint`.
 
 py_library(
     name = "py_lib",
@@ -65,11 +67,15 @@ filegroup(
     tags = ["manual"],
 )
 
-# unused_dep.py imports nothing, so the dep is unused.
+# unused_dep.py imports nothing, so the dep is unused. The tag keeps this
+# deliberate finding out of `bazel lint`.
 py_library(
     name = "unused_dep",
     srcs = ["unused_dep.py"],
-    tags = ["manual"],
+    tags = [
+        "manual",
+        "repo-checks-fixture",
+    ],
     deps = [":py_lib"],
 )
 
@@ -97,10 +103,26 @@ repo_checks_reports(
     ],
 )
 
+# The same with the aspect instance of `bazel lint`, which skips unused_dep.
+lint_repo_checks_reports(
+    name = "lint_reports",
+    testonly = True,
+    targets = [
+        ":py_lib",
+        ":unused_dep",
+    ],
+)
+
 py_cmk_test(
     name = "test",
     size = "small",
     srcs = ["test_repo_checks_aspect.py"],
-    data = [":reports"],
-    env = {"REPO_CHECKS_REPORTS": "$(rootpath :reports)"},
+    data = [
+        ":lint_reports",
+        ":reports",
+    ],
+    env = {
+        "LINT_REPO_CHECKS_REPORTS": "$(rootpath :lint_reports)",
+        "REPO_CHECKS_REPORTS": "$(rootpath :reports)",
+    },
 )

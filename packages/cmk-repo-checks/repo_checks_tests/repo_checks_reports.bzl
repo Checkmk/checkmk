@@ -5,6 +5,14 @@ the aspect for real and reads which checks ran from each target's SARIF report.
 """
 
 load("//bazel/tools:aspects.bzl", "repo_checks")
+load("//packages/cmk-repo-checks:repo_checks.bzl", "lint_repo_checks_aspect")
+
+# The one of //bazel/tools:aspects.bzl, but also checking the fixtures with
+# deliberate findings, which `bazel lint` leaves out.
+_repo_checks = lint_repo_checks_aspect(
+    binary = Label("//packages/cmk-repo-checks:repo_checks_bin"),
+    visit_fixtures = True,
+)
 
 def _repo_checks_reports_impl(ctx):
     manifest = {}
@@ -27,6 +35,14 @@ def _repo_checks_reports_impl(ctx):
 repo_checks_reports = rule(
     implementation = _repo_checks_reports_impl,
     doc = "Writes a JSON file that maps each target's name to its report, or null without one.",
+    attrs = {
+        "targets": attr.label_list(aspects = [_repo_checks]),
+    },
+)
+
+lint_repo_checks_reports = rule(
+    implementation = _repo_checks_reports_impl,
+    doc = "Like repo_checks_reports, but with the aspect that `bazel lint` runs.",
     attrs = {
         "targets": attr.label_list(aspects = [repo_checks]),
     },

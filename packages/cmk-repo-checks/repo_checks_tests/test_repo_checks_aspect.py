@@ -6,7 +6,7 @@
 
 The fixtures are in BUILD; :reports runs the aspect on them and maps each
 fixture to its SARIF report, which has a run per check. Only unused_dep has a
-finding.
+finding. :lint_reports does the same with the aspect that `bazel lint` runs.
 """
 
 import json
@@ -14,12 +14,13 @@ import os
 from pathlib import Path
 
 
-def _runs(target: str) -> list[tuple[str, list[str]]] | None:
+def _runs(target: str, reports: str = "REPO_CHECKS_REPORTS") -> list[tuple[str, list[str]]] | None:
     """Each check in the target's report with the rule IDs of its findings.
 
+    reports is the environment variable with the path of the reports' map.
     None if the target gets no report, an empty list for an empty report.
     """
-    report = json.loads(Path(os.environ["REPO_CHECKS_REPORTS"]).read_text())[target]
+    report = json.loads(Path(os.environ[reports]).read_text())[target]
     if report is None:
         return None
     text = Path(report).read_text()
@@ -94,3 +95,15 @@ def test_a_pytest_paths_helper_gets_no_checks() -> None:
     runs = _runs("fixture_test.pytest_paths")
 
     assert runs is None
+
+
+def test_bazel_lint_skips_a_fixture_with_deliberate_findings() -> None:
+    runs = _runs("unused_dep", reports="LINT_REPO_CHECKS_REPORTS")
+
+    assert runs is None
+
+
+def test_bazel_lint_checks_the_other_fixtures() -> None:
+    runs = _runs("py_lib", reports="LINT_REPO_CHECKS_REPORTS")
+
+    assert runs == [("deballast", []), ("LicenseHeaderCheck", []), ("PythonExtensionCheck", [])]

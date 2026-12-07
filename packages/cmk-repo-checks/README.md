@@ -12,6 +12,7 @@ deballast, license-header and python-extension share one Bazel aspect, `repo_che
 It runs `cmk/repo_checks/repo_checks.py` once per target with the checks that apply to it, so the startup of the Python tool, which dominates their run time, is paid once per target instead of once per check.
 Results are cached per target and re-checked incrementally.
 `repo_checks_tests/` runs the aspect on fixture targets and tests which checks each of them gets.
+`bazel lint` skips the fixtures tagged `repo-checks-fixture`, whose findings are deliberate; the test checks them with an instance of the aspect made with `visit_fixtures = True`.
 
 The aspect is registered as a linter in `.aspect/cli/config.yaml`, so interactive use is plain `bazel lint`, which prints the findings alongside the other linters:
 

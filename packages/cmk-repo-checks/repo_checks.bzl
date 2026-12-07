@@ -39,6 +39,9 @@ _PY_RULE_KINDS = ["py_library", "py_binary", "py_test"]
 
 _LICENSE_HEADER_FILEGROUP_TAGS = ["python", "lint-with-license-header"]
 
+# Marks the fixtures of the aspect's own test whose findings are deliberate.
+_FIXTURE_TAG = "repo-checks-fixture"
+
 def _label_str(label):
     """Plain //pkg:name form for main-repo labels (no canonical @@ prefix)."""
     return "//" + label.package + ":" + label.name
@@ -124,6 +127,9 @@ def _deballast(target, ctx):
     return info, spec, [spec] + dep_jsons + [f for f in srcs if f.is_source]
 
 def _repo_checks_aspect_impl(target, ctx):
+    if _FIXTURE_TAG in ctx.rule.attr.tags and not ctx.attr._visit_fixtures:
+        return []
+
     deballast_info, deballast_spec, deballast_inputs = _deballast(target, ctx)
 
     license_header_visits = should_visit(ctx.rule, _PY_RULE_KINDS, _LICENSE_HEADER_FILEGROUP_TAGS)
@@ -185,7 +191,17 @@ def _repo_checks_aspect_impl(target, ctx):
 
     return providers
 
-def lint_repo_checks_aspect(binary):
+def lint_repo_checks_aspect(binary, visit_fixtures = False):
+    """The repo_checks aspect.
+
+    Args:
+        binary: the checker, cmk/repo_checks/repo_checks.py
+        visit_fixtures: whether to check the targets tagged "repo-checks-fixture",
+            which only the aspect's own test does
+
+    Returns:
+        The aspect.
+    """
     return aspect(
         implementation = _repo_checks_aspect_impl,
         attr_aspects = ["deps"],
@@ -196,5 +212,6 @@ def lint_repo_checks_aspect(binary):
                 cfg = "exec",
             ),
             "_options": attr.label(default = "@aspect_rules_lint//lint:options"),
+            "_visit_fixtures": attr.bool(default = visit_fixtures),
         },
     )

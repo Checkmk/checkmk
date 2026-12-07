@@ -11,6 +11,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TextIO
 
+from cmk.dev_deploy.errors import FrontendError
+
 
 class Edition(StrEnum):
     """Checkmk edition identifiers matching version symlink suffixes."""
@@ -390,8 +392,6 @@ class FrontendConfig:
 
 def detect_frontend_project(repo_root: Path) -> Path:
     """Auto-detect the cmk-frontend-vue project path."""
-    from cmk.dev_deploy.errors import FrontendError  # ruff: ignore[import-outside-top-level]
-
     default = repo_root / "packages" / "cmk-frontend-vue"
     if default.is_dir() and (default / "vite.config.ts").is_file():
         return default

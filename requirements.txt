@@ -4630,6 +4630,7 @@ pyjwt[crypto]==2.15.1 \
     --hash=sha256:4f259e80cdfb6b3fc18a7de51fd1ef9ec79652f25019bae68975ca2468a34df8
     # via
     #   -r cmk/requirements.in
+    #   -r non-free/packages/cmk-ai-router/requirements.in
     #   -r non-free/packages/cmk-licensing-nonfree/requirements.in
     #   -r packages/cmk-dev/requirements.in
     #   -r packages/cmk-licensing/requirements.in

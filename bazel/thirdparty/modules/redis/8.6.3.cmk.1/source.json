@@ -1,0 +1,9 @@
+{
+  "integrity": "sha256-n1TURYxSvlRyzdE0fXN/HUiLUg/D0JEcukcwLejYNuI=",
+  "strip_prefix": "redis-8.6.3",
+  "url": "https://download.redis.io/releases/redis-8.6.3.tar.gz",
+  "overlay": {
+    "BUILD.bazel": "sha256-SK4EM1DdfoYSmpBqhiJuApQa4POd4rSfh5tKt1Kjf8k=",
+    "MODULE.bazel": "sha256-c41/tyE8Swc/xrst0kFRhTca1X9V9B5CkNX/ZTnCWWE="
+  }
+}

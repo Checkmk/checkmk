@@ -223,6 +223,15 @@ test.each([
   await renderSettings([refusal(lines)])
 
   expect(screen.getByRole('heading', { name: heading })).toBeVisible()
+  expect(screen.getByRole('group', { name: heading })).toBeVisible()
+})
+
+test('"Accept these implied changes" is described by the implied changes it accepts', async () => {
+  await renderSettings([refusal([DISABLED_TELEMETRY_OF_REMOTE1])])
+
+  expect(acceptTheseImpliedChanges()).toHaveAccessibleDescription(
+    expect.stringContaining(DISABLED_TELEMETRY_OF_REMOTE1.text)
+  )
 })
 
 test('every refusal lists its implied changes', async () => {

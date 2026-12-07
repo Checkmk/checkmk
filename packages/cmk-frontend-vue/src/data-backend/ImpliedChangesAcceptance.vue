@@ -9,6 +9,8 @@ import CmkAlert from 'cmk-ui-library/components/CmkAlert.vue'
 import CmkTag from 'cmk-ui-library/components/CmkTag.vue'
 import CmkCheckbox from 'cmk-ui-library/components/user-input/CmkCheckbox.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
+import useId from 'cmk-ui-library/lib/useId'
+import { computed } from 'vue'
 
 const acceptance = defineModel<DataBackendImpliedChangesAcceptance>('acceptance', {
   required: true
@@ -17,6 +19,17 @@ const acceptance = defineModel<DataBackendImpliedChangesAcceptance>('acceptance'
 defineProps<{ validation: string[] }>()
 
 const { _t, _tn, _tp } = usei18n()
+
+const changesId = useId()
+
+const heading = computed(() =>
+  _tn(
+    'Saving also makes %{n} implied change',
+    'Saving also makes %{n} implied changes',
+    acceptance.value.implied_changes.length,
+    { n: acceptance.value.implied_changes.length }
+  )
+)
 
 function setAccepted(accepted: boolean): void {
   const impliedChanges = acceptance.value.implied_changes
@@ -31,17 +44,10 @@ function setAccepted(accepted: boolean): void {
 </script>
 
 <template>
-  <div class="data-backend-implied-changes-acceptance">
+  <div class="data-backend-implied-changes-acceptance" role="group" :aria-label="heading">
     <CmkAlert
       variant="warning"
-      :heading="
-        _tn(
-          'Saving also makes %{n} implied change',
-          'Saving also makes %{n} implied changes',
-          acceptance.implied_changes.length,
-          { n: acceptance.implied_changes.length }
-        )
-      "
+      :heading="heading"
       :text="
         _t(
           'The configured settings require additional changes so that the saved configuration is functional.'
@@ -49,7 +55,7 @@ function setAccepted(accepted: boolean): void {
       "
       class="data-backend-implied-changes-acceptance__alert"
     />
-    <ul class="data-backend-implied-changes-acceptance__changes">
+    <ul :id="changesId" class="data-backend-implied-changes-acceptance__changes">
       <li v-for="change in acceptance.implied_changes" :key="change.identity">
         <CmkTag
           v-if="change.new"
@@ -65,6 +71,7 @@ function setAccepted(accepted: boolean): void {
       <CmkCheckbox
         :model-value="acceptance.accepted"
         :label="_t('Accept these implied changes')"
+        :described-by="changesId"
         :external-errors="validation"
         @update:model-value="setAccepted"
       />

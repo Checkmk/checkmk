@@ -1,5 +1,19 @@
 per-file bi_all_aggregations.py=file:/component_owners/business_intelligence/OWNERS_DEFINITION
 per-file bi_all_aggregations.py=set noparent
+per-file custom_dashboard.py=file:/component_owners/dashboards/OWNERS_DEFINITION
+per-file custom_dashboard.py=set noparent
+per-file dashboard.py=file:/component_owners/dashboards/OWNERS_DEFINITION
+per-file dashboard.py=set noparent
+per-file drilldown_dashboards.py=file:/component_owners/dashboards/OWNERS_DEFINITION
+per-file drilldown_dashboards.py=set noparent
+per-file edit_element_top_list.py=file:/component_owners/dashboards/OWNERS_DEFINITION
+per-file edit_element_top_list.py=set noparent
+per-file empty_dashboard.py=file:/component_owners/dashboards/OWNERS_DEFINITION
+per-file empty_dashboard.py=set noparent
+per-file hosts_dashboard.py=file:/component_owners/dashboards/OWNERS_DEFINITION
+per-file hosts_dashboard.py=set noparent
+per-file rest_dashboard.py=file:/component_owners/dashboards/OWNERS_DEFINITION
+per-file rest_dashboard.py=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

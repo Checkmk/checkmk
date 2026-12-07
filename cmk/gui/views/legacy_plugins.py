@@ -7,13 +7,19 @@
 
 from typing import Any
 
-from cmk.gui import visuals
+import cmk.gui.painter.base as painter_base
+import cmk.gui.painter.helpers as painter_helpers
+import cmk.gui.painter.legacy as painter_legacy
+import cmk.gui.painter.registry as gui_painter_registry
+import cmk.gui.plugins.views as api_module  # astrein: disable=module-layers
+from cmk.gui import data_source, display_options, painter_options, view_utils, visual_link, visuals
 from cmk.gui.config import default_authorized_builtin_role_ids
 from cmk.gui.data_source import data_source_registry
 from cmk.gui.i18n import _, _u
 from cmk.gui.legacy_plugins import load_web_plugins
 from cmk.gui.painter import painter_registry, register_painter
 from cmk.gui.permissions import declare_permission, dynamic_permission_registry
+from cmk.gui.plugins.views import icons  # astrein: disable=module-layers
 from cmk.gui.type_defs import Perfdata, Row, SorterFunction, ViewSpec, VisualLinkSpec
 from cmk.gui.view_utils import cmp_service_name_equiv, get_labels, render_labels, render_tag_groups
 from cmk.gui.views.sorter import sorter_registry
@@ -21,7 +27,7 @@ from cmk.gui.visuals.filter import filter_registry
 from cmk.gui.visuals.info import visual_info_registry
 from cmk.web.utils.speaklater import LazyText
 
-from . import exporter, icon, inventory
+from . import command, exporter, icon, inventory, layout, sorter, store
 from .command import register_legacy_command
 from .exporter import exporter_registry
 from .icon import Icon, icon_and_action_registry
@@ -113,25 +119,6 @@ def _register_pre_21_plugin_api() -> None:
 
     CMK-12228
     """
-    # Needs to be a local import to not influence the regular plug-in loading order
-    import cmk.gui.painter.base as painter_base  # ruff: ignore[import-outside-top-level]
-    import cmk.gui.painter.helpers as painter_helpers  # ruff: ignore[import-outside-top-level]
-    import cmk.gui.painter.legacy as painter_legacy  # ruff: ignore[import-outside-top-level]
-    import cmk.gui.painter.registry as gui_painter_registry  # ruff: ignore[import-outside-top-level]
-    import cmk.gui.plugins.views as api_module  # astrein: disable=module-layers  # ruff: ignore[import-outside-top-level]
-    from cmk.gui import (  # ruff: ignore[import-outside-top-level]
-        data_source,
-        display_options,
-        painter_options,
-        view_utils,
-        visual_link,
-    )
-    from cmk.gui.plugins.views import (  # astrein: disable=module-layers  # ruff: ignore[import-outside-top-level]
-        icons,
-    )
-
-    from . import command, exporter, layout, sorter, store  # ruff: ignore[import-outside-top-level]
-
     for name in (
         "ABCDataSource",
         "data_source_registry",

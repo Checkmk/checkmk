@@ -11,7 +11,7 @@ import pytest
 from cmk.ccc.user import UserId
 from cmk.gui import pagetypes
 from cmk.gui.logged_in import user
-from cmk.gui.sidebar._snapin._base import CustomizableSidebarSnapin
+from cmk.gui.sidebar._snapin._base import CustomizableSidebarSnapin, VueSidebarSnapin
 from cmk.gui.sidebar._snapin._registry import (
     custom_snapin_classes,
     CustomSnapinParamsConfig,
@@ -173,3 +173,53 @@ def test_generated_class_visibility_follows_the_custom_element_permission() -> N
     generated = custom_snapin_classes([private])["mine"]
 
     assert generated.may_see(USER_PERMISSIONS) == private.is_permitted(USER_PERMISSIONS)
+
+
+BUILTIN_SNAPINS_RENDERED_AS_HTML = frozenset(
+    {
+        "a_welcome",
+        "admin_mini",
+        "biaggr_groups",
+        "biaggr_groups_tree",
+        "bookmarks",
+        "cmc_stats",
+        "customers",
+        "dashboards",
+        "hostgroups",
+        "master_control",
+        "mkeventd_performance",
+        "nagvis_maps",
+        "performance",
+        "reports",
+        "search",
+        "servicegroups",
+        "sitestatus",
+        "speedometer",
+        "tactical_overview",
+        "tag_tree",
+        "telemetry_metrics",
+        "time",
+        "views",
+        "wato_foldertree",
+    }
+)
+
+
+def test_new_builtin_snapins_are_vue_components() -> None:
+    rendered_as_html = {
+        name
+        for name, snapin_type in snapin_registry.items()
+        if not issubclass(snapin_type, VueSidebarSnapin)
+    }
+
+    assert rendered_as_html - BUILTIN_SNAPINS_RENDERED_AS_HTML == set()
+
+
+def test_snapins_migrated_to_vue_leave_the_html_list() -> None:
+    migrated = {
+        name
+        for name in BUILTIN_SNAPINS_RENDERED_AS_HTML & snapin_registry.keys()
+        if issubclass(snapin_registry[name], VueSidebarSnapin)
+    }
+
+    assert migrated == set()

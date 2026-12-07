@@ -240,8 +240,10 @@ function confirmDelete() {
             :dashboards-error="dashboardsError"
           />
         </div>
-        <div class="db-contextual-link-config__field">
-          <p>{{ _t('Pass on to target page') }}</p>
+        <div class="db-contextual-link-config__field db-contextual-link-config__pass-on">
+          <p class="db-contextual-link-config__pass-on-heading">
+            {{ _t('Pass on to target page') }}
+          </p>
           <span class="db-contextual-link-config__always">
             <CmkMultitoneIcon
               name="checkmark"
@@ -326,8 +328,10 @@ function confirmDelete() {
                 :aria-label="_t('Link description')"
               />
             </div>
-            <div class="db-contextual-link-config__field">
-              <p>{{ _t('Pass on to target page') }}</p>
+            <div class="db-contextual-link-config__field db-contextual-link-config__pass-on">
+              <p class="db-contextual-link-config__pass-on-heading">
+                {{ _t('Pass on to target page') }}
+              </p>
               <CmkCheckbox
                 v-model="link.includeClickedElement"
                 :label="_t('Filters from the clicked item')"
@@ -444,6 +448,15 @@ function confirmDelete() {
   > p {
     margin: 0;
   }
+}
+
+.db-contextual-link-config__pass-on {
+  margin-top: var(--dimension-4);
+}
+
+.db-contextual-link-config__pass-on-heading {
+  padding-bottom: var(--dimension-4);
+  font-weight: var(--font-weight-bold);
 }
 
 .db-contextual-link-config__links {

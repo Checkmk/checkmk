@@ -14,9 +14,7 @@ from cmk.agent_based.v2 import (
     TableRow,
 )
 from cmk.plugins.lib.interfaces import (
-    AugmentedIPv4Interface,
     AugmentedIPv6Interface,
-    IPNetworkAdapter,
 )
 from cmk.plugins.windows.agent_based.inventory_win_networkadapter import (
     host_label_win_ip_address,
@@ -112,19 +110,6 @@ __section = [
     ["Name", " Microsoft Wi-Fi Direct Virtual Adapter #2"],
     ["Speed", " 9223372036854775807"],
 ]
-
-
-__adapter = IPNetworkAdapter(  # astrein: disable=unused-private-name
-    name="VMware Virtual Ethernet Adapter for VMnet1",
-    inet4=[
-        AugmentedIPv4Interface("169.254.0.1/255.255.0.0"),
-        AugmentedIPv4Interface("192.168.1.100/255.255.255.0"),
-    ],
-    inet6=[
-        AugmentedIPv6Interface("fe80::5669:a1eb:3add:e9b2/64"),
-        AugmentedIPv6Interface("2c::1/127"),
-    ],
-)
 
 
 @pytest.mark.parametrize(

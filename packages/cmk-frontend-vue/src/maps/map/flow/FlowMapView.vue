@@ -539,6 +539,15 @@ watch(resetKey, () => {
           @search-hits="searchHits = $event"
         />
 
+        <!-- Over the canvas, so a poll that comes back empty for a moment
+             keeps the arrangement, the zoom and the selection. -->
+        <MapPlaceholder
+          v-if="!topology.length && !preview"
+          :message="_t('No hosts found')"
+          variant="empty"
+          overlay
+        />
+
         <div v-if="topologyError && !preview" class="maps-flow-map-view__stale">
           <CmkAlert
             variant="warning"

@@ -140,6 +140,12 @@ describe('FlowMapView', () => {
     Reflect.deleteProperty(SVGSVGElement.prototype, 'height')
   })
 
+  it('says no hosts were found for a topology without hosts', async () => {
+    renderWithTopology([])
+
+    expect(await screen.findByText('No hosts found')).toBeInTheDocument()
+  })
+
   it('renders one d3 node per host plus the synthetic site root', async () => {
     const { container, unmount } = renderWithTopology()
     await waitForNodes()

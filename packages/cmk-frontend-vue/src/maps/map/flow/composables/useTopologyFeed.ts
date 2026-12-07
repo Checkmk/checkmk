@@ -149,7 +149,9 @@ export function useTopologyFeed(options: TopologyFeedOptions) {
   )
 
   onMounted(() => {
-    if (statesStore.topology.value.length > 0) {
+    // A topology the stream delivered already counts even when it is empty:
+    // with ``topologyReady`` set, the fallback below would never fetch.
+    if (statesStore.topology.value.length > 0 || statesStore.topologyReady.value) {
       nodes.value = [...statesStore.topology.value]
       loading.value = false
     } else if (statesStore.streamAvailable.value) {

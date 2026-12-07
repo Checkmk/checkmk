@@ -204,12 +204,12 @@ new_local_repository(
 
 # Build custom OpenTelementry collector
 
-OCB_VERSION = "0.150.0"
+OCB_VERSION = "0.166.0"
 
 http_file(
     name = "otel_collector_custom_builder",
     executable = True,
-    sha256 = "377152923d0ce97fd14b14f8b11b1aaa151d4e64afe8976c31329173b62840e6",
+    sha256 = "3f36e7dd204fd2c541cf1ef67babbb75d40a7bb8236223596717d0a9bcf364b8",
     url = "https://github.com/open-telemetry/opentelemetry-collector-releases/releases/download/cmd%2Fbuilder%2Fv" + OCB_VERSION + "/ocb_" + OCB_VERSION + "_linux_amd64",
 )
 

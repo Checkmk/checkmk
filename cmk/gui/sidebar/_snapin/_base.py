@@ -11,6 +11,7 @@ from cmk.gui.pages import PageHandler
 from cmk.gui.type_defs import RoleName
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.valuespec import ValueSpec
+from cmk.shared_typing.sidebar import SidebarSnapinComponent
 from cmk.web.utils.permission_verification import PermissionName
 
 PageHandlers = dict[str, PageHandler]
@@ -111,6 +112,18 @@ class SidebarSnapin(abc.ABC):
 
     def page_handlers(self) -> PageHandlers:
         return {}
+
+
+class VueSidebarSnapin(SidebarSnapin):
+    """A snap-in that the sidebar renders as a Vue component instead of server HTML
+
+    component() hands the type of the Vue component and its initial props to the sidebar.
+    The component takes care of its own data from then on, so show() is not called for it.
+    """
+
+    @abc.abstractmethod
+    def component(self, config: Config) -> SidebarSnapinComponent:
+        raise NotImplementedError
 
 
 class CustomizableSidebarSnapin(SidebarSnapin, abc.ABC):

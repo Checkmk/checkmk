@@ -7,6 +7,7 @@
     "src/**/*",
     "src/**/*.vue",
     "../../bazel-bin/packages/cmk-frontend-vue/src/navSidebarElements.ts",
+    "../../bazel-bin/packages/cmk-frontend-vue/src/navSidebarSnapins.ts",
     "../../bazel-bin/packages/cmk-frontend-vue/src/mainElements.ts"
   ],
   "exclude": ["src/**/__tests__/*"],

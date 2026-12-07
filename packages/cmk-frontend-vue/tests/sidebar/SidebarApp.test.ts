@@ -4,12 +4,14 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import userEvent from '@testing-library/user-event'
-import { render, waitFor } from '@testing-library/vue'
+import { render, screen, waitFor } from '@testing-library/vue'
 import { untypedHttp, useMswServer } from 'cmk-ui-library/vitest.msw'
 import { HttpResponse } from 'msw'
 import { beforeEach, expect, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
 
 import SidebarApp from '@/sidebar/SidebarApp.vue'
+import { snapinComponentRegistry } from '@/sidebar/lib/snapin-components'
 
 useMswServer(
   untypedHttp.get('*/sidebar_snapin.py', () =>
@@ -68,4 +70,49 @@ test('a snapin becomes draggable again once the pointer is released', async () =
   await userEvent.pointer([{ target: searchField, keys: '[MouseLeft>]' }, { keys: '[/MouseLeft]' }])
 
   expect(snapin).toHaveAttribute('draggable', 'true')
+})
+
+test('a component snapin renders the component registered for its type with its props', async () => {
+  snapinComponentRegistry.register({
+    greeting: defineComponent({
+      props: { name: { type: String, required: true } },
+      setup: (props) => () => h('p', `Hello ${props.name}`)
+    })
+  })
+
+  render(SidebarApp, {
+    props: {
+      snapins: [
+        {
+          name: 'greeting',
+          title: 'Greeting',
+          open: true,
+          component: { type: 'greeting', props: { name: 'sidebar' } }
+        }
+      ],
+      update_interval: 30
+    }
+  })
+
+  expect(await screen.findByText('Hello sidebar')).toBeInTheDocument()
+})
+
+test('a component snapin without a registered component shows an error instead of server HTML', async () => {
+  render(SidebarApp, {
+    props: {
+      snapins: [
+        {
+          name: 'from_a_newer_version',
+          title: 'From a newer version',
+          open: true,
+          component: { type: 'from_a_newer_version', props: {} }
+        }
+      ],
+      update_interval: 30
+    }
+  })
+
+  expect(
+    await screen.findByText('This snap-in cannot be displayed in this version.')
+  ).toBeInTheDocument()
 })

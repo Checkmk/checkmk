@@ -15,7 +15,7 @@ import functools
 import json
 import traceback
 from collections.abc import Callable, Sequence
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from enum import Enum
 from typing import Any, override
 
@@ -48,7 +48,7 @@ from cmk.gui.utils.output_funnel import output_funnel
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.utils.session import session
 from cmk.shared_typing.main_menu import NavItemTopic
-from cmk.shared_typing.sidebar import SidebarConfig
+from cmk.shared_typing.sidebar import SidebarConfig, SidebarSnapinComponent
 from cmk.shared_typing.sidebar import SidebarSnapin as SidebarSnapinConfig
 from cmk.web.utils.csrf_token import check_csrf_token
 from cmk.web.utils.escaping import escape_text
@@ -86,6 +86,7 @@ from ._snapin import SnapinRegistry as SnapinRegistry
 from ._snapin import view_menu_items as view_menu_items
 from ._snapin import VisualItem as VisualItem
 from ._snapin import VisualMenuItem as VisualMenuItem
+from ._snapin import VueSidebarSnapin as VueSidebarSnapin
 from ._snapin import write_snapin_exception as write_snapin_exception
 from ._snapin._bookmarks import BookmarkList
 from ._snapin_dashlet import SnapinDashlet, SnapinWidgetIFramePage
@@ -606,12 +607,18 @@ class SidebarRenderer:
         html.close_div()
 
     def _migrate_to_vue_sidbar_snapin_config(
-        self, snapin: UserSidebarSnapin, cache: SnapinCache | None
+        self, snapin: UserSidebarSnapin, cache: SnapinCache | None, config: Config
     ) -> SidebarSnapinConfig:
         name = snapin.snapin_type.type_name()
         more_id = "sidebar_snapin_%s" % name
 
         show_more_active = user.get_show_more_setting(more_id)
+        snapin_instance = snapin.snapin_type()
+        component = (
+            _build_snapin_component(snapin_instance, config)
+            if isinstance(snapin_instance, VueSidebarSnapin)
+            else None
+        )
 
         return SidebarSnapinConfig(
             name=name,
@@ -621,7 +628,12 @@ class SidebarRenderer:
             has_show_more_items=snapin.snapin_type.has_show_more_items(),
             show_more_active=show_more_active,
             open=snapin.visible == SnapinVisibility.OPEN,
-            content=self._cached_content(snapin, cache),
+            content=(
+                component.content
+                if isinstance(component, _SnapinComponentError)
+                else self._cached_content(snapin, cache)
+            ),
+            component=component if isinstance(component, SidebarSnapinComponent) else None,
         )
 
     def _cached_content(self, snapin: UserSidebarSnapin, cache: SnapinCache | None) -> str | None:
@@ -649,7 +661,7 @@ class SidebarRenderer:
                 SidebarConfig(
                     update_interval=sidebar_update_interval,
                     snapins=[
-                        self._migrate_to_vue_sidbar_snapin_config(s, cache)
+                        self._migrate_to_vue_sidbar_snapin_config(s, cache, config)
                         for s in user_config.snapins
                     ],
                 )
@@ -722,6 +734,10 @@ def ajax_snapin(ctx: PageContext) -> None:
         if not snapin_instance.may_see(ctx.user_permissions):
             continue
 
+        if isinstance(snapin_instance, VueSidebarSnapin):
+            snapin_code.append("")
+            continue
+
         # When restart snapins are about to be refreshed, only render
         # them, when the core has been restarted after their initial
         # rendering
@@ -773,6 +789,33 @@ def _render_snapin(snapin_instance: SidebarSnapin, config: Config) -> RenderedSn
             )
             return RenderedSnapin(content=output_funnel.drain(), failed=True)
         return RenderedSnapin(content=output_funnel.drain(), failed=False)
+
+
+@dataclass(frozen=True)
+class _SnapinComponentError:
+    content: str
+
+
+def _build_snapin_component(
+    snapin_instance: VueSidebarSnapin, config: Config
+) -> SidebarSnapinComponent | _SnapinComponentError:
+    try:
+        return snapin_instance.component(config)
+    except Exception as e:
+        with output_funnel.plugged():
+            write_snapin_exception(e)
+            e_message = _("Exception while collecting the data of element '%(type_name)s'") % {
+                "type_name": snapin_instance.type_name()
+            }
+            logger.error(
+                "%(url)s %(message)s: %(traceback)s",
+                {
+                    "url": request.requested_url,
+                    "message": e_message,
+                    "traceback": traceback.format_exc(),
+                },
+            )
+            return _SnapinComponentError(content=output_funnel.drain())
 
 
 def _render_cacheable_snapin(
@@ -916,20 +959,34 @@ class AjaxGetAvialableSnapins(AjaxPage):
                     )
                 return output_funnel.drain()
 
-        return [
-            asdict(
-                SidebarSnapinConfig(
-                    name=name,
-                    title=snapin_class.title(),
-                    refresh_on_restart=snapin_class.refresh_on_restart(),
-                    refresh_regularly=snapin_class.refresh_regularly(),
-                    has_show_more_items=snapin_class.has_show_more_items(),
-                    open=True,
-                    show_more_active=user.get_show_more_setting("sidebar_snapin_%s" % name),
-                    content=get_snapin_content(name),
-                    description=escape_text(snapin_class.description(), escape_links=True),
+        def build_snapin_config(
+            name: str, snapin_class: type[SidebarSnapin]
+        ) -> SidebarSnapinConfig:
+            snapin_instance = snapin_class()
+            component: SidebarSnapinComponent | _SnapinComponentError | None
+            if isinstance(snapin_instance, VueSidebarSnapin):
+                component = _build_snapin_component(snapin_instance, ctx.config)
+                content = (
+                    component.content if isinstance(component, _SnapinComponentError) else None
                 )
+            else:
+                component = None
+                content = get_snapin_content(name)
+            return SidebarSnapinConfig(
+                name=name,
+                title=snapin_class.title(),
+                refresh_on_restart=snapin_class.refresh_on_restart(),
+                refresh_regularly=snapin_class.refresh_regularly(),
+                has_show_more_items=snapin_class.has_show_more_items(),
+                open=True,
+                show_more_active=user.get_show_more_setting("sidebar_snapin_%s" % name),
+                content=content,
+                description=escape_text(snapin_class.description(), escape_links=True),
+                component=component if isinstance(component, SidebarSnapinComponent) else None,
             )
+
+        return [
+            asdict(build_snapin_config(name, snapin_class))
             for name, snapin_class in sorted(all_snapins().items())
             if name not in used_snapins and snapin_class.may_see(ctx.user_permissions)
         ]
@@ -957,9 +1014,22 @@ class AjaxAddSnapin(AjaxPage):
         user_config.add_snapin(snapin)
         user_config.save()
 
+        snapin_instance = snapin.snapin_type()
+        if isinstance(snapin_instance, VueSidebarSnapin):
+            match _build_snapin_component(snapin_instance, ctx.config):
+                case _SnapinComponentError(content=error):
+                    return {"name": addname, "url": None, "content": error, "component": None}
+                case component:
+                    return {
+                        "name": addname,
+                        "url": None,
+                        "content": "",
+                        "component": asdict(component),
+                    }
+
         with output_funnel.plugged():
             try:
-                url = snapin.snapin_type().show(ctx.config)
+                url = snapin_instance.show(ctx.config)
             finally:
                 snapin_code = output_funnel.drain()
 

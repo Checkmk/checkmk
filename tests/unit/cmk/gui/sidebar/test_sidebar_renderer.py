@@ -32,6 +32,7 @@ from cmk.gui.sidebar import (
     SnapinVisibility,
     UserSidebarConfig,
     UserSidebarSnapin,
+    VueSidebarSnapin,
 )
 from cmk.gui.sidebar._snapin import RenderedSnapin, SnapinCache
 from cmk.gui.theme.current_theme import theme
@@ -39,6 +40,7 @@ from cmk.gui.utils.output_funnel import output_funnel
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.utils.session import session
 from cmk.gui.utils.transaction_manager import transactions
+from cmk.shared_typing.sidebar import SidebarSnapinComponent
 from cmk.utils.redis import disable_redis
 
 USER_PERMISSIONS = UserPermissions({}, {}, {}, [])
@@ -174,6 +176,45 @@ class VariantCachedSnapin(CachedSnapin):
         return self.variant
 
 
+COMPONENT = SidebarSnapinComponent(type="greeting", props={"name": "sidebar"})
+
+
+class ComponentSnapin(VueSidebarSnapin):
+    @classmethod
+    @override
+    def type_name(cls) -> str:
+        return "component"
+
+    @classmethod
+    @override
+    def title(cls) -> str:
+        return "Component"
+
+    @classmethod
+    @override
+    def description(cls) -> str:
+        return "Component"
+
+    @override
+    def component(self, config: Config) -> SidebarSnapinComponent:
+        return COMPONENT
+
+    @override
+    def show(self, config: Config) -> None:
+        raise AssertionError("a component snap-in must not be rendered as HTML")
+
+
+class FailingComponentSnapin(ComponentSnapin):
+    @classmethod
+    @override
+    def type_name(cls) -> str:
+        return "failing_component"
+
+    @override
+    def component(self, config: Config) -> SidebarSnapinComponent:
+        raise ValueError("no stage information")
+
+
 @pytest.fixture(name="permissive_user", autouse=True)  # ruff: ignore[pytest-fixture-autouse]
 def fixture_permissive_user(
     request_context: None,
@@ -195,6 +236,8 @@ def fixture_extra_snapins() -> Iterator[None]:
         CachedSnapin,
         OtherCachedSnapin,
         VariantCachedSnapin,
+        ComponentSnapin,
+        FailingComponentSnapin,
     ):
         sidebar.snapin_registry.register(snapin)
     try:
@@ -207,6 +250,8 @@ def fixture_extra_snapins() -> Iterator[None]:
             CachedSnapin,
             OtherCachedSnapin,
             VariantCachedSnapin,
+            ComponentSnapin,
+            FailingComponentSnapin,
         ):
             sidebar.snapin_registry.unregister(snapin.type_name())
             permission_registry.unregister(snapin.permission_name())
@@ -312,7 +357,7 @@ def test_vue_snapin_config_carries_the_refresh_behaviour(
     with monkeypatch.context() as m:
         m.setattr(user, "get_show_more_setting", lambda more_id: True)  # noqa: ARG005
         config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
-            _user_snapin(QuietSnapin), None
+            _user_snapin(QuietSnapin), None, Config()
         )
 
     assert config.name == "quiet"
@@ -323,9 +368,37 @@ def test_vue_snapin_config_carries_the_refresh_behaviour(
 
 
 @pytest.mark.usefixtures("extra_snapins")
+def test_vue_snapin_config_carries_the_initial_data_of_a_component_snapin() -> None:
+    config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
+        _user_snapin(ComponentSnapin), None, Config()
+    )
+
+    assert config.component == COMPONENT
+
+
+@pytest.mark.usefixtures("extra_snapins")
+def test_vue_snapin_config_shows_the_error_of_a_failing_component_snapin() -> None:
+    config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
+        _user_snapin(FailingComponentSnapin), None, Config()
+    )
+
+    assert config.component is None
+    assert "no stage information" in str(config.content)
+
+
+@pytest.mark.usefixtures("extra_snapins")
+def test_vue_snapin_config_of_a_legacy_snapin_names_no_component() -> None:
+    config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
+        _user_snapin(QuietSnapin), None, Config()
+    )
+
+    assert config.component is None
+
+
+@pytest.mark.usefixtures("extra_snapins")
 def test_vue_snapin_config_of_a_closed_snapin() -> None:
     config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
-        _user_snapin(QuietSnapin, SnapinVisibility.CLOSED), None
+        _user_snapin(QuietSnapin, SnapinVisibility.CLOSED), None, Config()
     )
 
     assert config.open is False
@@ -336,7 +409,7 @@ def test_vue_snapin_config_embeds_the_cached_content(load_config: Config) -> Non
     _seed_cached_snapin(load_config)
 
     config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
-        _user_snapin(CachedSnapin), SnapinCache.for_logged_in_user(load_config)
+        _user_snapin(CachedSnapin), SnapinCache.for_logged_in_user(load_config), Config()
     )
 
     assert config.content == "cached body"
@@ -347,7 +420,7 @@ def test_vue_snapin_config_without_cached_content_leaves_it_to_the_client(
     load_config: Config,
 ) -> None:
     config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
-        _user_snapin(CachedSnapin), SnapinCache.for_logged_in_user(load_config)
+        _user_snapin(CachedSnapin), SnapinCache.for_logged_in_user(load_config), Config()
     )
 
     assert config.content is None
@@ -362,7 +435,7 @@ def test_vue_snapin_config_never_embeds_content_of_a_snapin_that_is_not_cached(
     )
 
     config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
-        _user_snapin(QuietSnapin), SnapinCache.for_logged_in_user(load_config)
+        _user_snapin(QuietSnapin), SnapinCache.for_logged_in_user(load_config), Config()
     )
 
     assert config.content is None
@@ -384,7 +457,7 @@ def test_vue_snapin_config_embeds_the_content_cached_for_the_current_variant(
     _seed_variant_cached_snapin(load_config, "open")
 
     config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
-        _user_snapin(VariantCachedSnapin), SnapinCache.for_logged_in_user(load_config)
+        _user_snapin(VariantCachedSnapin), SnapinCache.for_logged_in_user(load_config), Config()
     )
 
     assert config.content == "open body"
@@ -398,7 +471,7 @@ def test_vue_snapin_config_never_embeds_content_cached_for_another_variant(
     monkeypatch.setattr(VariantCachedSnapin, "variant", "folded")
 
     config = SidebarRenderer()._migrate_to_vue_sidbar_snapin_config(  # noqa: SLF001
-        _user_snapin(VariantCachedSnapin), SnapinCache.for_logged_in_user(load_config)
+        _user_snapin(VariantCachedSnapin), SnapinCache.for_logged_in_user(load_config), Config()
     )
 
     assert config.content is None
@@ -491,6 +564,27 @@ def test_ajax_snapin_renders_several_snapins_by_name(
         sidebar.ajax_snapin(_page_context(load_config))
 
     assert len(json.loads(response.get_data())) == 1
+
+
+@pytest.mark.usefixtures("patch_theme", "extra_snapins")
+def test_ajax_snapin_leaves_a_component_snapin_to_its_component(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    request.set_var("names", "component,quiet")
+    with monkeypatch.context() as m:
+        m.setattr(
+            sidebar.UserSidebarConfig,
+            "_user_config",
+            lambda self: {  # noqa: ARG005
+                "fold": False,
+                "snapins": [("component", "open"), ("quiet", "open")],
+            },
+        )
+        sidebar.ajax_snapin(_page_context(load_config))
+
+    component_content, quiet_content = json.loads(response.get_data())
+    assert component_content == ""
+    assert "quiet body" in quiet_content
 
 
 @pytest.mark.usefixtures("patch_theme", "extra_snapins")
@@ -820,6 +914,91 @@ def test_add_snapin_returns_the_rendered_snapin(
     assert isinstance(result, dict)
     assert result["name"] == "quiet"
     assert "quiet body" in str(result["content"])
+
+
+@pytest.mark.usefixtures("patch_theme", "extra_snapins")
+def test_add_snapin_returns_the_component_built_when_it_is_added(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    request.set_var("name", "component")
+    with monkeypatch.context() as m:
+        m.setattr("cmk.gui.sidebar.check_csrf_token", lambda _session, _request, **_kwargs: None)
+        m.setattr(
+            sidebar.UserSidebarConfig,
+            "_user_config",
+            lambda self: {"fold": False, "snapins": []},  # noqa: ARG005
+        )
+        m.setattr(sidebar.UserSidebarConfig, "save", lambda self: None)  # noqa: ARG005
+        result = sidebar.AjaxAddSnapin().page(_page_context(load_config))
+
+    assert result == {
+        "name": "component",
+        "url": None,
+        "content": "",
+        "component": dataclasses.asdict(COMPONENT),
+    }
+
+
+@pytest.mark.usefixtures("patch_theme", "extra_snapins")
+def test_add_snapin_shows_the_error_of_a_failing_component_snapin(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    request.set_var("name", "failing_component")
+    with monkeypatch.context() as m:
+        m.setattr("cmk.gui.sidebar.check_csrf_token", lambda _session, _request, **_kwargs: None)
+        m.setattr(
+            sidebar.UserSidebarConfig,
+            "_user_config",
+            lambda self: {"fold": False, "snapins": []},  # noqa: ARG005
+        )
+        m.setattr(sidebar.UserSidebarConfig, "save", lambda self: None)  # noqa: ARG005
+        result = sidebar.AjaxAddSnapin().page(_page_context(load_config))
+
+    assert isinstance(result, dict)
+    assert result["component"] is None
+    assert "no stage information" in str(result["content"])
+
+
+@pytest.mark.usefixtures("patch_theme", "extra_snapins")
+def test_available_snapins_offer_a_component_snapin_without_html_preview(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    with monkeypatch.context() as m:
+        m.setattr("cmk.gui.sidebar.all_snapins", lambda: {"component": ComponentSnapin})
+        m.setattr(
+            sidebar.UserSidebarConfig,
+            "_user_config",
+            lambda self: {"fold": False, "snapins": []},  # noqa: ARG005
+        )
+        available = sidebar.AjaxGetAvialableSnapins().page(_page_context(load_config))
+
+    assert isinstance(available, list)
+    (offered,) = available
+    assert offered["component"] == dataclasses.asdict(COMPONENT)
+    assert offered["content"] is None
+
+
+@pytest.mark.usefixtures("patch_theme", "extra_snapins")
+def test_available_snapins_show_the_error_of_a_failing_component_snapin_only(
+    monkeypatch: pytest.MonkeyPatch, load_config: Config
+) -> None:
+    with monkeypatch.context() as m:
+        m.setattr(
+            "cmk.gui.sidebar.all_snapins",
+            lambda: {"component": ComponentSnapin, "failing_component": FailingComponentSnapin},
+        )
+        m.setattr(
+            sidebar.UserSidebarConfig,
+            "_user_config",
+            lambda self: {"fold": False, "snapins": []},  # noqa: ARG005
+        )
+        available = sidebar.AjaxGetAvialableSnapins().page(_page_context(load_config))
+
+    assert isinstance(available, list)
+    offered, failing = available
+    assert offered["component"] == dataclasses.asdict(COMPONENT)
+    assert failing["component"] is None
+    assert "no stage information" in failing["content"]
 
 
 @pytest.mark.usefixtures("patch_theme", "extra_snapins")

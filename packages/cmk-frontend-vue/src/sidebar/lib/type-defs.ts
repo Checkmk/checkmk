@@ -3,6 +3,7 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
+import type { SidebarSnapinComponent } from 'cmk-shared-typing/typescript/sidebar'
 
 export interface SidebarSnapinContents {
   [key: string]: string | null
@@ -14,6 +15,7 @@ export interface AddSnapinResponse {
   name: string
   url: string
   content: string
+  component?: SidebarSnapinComponent | null | undefined
 }
 
 export interface TSidebarSnapin {
@@ -26,4 +28,5 @@ export interface TSidebarSnapin {
   show_more_active?: boolean | undefined
   content?: string | undefined
   description?: string | undefined
+  component?: SidebarSnapinComponent | undefined
 }

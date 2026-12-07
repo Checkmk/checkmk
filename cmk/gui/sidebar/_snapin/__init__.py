@@ -15,6 +15,7 @@ from . import _views
 from ._base import CustomizableSidebarSnapin as CustomizableSidebarSnapin
 from ._base import PageHandlers as PageHandlers
 from ._base import SidebarSnapin as SidebarSnapin
+from ._base import VueSidebarSnapin as VueSidebarSnapin
 from ._bookmarks import Bookmarks
 from ._cache import RenderedSnapin as RenderedSnapin
 from ._cache import SnapinCache as SnapinCache

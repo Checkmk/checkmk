@@ -89,7 +89,12 @@ export class SidebarService extends ServiceBase {
   public async addSnapin(snapin: SidebarSnapin): Promise<void> {
     const res = await this.api.addSidebarSnapin(snapin)
 
-    this.snapins.push(snapin)
+    const added: SidebarSnapin = { ...snapin }
+    delete added.component
+    if (res.component) {
+      added.component = res.component
+    }
+    this.snapins.push(added)
     this.setSnapinsRef()
 
     const contents: SidebarSnapinContents = {}
@@ -179,7 +184,9 @@ export class SidebarService extends ServiceBase {
    * it gets content, so it shows up soon after that rendering is cached.
    */
   public async updateSnapinContent(names: string[], useCache: boolean = true) {
-    const namesToUpdate = names.filter((name) => !this.snapinHasFocus(name))
+    const namesToUpdate = names.filter(
+      (name) => !this.snapinHasFocus(name) && !this.isComponentSnapin(name)
+    )
     if (namesToUpdate.length === 0) {
       return
     }
@@ -212,6 +219,10 @@ export class SidebarService extends ServiceBase {
     this.dispatchCallback('update-snapin-content', contents)
 
     this.scheduleBeingRenderedRetry()
+  }
+
+  private isComponentSnapin(name: string): boolean {
+    return this.snapins.some((s) => s.name === name && Boolean(s.component))
   }
 
   private scheduleBeingRenderedRetry() {

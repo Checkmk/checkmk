@@ -25,9 +25,19 @@
         "description": {
           "type": "string",
           "description": "Escaped HTML: the frontend renders it as markup, so producers must escape it and may keep only simple formatting tags."
-        }
+        },
+        "component": { "$ref": "#/$defs/sidebar_snapin_component" }
       },
       "required": ["name", "title"]
+    },
+    "sidebar_snapin_component": {
+      "type": "object",
+      "description": "Renders the snap-in with the Vue component the frontend registered for 'type'. 'props' are that component's props; the snap-in owns their schema.",
+      "properties": {
+        "type": { "type": "string" },
+        "props": { "type": "object", "additionalProperties": true }
+      },
+      "required": ["type", "props"]
     }
   }
 }

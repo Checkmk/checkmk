@@ -12,10 +12,12 @@ import { refreshSidebarSnapin } from '@/sidebar/lib/snapin-refresh'
 import type { SidebarSnapinContents } from '@/sidebar/lib/type-defs'
 
 const getSidebarSnapinContentsMock = vi.hoisted(() => vi.fn())
+const addSidebarSnapinMock = vi.hoisted(() => vi.fn())
 
 vi.mock('@/sidebar/lib/sidebar-api-client', () => ({
   SidebarApiClient: class {
     public getSidebarSnapinContents = getSidebarSnapinContentsMock
+    public addSidebarSnapin = addSidebarSnapinMock
   }
 }))
 
@@ -461,5 +463,44 @@ describe('SidebarService snapins another request is rendering', () => {
     await vi.advanceTimersByTimeAsync(2000)
 
     expect(getSidebarSnapinContentsMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('SidebarService.addSnapin', () => {
+  const offered: SidebarSnapin = {
+    name: 'clock',
+    title: 'Clock',
+    component: { type: 'clock', props: { time: 'when the dialog opened' } }
+  }
+
+  test('shows a component snapin with the props built when it is added', async () => {
+    const service = createService([])
+    addSidebarSnapinMock.mockResolvedValue({
+      name: 'clock',
+      url: null,
+      content: '',
+      component: { type: 'clock', props: { time: 'when it was added' } }
+    })
+
+    await service.addSnapin(offered)
+
+    expect(service.snapinsRef.value.at(-1)?.component).toEqual({
+      type: 'clock',
+      props: { time: 'when it was added' }
+    })
+  })
+
+  test('shows the error of a component snapin that fails when it is added', async () => {
+    const service = createService([])
+    addSidebarSnapinMock.mockResolvedValue({
+      name: 'clock',
+      url: null,
+      content: 'the error',
+      component: null
+    })
+
+    await service.addSnapin(offered)
+
+    expect(service.snapinsRef.value.at(-1)?.component).toBeUndefined()
   })
 })

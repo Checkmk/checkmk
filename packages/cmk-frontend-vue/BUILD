@@ -186,6 +186,16 @@ copy_file(
 )
 
 copy_file(
+    name = "nav_sidebar_snapins",
+    src = select({
+        "@cmk//edition:community": "src/navSidebarSnapins.community.ts",
+        "//conditions:default": "src/nonfree/navSidebarSnapins.ts",
+    }),
+    out = "src/navSidebarSnapins.ts",
+    allow_symlink = False,
+)
+
+copy_file(
     name = "main_elements",
     src = select({
         "@cmk//edition:community": "src/mainElements.community.ts",
@@ -346,6 +356,7 @@ VITE_SRCS = NPM_LINKS + [
     ":src_vue",
     ":src_css",
     ":nav_sidebar_elements",
+    ":nav_sidebar_snapins",
     ":main_elements",
 ] + glob([
     "ui-component-library/**/*.png",
@@ -416,6 +427,7 @@ vue_library(
         "env.d.ts",
         ":main_elements",
         ":nav_sidebar_elements",
+        ":nav_sidebar_snapins",
     ],
     target_compatible_with = TYPE_CHECK_COMPATIBLE_WITH,
     tsconfig = "tsconfig.app.json",
@@ -435,6 +447,7 @@ vue_library(
         "weaki18nString.d.ts",
         ":main_elements",
         ":nav_sidebar_elements",
+        ":nav_sidebar_snapins",
     ],
     target_compatible_with = TYPE_CHECK_COMPATIBLE_WITH,
     tsconfig = "tsconfig.ucl.json",
@@ -454,6 +467,7 @@ vue_library(
         "weaki18nString.d.ts",
         ":main_elements",
         ":nav_sidebar_elements",
+        ":nav_sidebar_snapins",
     ],
     target_compatible_with = TYPE_CHECK_COMPATIBLE_WITH,
     tsconfig = "tsconfig.test.json",

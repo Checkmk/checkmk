@@ -16,6 +16,7 @@ import usei18n from 'cmk-ui-library/lib/i18n'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
 
+import { snapinComponentRegistry } from '@/sidebar/lib/snapin-components'
 import type { TSidebarSnapin } from '@/sidebar/lib/type-defs'
 import { getInjectedSidebar } from '@/sidebar/provider/sidebar'
 
@@ -33,6 +34,9 @@ const sidebar = getInjectedSidebar()
 const snapinOpen = ref(props.open || false)
 const snapinContent = ref<string | null>(null)
 const snapinContentElement = useTemplateRef('snapin-content')
+const snapinComponent = computed(() =>
+  props.component ? snapinComponentRegistry.get(props.component.type) : undefined
+)
 
 sidebar.onUpdateSnapinContent((contents) => {
   if (typeof contents[props.name] === 'string') {
@@ -83,7 +87,18 @@ async function onToggle() {
     </button>
     <CmkCollapsible :open="snapinOpen">
       <div class="sidebar-snapin__content-wrapper">
-        <CmkSkeleton v-if="!snapinContent && snapinContent !== ''" class="sidebar-snapin__skel" />
+        <template v-if="props.component">
+          <component :is="snapinComponent" v-if="snapinComponent" v-bind="props.component.props" />
+          <CmkAlert
+            v-else
+            variant="error"
+            :text="_t('This snap-in cannot be displayed in this version.')"
+          />
+        </template>
+        <CmkSkeleton
+          v-else-if="!snapinContent && snapinContent !== ''"
+          class="sidebar-snapin__skel"
+        />
         <!-- eslint-disable vue/no-v-html-->
         <template v-else>
           <CmkAlert v-if="snapinContent === ''" variant="info" :text="_t('No data recieved')" />

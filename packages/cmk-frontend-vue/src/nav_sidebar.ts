@@ -17,10 +17,14 @@ import { translationLoader } from '@/translationLoader'
 import LoadingTransition from './loading-transition/LoadingTransition.vue'
 import MainMenuApp from './main-menu/MainMenuApp.vue'
 import navSidebarElements from './navSidebarElements'
+import navSidebarSnapins from './navSidebarSnapins'
 import SidebarApp from './sidebar/SidebarApp.vue'
+import { snapinComponentRegistry } from './sidebar/lib/snapin-components'
 
 // Inject monolithic translation catalog from cmk-frontend-vue.
 const { defineCmkComponent, defineCmkElements } = initCmkUi({ translationLoader })
+
+snapinComponentRegistry.register(navSidebarSnapins)
 
 defineCmkComponent('cmk-main-menu', MainMenuApp)
 defineCmkComponent('cmk-sidebar', SidebarApp)

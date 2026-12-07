@@ -1,7 +1,7 @@
 #!/bin/sh
 
 set +e
-bazel lint --machine --fixes=false //... -- >lint.txt 2>&1
+bazel lint --machine --fixes=false --build_manual_tests //... -- >lint.txt 2>&1
 exit_code=$?
 set -e
 cat lint.txt

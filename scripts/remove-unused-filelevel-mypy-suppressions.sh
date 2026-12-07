@@ -53,7 +53,7 @@ remove_suppression() {
         echo "Changed files: $(git ls-files --modified | wc --lines)"
     done
     # we're removing lines before the imports. This is 'reformatting':
-    bazel lint --fix //...
+    bazel lint --fix --build_manual_tests //...
     git commit -am "Remove unnecessary mypy suppression: ${st}"
 }
 

@@ -317,7 +317,7 @@ STAGES:
     - NAME: "Lint repository"
       COMMAND: |
           set +e
-          bazel lint --quiet --machine --fixes=false ... &> ${RESULTS}/lint.txt
+          bazel lint --quiet --machine --fixes=false --build_manual_tests ... &> ${RESULTS}/lint.txt
           exit_code=$?
           set -e
           bazel run //scripts:sarif_preparse -- --root_dir=$PWD/bazel-bin --output ${RESULTS}/results.sarif || true

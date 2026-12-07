@@ -52,6 +52,9 @@ Scope them to your change and leave `//...` to CI.
   to `bazel run` don't reach it.
 - `bazel lint` takes targets, not files: `bazel lint path/to/file.py` checks
   nothing and succeeds.
+- Target patterns such as `//<pkg>/...` skip the targets tagged `manual`, e.g.
+  e2e and performance tests; `--build_manual_tests` lints them, too, as CI
+  does. `//:lint` and `//:lint.check` name their targets, so they include them.
 - `.aspect/cli/config.yaml` lists the linters. All of them together also
   compile C++ and Rust code and build the frontend.
 

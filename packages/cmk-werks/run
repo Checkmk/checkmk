@@ -124,7 +124,7 @@ run_mypy() {
 }
 
 run_ruff() {
-    bazel lint --aspect:interactive=false --quiet --diff --fixes=false :all
+    bazel lint --aspect:interactive=false --quiet --diff --fixes=false --build_manual_tests :all
 }
 
 run_format() {

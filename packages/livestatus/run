@@ -122,7 +122,7 @@ run_check_format() {
 }
 
 run_clang_tidy() {
-    bazel lint --aspect:interactive=false --quiet --diff --fixes=false :all
+    bazel lint --aspect:interactive=false --quiet --diff --fixes=false --build_manual_tests :all
 }
 
 run_format() {

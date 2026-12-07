@@ -19,6 +19,8 @@ from dataclasses import asdict
 from enum import Enum
 from typing import Any, override
 
+import cmk.gui.plugins.sidebar as legacy_plugin_api  # astrein: disable=module-layers
+import cmk.gui.plugins.sidebar.utils as legacy_plugin_utils  # astrein: disable=module-layers
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.site import omd_site, SiteId
 from cmk.gui import hooks, pagetypes, sites
@@ -165,10 +167,6 @@ def _register_pre_21_plugin_api() -> None:
 
     CMK-12228
     """
-    # Needs to be a local import to not influence the regular plug-in loading order
-    import cmk.gui.plugins.sidebar as api_module  # astrein: disable=module-layers  # ruff: ignore[import-outside-top-level]
-    import cmk.gui.plugins.sidebar.utils as plugin_utils  # astrein: disable=module-layers  # ruff: ignore[import-outside-top-level]
-
     for name, value in [
         ("SidebarSnapin", SidebarSnapin),
         ("CustomizableSidebarSnapin", CustomizableSidebarSnapin),
@@ -188,7 +186,7 @@ def _register_pre_21_plugin_api() -> None:
         ("snapin_width", snapin_width),
         ("write_snapin_exception", write_snapin_exception),
     ]:
-        api_module.__dict__[name] = plugin_utils.__dict__[name] = value
+        legacy_plugin_api.__dict__[name] = legacy_plugin_utils.__dict__[name] = value
 
 
 # Pre Checkmk 1.5 the snapins were declared with dictionaries like this:

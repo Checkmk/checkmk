@@ -9,6 +9,12 @@
 from typing import Any
 
 from cmk.dev_deploy.manifest.reader import _parse_categorization_rule, get_categorization_rules
+from cmk.dev_deploy.manifest.update import (
+    _compute_categorization_rules,
+    _extensions_to_category,
+    _load_supplementary_rules,
+    specs_path,
+)
 from cmk.dev_deploy.types import CategorizationRule, ChangeCategory
 
 # ---------------------------------------------------------------------------
@@ -84,56 +90,38 @@ class TestExtensionsToCategory:
     """Tests for _extensions_to_category priority logic."""
 
     def test_rust_extensions(self) -> None:
-        from cmk.dev_deploy.manifest.update import _extensions_to_category  # ruff: ignore[import-outside-top-level]
-
         assert _extensions_to_category(frozenset({".rs"})) == ChangeCategory.RUST
 
     def test_go_extensions(self) -> None:
-        from cmk.dev_deploy.manifest.update import _extensions_to_category  # ruff: ignore[import-outside-top-level]
-
         assert _extensions_to_category(frozenset({".go", ".yaml"})) == ChangeCategory.GO
 
     def test_cpp_extensions(self) -> None:
-        from cmk.dev_deploy.manifest.update import _extensions_to_category  # ruff: ignore[import-outside-top-level]
-
         assert _extensions_to_category(frozenset({".cc", ".h"})) == ChangeCategory.CPP
 
     def test_cpp_with_proto(self) -> None:
-        from cmk.dev_deploy.manifest.update import _extensions_to_category  # ruff: ignore[import-outside-top-level]
-
         assert (
             _extensions_to_category(frozenset({".cc", ".h", ".hpp", ".proto"}))
             == ChangeCategory.CPP
         )
 
     def test_vue_extensions(self) -> None:
-        from cmk.dev_deploy.manifest.update import _extensions_to_category  # ruff: ignore[import-outside-top-level]
-
         assert _extensions_to_category(frozenset({".vue", ".ts", ".js"})) == ChangeCategory.VUE
 
     def test_frontend_extensions(self) -> None:
-        from cmk.dev_deploy.manifest.update import _extensions_to_category  # ruff: ignore[import-outside-top-level]
-
         assert (
             _extensions_to_category(frozenset({".js", ".ts", ".css", ".scss"}))
             == ChangeCategory.FRONTEND
         )
 
     def test_frontend_supervised_overrides(self) -> None:
-        from cmk.dev_deploy.manifest.update import _extensions_to_category  # ruff: ignore[import-outside-top-level]
-
         # Even with frontend-like extensions, frontend_supervised forces VUE
         result = _extensions_to_category(frozenset({".js", ".ts"}), frontend_supervised=True)
         assert result == ChangeCategory.VUE
 
     def test_unknown_extensions_returns_none(self) -> None:
-        from cmk.dev_deploy.manifest.update import _extensions_to_category  # ruff: ignore[import-outside-top-level]
-
         assert _extensions_to_category(frozenset({".toml", ".lock"})) is None
 
     def test_empty_extensions_returns_none(self) -> None:
-        from cmk.dev_deploy.manifest.update import _extensions_to_category  # ruff: ignore[import-outside-top-level]
-
         assert _extensions_to_category(frozenset()) is None
 
 
@@ -170,8 +158,6 @@ _PROFILING_INPUT_EXTENSIONS = {
 
 def _load_toml_supplementary() -> tuple[CategorizationRule, ...]:
     """Load supplementary rules from the real deploy_specs.toml."""
-    from cmk.dev_deploy.manifest.update import _load_supplementary_rules, specs_path  # ruff: ignore[import-outside-top-level]
-
     return _load_supplementary_rules(specs_path())
 
 
@@ -185,8 +171,6 @@ class TestComputeCategorizationRules:
 
     def test_install_spec_rust(self) -> None:
         """Rust install spec produces RUST rule with extensions from Bazel."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             install_specs=[
                 {"source_prefix": "packages/check-cert", "frontend_supervised": False},
@@ -203,8 +187,6 @@ class TestComputeCategorizationRules:
 
     def test_install_spec_cpp_with_proto(self) -> None:
         """CMC install spec includes .proto because Bazel reports it in srcs."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             install_specs=[
                 {"source_prefix": "non-free/packages/cmc", "frontend_supervised": False},
@@ -219,8 +201,6 @@ class TestComputeCategorizationRules:
 
     def test_install_spec_unixcat(self) -> None:
         """unixcat extensions come from Bazel, not a hardcoded override."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             install_specs=[
                 {"source_prefix": "packages/unixcat", "frontend_supervised": False},
@@ -235,8 +215,6 @@ class TestComputeCategorizationRules:
 
     def test_install_spec_frontend_supervised_overrides_to_vue(self) -> None:
         """frontend_supervised=True forces VUE category regardless of extensions."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             install_specs=[
                 {"source_prefix": "packages/cmk-frontend-vue", "frontend_supervised": True},
@@ -250,8 +228,6 @@ class TestComputeCategorizationRules:
 
     def test_install_spec_frontend_ts_included(self) -> None:
         """cmk-frontend gets .ts in extensions from Bazel (the motivating bug)."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             install_specs=[
                 {"source_prefix": "packages/cmk-frontend", "frontend_supervised": False},
@@ -271,8 +247,6 @@ class TestComputeCategorizationRules:
         dist, so its .vue/.ts files must categorize as VUE with exactly the
         extensions Bazel reports under it.
         """
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             install_specs=[
                 {
@@ -294,8 +268,6 @@ class TestComputeCategorizationRules:
 
     def test_install_spec_input_prefix_without_extensions_skipped(self) -> None:
         """An input prefix Bazel reports no extensions for gets no rule."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             install_specs=[
                 {
@@ -312,8 +284,6 @@ class TestComputeCategorizationRules:
 
     def test_install_spec_no_extensions_skipped(self) -> None:
         """Install spec with no Bazel extensions is skipped gracefully."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             install_specs=[
                 {"source_prefix": "packages/unknown-pkg", "frontend_supervised": False},
@@ -325,8 +295,6 @@ class TestComputeCategorizationRules:
 
     def test_wheel_prefix_python(self) -> None:
         """Wheel prefix produces PYTHON rule with .py extension."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(wheel_prefixes=["packages/cmk-ccc/"])
         rules = _compute_categorization_rules(manifest, {})
         assert any(
@@ -338,8 +306,6 @@ class TestComputeCategorizationRules:
 
     def test_wheel_package_feeding_the_vue_dist_gets_python_and_vue_rules(self) -> None:
         """A wheel package that is an input of the vue dist is categorized by extension."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             install_specs=[_VUE_SPEC_WITH_PROFILING_INPUT],
             wheel_prefixes=["packages/cmk-profiling/"],
@@ -354,8 +320,6 @@ class TestComputeCategorizationRules:
 
     def test_config_spec_locale_is_data(self) -> None:
         """Config spec with locale_compile method produces DATA category."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             config_specs=[
                 {"source_prefix": "locale/", "method": "locale_compile"},
@@ -369,8 +333,6 @@ class TestComputeCategorizationRules:
 
     def test_config_spec_copy_dir_is_config(self) -> None:
         """Config spec with copy_dir method produces CONFIG category."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             config_specs=[
                 {"source_prefix": "agents/", "method": "copy_dir"},
@@ -381,8 +343,6 @@ class TestComputeCategorizationRules:
 
     def test_supplementary_rules_included(self) -> None:
         """Supplementary rules from TOML for packages without specs are included."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest()
         rules = _compute_categorization_rules(manifest, {}, _load_toml_supplementary())
         prefixes = {r["prefix"] for r in rules}
@@ -395,8 +355,6 @@ class TestComputeCategorizationRules:
 
     def test_supplementary_catch_all_notifications_is_config(self) -> None:
         """notifications/ catch-all maps to CONFIG with no extension filter."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest()
         rules = _compute_categorization_rules(manifest, {}, _load_toml_supplementary())
         notif_rules = [r for r in rules if r["prefix"] == "notifications/"]
@@ -406,8 +364,6 @@ class TestComputeCategorizationRules:
 
     def test_supplementary_catch_all_doc_is_data(self) -> None:
         """doc/ catch-all maps to DATA with no extension filter."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest()
         rules = _compute_categorization_rules(manifest, {}, _load_toml_supplementary())
         doc_rules = [r for r in rules if r["prefix"] == "doc/"]
@@ -417,8 +373,6 @@ class TestComputeCategorizationRules:
 
     def test_supplementary_catch_all_packages_is_python(self) -> None:
         """packages/ catch-all maps to PYTHON with .py extension filter."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest()
         rules = _compute_categorization_rules(manifest, {}, _load_toml_supplementary())
         pkg_rules = [r for r in rules if r["prefix"] == "packages/"]
@@ -428,8 +382,6 @@ class TestComputeCategorizationRules:
 
     def test_catch_all_packages_sorts_after_specific(self) -> None:
         """Catch-all packages/ sorts after specific package prefixes."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(wheel_prefixes=["packages/cmk-ccc/"])
         rules = _compute_categorization_rules(manifest, {}, _load_toml_supplementary())
         prefixes = [r["prefix"] for r in rules]
@@ -439,8 +391,6 @@ class TestComputeCategorizationRules:
 
     def test_duplicate_source_prefix_deduplication(self) -> None:
         """Multiple install specs with same source_prefix produce only one rule."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             install_specs=[
                 {"source_prefix": "non-free/packages/cmc", "frontend_supervised": False},
@@ -455,8 +405,6 @@ class TestComputeCategorizationRules:
 
     def test_ordering_longest_prefix_first(self) -> None:
         """Rules are ordered by descending prefix length."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             install_specs=[
                 {"source_prefix": "packages/cmk-frontend-vue", "frontend_supervised": True},
@@ -477,8 +425,6 @@ class TestComputeCategorizationRules:
 
     def test_extensions_are_sorted_in_output(self) -> None:
         """Extension lists in output dicts are alphabetically sorted."""
-        from cmk.dev_deploy.manifest.update import _compute_categorization_rules  # ruff: ignore[import-outside-top-level]
-
         manifest = _make_manifest(
             install_specs=[
                 {"source_prefix": "packages/cmk-frontend-vue", "frontend_supervised": True},

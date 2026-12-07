@@ -56,35 +56,6 @@ def testconfig_only_from_engine(request, testconfig_host):
     return testconfig_host
 
 
-# live example of valid output
-# astrein: disable=unused-private-name
-_EXAMPLE = """
-<<<check_mk>>>
-Version: 2.3.0-2024.03.15
-BuildDate: Mar 15 2024
-AgentOS: windows
-Hostname: klapp-0336
-Architecture: 64bit
-OSName: Microsoft Windows 10 Pro
-OSVersion: 10.0.19045
-OSType: windows
-Time: 2024-03-19T13:42:18+0100
-WorkingDirectory: c:\\dev\\shared
-ConfigFile: c:\\dev\\shared\\check_mk.yml
-LocalConfigFile: C:\\ProgramData\\checkmk\\agent\\check_mk.user.yml
-AgentDirectory: c:\\dev\\shared
-PluginsDirectory: C:\\ProgramData\\checkmk\\agent\\plugins
-StateDirectory: C:\\ProgramData\\checkmk\\agent\\state
-ConfigDirectory: C:\\ProgramData\\checkmk\\agent\\config
-TempDirectory: C:\\ProgramData\\checkmk\\agent\\tmp
-LogDirectory: C:\\ProgramData\\checkmk\\agent\\log
-SpoolDirectory: C:\\ProgramData\\checkmk\\agent\\spool
-LocalDirectory: C:\\ProgramData\\checkmk\\agent\\local
-OnlyFrom: 0.0.0.0/0
-<<<cmk_agent_ctl_status:sep(0)>>>:
-"""
-
-
 def make_only_from_array(ipv4):
     if ipv4 is None:
         return None
@@ -102,6 +73,31 @@ def make_only_from_array(ipv4):
 @pytest.fixture(name="expected_output")
 def expected_output_engine():
     ipv4 = Globals.only_from.split() if Globals.only_from is not None else None
+    # live example of valid output
+    #
+    # <<<check_mk>>>
+    # Version: 2.3.0-2024.03.15
+    # BuildDate: Mar 15 2024
+    # AgentOS: windows
+    # Hostname: klapp-0336
+    # Architecture: 64bit
+    # OSName: Microsoft Windows 10 Pro
+    # OSVersion: 10.0.19045
+    # OSType: windows
+    # Time: 2024-03-19T13:42:18+0100
+    # WorkingDirectory: c:\dev\shared
+    # ConfigFile: c:\dev\shared\check_mk.yml
+    # LocalConfigFile: C:\ProgramData\checkmk\agent\check_mk.user.yml
+    # AgentDirectory: c:\dev\shared
+    # PluginsDirectory: C:\ProgramData\checkmk\agent\plugins
+    # StateDirectory: C:\ProgramData\checkmk\agent\state
+    # ConfigDirectory: C:\ProgramData\checkmk\agent\config
+    # TempDirectory: C:\ProgramData\checkmk\agent\tmp
+    # LogDirectory: C:\ProgramData\checkmk\agent\log
+    # SpoolDirectory: C:\ProgramData\checkmk\agent\spool
+    # LocalDirectory: C:\ProgramData\checkmk\agent\local
+    # OnlyFrom: 0.0.0.0/0
+    # <<<cmk_agent_ctl_status:sep(0)>>>:
     expected = [
         r"<<<%s>>>" % Globals.section,
         r"Version: \d+\.\d+\.\d+([bi]\d+)?(p\d+)?",

@@ -1254,6 +1254,8 @@ def _execute_autodiscovery(
                 autodiscovery_result = autodiscovery(
                     resolve_host(hosts_config.clusters, host_name),
                     omd_root=cmk.utils.paths.omd_root,
+                    clusters_of_host=hosts_config.clusters_of_nodes.get(host_name, ()),
+                    queue=autodiscovery_queue,
                     active_hosts={
                         hn
                         for hn in itertools.chain(hosts_config.hosts, hosts_config.clusters)

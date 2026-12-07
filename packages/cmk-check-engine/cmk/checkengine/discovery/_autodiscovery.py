@@ -623,6 +623,8 @@ def autodiscovery(
     host: MonitoredHost,
     *,
     omd_root: Path,
+    clusters_of_host: Sequence[HostName],
+    queue: AutoQueue,
     active_hosts: Container[HostName],
     clear_ruleset_matcher_caches: Callable[[], object],
     fetcher: FetcherFunction,
@@ -675,6 +677,17 @@ def autodiscovery(
         inventorized_host_labels_dir=inventorized_host_labels_dir,
         debug=debug,
     )
+    if result.host_labels.has_changes:
+        # A cluster's discovery matches rules against the host labels of its nodes. The labels are
+        # stored even if the discovery failed afterwards.
+        for cluster in clusters_of_host:
+            if cluster in active_hosts:
+                logger.debug(
+                    "Host labels of %(host_name)s changed, queueing its cluster %(cluster)s",
+                    {"host_name": host.name, "cluster": cluster},
+                )
+                queue.add(cluster)
+
     if result.error_text is not None:
         # for offline hosts the error message is empty. This is to remain
         # compatible with the automation code

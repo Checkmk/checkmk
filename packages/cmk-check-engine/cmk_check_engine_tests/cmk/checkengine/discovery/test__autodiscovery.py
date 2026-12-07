@@ -7,7 +7,7 @@ import datetime
 import logging
 import os
 import time
-from collections.abc import Container, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
 from io import StringIO
 from pathlib import Path
 from typing import override
@@ -1242,6 +1242,10 @@ def _discover_node_periodically(
     agent_rows: Sequence[Sequence[str]],
     settings: DiscoverySettings,
     host_label_plugins: Mapping[SectionName, HostLabelPlugin] | None = None,
+    clusters_of_host: Sequence[HostName] = (),
+    unmonitored_hosts: Container[HostName] = (),
+    clear_ruleset_matcher_caches: Callable[[], object] = lambda: None,
+    debug: bool = True,
 ) -> AutodiscoveryResult:
     """Run the periodic service discovery of node1, with activation of changes switched on"""
     return _discover_periodically(
@@ -1250,7 +1254,15 @@ def _discover_node_periodically(
         agent_rows={NODE_1: agent_rows},
         settings=settings,
         host_label_plugins=host_label_plugins,
+        clusters_of_host=clusters_of_host,
+        unmonitored_hosts=unmonitored_hosts,
+        clear_ruleset_matcher_caches=clear_ruleset_matcher_caches,
+        debug=debug,
     )
+
+
+def _autodiscovery_queue(tmp_path: Path) -> AutoQueue:
+    return AutoQueue(tmp_path / "autodiscovery")
 
 
 def _discover_periodically(
@@ -1260,13 +1272,26 @@ def _discover_periodically(
     agent_rows: Mapping[HostName, Sequence[Sequence[str]]],
     settings: DiscoverySettings,
     host_label_plugins: Mapping[SectionName, HostLabelPlugin] | None = None,
+    clusters_of_host: Sequence[HostName] = (),
+    unmonitored_hosts: Container[HostName] = (),
+    clear_ruleset_matcher_caches: Callable[[], object] = lambda: None,
+    debug: bool = True,
 ) -> AutodiscoveryResult:
-    """Run the periodic service discovery of a host, with activation of changes switched on"""
+    """Run the periodic service discovery of a host, with activation of changes switched on
+
+    All hosts involved are monitored by this site, except the `unmonitored_hosts`.
+    """
     return autodiscovery(
         host,
         omd_root=tmp_path,
-        active_hosts={host.name, *host.data_hosts},
-        clear_ruleset_matcher_caches=lambda: None,
+        clusters_of_host=clusters_of_host,
+        queue=_autodiscovery_queue(tmp_path),
+        active_hosts={
+            hn
+            for hn in (host.name, *host.data_hosts, *clusters_of_host)
+            if hn not in unmonitored_hosts
+        },
+        clear_ruleset_matcher_caches=clear_ruleset_matcher_caches,
         fetcher=_NoFetcher(),
         parser=_agent_output(agent_rows),
         summarizer=lambda host_sections: (),  # noqa: ARG005
@@ -1299,7 +1324,7 @@ def _discover_periodically(
         autochecks_dir=_autochecks_dir(tmp_path),
         discovered_host_labels_dir=tmp_path / "discovered_host_labels",
         inventorized_host_labels_dir=tmp_path / "inventorized_host_labels",
-        debug=True,
+        debug=debug,
     )
 
 
@@ -1600,3 +1625,73 @@ def test_periodic_discovery_that_only_updates_host_labels_activates_a_new_host_l
     )
 
     assert result.activate
+
+
+def test_periodic_discovery_of_a_node_queues_its_clusters_when_its_host_labels_change(
+    tmp_path: Path,
+) -> None:
+    _write_host_labels(tmp_path, NODE_1, {"role": "web"})
+
+    _discover_node_periodically(
+        tmp_path,
+        agent_rows=[["Alpha"]],
+        settings=_HOST_LABELS_ONLY,
+        host_label_plugins=_finding_host_labels({"role": "db"}),
+        clusters_of_host=(CLUSTER, _OTHER_CLUSTER),
+    )
+
+    assert set(_autodiscovery_queue(tmp_path)) == {CLUSTER, _OTHER_CLUSTER}
+
+
+def test_periodic_discovery_of_a_node_that_changes_only_its_services_queues_no_cluster(
+    tmp_path: Path,
+) -> None:
+    _write_host_labels(tmp_path, NODE_1, {"role": "db"})
+
+    _discover_node_periodically(
+        tmp_path,
+        agent_rows=[["Alpha"]],
+        settings=_TABULA_RASA,
+        host_label_plugins=_finding_host_labels({"role": "db"}),
+        clusters_of_host=(CLUSTER,),
+    )
+
+    assert list(_autodiscovery_queue(tmp_path)) == []
+
+
+def test_periodic_discovery_of_a_node_queues_no_cluster_that_this_site_does_not_monitor(
+    tmp_path: Path,
+) -> None:
+    _write_host_labels(tmp_path, NODE_1, {"role": "web"})
+
+    _discover_node_periodically(
+        tmp_path,
+        agent_rows=[["Alpha"]],
+        settings=_HOST_LABELS_ONLY,
+        host_label_plugins=_finding_host_labels({"role": "db"}),
+        clusters_of_host=(CLUSTER, _OTHER_CLUSTER),
+        unmonitored_hosts=(_OTHER_CLUSTER,),
+    )
+
+    assert list(_autodiscovery_queue(tmp_path)) == [CLUSTER]
+
+
+def test_periodic_discovery_of_a_node_queues_its_clusters_if_it_fails_after_storing_host_labels(
+    tmp_path: Path,
+) -> None:
+    _write_host_labels(tmp_path, NODE_1, {"role": "web"})
+
+    def fail_after_storing_host_labels() -> None:
+        raise RuntimeError("discovery failed")
+
+    discovery = _discover_node_periodically(
+        tmp_path,
+        agent_rows=[["Alpha"]],
+        settings=_TABULA_RASA,
+        host_label_plugins=_finding_host_labels({"role": "db"}),
+        clusters_of_host=(CLUSTER,),
+        clear_ruleset_matcher_caches=fail_after_storing_host_labels,
+        debug=False,
+    )
+
+    assert (discovery.error, list(_autodiscovery_queue(tmp_path))) == (True, [CLUSTER])

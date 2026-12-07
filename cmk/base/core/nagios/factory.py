@@ -6,6 +6,7 @@
 from typing import assert_never
 
 from cmk.base.configlib.loaded_config import BaseConfig
+from cmk.base.core.nagios import make_nagios_config_builder
 from cmk.core_client import CoreClient, NagiosClient
 from cmk.monitoring_config.internal import MonitoringConfigBuilder
 from cmk.utils import paths
@@ -14,8 +15,6 @@ from cmk.utils import paths
 def create_core(loaded_config: BaseConfig) -> tuple[MonitoringConfigBuilder, CoreClient]:
     match loaded_config.monitoring_core:
         case "nagios":
-            from cmk.base.core.nagios import make_nagios_config_builder  # ruff: ignore[import-outside-top-level]
-
             return (
                 make_nagios_config_builder(),
                 NagiosClient(

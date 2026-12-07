@@ -57,6 +57,13 @@ if "cmk.dev_deploy.site.privilege" not in sys.modules:
 
 import cmk.dev_deploy.manifest.reader as _reader
 import cmk.dev_deploy.state.deploy_state as _deploy_state
+from cmk.dev_deploy.manifest.update import (
+    _compute_categorization_rules,
+    _label_to_package_path,
+    _load_specs_from_toml,
+    _load_supplementary_rules,
+    specs_path,
+)
 
 # Install spec extensions: the one piece of Bazel-derived data that tests
 # cannot query.  Changes only when a package switches source languages.
@@ -92,14 +99,6 @@ def _build_seed_manifest() -> dict[str, object]:
     Uses the real TOML and computation pipeline — only the install spec
     extensions are a test constant (Bazel is unavailable in tests).
     """
-    from cmk.dev_deploy.manifest.update import (  # ruff: ignore[import-outside-top-level]
-        _compute_categorization_rules,
-        _label_to_package_path,
-        _load_specs_from_toml,
-        _load_supplementary_rules,
-        specs_path,
-    )
-
     # Load install specs from the checked-in TOML and derive source_prefix
     toml_data = _load_specs_from_toml(specs_path(), is_nonfree_checkout=True)
     install_specs = toml_data["install_specs"]

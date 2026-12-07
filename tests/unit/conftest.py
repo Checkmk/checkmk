@@ -17,7 +17,6 @@ import pytest
 
 import cmk.ccc.version as cmk_version
 from cmk.ccc import tty
-from cmk.checkengine.plugins import AgentBasedPlugins
 from cmk.livestatus_client.testing import (
     mock_livestatus_communication,
     MockLiveStatusConnection,
@@ -127,16 +126,6 @@ def clear_caches_per_function() -> Generator[None]:
     """Ensures that each test is executed with a non-polluted cache from a previous test."""
     fake_site.clear_caches()
     yield
-
-
-@pytest.fixture(scope="session")
-def agent_based_plugins(tmp_path_factory: pytest.TempPathFactory) -> Generator[AgentBasedPlugins]:
-    # Local import to have faster pytest initialization
-    from cmk.checkengine.plugin_backend import load_all_plugins  # ruff: ignore[import-outside-top-level]
-
-    plugins = load_all_plugins(raise_errors=False)
-    assert not plugins.errors
-    yield plugins
 
 
 @pytest.fixture(autouse=True, scope="module")  # ruff: ignore[pytest-fixture-autouse]

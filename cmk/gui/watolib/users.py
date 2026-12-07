@@ -44,10 +44,13 @@ from cmk.gui.watolib.objref import ObjectRef, ObjectRefType
 from cmk.gui.watolib.pending_changes import Change, ChangeScope, PendingChanges
 from cmk.gui.watolib.simple_config_file import ConfigFileRegistry, WatoSingleConfigFile
 from cmk.gui.watolib.user_element_handover import (
+    check_element_files_readable,
+    CustomerSiteHandover,
     element_kinds,
     hand_over_published_elements,
     HandedOverElement,
     NewOwnerCandidates,
+    NoCustomerSiteHandover,
     OrphanedElement,
     published_elements_of,
     PublishedElement,
@@ -75,6 +78,11 @@ def default_sites(_user: UserSpec) -> Sequence[SiteId] | None:
 
     Which sites are associated to a user is edition-specific."""
     return _user.get("authorized_sites")
+
+
+def no_customer_site_handover(_sites: SiteConfigurations, _debug: bool) -> CustomerSiteHandover:
+    """For editions without customer sites."""
+    return NoCustomerSiteHandover()
 
 
 def _update_affected_sites(
@@ -109,6 +117,7 @@ def delete_users(
     acting_user: LoggedInUser,
     pprint_value: bool,
     user_permissions: UserPermissions,
+    customer_site_handover: CustomerSiteHandover,
     new_owners: Mapping[UserId, UserId],
 ) -> DeletedUsers:
     """Delete users, handing their published elements over to the new owners.
@@ -122,12 +131,18 @@ def delete_users(
     refuse_own_account(acting_user.id, users_to_delete)
 
     users = userdb.load_users() if new_owners else {}
-    handed_over = (
+    on_customer_sites, on_this_site = (
         _hand_over_elements(
-            users_to_delete, new_owners, users, user_permissions, acting_user, use_git
+            users_to_delete,
+            new_owners,
+            users,
+            user_permissions,
+            customer_site_handover,
+            acting_user,
+            use_git,
         )
         if new_owners
-        else []
+        else ([], [])
     )
     orphaned = [
         OrphanedElement(owner=user_id, kind=item.kind, name=item.name, title=item.title)
@@ -144,8 +159,12 @@ def delete_users(
 
     # Handed over elements land in the new owners' profiles, which are synchronized to their sites
     affected_sites: _AffectedSites = set()
-    for new_owner in {item.new_owner for item in handed_over}:
+    for new_owner in {item.new_owner for item in on_this_site}:
         affected_sites = _update_affected_sites(affected_sites, sites(users[new_owner]))
+    sites_without_new_owner = customer_site_handover.sites_of(
+        [user_id for user_id in deleted if user_id not in new_owners],
+        {user_id: user_data.to_userspec() for user_id, user_data in deleted.items()},
+    )
     all_rules = NotificationRuleConfigFile().load_for_reading()
     users_used_in_notification_rule: dict[UserId, list[EventRule]] = {}
     for user_id, user_data in deleted.items():
@@ -172,6 +191,15 @@ def delete_users(
             use_git=use_git,
             object_ref=make_user_object_ref(user_id),
         )
+        if site_ids := sites_without_new_owner.get(user_id):
+            log_audit(
+                action="edit-user",
+                message=f"Published elements of user {user_id} on sites {', '.join(site_ids)}, "
+                "if any, are no longer available because they have no new owner",
+                user_id=acting_user.id,
+                use_git=use_git,
+                object_ref=make_user_object_ref(user_id),
+            )
 
     for item in orphaned:
         log_audit(
@@ -197,7 +225,7 @@ def delete_users(
     return DeletedUsers(
         deleted=list(deleted),
         used_in_notification_rule=users_used_in_notification_rule,
-        handed_over=handed_over,
+        handed_over=[*on_customer_sites, *on_this_site],
         orphaned=orphaned,
     )
 
@@ -207,9 +235,11 @@ def _hand_over_elements(
     new_owners: Mapping[UserId, UserId],
     users: Mapping[UserId, UserSpec],
     user_permissions: UserPermissions,
+    customer_site_handover: CustomerSiteHandover,
     acting_user: LoggedInUser,
     use_git: bool,
-) -> list[HandedOverElement]:
+) -> tuple[Sequence[HandedOverElement], Sequence[HandedOverElement]]:
+    """Hand over on the customer sites first, then on this site."""
     # Check all of them first, so that an invalid new owner stops the deletion before anything is
     # handed over.
     check_new_owners(
@@ -217,14 +247,38 @@ def _hand_over_elements(
         new_owners,
         users,
         user_permissions,
+        customer_site_handover,
         {user_id: published_elements_of(user_id) for user_id in new_owners},
     )
     try:
-        handed_over = hand_over_published_elements(new_owners, user_permissions)
+        # Here, so that they stop the handover before the customer sites change anything.
+        check_element_files_readable(new_owners)
+        on_customer_sites = customer_site_handover.hand_over(new_owners, users)
     except UnreadableElementFileError as e:
         raise MKUserError(None, str(e)) from e
-    _log_handovers(handed_over, acting_user, use_git)
-    return handed_over
+    _log_handovers(on_customer_sites.handed_over, acting_user, use_git)
+    if on_customer_sites.failed:
+        raise MKUserError(
+            None,
+            _(
+                "Could not hand over the published elements on these sites: %(sites)s. No user "
+                "was deleted. Elements that were already handed over stay with their new owners. "
+                "Delete the users again to hand over the rest."
+            )
+            % {
+                "sites": ", ".join(
+                    # A site may answer with a whole sentence
+                    f"{site_id} ({error.removesuffix('.')})"
+                    for site_id, error in sorted(on_customer_sites.failed.items())
+                )
+            },
+        )
+    try:
+        on_this_site = hand_over_published_elements(new_owners, user_permissions)
+    except UnreadableElementFileError as e:
+        raise MKUserError(None, str(e)) from e
+    _log_handovers(on_this_site, acting_user, use_git)
+    return on_customer_sites.handed_over, on_this_site
 
 
 def refuse_own_account(acting_user_id: UserId | None, users_to_delete: Collection[UserId]) -> None:
@@ -237,6 +291,7 @@ def check_new_owners(
     new_owners: Mapping[UserId, UserId],
     users: Mapping[UserId, UserSpec],
     user_permissions: UserPermissions,
+    customer_site_handover: CustomerSiteHandover,
     published: Mapping[UserId, Sequence[PublishedElement]],
 ) -> None:
     if missing := set(users_to_delete) - users.keys():
@@ -255,6 +310,7 @@ def check_new_owners(
         users_to_delete=users_to_delete,
         api=customer_api(),
         user_permissions=user_permissions,
+        customer_site_handover=customer_site_handover,
         kinds=element_kinds(),
     )
     for user_id, new_owner in new_owners.items():
@@ -277,7 +333,7 @@ def _log_handovers(
         log_audit(
             action="edit-user",
             message=f"Handed over published element {item.name!r} ({item.kind}) of user "
-            f"{item.owner} to {item.new_owner} as {item.new_name!r}",
+            f"{item.owner} to {item.new_owner} on site {item.site_id} as {item.new_name!r}",
             user_id=acting_user.id,
             use_git=use_git,
             object_ref=make_user_object_ref(item.owner),
@@ -720,6 +776,8 @@ class ContactsConfigFile(WatoSingleConfigFile[dict[AnnotatedUserId, UserContactD
 class UserFeatures:
     edition: Edition
     sites: _UserAssociatedSitesFn
+    customer_site_handover: Callable[[SiteConfigurations, bool], CustomerSiteHandover]
+    """How published elements on the customer sites are handed over, given the sites and debug."""
 
 
 class UserFeaturesRegistry(Registry[UserFeatures]):

@@ -14,9 +14,11 @@ from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
+from typing import override, Protocol
 
 import cmk.utils.paths
 from cmk.ccc import fileio, store
+from cmk.ccc.site import omd_site, SiteId
 from cmk.ccc.user import UserId
 from cmk.gui.customer import ABCCustomerAPI, CustomerIdOrGlobal
 from cmk.gui.default_name import unique_clone_increment_suggestion
@@ -24,7 +26,7 @@ from cmk.gui.i18n import _
 from cmk.gui.logged_in import save_user_file
 from cmk.gui.permissions import Permission
 from cmk.gui.role_types import BuiltInUserRole, CustomUserRole
-from cmk.gui.type_defs import UserSpec
+from cmk.gui.type_defs import AnnotatedUserId, UserSpec
 from cmk.gui.utils.roles import is_user_with_publish_permissions, UserPermissions
 from cmk.gui.watolib.user_element_kinds import (
     ElementKind,
@@ -69,8 +71,9 @@ class NewOwnerChoices:
 class HandedOverElement:
     """An element handed over to a new owner."""
 
-    owner: UserId
-    new_owner: UserId
+    site_id: SiteId
+    owner: AnnotatedUserId
+    new_owner: AnnotatedUserId
     kind: str
     name: str
     """The ID of the element at its previous owner."""
@@ -82,6 +85,9 @@ class HandedOverElement:
 @dataclass(frozen=True, kw_only=True)
 class ElementSnapshot:
     """What a handover is planned on: the element files of the users involved and the IDs."""
+
+    site_id: SiteId
+    """The site holding the files."""
 
     files: Mapping[tuple[UserId, str], Mapping[str, object]]
     """The content of the ``user_<kind>.mk`` files by owner and kind name."""
@@ -97,6 +103,63 @@ class OrphanedElement:
     kind: str
     name: str
     title: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class CustomerSiteHandoverResult:
+    """What the customer sites handed over, and which of them failed to."""
+
+    handed_over: Sequence[HandedOverElement]
+    failed: Mapping[SiteId, str]
+    """The error of each site that handed over nothing."""
+
+
+class CustomerSiteHandover(Protocol):
+    """Hands over the published elements that only live on the customer sites.
+
+    With multi-tenancy, the configuration synchronization leaves the user files of some users
+    untouched on the sites of their customer, so the elements these users publish there are handed
+    over on these sites."""
+
+    def keeps_files_on_customer_sites(self, user: UserSpec) -> bool:
+        """Whether the configuration synchronization leaves the files of the user untouched on the
+        sites of its customer. Only users that agree on this may take over each other's elements."""
+        ...
+
+    def sites_of(
+        self, users_to_delete: Sequence[UserId], users: Mapping[UserId, UserSpec]
+    ) -> Mapping[UserId, Sequence[SiteId]]:
+        """The sites that may hold published elements of the users."""
+        ...
+
+    def hand_over(
+        self, new_owners: Mapping[UserId, UserId], users: Mapping[UserId, UserSpec]
+    ) -> CustomerSiteHandoverResult:
+        """Hand over on all sites of the users.
+
+        Sites that fail don't stop the others, so that the result also names what was handed over
+        before the deletion stops."""
+        ...
+
+
+class NoCustomerSiteHandover(CustomerSiteHandover):
+    """For editions without customer sites."""
+
+    @override
+    def keeps_files_on_customer_sites(self, user: UserSpec) -> bool:
+        return False
+
+    @override
+    def sites_of(
+        self, users_to_delete: Sequence[UserId], users: Mapping[UserId, UserSpec]
+    ) -> Mapping[UserId, Sequence[SiteId]]:
+        return {}
+
+    @override
+    def hand_over(
+        self, new_owners: Mapping[UserId, UserId], users: Mapping[UserId, UserSpec]
+    ) -> CustomerSiteHandoverResult:
+        return CustomerSiteHandoverResult(handed_over=[], failed={})
 
 
 def element_kinds() -> dict[str, ElementKind]:
@@ -134,7 +197,7 @@ def hand_over_published_elements(
         # Sorted, so that handovers in opposite directions can't deadlock.
         for user_id, kind_name in sorted(files):
             stack.enter_context(fileio.locked(_element_file(user_id, kind_name)))
-        snapshot = ElementSnapshot(files=_load_files(files, kinds), ids=ids)
+        snapshot = ElementSnapshot(site_id=omd_site(), files=_load_files(files, kinds), ids=ids)
         handed_over = plan_handovers(snapshot, new_owners, user_permissions, kinds)
         changed = _after_handover(snapshot, handed_over)
         try:
@@ -156,10 +219,17 @@ def preview_handovers(
     kinds = element_kinds()
     kinds_of = _kinds_to_hand_over(new_owners, kinds)
     snapshot = ElementSnapshot(
+        site_id=omd_site(),
         files=_load_files(_files_to_change(new_owners, kinds_of), kinds),
         ids=_ids(kinds_of, kinds),
     )
     return plan_handovers(snapshot, new_owners, user_permissions, kinds)
+
+
+def check_element_files_readable(new_owners: Mapping[UserId, UserId]) -> None:
+    """Raise ``UnreadableElementFileError`` for a file a handover on this site would change."""
+    kinds = element_kinds()
+    _load_files(_files_to_change(new_owners, _kinds_to_hand_over(new_owners, kinds)), kinds)
 
 
 def plan_handovers(
@@ -182,6 +252,7 @@ def plan_handovers(
                 continue
             kind = kinds[kind_name]
             items = _plan(
+                snapshot.site_id,
                 kind,
                 published_elements,
                 names.setdefault((to_user, kind_name), set()),
@@ -325,6 +396,7 @@ class _TakenIds:
 
 
 def _plan(
+    site_id: SiteId,
     kind: ElementKind,
     published_elements: Mapping[str, dict[str, object]],
     used_names: set[str],
@@ -342,6 +414,7 @@ def _plan(
         used_names.add(new_name)
         planned.append(
             HandedOverElement(
+                site_id=site_id,
                 owner=from_user,
                 new_owner=to_user,
                 kind=kind.name,
@@ -391,15 +464,16 @@ class NewOwnerCandidates:
     users_to_delete: Collection[UserId]
     api: ABCCustomerAPI
     user_permissions: UserPermissions
+    customer_site_handover: CustomerSiteHandover
     kinds: Mapping[str, ElementKind]
     """The kinds of elements by name, see ``element_kinds``."""
 
     def choices(self, kinds_of: Mapping[UserId, Collection[str]]) -> NewOwnerChoices:
         choice_of: dict[UserId, int] = {}
         candidates: list[list[UserId]] = []
-        index_of: dict[tuple[CustomerIdOrGlobal, frozenset[str]], int] = {}
+        index_of: dict[tuple[_Scope, frozenset[str]], int] = {}
         for user_id, kinds in kinds_of.items():
-            key = (self.api.get_customer_id(self.users[user_id]), frozenset(kinds))
+            key = (self._scope(self.users[user_id]), frozenset(kinds))
             if key not in index_of:
                 index_of[key] = len(candidates)
                 candidates.append(
@@ -419,10 +493,9 @@ class NewOwnerCandidates:
 
         The new owner has to be allowed to publish the elements: page types only show published
         elements to others while their owner may publish them, and the new owner should be able to
-        keep all of them published. Elements of customer users live on the customer's sites and
-        are not synchronized from the central site, so they can't be handed over here. Otherwise
-        the new owner has to share the customer scope: a global owner would show provider elements
-        to every customer.
+        keep all of them published. The new owner also has to share the customer scope: a global
+        owner would show provider elements to every customer, and customer elements must never
+        reach another customer.
         """
         if new_owner not in self.users:
             return _("%(user)s does not exist") % {"user": new_owner}
@@ -433,16 +506,19 @@ class NewOwnerCandidates:
             return _("%(user)s is an automation user") % {"user": new_owner}
         if spec.get("locked"):
             return _("%(user)s is locked") % {"user": new_owner}
-        customer = self.api.get_customer_id(self.users[from_user])
-        if not (self.api.is_global(customer) or self.api.is_provider(customer)):
-            return _("The elements of %(user)s are on the sites of its customer") % {
-                "user": from_user
-            }
-        if self.api.get_customer_id(spec) != customer:
+        from_spec = self.users[from_user]
+        if self.api.get_customer_id(spec) != self.api.get_customer_id(from_spec):
             return _("%(new_owner)s does not belong to the same customer as %(user)s") % {
                 "new_owner": new_owner,
                 "user": from_user,
             }
+        if self.customer_site_handover.keeps_files_on_customer_sites(
+            spec
+        ) != self.customer_site_handover.keeps_files_on_customer_sites(from_spec):
+            return _(
+                "the customer is set explicitly for only one of %(new_owner)s and %(user)s. Set it "
+                "for both or for neither"
+            ) % {"new_owner": new_owner, "user": from_user}
         for kind in sorted(kinds):
             known = self.kinds[kind]
             if not is_user_with_publish_permissions(
@@ -453,6 +529,29 @@ class NewOwnerCandidates:
                     "kind": known.title,
                 }
         return None
+
+    def _scope(self, spec: UserSpec) -> _Scope:
+        return (
+            self.api.get_customer_id(spec),
+            self.customer_site_handover.keeps_files_on_customer_sites(spec),
+        )
+
+
+type _Scope = tuple[CustomerIdOrGlobal, bool]
+
+
+def users_needing_new_owner_choice(
+    users_to_delete: Sequence[UserId],
+    users: Mapping[UserId, UserSpec],
+    customer_site_handover: CustomerSiteHandover,
+) -> list[UserId]:
+    """Elements on the customer sites are not known here, so ask for their users, too."""
+    on_customer_sites = customer_site_handover.sites_of(users_to_delete, users)
+    return [
+        user_id
+        for user_id in users_to_delete
+        if user_id in on_customer_sites or has_published_elements(user_id)
+    ]
 
 
 def _element_files(user_id: UserId) -> Iterator[tuple[ElementKind, Path]]:

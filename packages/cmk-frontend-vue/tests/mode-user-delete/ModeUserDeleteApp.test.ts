@@ -33,14 +33,25 @@ const LEAVING = {
   id: 'leaving',
   alias: 'Leaving User',
   published: [{ kind: 'views', kind_title: 'Views', name: 'cpu', title: 'CPU load' }],
-  owner_choice: 'admin'
+  owner_choice: 'admin',
+  customer_sites: []
 }
 
 const ALSO_LEAVING = {
   id: 'also_leaving',
   alias: 'Also Leaving',
   published: [{ kind: 'views', kind_title: 'Views', name: 'mem', title: 'Memory' }],
-  owner_choice: 'admin_or_other'
+  owner_choice: 'admin_or_other',
+  customer_sites: []
+}
+
+const CUSTOMER_USER = {
+  id: 'customer_user',
+  alias: 'Customer User',
+  customer: 'Acme',
+  published: [],
+  owner_choice: 'admin',
+  customer_sites: ['acme_site']
 }
 
 const PROPS = {
@@ -55,7 +66,7 @@ async function chooseNewOwner(user: string, owner: string): Promise<void> {
   await userEvent.click(await screen.findByRole('option', { name: owner }))
 }
 
-function recordDeletions(): unknown[] {
+function recordDeletions(site = 'central'): unknown[] {
   const requests: unknown[] = []
   server.use(
     restApiHttp.post(DELETE_PATH, async ({ request, response }) => {
@@ -65,6 +76,7 @@ function recordDeletions(): unknown[] {
         deleted: body.users.map((user) => user.username),
         handed_over: [
           {
+            site_id: site,
             owner: 'leaving',
             new_owner: 'admin',
             kind: 'views',
@@ -86,6 +98,26 @@ test('it summarizes the published elements of each user', () => {
   render(ModeUserDeleteApp, { props: { ...PROPS, users: [LEAVING] } })
 
   expect(screen.getByText('Views (1)')).toBeInTheDocument()
+})
+
+test('it names the customer sites that may hold more elements of a user', () => {
+  render(ModeUserDeleteApp, { props: { ...PROPS, users: [CUSTOMER_USER] } })
+
+  expect(screen.getByText('Possibly on these customer sites: acme_site')).toBeInTheDocument()
+  expect(
+    screen.getByText(/customer_user may have published elements on customer sites/)
+  ).toBeInTheDocument()
+})
+
+test('after deleting, it names the site of each element with a new ID', async () => {
+  recordDeletions('acme_site')
+  render(ModeUserDeleteApp, { props: { ...PROPS, users: [CUSTOMER_USER] } })
+
+  await chooseNewOwner('customer_user', 'admin - Admin')
+  await userEvent.click(screen.getByRole('button', { name: 'Delete user' }))
+
+  expect(await screen.findByRole('columnheader', { name: 'Site' })).toBeInTheDocument()
+  expect(screen.getByRole('cell', { name: 'acme_site' })).toBeInTheDocument()
 })
 
 test('it names the ID of each element', async () => {
@@ -123,6 +155,7 @@ function previewRenamingFor(newOwner: string): void {
       const body = await request.json()
       return response(200).json({
         planned: body.users.map((user) => ({
+          site_id: 'central',
           owner: user.username,
           new_owner: user.new_owner ?? '',
           kind: 'views',

@@ -96,14 +96,34 @@ const ownerForAllOptions = computed<Suggestions>(() => {
 })
 
 const showCustomer = computed(() => props.users.some((user) => user.customer))
+const withCustomerSites = computed(() => props.users.some((user) => user.customer_sites.length))
 const undecided = computed(() => props.users.filter((user) => newOwners.value[user.id] === null))
-const lostUsers = computed(() =>
-  props.users.filter((user) => newOwners.value[user.id] === NOBODY).map((user) => user.id)
+const lostUsers = computed(() => props.users.filter((user) => newOwners.value[user.id] === NOBODY))
+const lostHere = computed(() =>
+  lostUsers.value.filter((user) => user.published.length > 0).map((user) => user.id)
+)
+const lostOnCustomerSites = computed(() =>
+  lostUsers.value.filter((user) => user.customer_sites.length > 0).map((user) => user.id)
 )
 const allUserIds = computed(() => [
   ...props.users.map((user) => user.id),
   ...props.users_without_elements
 ])
+const singleUserText = computed(() => {
+  const single = props.users[0]
+  if (allUserIds.value.length !== 1 || !single) {
+    return null
+  }
+  return single.published.length === 0
+    ? _t(
+        '%{user} may have published elements on customer sites that are available to other users. Choose a new owner to keep them available. Private elements are not handed over.',
+        { user: single.id }
+      )
+    : _t(
+        '%{user} has published elements that are available to other users. Choose a new owner to keep them available. Private elements are not handed over.',
+        { user: single.id }
+      )
+})
 const renamed = computed(
   () => result.value?.handed_over.filter((item) => item.name !== item.new_name) ?? []
 )
@@ -111,7 +131,7 @@ const dashboardsHandedOver = computed(
   () => result.value?.handed_over.some((item) => item.kind === 'dashboards') ?? false
 )
 const orphanedOwners = computed(() => [
-  ...new Set([...(result.value?.orphaned.map((item) => item.owner) ?? []), ...lostUsers.value])
+  ...new Set([...(result.value?.orphaned.map((item) => item.owner) ?? []), ...lostHere.value])
 ])
 
 function itemKey(owner: string, kind: string, name: string): string {
@@ -297,6 +317,15 @@ function backToUsers(): void {
           )
         "
       />
+      <CmkAlert
+        v-if="lostOnCustomerSites.length > 0"
+        variant="warning"
+        :text="
+          _t('Published elements on customer sites, if any, are no longer available: %{users}.', {
+            users: lostOnCustomerSites.join(', ')
+          })
+        "
+      />
       <template v-if="renamed.length > 0">
         <CmkHeading type="h3">{{ _t('Elements with a new ID') }}</CmkHeading>
         <CmkParagraph>
@@ -322,15 +351,20 @@ function backToUsers(): void {
               <th>{{ _t('Previous ID') }}</th>
               <th>{{ _t('New ID') }}</th>
               <th>{{ _t('New owner') }}</th>
+              <th v-if="withCustomerSites">{{ _t('Site') }}</th>
               <th v-if="rolesToCheck.length > 0">{{ _t('Roles to check') }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="item in renamed" :key="`${item.owner}/${item.kind}/${item.name}`">
+            <tr
+              v-for="item in renamed"
+              :key="`${item.site_id}/${item.owner}/${item.kind}/${item.name}`"
+            >
               <td>{{ item.title }}</td>
               <td>{{ item.name }}</td>
               <td>{{ item.new_name }}</td>
               <td>{{ item.new_owner }}</td>
+              <td v-if="withCustomerSites">{{ item.site_id }}</td>
               <td v-if="rolesToCheck.length > 0">
                 {{ item.roles_to_check_for_instance_permission.join(', ') }}
               </td>
@@ -366,18 +400,19 @@ function backToUsers(): void {
     </template>
 
     <template v-else>
-      <CmkParagraph v-if="allUserIds.length === 1 && props.users[0]">
-        {{
-          _t(
-            '%{user} has published elements that are available to other users. Choose a new owner to keep them available. Private elements are not handed over.',
-            { user: props.users[0].id }
-          )
-        }}
-      </CmkParagraph>
+      <CmkParagraph v-if="singleUserText">{{ singleUserText }}</CmkParagraph>
       <CmkParagraph v-else>
         {{
           _t(
             'Some of these users have published elements that are available to other users. Choose a new owner for each user to keep them available. Private elements are not handed over.'
+          )
+        }}
+      </CmkParagraph>
+
+      <CmkParagraph v-if="withCustomerSites">
+        {{
+          _t(
+            'Published elements on customer sites are handed over on these sites when you delete the users. The result shows which of them get a new ID.'
           )
         }}
       </CmkParagraph>
@@ -402,15 +437,26 @@ function backToUsers(): void {
         :text="_t('Could not determine the new IDs: %{error}', { error: previewError })"
       />
       <CmkAlert
-        v-if="lostUsers.length > 0"
+        v-if="lostHere.length > 0"
         variant="warning"
         size="small"
         :text="
           _tn(
             'The published elements of %{users} will no longer be available.',
             'The published elements of these users will no longer be available: %{users}.',
-            lostUsers.length,
-            { users: lostUsersText(lostUsers) }
+            lostHere.length,
+            { users: lostUsersText(lostHere) }
+          )
+        "
+      />
+      <CmkAlert
+        v-if="lostOnCustomerSites.length > 0"
+        variant="warning"
+        size="small"
+        :text="
+          _t(
+            'Published elements on customer sites, if any, will no longer be available: %{users}.',
+            { users: lostUsersText(lostOnCustomerSites) }
           )
         "
       />
@@ -460,6 +506,17 @@ function backToUsers(): void {
             <td v-if="showCustomer">{{ user.customer }}</td>
             <td>
               <div>{{ elementSummary(user) }}</div>
+              <div v-if="user.customer_sites.length > 0">
+                {{
+                  user.published.length > 0
+                    ? _t('Possibly more on these customer sites: %{sites}', {
+                        sites: user.customer_sites.join(', ')
+                      })
+                    : _t('Possibly on these customer sites: %{sites}', {
+                        sites: user.customer_sites.join(', ')
+                      })
+                }}
+              </div>
               <div v-if="renamedCount > 0">
                 {{
                   _tn('%{n} element gets a new ID', '%{n} elements get a new ID', renamedCount, {
@@ -468,6 +525,7 @@ function backToUsers(): void {
                 }}
               </div>
               <CmkCollapsibleTitle
+                v-if="items.length > 0"
                 :title="openItems[user.id] ? _t('Hide elements') : _t('Show elements')"
                 :open="openItems[user.id] ?? false"
                 @toggle-open="openItems[user.id] = !openItems[user.id]"
@@ -518,7 +576,7 @@ function backToUsers(): void {
                 <CmkHelpText
                   :help="
                     _t(
-                      'The new owner must be allowed to publish all of these elements and must not be locked or an automation user. With multi-tenancy, the new owner must belong to the same customer.'
+                      'The new owner must be allowed to publish all of these elements and must not be locked or an automation user. With multi-tenancy, the new owner must belong to the same customer, and the customer must be set explicitly for both or for neither of them.'
                     )
                   "
                 />

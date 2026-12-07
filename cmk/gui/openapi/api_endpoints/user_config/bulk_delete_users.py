@@ -43,6 +43,9 @@ def bulk_delete_users(api_context: ApiContext, body: BulkDeleteUsersModel) -> De
         acting_user=api_context.user,
         pprint_value=api_context.config.wato_pprint_config,
         user_permissions=UserPermissions.from_config(api_context.config, all_permissions()),
+        customer_site_handover=user_features_registry.features().customer_site_handover(
+            api_context.config.sites, api_context.config.debug
+        ),
         new_owners={entry.username: entry.new_owner for entry in body.users if entry.new_owner},
     )
     roles_to_check = roles_to_check_for_instance_permissions(

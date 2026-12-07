@@ -26,7 +26,7 @@ from cmk.gui.watolib.user_element_handover import (
     roles_to_check_for_instance_permissions,
     UnreadableElementFileError,
 )
-from cmk.gui.watolib.users import check_new_owners, refuse_own_account
+from cmk.gui.watolib.users import check_new_owners, refuse_own_account, user_features_registry
 
 from ._utils import PERMISSIONS
 from .models.request_models import BulkDeleteUsersModel
@@ -46,6 +46,9 @@ def preview_bulk_delete_users(
         new_owners,
         userdb.load_users(),
         user_permissions,
+        user_features_registry.features().customer_site_handover(
+            api_context.config.sites, api_context.config.debug
+        ),
         {user_id: published_elements_of(user_id) for user_id in new_owners},
     )
     try:

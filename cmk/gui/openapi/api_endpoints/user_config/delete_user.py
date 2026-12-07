@@ -57,6 +57,9 @@ def delete_user_v1(
         acting_user=user,
         pprint_value=api_context.config.wato_pprint_config,
         user_permissions=UserPermissions.from_config(api_context.config, all_permissions()),
+        customer_site_handover=user_features_registry.features().customer_site_handover(
+            api_context.config.sites, api_context.config.debug
+        ),
         new_owners={username: new_owner} if new_owner else {},
     )
 

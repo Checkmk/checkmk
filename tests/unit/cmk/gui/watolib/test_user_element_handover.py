@@ -3,13 +3,15 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
+from typing import override
 
 import pytest
 
 import cmk.utils.paths
 from cmk.ccc import store
+from cmk.ccc.site import omd_site, SiteId
 from cmk.ccc.user import UserId
 from cmk.gui import visuals
 from cmk.gui.customer import CustomerAPIStub
@@ -24,12 +26,14 @@ from cmk.gui.watolib.user_element_handover import (
     hand_over_published_elements,
     HandedOverElement,
     NewOwnerCandidates,
+    NoCustomerSiteHandover,
     plan_handovers,
     preview_handovers,
     published_elements_of,
     PublishedElement,
     roles_to_check_for_instance_permissions,
     UnreadableElementFileError,
+    users_needing_new_owner_choice,
 )
 from cmk.gui.watolib.user_element_kinds import is_published
 
@@ -81,6 +85,7 @@ def _views(
     views_of: Mapping[UserId, Mapping[str, object]], builtins: Collection[str] = ()
 ) -> ElementSnapshot:
     return ElementSnapshot(
+        site_id=omd_site(),
         files={(owner, "views"): views for owner, views in views_of.items()},
         ids={
             "views": {(UserId.builtin(), name) for name in builtins}
@@ -258,6 +263,7 @@ def test_a_handed_over_element_gets_a_free_id_if_the_new_owner_has_its_id() -> N
 
     assert planned == [
         HandedOverElement(
+            site_id=omd_site(),
             owner=LEAVING,
             new_owner=NEW_OWNER,
             kind="views",
@@ -270,6 +276,7 @@ def test_a_handed_over_element_gets_a_free_id_if_the_new_owner_has_its_id() -> N
 
 def _renamed_view(new_name: str) -> HandedOverElement:
     return HandedOverElement(
+        site_id=omd_site(),
         owner=LEAVING,
         new_owner=NEW_OWNER,
         kind="views",
@@ -456,6 +463,7 @@ def _candidates(
         users_to_delete=users_to_delete,
         api=CustomerAPIStub("community"),
         user_permissions=_permissions({NEW_OWNER: granted}),
+        customer_site_handover=NoCustomerSiteHandover(),
         kinds=element_kinds(),
     )
 
@@ -508,3 +516,21 @@ def test_users_to_delete_with_the_same_candidates_share_a_choice() -> None:
 
     assert choices.choice_of[LEAVING] == choices.choice_of[ALSO_LEAVING]
     assert choices.candidates == [[NEW_OWNER]]
+
+
+class _TwoCustomerSites(NoCustomerSiteHandover):
+    @override
+    def sites_of(
+        self, users_to_delete: Sequence[UserId], users: Mapping[UserId, UserSpec]
+    ) -> Mapping[UserId, Sequence[SiteId]]:
+        return {user_id: [SiteId("customer_site")] for user_id in users_to_delete}
+
+
+def test_users_without_published_elements_need_no_new_owner_choice() -> None:
+    assert not users_needing_new_owner_choice([LEAVING], {LEAVING: {}}, NoCustomerSiteHandover())
+
+
+def test_users_that_may_have_elements_on_customer_sites_need_a_new_owner_choice() -> None:
+    assert users_needing_new_owner_choice([LEAVING], {LEAVING: {}}, _TwoCustomerSites()) == [
+        LEAVING
+    ]

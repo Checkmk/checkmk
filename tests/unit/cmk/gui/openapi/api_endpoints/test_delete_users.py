@@ -7,6 +7,7 @@ from http import HTTPStatus
 
 import cmk.utils.paths
 from cmk.ccc import store
+from cmk.ccc.site import omd_site
 from cmk.ccc.user import UserId
 from tests.testlib.unit.rest_api_client import ClientRegistry
 
@@ -97,6 +98,7 @@ def test_deleting_users_answers_what_was_handed_over(clients: ClientRegistry) ->
 
     assert response.json["handed_over"] == [
         {
+            "site_id": omd_site(),
             "owner": "leaving",
             "new_owner": "taking_over",
             "kind": "views",

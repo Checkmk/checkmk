@@ -4,12 +4,12 @@
   "title": "user_delete",
   "properties": {
     "users": {
-      "description": "The users to delete that have published elements, each with the users that may take them over.",
+      "description": "The users to delete that have published elements or may have some on customer sites, each with the users that may take them over.",
       "type": "array",
       "items": { "$ref": "#/$defs/user_to_delete" }
     },
     "users_without_elements": {
-      "description": "The IDs of the users to delete that have no published elements.",
+      "description": "The IDs of the other users to delete.",
       "type": "array",
       "items": { "type": "string" }
     },
@@ -48,9 +48,14 @@
         "owner_choice": {
           "description": "The ID of the owner choice with the users that may take over the published elements.",
           "type": "string"
+        },
+        "customer_sites": {
+          "description": "The customer sites that may hold more published elements of the user. They are handed over there as well.",
+          "type": "array",
+          "items": { "type": "string" }
         }
       },
-      "required": ["id", "alias", "published", "owner_choice"]
+      "required": ["id", "alias", "published", "owner_choice", "customer_sites"]
     },
     "published_element": {
       "type": "object",

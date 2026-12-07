@@ -294,6 +294,9 @@ class UserCollection(DomainObjectCollectionModel):
 
 @api_model
 class HandedOverElementModel:
+    site_id: str = api_field(
+        description="The site on which the element was handed over.", example="mysite"
+    )
     owner: str = api_field(
         description="The deleted user the element belonged to.", example="cmkuser"
     )
@@ -320,6 +323,7 @@ class HandedOverElementModel:
         cls, item: HandedOverElement, roles_to_check: Mapping[HandedOverElement, list[str]]
     ) -> Self:
         return cls(
+            site_id=item.site_id,
             owner=item.owner,
             new_owner=item.new_owner,
             kind=item.kind,

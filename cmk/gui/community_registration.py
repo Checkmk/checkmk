@@ -123,7 +123,12 @@ from cmk.gui.watolib.simple_config_file import config_file_registry
 from cmk.gui.watolib.sites import site_management_registry, SiteManagement
 from cmk.gui.watolib.snapshots import make_cre_snapshot_manager
 from cmk.gui.watolib.timeperiods import timeperiod_usage_finder_registry
-from cmk.gui.watolib.users import default_sites, user_features_registry, UserFeatures
+from cmk.gui.watolib.users import (
+    default_sites,
+    no_customer_site_handover,
+    user_features_registry,
+    UserFeatures,
+)
 from cmk.gui.welcome.registry import welcome_card_registry, WelcomeCardUrl
 from cmk.gui_plugins.internal.feature_registration import RegistrationContext
 
@@ -294,6 +299,7 @@ def register(
         UserFeatures(
             edition=edition,
             sites=default_sites,
+            customer_site_handover=no_customer_site_handover,
         )
     )
     activation_features_registry.register(

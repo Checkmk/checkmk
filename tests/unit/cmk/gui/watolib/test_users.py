@@ -6,9 +6,9 @@
 # ruff: noqa: ARG001  # Unused fixtures are needed for setup side effects
 
 
-from collections.abc import Generator, Sequence
+from collections.abc import Generator, Mapping, Sequence
 from datetime import datetime
-from typing import cast
+from typing import cast, override
 
 import pytest
 
@@ -31,7 +31,13 @@ from cmk.gui.watolib.audit_log import AuditLogStore
 from cmk.gui.watolib.paths import wato_var_dir
 from cmk.gui.watolib.pending_changes import PendingChanges, PendingChangesStore
 from cmk.gui.watolib.site_changes import SiteChanges
-from cmk.gui.watolib.user_element_handover import OrphanedElement
+from cmk.gui.watolib.user_element_handover import (
+    CustomerSiteHandover,
+    CustomerSiteHandoverResult,
+    HandedOverElement,
+    NoCustomerSiteHandover,
+    OrphanedElement,
+)
 from cmk.gui.watolib.users import (
     create_user,
     default_sites,
@@ -292,6 +298,7 @@ def test_only_affected_sites_require_activation_when_deleting_users(
         acting_user=LoggedInSuperUser(),
         pprint_value=False,
         user_permissions=UserPermissions.from_config(active_config, all_permissions()),
+        customer_site_handover=NoCustomerSiteHandover(),
         new_owners={},
     )
 
@@ -327,7 +334,44 @@ def _create_user1_and_user2_on_site2_with_published_view() -> None:
     _reset_site_changes(ALL_SITES)
 
 
-def _delete_user2(new_owner: UserId | None) -> DeletedUsers:
+class _CustomerSites(NoCustomerSiteHandover):
+    def __init__(
+        self,
+        handed_over: Sequence[HandedOverElement] = (),
+        failed: Mapping[SiteId, str] | None = None,
+    ) -> None:
+        self._result = CustomerSiteHandoverResult(handed_over=handed_over, failed=failed or {})
+        self.asked = False
+
+    @override
+    def sites_of(
+        self, users_to_delete: Sequence[UserId], users: Mapping[UserId, UserSpec]
+    ) -> Mapping[UserId, Sequence[SiteId]]:
+        return {user_id: [CUSTOMER_SITE] for user_id in users_to_delete}
+
+    @override
+    def hand_over(
+        self, new_owners: Mapping[UserId, UserId], users: Mapping[UserId, UserSpec]
+    ) -> CustomerSiteHandoverResult:
+        self.asked = True
+        return self._result
+
+
+CUSTOMER_SITE = SiteId("customer_site")
+CUSTOMER_SITE_ELEMENT = HandedOverElement(
+    site_id=CUSTOMER_SITE,
+    owner=USER2_ID,
+    new_owner=USER1_ID,
+    kind="views",
+    name="mem",
+    new_name="mem",
+    title="Memory",
+)
+
+
+def _delete_user2(
+    new_owner: UserId | None, customer_site_handover: CustomerSiteHandover | None = None
+) -> DeletedUsers:
     return delete_users(
         [USER2_ID],
         default_sites,
@@ -338,6 +382,7 @@ def _delete_user2(new_owner: UserId | None) -> DeletedUsers:
         acting_user=LoggedInSuperUser(),
         pprint_value=False,
         user_permissions=UserPermissions.from_config(active_config, all_permissions()),
+        customer_site_handover=customer_site_handover or NoCustomerSiteHandover(),
         new_owners={USER2_ID: new_owner} if new_owner else {},
     )
 
@@ -450,6 +495,60 @@ def test_elements_without_a_new_owner_are_audited(sites: list[SiteId]) -> None:
 
     assert any(
         text.startswith(f"Published element 'cpu' (views) of user {USER2_ID} is no longer")
+        for text in _audit_texts()
+    )
+
+
+@pytest.mark.usefixtures("request_context")
+def test_elements_on_customer_sites_are_handed_over_there(sites: list[SiteId]) -> None:
+    _create_user1_and_user2_on_site2_with_published_view()
+
+    result = _delete_user2(
+        new_owner=USER1_ID,
+        customer_site_handover=_CustomerSites(handed_over=[CUSTOMER_SITE_ELEMENT]),
+    )
+
+    assert CUSTOMER_SITE_ELEMENT in result.handed_over
+    assert USER2_ID not in userdb.load_users()
+
+
+@pytest.mark.usefixtures("request_context")
+def test_a_customer_site_failing_to_hand_over_prevents_the_deletion(sites: list[SiteId]) -> None:
+    _create_user1_and_user2_on_site2_with_published_view()
+
+    with pytest.raises(MKUserError, match="customer_site \\(timed out\\)\\. "):
+        _delete_user2(
+            new_owner=USER1_ID,
+            customer_site_handover=_CustomerSites(failed={CUSTOMER_SITE: "timed out."}),
+        )
+
+    assert USER2_ID in userdb.load_users()
+    assert not (paths.profile_dir / USER1_ID / "user_views.mk").exists()
+
+
+@pytest.mark.usefixtures("request_context")
+def test_an_unreadable_file_on_this_site_stops_before_the_customer_sites(
+    sites: list[SiteId],
+) -> None:
+    _create_user1_and_user2_on_site2_with_published_view()
+    (paths.profile_dir / USER1_ID).mkdir(parents=True, exist_ok=True)
+    (paths.profile_dir / USER1_ID / "user_views.mk").write_text("{")
+    customer_site = _CustomerSites(handed_over=[CUSTOMER_SITE_ELEMENT])
+
+    with pytest.raises(MKUserError, match="cannot be read"):
+        _delete_user2(new_owner=USER1_ID, customer_site_handover=customer_site)
+
+    assert not customer_site.asked
+
+
+@pytest.mark.usefixtures("request_context")
+def test_elements_on_customer_sites_without_a_new_owner_are_audited(sites: list[SiteId]) -> None:
+    _create_user1_and_user2_on_site2_with_published_view()
+
+    _delete_user2(new_owner=None, customer_site_handover=_CustomerSites())
+
+    assert any(
+        text.startswith(f"Published elements of user {USER2_ID} on sites {CUSTOMER_SITE}")
         for text in _audit_texts()
     )
 

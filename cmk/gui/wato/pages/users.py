@@ -92,11 +92,12 @@ from cmk.gui.watolib.sidebar_reload import sidebar_reload_change_hook
 from cmk.gui.watolib.sites import ldap_connections_are_configurable
 from cmk.gui.watolib.timeperiods import load_timeperiods
 from cmk.gui.watolib.user_element_handover import (
+    CustomerSiteHandover,
     element_kinds,
-    has_published_elements,
     NewOwnerCandidates,
     NewOwnerChoices,
     published_elements_of,
+    users_needing_new_owner_choice,
 )
 from cmk.gui.watolib.user_element_handover import PublishedElement as PublishedUserElement
 from cmk.gui.watolib.user_element_kinds import ElementKind
@@ -365,7 +366,12 @@ class ModeUsers(WatoMode):
         if self._can_create_and_delete_users and (
             delete_user := request.get_validated_type_input(UserId, "_delete")
         ):
-            if has_published_elements(delete_user):
+            customer_site_handover = user_features_registry.features().customer_site_handover(
+                config.sites, config.debug
+            )
+            if users_needing_new_owner_choice(
+                [delete_user], userdb.load_users(), customer_site_handover
+            ):
                 return redirect(ModeDeleteUsers.mode_url_for([delete_user]))
             deleted = delete_users(
                 [delete_user],
@@ -379,6 +385,7 @@ class ModeUsers(WatoMode):
                 acting_user=user,
                 pprint_value=config.wato_pprint_config,
                 user_permissions=UserPermissions.from_config(config, all_permissions()),
+                customer_site_handover=customer_site_handover,
                 new_owners={},
             )
             if deleted.used_in_notification_rule:
@@ -434,6 +441,9 @@ class ModeUsers(WatoMode):
                 use_git=config.wato_use_git,
                 pprint_value=config.wato_pprint_config,
                 user_permissions=UserPermissions.from_config(config, all_permissions()),
+                customer_site_handover=user_features_registry.features().customer_site_handover(
+                    config.sites, config.debug
+                ),
             )
             return redirect(self.mode_url())
 
@@ -455,6 +465,7 @@ class ModeUsers(WatoMode):
         use_git: bool,
         pprint_value: bool,
         user_permissions: UserPermissions,
+        customer_site_handover: CustomerSiteHandover,
     ) -> None:
         selected_users = []
         users = userdb.load_users()
@@ -464,7 +475,7 @@ class ModeUsers(WatoMode):
                 if user_id in users:
                     selected_users.append(user_id)
 
-        if any(has_published_elements(user_id) for user_id in selected_users):
+        if users_needing_new_owner_choice(selected_users, users, customer_site_handover):
             raise redirect(ModeDeleteUsers.mode_url_for(selected_users))
 
         if selected_users:
@@ -478,6 +489,7 @@ class ModeUsers(WatoMode):
                 acting_user=user,
                 pprint_value=pprint_value,
                 user_permissions=user_permissions,
+                customer_site_handover=customer_site_handover,
                 new_owners={},
             )
 
@@ -916,20 +928,24 @@ class ModeDeleteUsers(WatoMode):
         users_to_delete = _requested_users_to_delete(users)
         api = customer_api()
         permissions = UserPermissions.from_config(config, all_permissions())
+        customer_site_handover = user_features_registry.features().customer_site_handover(
+            config.sites, config.debug
+        )
         kinds = element_kinds()
         published = {user_id: published_elements_of(user_id) for user_id in users_to_delete}
+        sites_of = customer_site_handover.sites_of(users_to_delete, users)
+        with_elements = [
+            user_id for user_id in users_to_delete if published[user_id] or user_id in sites_of
+        ]
         choices = NewOwnerCandidates(
             users=users,
             users_to_delete=users_to_delete,
             api=api,
             user_permissions=permissions,
+            customer_site_handover=customer_site_handover,
             kinds=kinds,
         ).choices(
-            {
-                user_id: {item.kind for item in items}
-                for user_id, items in published.items()
-                if items
-            }
+            {user_id: {item.kind for item in published[user_id]} for user_id in with_elements}
         )
         html.vue_component(
             "cmk-mode-user-delete",
@@ -938,6 +954,7 @@ class ModeDeleteUsers(WatoMode):
                     users_to_delete,
                     users,
                     published,
+                    sites_of,
                     choices,
                     kinds,
                     api,
@@ -956,6 +973,7 @@ def _user_delete_props(
     users_to_delete: Sequence[UserId],
     users: Mapping[UserId, UserSpec],
     published: Mapping[UserId, Sequence[PublishedUserElement]],
+    sites_of: Mapping[UserId, Sequence[SiteId]],
     choices: NewOwnerChoices,
     kinds: Mapping[str, ElementKind],
     api: ABCCustomerAPI,
@@ -979,11 +997,14 @@ def _user_delete_props(
                     for item in published[user_id]
                 ],
                 owner_choice=str(choices.choice_of[user_id]),
+                customer_sites=list(sites_of.get(user_id, [])),
             )
             for user_id in users_to_delete
-            if published[user_id]
+            if user_id in choices.choice_of
         ],
-        users_without_elements=[user_id for user_id in users_to_delete if not published[user_id]],
+        users_without_elements=[
+            user_id for user_id in users_to_delete if user_id not in choices.choice_of
+        ],
         owner_choices=[
             OwnerChoice(
                 id=str(choice),

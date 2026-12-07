@@ -6,7 +6,7 @@
 import usei18n from 'cmk-ui-library/lib/i18n'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 
-import type { ServiceState } from '@/monitoring/shared/api/types'
+import type { FilterNode, HostState, ServiceState } from '@/monitoring/shared/api/types'
 import type { MonitoringCommandsPayload } from '@/monitoring/shared/components/action/commandsPayload'
 import type { RowExportTexts } from '@/monitoring/shared/export/useRowExport'
 import { type ServiceActions, useServiceActions } from '@/monitoring/shared/useServiceActions'
@@ -24,29 +24,60 @@ export interface ServiceListing extends ServiceActions {
   countsLabel: (selected: number, total: number) => TranslatedString
 }
 
-export function useServiceListing(payload: MonitoringCommandsPayload): ServiceListing {
+/**
+ * The services a listing shows: those of all hosts, or those of one host.
+ *
+ * Across all hosts, "unhandled" counts like the tactical overview: a problem of a service whose
+ * host is down or in a downtime is explained by its host. On the page of one host, that would
+ * only hide all of its services or none.
+ */
+export type ServiceListingScope = 'all-hosts' | 'one-host'
+
+export function useServiceListing(
+  payload: MonitoringCommandsPayload,
+  scope: ServiceListingScope
+): ServiceListing {
   const { _t, _tn } = usei18n()
 
-  const quickFilters: QuickFilterConfig[] = [
+  const unhandledServiceProblems: FilterNode[] = [
     {
-      label: _t('Unhandled service problems'),
-      tooltip: _t(
-        'Show only services in a problem state (WARN, CRIT or UNKNOWN) that are neither acknowledged nor in a scheduled downtime'
-      ),
-      filter: {
-        type: 'and',
-        children: [
-          {
-            type: 'condition',
-            field: 'state',
-            op: 'one_of',
-            value: ['WARN', 'CRIT', 'UNKNOWN'] as ServiceState[]
-          },
-          { type: 'condition', field: 'acknowledged', op: 'eq', value: false },
-          { type: 'condition', field: 'in_downtime', op: 'eq', value: false }
-        ]
-      }
-    }
+      type: 'condition',
+      field: 'state',
+      op: 'one_of',
+      value: ['WARN', 'CRIT', 'UNKNOWN'] as ServiceState[]
+    },
+    { type: 'condition', field: 'acknowledged', op: 'eq', value: false },
+    { type: 'condition', field: 'in_downtime', op: 'eq', value: false }
+  ]
+
+  const quickFilters: QuickFilterConfig[] = [
+    scope === 'all-hosts'
+      ? {
+          label: _t('Unhandled problems'),
+          tooltip: _t(
+            'Show only services in a problem state (WARN, CRIT or UNKNOWN) that are not acknowledged, on hosts that are UP or PENDING, with neither the service nor its host in a scheduled downtime'
+          ),
+          filter: {
+            type: 'and',
+            children: [
+              ...unhandledServiceProblems,
+              {
+                type: 'condition',
+                field: 'host_state',
+                op: 'one_of',
+                value: ['UP', 'PENDING'] as HostState[]
+              },
+              { type: 'condition', field: 'host_in_downtime', op: 'eq', value: false }
+            ]
+          }
+        }
+      : {
+          label: _t('Unhandled service problems'),
+          tooltip: _t(
+            'Show only services in a problem state (WARN, CRIT or UNKNOWN) that are neither acknowledged nor in a scheduled downtime'
+          ),
+          filter: { type: 'and', children: unhandledServiceProblems }
+        }
   ]
 
   const exportTexts: RowExportTexts = {

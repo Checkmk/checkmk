@@ -6,14 +6,14 @@
 import { useServiceListing } from '@/monitoring/shared/services/useServiceListing'
 
 test('labels a selection of services', () => {
-  const listing = useServiceListing({})
+  const listing = useServiceListing({}, 'all-hosts')
 
   expect(listing.selectionLabel(2)).toBe('Selected services: 2')
   expect(listing.countsLabel(1, 5)).toBe('Selected service: 1 | Total services: 5')
 })
 
-test('filters for unhandled service problems', () => {
-  const listing = useServiceListing({})
+test('filters the services of one host for unhandled service problems', () => {
+  const listing = useServiceListing({}, 'one-host')
 
   expect(listing.quickFilters).toEqual([
     expect.objectContaining({
@@ -24,6 +24,26 @@ test('filters for unhandled service problems', () => {
           { type: 'condition', field: 'state', op: 'one_of', value: ['WARN', 'CRIT', 'UNKNOWN'] },
           { type: 'condition', field: 'acknowledged', op: 'eq', value: false },
           { type: 'condition', field: 'in_downtime', op: 'eq', value: false }
+        ]
+      }
+    })
+  ])
+})
+
+test('filters the services of all hosts for unhandled problems on hosts that are up', () => {
+  const listing = useServiceListing({}, 'all-hosts')
+
+  expect(listing.quickFilters).toEqual([
+    expect.objectContaining({
+      label: 'Unhandled problems',
+      filter: {
+        type: 'and',
+        children: [
+          { type: 'condition', field: 'state', op: 'one_of', value: ['WARN', 'CRIT', 'UNKNOWN'] },
+          { type: 'condition', field: 'acknowledged', op: 'eq', value: false },
+          { type: 'condition', field: 'in_downtime', op: 'eq', value: false },
+          { type: 'condition', field: 'host_state', op: 'one_of', value: ['UP', 'PENDING'] },
+          { type: 'condition', field: 'host_in_downtime', op: 'eq', value: false }
         ]
       }
     })
@@ -42,7 +62,7 @@ test.each([
 ])(
   'tells how much a truncated export left out (canShowMore: $canShowMore)',
   ({ canShowMore, expected }) => {
-    const listing = useServiceListing({})
+    const listing = useServiceListing({}, 'all-hosts')
 
     expect(listing.exportTexts.truncated({ exported: '10', matched: '20' }, canShowMore)).toBe(
       expected

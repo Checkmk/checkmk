@@ -107,7 +107,7 @@ const props = defineProps<MonitoringHostServicesApp>()
 
 const host: HostRef = { name: props.host, site_id: props.site }
 
-const serviceListing = useServiceListing(props)
+const serviceListing = useServiceListing(props, 'one-host')
 
 // Always-visible inline buttons (parameters). Their url keeps the {service} placeholder,
 // resolved per row in HostServicesRow.

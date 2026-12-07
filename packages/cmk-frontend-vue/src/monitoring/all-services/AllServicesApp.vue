@@ -104,7 +104,7 @@ useKeyboardHints(_t('All services'), [
 
 const props = defineProps<MonitoringAllServicesApp>()
 
-const serviceListing = useServiceListing(props)
+const serviceListing = useServiceListing(props, 'all-hosts')
 
 const aiExplain = props.ai_explain ?? false
 

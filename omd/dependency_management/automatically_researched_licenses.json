@@ -2903,6 +2903,7 @@
   "pkg:pypi/more-itertools@10.8.0": "MIT",
   "pkg:pypi/msal-extensions@1.3.1": "MIT",
   "pkg:pypi/msal@1.37.0": "MIT",
+  "pkg:pypi/multidict@7.2.1": "Apache-2.0",
   "pkg:pypi/mypy-boto3-logs@1.42.10": "MIT",
   "pkg:pypi/numpy@2.4.2": "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0",
   "pkg:pypi/oauthlib@3.3.1": "BSD-3-Clause",

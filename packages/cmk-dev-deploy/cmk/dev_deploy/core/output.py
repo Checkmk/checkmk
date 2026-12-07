@@ -28,6 +28,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TextIO, TYPE_CHECKING
 
+from cmk.dev_deploy.execution.step_registry import STEP_DISPLAY_NAMES
 from cmk.dev_deploy.types import ChangeCategory, DiffBaseSource
 
 if TYPE_CHECKING:
@@ -705,9 +706,7 @@ def print_watch_waiting(site_name: str) -> None:
 
 def print_watch_cycle_header(cycle: int) -> None:
     """Display watch mode cycle start header."""
-    import datetime  # ruff: ignore[import-outside-top-level]
-
-    timestamp = datetime.datetime.now().strftime("%H:%M:%S")
+    timestamp = datetime.now().strftime("%H:%M:%S")
     dp = _deploy_prefix()
     separator = "\u2500" * 60 if _config.use_color else "-" * 60
     _print_locked(f"\n{dp}{DIM}{separator}{RESET}")
@@ -810,16 +809,13 @@ def print_parallel_timeline(
     if not entries:
         return
 
-    # Determine display names
-    from cmk.dev_deploy.execution.step_registry import STEP_DISPLAY_NAMES as _display  # ruff: ignore[import-outside-top-level]
-
     dp = _deploy_prefix()
     width = 40
     span = total_elapsed if total_elapsed > 0 else 1.0
 
     _print_locked(f"\n{dp}  {BOLD}Timeline ({total_elapsed:.1f}s):{RESET}")
     for name, start, end in entries:
-        display = _display.get(name, name)
+        display = STEP_DISPLAY_NAMES.get(name, name)
         elapsed = end - start
         pct = int(elapsed / span * 100) if span > 0 else 0
         col_start = int(start / span * width)

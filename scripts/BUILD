@@ -67,10 +67,16 @@ py_binary(
 py_library(
     name = "scripts_py",
     srcs = [
+        "cmk-dev-deploy.py",
+        # Also started under the names of its symlinks next to it, see exports_files above.
+        "cmk-dev-site.py",
         "prune_compilation_db.py",
         "update_python_libs.py",
     ],
-    deps = [requirement("sarif-tools")],
+    deps = [
+        "//packages/cmk-dev-deploy",
+        requirement("sarif-tools"),
+    ],
 )
 
 py_requirements_test(

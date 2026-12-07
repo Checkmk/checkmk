@@ -2400,6 +2400,7 @@ allows = [
 "omd/non-free/packages/cmk-dcd/dcd.py" = "cmk.dcd.daemon"
 "omd/non-free/packages/cmk-liveproxyd/liveproxyd.py" = "cmk.liveproxyd.daemon"
 "omd/packages/maintenance/diskspace.py" = "cmk.diskspace"
+"scripts/cmk-dev-deploy.py" = "cmk.dev_deploy"
 
 
 # Files that depend on more than one component, yet we do not want to

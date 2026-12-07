@@ -212,11 +212,6 @@ def _restore_file(site: Site, path: str, previous: str | None) -> None:
         site.write_file(path, previous)
 
 
-# astrein: disable=unused-private-name
-def _restore_sites_mk(site: Site, previous: str | None) -> None:
-    _restore_file(site, _SITES_MK, previous)
-
-
 def _liveproxyd_mk(fakes: Sequence[FakeSite], fleet: ServedFleet) -> str:
     """Where the proxy should connect for each site, in the shape Setup writes."""
     entries = {fake.site_id: {"socket": fleet.socket_spec(fake.site_id)} for fake in fakes}

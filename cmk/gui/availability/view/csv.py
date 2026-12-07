@@ -31,7 +31,7 @@ from cmk.gui.table import Table, table_element
 from cmk.web.utils.urls import makeuri
 
 
-def _output_csv(  # astrein: disable=unused-private-name
+def output_csv(
     what: AVObjectType,
     av_mode: AVMode,
     av_data: AVData,

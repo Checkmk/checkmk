@@ -338,8 +338,7 @@ def handle_delete_annotations() -> None:
         save_annotations(annotations)
 
 
-# astrein: disable=unused-private-name
-def _handle_edit_annotations(breadcrumb: Breadcrumb, *, debug: bool) -> bool:
+def handle_edit_annotations(breadcrumb: Breadcrumb, *, debug: bool) -> bool:
     # Avoid reshowing edit form after edit and reload
     if request.has_var("_transid") and not transactions.transaction_valid(request):
         return False

@@ -91,8 +91,8 @@ from cmk.web.utils.icons import DynamicIconName, IconNames, StaticIcon
 from cmk.web.utils.request_cache import RequestCache
 from cmk.web.utils.urls import makeuri
 
-from .annotations import _handle_edit_annotations, handle_delete_annotations, show_annotations
-from .csv import _output_csv
+from .annotations import handle_delete_annotations, handle_edit_annotations, show_annotations
+from .csv import output_csv
 
 # Variable name conventions
 # av_rawdata: a two tier dict: (site, host) -> service -> list(spans)
@@ -181,7 +181,7 @@ def _maybe_output_csv(
 ) -> bool:
     """Emit CSV output if requested and permitted. Returns whether output was emitted."""
     if html.output_format == "csv_export" and user.may("general.csv_export"):
-        _output_csv(what, av_mode, av_data, avoptions, table_row_limit=table_row_limit)
+        output_csv(what, av_mode, av_data, avoptions, table_row_limit=table_row_limit)
         return True
     return False
 
@@ -267,7 +267,7 @@ def show_availability_page(
         )
     )
 
-    if _handle_edit_annotations(breadcrumb, debug=debug):
+    if handle_edit_annotations(breadcrumb, debug=debug):
         return
 
     # Deletion must take place before computation, since it affects the outcome

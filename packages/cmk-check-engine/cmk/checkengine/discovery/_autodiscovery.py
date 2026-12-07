@@ -207,36 +207,38 @@ def automation_discovery(
             debug=debug,
         )
 
+        updates_host_labels = settings.update_host_labels and isinstance(host, RealHost)
         host_labels: QualifiedDiscovery[HostLabel]
-        match host:
-            case RealHost():
-                if settings.update_host_labels:
-                    host_labels = QualifiedDiscovery[HostLabel](
-                        preexisting=DiscoveredHostLabelsStore(
-                            host.name, discovered_host_labels_dir
-                        ).load(debug=debug),
-                        current=discover_host_labels(
-                            host.name,
-                            host_label_plugins,
-                            providers=providers,
-                            on_error=on_error,
-                            inventorized_host_labels=InventorizedHostLabelsStore(
-                                host.name, inventorized_host_labels_dir
-                            ).load(),
-                        ),
-                    )
-                    DiscoveredHostLabelsStore(host.name, discovered_host_labels_dir).save(
-                        host_labels.present
-                    )
-                    if not service_changes_requested:
-                        result.diff_text = _make_diff(host_labels.vanished, host_labels.new, (), ())
-                        return result
-                else:
-                    host_labels = _unchanged_host_labels(
-                        host, discovered_host_labels_dir, debug=debug
-                    )
-            case Cluster():
-                host_labels = _unchanged_host_labels(host, discovered_host_labels_dir, debug=debug)
+        if updates_host_labels:
+            host_labels = QualifiedDiscovery[HostLabel](
+                preexisting=DiscoveredHostLabelsStore(host.name, discovered_host_labels_dir).load(
+                    debug=debug
+                ),
+                current=discover_host_labels(
+                    host.name,
+                    host_label_plugins,
+                    providers=providers,
+                    on_error=on_error,
+                    inventorized_host_labels=InventorizedHostLabelsStore(
+                        host.name, inventorized_host_labels_dir
+                    ).load(),
+                ),
+            )
+            DiscoveredHostLabelsStore(host.name, discovered_host_labels_dir).save(
+                host_labels.present
+            )
+        else:
+            host_labels = _unchanged_host_labels(host, discovered_host_labels_dir, debug=debug)
+
+        result.host_labels = TransitionCounter(
+            new=len(host_labels.new),
+            changed=len(host_labels.changed),
+            removed=len(host_labels.vanished),
+            kept=len(host_labels.unchanged),
+        )
+        if updates_host_labels and not service_changes_requested:
+            result.diff_text = _make_diff(host_labels.vanished, host_labels.new, (), ())
+            return result
 
         if host_labels.new or host_labels.vanished or host_labels.changed:
             # Rulesets for service discovery can match based on the hosts labels.
@@ -287,12 +289,6 @@ def automation_discovery(
                     debug=debug,
                 )
 
-        result.host_labels = TransitionCounter(
-            new=len(host_labels.new),
-            changed=len(host_labels.changed),
-            removed=len(host_labels.vanished),
-            kept=len(host_labels.unchanged),
-        )
         # A discovery adds only new services and removes only vanished ones. Disabled services are
         # dropped from the file too, but the report counts them as kept.
         result.diff_text = _make_diff(

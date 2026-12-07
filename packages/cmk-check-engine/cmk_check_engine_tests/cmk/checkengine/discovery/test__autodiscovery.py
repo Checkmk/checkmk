@@ -7,7 +7,7 @@ import datetime
 import logging
 import os
 import time
-from collections.abc import Container, Iterable, Mapping, Sequence
+from collections.abc import Container, Iterable, Iterator, Mapping, Sequence
 from io import StringIO
 from pathlib import Path
 from typing import override
@@ -17,6 +17,7 @@ import pytest
 import time_machine
 
 import cmk.ccc.resulttype as result
+from cmk.agent_based.v1 import HostLabel
 from cmk.ccc.exceptions import OnError
 from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, MonitoredHost, RealHost
 from cmk.checkengine.auto_queue import AutoQueue
@@ -36,6 +37,7 @@ from cmk.checkengine.discovery import (
     rediscovery_waiting_since,
     RediscoveryParameters,
     remove_hosts_never_rediscovered,
+    TransitionCounter,
 )
 from cmk.checkengine.discovery._autodiscovery import (
     _may_rediscover,
@@ -58,6 +60,8 @@ from cmk.checkengine.plugins import (
 from cmk.checkengine.sectionparser import Provider, SectionPlugin
 from cmk.checkengine.specs.checkresults import SubmittableServiceCheckResult
 from cmk.checkengine.specs.parameters import TimespecificParameters
+from cmk.ruleset_matcher.labels import DiscoveredHostLabelsStore
+from cmk.ruleset_matcher.labels import HostLabel as StoredHostLabel
 
 NODE_1 = HostAddress("node1")
 NODE_2 = HostAddress("node2")
@@ -848,6 +852,13 @@ _TABULA_RASA = DiscoverySettings(
     update_changed_service_labels=True,
     update_changed_service_parameters=True,
 )
+_HOST_LABELS_ONLY = DiscoverySettings(
+    update_host_labels=True,
+    add_new_services=False,
+    remove_vanished_services=False,
+    update_changed_service_labels=False,
+    update_changed_service_parameters=False,
+)
 
 
 class _AutochecksConfigByItemPrefix(_AutochecksConfigDummy):
@@ -935,6 +946,23 @@ _DISCOVERY_PLUGINS = {
         parameters=lambda host_name: None,  # noqa: ARG005
     )
 }
+
+
+def _finding_host_labels(labels: Mapping[str, str]) -> Mapping[SectionName, HostLabelPlugin]:
+    """Host label plug-ins that find the given labels on every host with agent output"""
+
+    def discover(section: Sequence[Sequence[str]]) -> Iterator[HostLabel]:  # noqa: ARG001
+        yield from (HostLabel(name, value) for name, value in labels.items())
+
+    return {
+        _ITEMS_SECTION: HostLabelPlugin(function=discover, parameters=lambda host_name: None)  # noqa: ARG005
+    }
+
+
+def _write_host_labels(tmp_path: Path, host_name: HostName, labels: Mapping[str, str]) -> None:
+    DiscoveredHostLabelsStore(host_name, tmp_path / "discovered_host_labels").save(
+        StoredHostLabel(name, value, str(_ITEMS_SECTION)) for name, value in labels.items()
+    )
 
 
 def _agent_output(agent_rows: Mapping[HostName, Sequence[Sequence[str]]]) -> ParserFunction:
@@ -1181,6 +1209,7 @@ def _discover_node(
     agent_rows: Sequence[Sequence[str]],
     settings: DiscoverySettings,
     autochecks_config: _AutochecksConfigDummy | None = None,
+    host_label_plugins: Mapping[SectionName, HostLabelPlugin] | None = None,
 ) -> DiscoveryReport:
     """Discover node1 on its own, as a bulk or periodic service discovery does"""
     return automation_discovery(
@@ -1192,7 +1221,7 @@ def _discover_node(
         fetcher=_NoFetcher(),
         summarizer=lambda host_sections: (),  # noqa: ARG005
         section_plugins=_SECTION_PLUGINS,
-        host_label_plugins={},
+        host_label_plugins=host_label_plugins or {},
         plugins=_DISCOVERY_PLUGINS,
         autochecks_config=autochecks_config or _AutochecksConfigByItemPrefix(),
         settings=settings,
@@ -1212,6 +1241,7 @@ def _discover_node_periodically(
     *,
     agent_rows: Sequence[Sequence[str]],
     settings: DiscoverySettings,
+    host_label_plugins: Mapping[SectionName, HostLabelPlugin] | None = None,
 ) -> AutodiscoveryResult:
     """Run the periodic service discovery of node1, with activation of changes switched on"""
     return _discover_periodically(
@@ -1219,6 +1249,7 @@ def _discover_node_periodically(
         RealHost(NODE_1),
         agent_rows={NODE_1: agent_rows},
         settings=settings,
+        host_label_plugins=host_label_plugins,
     )
 
 
@@ -1228,6 +1259,7 @@ def _discover_periodically(
     *,
     agent_rows: Mapping[HostName, Sequence[Sequence[str]]],
     settings: DiscoverySettings,
+    host_label_plugins: Mapping[SectionName, HostLabelPlugin] | None = None,
 ) -> AutodiscoveryResult:
     """Run the periodic service discovery of a host, with activation of changes switched on"""
     return autodiscovery(
@@ -1240,7 +1272,7 @@ def _discover_periodically(
         summarizer=lambda host_sections: (),  # noqa: ARG005
         section_plugins=_SECTION_PLUGINS,
         section_error_handling=lambda section_name, raw_data: "",  # noqa: ARG005
-        host_label_plugins={},
+        host_label_plugins=host_label_plugins or {},
         plugins=_DISCOVERY_PLUGINS,
         autochecks_config=_AutochecksConfigByItemPrefix(),
         schedule_discovery_check=lambda host_name: None,  # noqa: ARG005
@@ -1542,3 +1574,29 @@ def test_cluster_preview_checks_the_services_of_a_node_on_the_node(tmp_path: Pat
         NODE_1: {repr(RealHost(NODE_1))},
         NODE_2: {repr(RealHost(NODE_2))},
     }
+
+
+def test_discovery_that_only_updates_host_labels_reports_how_they_changed(tmp_path: Path) -> None:
+    _write_host_labels(tmp_path, NODE_1, {"os": "linux", "env": "prod"})
+
+    report = _discover_node(
+        tmp_path,
+        agent_rows=[["Alpha"]],
+        settings=_HOST_LABELS_ONLY,
+        host_label_plugins=_finding_host_labels({"os": "linux", "role": "db"}),
+    )
+
+    assert report.host_labels == TransitionCounter(new=1, changed=0, removed=1, kept=1)
+
+
+def test_periodic_discovery_that_only_updates_host_labels_activates_a_new_host_label(
+    tmp_path: Path,
+) -> None:
+    result = _discover_node_periodically(
+        tmp_path,
+        agent_rows=[["Alpha"]],
+        settings=_HOST_LABELS_ONLY,
+        host_label_plugins=_finding_host_labels({"role": "db"}),
+    )
+
+    assert result.activate

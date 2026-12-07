@@ -48,6 +48,10 @@ instead of patching Checkmk code, and cover one behavior per test.
   click) without waiting for the effect.
 - No skip, xfail, retry or loosened assertion added to get past an
   intermittent failure without a confirmed ticket.
+- A site test of a gated feature switches its flag with `feature_flag`,
+  and both states are tested: the feature with the flag on, its absence
+  with the flag off. No site test writes the flag file or relies on a
+  flag's default.
 
 **Python**
 

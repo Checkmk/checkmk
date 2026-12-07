@@ -24,6 +24,15 @@ Writing site tests
   action.
 * Make teardown leave no pending changes and no site restart for the next
   test.
+* Switch a feature flag only with ``feature_flag`` from
+  ``tests/testlib/system/feature_flags.py``, and test both states: the feature
+  with the flag on, its absence with the flag off. Never write the flag file
+  yourself and never rely on a flag's default. If the helper changes the flag,
+  it restarts the site, and on exit it restores the flag and restarts the site
+  again, so no state leaks into the next test. Switch the flag in a
+  module-scoped fixture to keep the restarts few. The helper refuses to run
+  while the site has unactivated changes of the flags. See "Testing a gated
+  feature" in ``packages/cmk-flags/docs/arch-comp-feature-flags.rst``.
 
 Handling an intermittent failure
 ================================

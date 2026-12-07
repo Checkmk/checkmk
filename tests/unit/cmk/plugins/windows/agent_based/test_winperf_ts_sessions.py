@@ -38,7 +38,6 @@ RESULT_INACTIVE_OK = Result(state=State.OK, summary="2 Inactive")
 RESULT_INACTIVE_WARN = Result(
     state=State.WARN, summary="2 Inactive (warn/crit at 1 Inactive/20 Inactive)"
 )
-_PERFDATA = [Metric("active", 18), Metric("inactive", 2)]  # astrein: disable=unused-private-name
 
 
 @mark.parametrize("section, expected", [[_SECTION, [Service()]], [[], []]])

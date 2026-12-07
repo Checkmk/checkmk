@@ -254,3 +254,26 @@ describe('the members of a geo map bundle', () => {
     expect(gm.truncatedMemberCount.value).toBe(0)
   })
 })
+
+describe('members of a group', () => {
+  it('asks for the members without those its pattern excludes', async () => {
+    const group = anObject({
+      id: 'g1',
+      type: 'hostgroup',
+      group_name: 'web',
+      exclude_members: '^test-'
+    })
+    vi.mocked(services.apis.objects.fetchGroupMembers).mockResolvedValue([member('web01', 'UP')])
+
+    const gm = runWithServices(services, () =>
+      useGroupMembers({ object: () => group, connectionId: () => 'c1', mapName: () => 'map1' })
+    )
+
+    await vi.waitFor(() => expect(gm.groupMembers.value.map((m) => m.host)).toEqual(['web01']))
+    expect(services.apis.objects.fetchGroupMembers).toHaveBeenCalledWith(
+      'hostgroup',
+      'web',
+      '^test-'
+    )
+  })
+})

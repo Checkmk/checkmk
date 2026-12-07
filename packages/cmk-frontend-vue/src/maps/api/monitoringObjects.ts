@@ -66,11 +66,18 @@ export class MonitoringObjectsApi {
 
   public async fetchGroupMembers(
     groupType: 'hostgroup' | 'servicegroup',
-    groupName: string
+    groupName: string,
+    excludeMembers: string | null
   ): Promise<GroupMember[]> {
     return unwrap(
       await client.GET('/domain-types/maps_member/collections/group', {
-        params: { query: { group_type: groupType, group_name: groupName } }
+        params: {
+          query: {
+            group_type: groupType,
+            group_name: groupName,
+            ...(excludeMembers !== null && { exclude_members: excludeMembers })
+          }
+        }
       })
     ).members
   }

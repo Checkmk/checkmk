@@ -22,6 +22,7 @@ from cmk.gui.openapi.framework import (
     QueryParam,
     VersionedEndpoint,
 )
+from cmk.gui.openapi.framework.model import ApiOmitted
 from cmk.gui.openapi.framework.model.converter import folder_tree_of_request
 from cmk.gui.openapi.restful_objects.constructors import (
     collection_href,
@@ -42,6 +43,7 @@ from cmk.maps.gui._object_queries import (
 )
 from cmk.maps.rest_api.internal.endpoint_family import MAPS_INTERNAL_FAMILY
 from cmk.maps.rest_api.internal.models.request_models import (
+    AnnotatedMemberPattern,
     MapsHostMembersRequest,
     MapsSearchRequest,
 )
@@ -135,10 +137,20 @@ def list_group_members_v1(
         str,
         QueryParam(description="The group to list members of.", example="linux"),
     ],
+    exclude_members: Annotated[
+        AnnotatedMemberPattern | ApiOmitted,
+        QueryParam(
+            description="The members to leave out, as the map object's ``exclude_members`` "
+            "pattern names them.",
+            example="^test-",
+        ),
+    ] = ApiOmitted(),
 ) -> MapsMembersResponse:
     """Show a group's members"""
     user.need_permission("maps.use")
-    return _members_response(group_members(group_type, group_name))
+    return _members_response(
+        group_members(group_type, group_name, exclude=ApiOmitted.to_optional(exclude_members))
+    )
 
 
 def list_dyngroup_members_v1(

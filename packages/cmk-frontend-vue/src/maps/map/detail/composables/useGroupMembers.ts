@@ -9,7 +9,6 @@ import { computed, ref, watch } from 'vue'
 import type { MapStateCount } from '@/maps/map/components/MapStateCounts.vue'
 import { useMapsApis } from '@/maps/services/context'
 import type { GroupMember, MapElement } from '@/maps/types/api'
-import { groupMembersQuery } from '@/maps/utils/memberFilter'
 import { isProblemState } from '@/maps/utils/problemState'
 import { stateRank } from '@/maps/utils/stateColors'
 import { hostStateCounts, serviceStateCounts } from '@/maps/utils/stateCounts'
@@ -109,10 +108,7 @@ export function useGroupMembers(options: GroupMembersOptions) {
         } else if (objType === 'dyngroup') {
           rows = await objects.fetchDyngroupMembers(objTypes ?? 'host', objFilter ?? '')
         } else if (objType === 'hostgroup' || objType === 'servicegroup') {
-          const thinned = excluded ? groupMembersQuery(objType, groupName ?? '', excluded) : null
-          rows = thinned
-            ? await objects.fetchDyngroupMembers(thinned.objectTypes, thinned.objectFilter)
-            : await objects.fetchGroupMembers(objType, groupName ?? '')
+          rows = await objects.fetchGroupMembers(objType, groupName ?? '', excluded || null)
         } else {
           return
         }

@@ -13,7 +13,7 @@ import binascii
 from collections.abc import Callable
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import AfterValidator, Field
 
 from cmk.ccc.site import SiteId
 from cmk.gui.openapi.framework.model import api_field, api_model, ApiOmitted
@@ -27,6 +27,7 @@ from cmk.maps.gui._cfg_import import MAX_CFG_BYTES
 from cmk.maps.gui._commands import MapCommandVerb
 from cmk.maps.gui._images import MAX_BACKGROUND_BYTES, MAX_ICON_BYTES
 from cmk.maps.gui._object_queries import SearchKind
+from cmk.maps.shared.filters import validate_member_pattern
 from cmk.maps.shared.map_links import CACHED_MAP_REFS_MAX, LINKED_MAPS_MAX
 from cmk.maps.shared.map_name import MAP_NAME_MAX_LENGTH, MAP_NAME_PATTERN
 from cmk.maps.shared.map_payload import BUNDLE_HOSTS_MAX, MAP_BUNDLE_HOSTS_MAX, MAP_OBJECTS_MAX
@@ -41,6 +42,8 @@ type AnnotatedSiteId = Annotated[
 type AnnotatedMapName = Annotated[
     str, Field(pattern=MAP_NAME_PATTERN, max_length=MAP_NAME_MAX_LENGTH)
 ]
+
+type AnnotatedMemberPattern = Annotated[str, AfterValidator(validate_member_pattern)]
 
 # The SPA truncates deep BI trees for rendering; the server caps too so a crafted
 # request cannot force an unbounded walk of the compiled aggregation.

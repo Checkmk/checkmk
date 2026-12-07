@@ -34,6 +34,8 @@ from cmk.livestatus_client.queries import Query, ResultRow
 from cmk.livestatus_client.tables.hosts import Hosts
 from cmk.livestatus_client.tables.services import Services
 from cmk.maps.shared.filters import (
+    excluded_members_filter,
+    ExcludedMembers,
     normalize_object_filter,
     OBJECT_FILTER_MAX_BYTES,
     one_of,
@@ -223,17 +225,24 @@ def _service_members(rows: Iterable[ResultRow]) -> list[Member]:
     ]
 
 
-def group_members(group_type: str, group_name: str) -> list[Member]:
-    """Per-member state for a host- or service-group (drawer Members tab)."""
+def _exclusion(members: ExcludedMembers, exclude: str | None) -> list[str]:
+    lines = "" if exclude is None else excluded_members_filter(members, exclude)
+    return [lines] if lines else []
+
+
+def group_members(group_type: str, group_name: str, *, exclude: str | None) -> list[Member]:
+    """Per-member state for a host- or service-group (drawer Members tab), without
+    the members *exclude* leaves out, as the daemon leaves them out of its state.
+    """
     if group_type == "hostgroup":
+        headers = _exclusion("hosts", exclude)
         # ``==`` on a list column is a membership filter (``groups >= <name>``).
-        return _host_members(
-            Query(_HOST_MEMBER_COLUMNS, Hosts.groups == group_name).fetchall(live())
-        )
+        query = Query(_HOST_MEMBER_COLUMNS, Hosts.groups == group_name, extra_headers=headers)
+        return _host_members(query.fetchall(live()))
     if group_type == "servicegroup":
-        return _service_members(
-            Query(_SVC_MEMBER_COLUMNS, Services.groups == group_name).fetchall(live())
-        )
+        headers = _exclusion("services", exclude)
+        query = Query(_SVC_MEMBER_COLUMNS, Services.groups == group_name, extra_headers=headers)
+        return _service_members(query.fetchall(live()))
     return []
 
 

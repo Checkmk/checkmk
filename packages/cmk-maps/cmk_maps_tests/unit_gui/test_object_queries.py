@@ -105,7 +105,7 @@ def test_perf_metrics_host_has_no_check_command(monkeypatch: pytest.MonkeyPatch)
 
 def test_group_members_maps_host_state_and_flags(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_live(monkeypatch, [["h1", 1, "DOWN - unreachable\nline2", 1, 0, 1, 123.0, 1]])
-    assert _object_queries.group_members("hostgroup", "linux") == [
+    assert _object_queries.group_members("hostgroup", "linux", exclude=None) == [
         Member(
             host="h1",
             service="",
@@ -123,26 +123,30 @@ def test_group_members_shows_a_host_never_checked_as_pending(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _patch_live(monkeypatch, [["h1", 0, "", 0, 0, 1, 0, 0]])
-    assert [m.state for m in _object_queries.group_members("hostgroup", "linux")] == ["PENDING"]
+    assert [m.state for m in _object_queries.group_members("hostgroup", "linux", exclude=None)] == [
+        "PENDING"
+    ]
 
 
 def test_group_members_shows_a_service_never_checked_as_pending(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _patch_live(monkeypatch, [["h1", "CPU load", 0, "", 0, 0, 1, 0, 0]])
-    assert [m.state for m in _object_queries.group_members("servicegroup", "cpu")] == ["PENDING"]
+    assert [
+        m.state for m in _object_queries.group_members("servicegroup", "cpu", exclude=None)
+    ] == ["PENDING"]
 
 
 def test_group_members_filters_by_group_membership(monkeypatch: pytest.MonkeyPatch) -> None:
     # ``groups >= <name>`` is the list-membership filter, not a string compare.
     live = _patch_live(monkeypatch, [])
-    _object_queries.group_members("hostgroup", "linux")
+    _object_queries.group_members("hostgroup", "linux", exclude=None)
     assert live.queries[0].endswith("Filter: groups >= linux")
 
 
 def test_group_members_unknown_type_is_empty(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_live(monkeypatch, [["h1", 0, "", 0, 0, 1, 0, 1]])
-    assert _object_queries.group_members("nope", "linux") == []
+    assert _object_queries.group_members("nope", "linux", exclude=None) == []
 
 
 def test_dyngroup_members_splices_the_checked_filter(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -161,6 +165,14 @@ def test_host_members_of_no_host_asks_nothing(monkeypatch: pytest.MonkeyPatch) -
     live = _patch_live(monkeypatch, [])
     assert _object_queries.host_members([]) == []
     assert live.queries == []
+
+
+def test_group_members_leave_out_the_members_the_pattern_excludes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    live = _patch_live(monkeypatch, [])
+    _object_queries.group_members("hostgroup", "linux", exclude="^test-")
+    assert "Filter: name !~~ ^test-" in live.queries[0]
 
 
 def test_dyngroup_members_rejects_unsafe_filter() -> None:

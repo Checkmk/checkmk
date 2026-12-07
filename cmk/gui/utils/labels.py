@@ -11,7 +11,6 @@ import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Literal, NamedTuple
 
-from cmk.ccc.site import SiteId
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.i18n import _
 from cmk.gui.type_defs import FilterHTTPVariables
@@ -48,16 +47,6 @@ Labels = Iterable[Label]
 
 # Labels need to be in the format "<key>:<value_with_colons>", e.g. "os:windows", "os:windows:95"
 LABEL_REGEX = r"^[^:]+:.+$"
-
-
-class _LivestatusLabelResponse(NamedTuple):  # astrein: disable=unused-private-name
-    host_rows: LivestatusResponse
-    service_rows: LivestatusResponse
-
-
-class _MergedLabels(NamedTuple):  # astrein: disable=unused-private-name
-    hosts: dict[SiteId, dict[str, str]]
-    services: dict[SiteId, dict[str, str]]
 
 
 def parse_labels_value(value: str) -> Labels:

@@ -22,7 +22,7 @@ from cmk.rulesets.v1.form_specs import (
 )
 from cmk.rulesets.v1.form_specs.validators import LengthInRange
 
-from ._helpers import _get_url_prefix_setting
+from ._helpers import get_url_prefix_setting
 
 
 def form_spec() -> Dictionary:
@@ -75,7 +75,7 @@ def form_spec() -> Dictionary:
                 ),
                 required=True,
             ),
-            "url_prefix": _get_url_prefix_setting(),
+            "url_prefix": get_url_prefix_setting(),
             "ignore_ssl": DictElement(
                 parameter_form=FixedValue(
                     title=Title("Disable SSL certificate verification"),

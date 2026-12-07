@@ -22,7 +22,7 @@ from cmk.rulesets.v1.form_specs import (
 )
 from cmk.rulesets.v1.form_specs.validators import MatchRegex
 
-from ._helpers import _get_url_prefix_setting
+from ._helpers import get_url_prefix_setting
 
 
 def form_spec() -> Dictionary:
@@ -64,7 +64,7 @@ def form_spec() -> Dictionary:
                 ),
                 required=True,
             ),
-            "url_prefix": _get_url_prefix_setting(
+            "url_prefix": get_url_prefix_setting(
                 default_value="automatic_https" if request.is_ssl_request else "automatic_http",
             ),
             "proxy_url": DictElement(

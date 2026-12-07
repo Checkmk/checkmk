@@ -23,7 +23,7 @@ from cmk.rulesets.v1.form_specs import (
 )
 from cmk.rulesets.v1.form_specs.validators import LengthInRange, MatchRegex
 
-from ._helpers import _get_url_prefix_setting
+from ._helpers import get_url_prefix_setting
 
 
 def form_spec() -> Dictionary:
@@ -90,6 +90,6 @@ def form_spec() -> Dictionary:
             "proxy_url": DictElement(
                 parameter_form=InternalProxy(migrate=migrate_to_internal_proxy)
             ),
-            "url_prefix": _get_url_prefix_setting(),
+            "url_prefix": get_url_prefix_setting(),
         },
     )

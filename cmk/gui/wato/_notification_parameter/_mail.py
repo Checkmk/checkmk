@@ -33,7 +33,7 @@ from cmk.rulesets.v1.form_specs import (
 )
 from cmk.rulesets.v1.form_specs.validators import EmailAddress as ValidateEmailAddress
 
-from ._helpers import _get_url_prefix_setting
+from ._helpers import get_url_prefix_setting
 
 
 def form_spec_mail(edition: Edition) -> DictionaryExtended:
@@ -69,7 +69,7 @@ def _settings_elements(is_cloud: bool) -> dict[str, DictElement[Any]]:
 
 def _url_prefix_setting(is_cloud: bool) -> dict[str, DictElement[Any]]:
     return {
-        "url_prefix": _get_url_prefix_setting(
+        "url_prefix": get_url_prefix_setting(
             is_cloud,
             default_value="automatic_https" if request.is_ssl_request else "automatic_http",
             group_title="Settings",

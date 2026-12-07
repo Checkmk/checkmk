@@ -21,7 +21,7 @@ from cmk.rulesets.v1.form_specs import (
 )
 from cmk.utils import password_store
 
-from ._helpers import _get_url_prefix_setting
+from ._helpers import get_url_prefix_setting
 
 
 def form_spec() -> Dictionary:
@@ -88,7 +88,7 @@ def form_spec() -> Dictionary:
                     field_size=FieldSize.LARGE,
                 )
             ),
-            "url_prefix": _get_url_prefix_setting(),
+            "url_prefix": get_url_prefix_setting(),
         },
     )
 

@@ -34,10 +34,6 @@ def _closed(value: float) -> EvaluatedFocusBound:
     return EvaluatedFocusBound(bound_kind=FocusBoundKind.CLOSED, value=value)
 
 
-def _open(value: float) -> EvaluatedFocusBound:  # astrein: disable=unused-private-name
-    return EvaluatedFocusBound(bound_kind=FocusBoundKind.OPEN, value=value)
-
-
 def _segment(value: float, color: str = "#111111", unit: Unit = _UNIT) -> EvaluatedSegment:
     return EvaluatedSegment(
         value=value, attributes=CurveAttributes(title="Segment", unit=unit, color=color)

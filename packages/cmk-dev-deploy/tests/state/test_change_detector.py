@@ -9,7 +9,9 @@ from pathlib import Path
 
 import pytest
 
+import cmk.dev_deploy.state.change_detector as _cd
 from cmk.dev_deploy.errors import ChangeDetectionError, DeployError
+from cmk.dev_deploy.manifest.reader import get_categorization_rules
 from cmk.dev_deploy.state.change_detector import (
     _STRUCTURAL_RULES,
     categorize_file,
@@ -32,9 +34,6 @@ def _inject_computed_rules() -> None:
 
     This does NOT depend on deploy_manifest.json (gitignored).
     """
-    import cmk.dev_deploy.state.change_detector as _cd  # ruff: ignore[import-outside-top-level]
-    from cmk.dev_deploy.manifest.reader import get_categorization_rules  # ruff: ignore[import-outside-top-level]
-
     # get_categorization_rules reads from the manifest cache, which is either
     # the real manifest (local dev) or the seed manifest (CI).  Both have
     # categorization_rules computed by the real pipeline (see conftest.py).
@@ -735,7 +734,7 @@ class TestFilterStaleDirty:
         (tmp_path / "new.vue").write_text("content")
         known_hash = compute_file_hash(tmp_path / "new.vue")
         monkeypatch.setattr(
-            "cmk.dev_deploy.state.deploy_state.get_dirty_files", lambda _repo: ["new.vue"]
+            "cmk.dev_deploy.state.change_detector.get_dirty_files", lambda _repo: ["new.vue"]
         )
 
         changes = ChangeSet(
@@ -755,7 +754,7 @@ class TestFilterStaleDirty:
         """Re-editing an already-deployed new file makes it work again."""
         (tmp_path / "new.vue").write_text("edited")
         monkeypatch.setattr(
-            "cmk.dev_deploy.state.deploy_state.get_dirty_files", lambda _repo: ["new.vue"]
+            "cmk.dev_deploy.state.change_detector.get_dirty_files", lambda _repo: ["new.vue"]
         )
 
         changes = ChangeSet(
@@ -780,7 +779,7 @@ class TestFilterStaleDirty:
         (tmp_path / "kept.py").write_text("content")
         known_hash = compute_file_hash(tmp_path / "kept.py")
         monkeypatch.setattr(
-            "cmk.dev_deploy.state.deploy_state.get_dirty_files", lambda _repo: ["kept.py"]
+            "cmk.dev_deploy.state.change_detector.get_dirty_files", lambda _repo: ["kept.py"]
         )
 
         changes = ChangeSet(

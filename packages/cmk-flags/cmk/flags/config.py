@@ -15,8 +15,8 @@ fails type checking and instantiation:
 * ``cmk.flags.gui.descriptions.FlagDescriptions`` -- what the GUI shows.
 
 ``sitecustomize.py`` reads the flags at the start of every site Python process,
-so this module must stay cheap to import: no pydantic, only the standard library
-and modules that ``sitecustomize.py`` loads anyway (``cmk.ccc.fileio``).
+so this module must stay cheap to import: no pydantic, only the standard library.
+:mod:`cmk.ccc.fileio` is imported lazily: only :func:`write` needs it.
 """
 
 import json
@@ -25,7 +25,8 @@ from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Final, Self
 
-from cmk.ccc.fileio import ObjectStore, TextSerializer
+# important: keeps sitecustomize fast.
+lazy from cmk.ccc.fileio import ObjectStore, TextSerializer
 
 __all__ = [
     "CONFIG_FILENAME",

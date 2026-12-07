@@ -6,3 +6,5 @@ per-file dcd.py=file:/component_owners/dynamic_host_management/OWNERS_DEFINITION
 per-file dcd.py=set noparent
 per-file message_broker.py=file:/component_owners/messaging/OWNERS_DEFINITION
 per-file message_broker.py=set noparent
+per-file notifications.py=file:/component_owners/notifications/OWNERS_DEFINITION
+per-file notifications.py=set noparent

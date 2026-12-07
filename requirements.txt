@@ -466,6 +466,7 @@ boto3==1.44.10 \
     --hash=sha256:2ec7370e9f387bf5ba3ae93024d18b3a9fd07eb697062d81165e3672f16a9335 \
     --hash=sha256:4d5761c368ea199c2488401b86cfd966c132cbdb3c43b0390b25db69041f7989
     # via
+    #   -r non-free/packages/cmk-ai-router/requirements.in
     #   -r packages/cmk-backup/requirements.in
     #   -r packages/cmk-plugins/requirements.in
 boto3-stubs[logs]==1.44.10 \
@@ -476,6 +477,7 @@ botocore==1.44.10 \
     --hash=sha256:6fc109eefd1b02899196499d798141be6df70ca257b399741adc9975569d41b6 \
     --hash=sha256:d9c8602d24df40e366bbe80157c6f94155c91c367eaaabeceb26d47532f6baba
     # via
+    #   -r non-free/packages/cmk-ai-router/requirements.in
     #   -r packages/cmk-plugins/requirements.in
     #   boto3
     #   s3transfer

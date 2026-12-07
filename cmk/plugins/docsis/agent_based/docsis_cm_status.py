@@ -42,9 +42,6 @@ from cmk.agent_based.v2 import (
     StringTable,
 )
 
-# astrein: disable=unused-private-name
-_STATE_MAP = {0: State.OK, 1: State.WARN, 2: State.CRIT, 3: State.UNKNOWN}
-
 
 def discover_docsis_cm_status(section: StringTable) -> DiscoveryResult:
     for line in section:

@@ -10,11 +10,13 @@
 import re
 from collections.abc import Callable, Collection
 
+from cmk.ccc.regex import regex
 from cmk.gui import sites
 from cmk.gui.config import Config
 from cmk.gui.i18n import _
-from cmk.gui.utils.labels import encode_label_for_livestatus, Label
+from cmk.gui.utils.labels import encode_label_for_livestatus, Label, LABEL_REGEX
 from cmk.gui.utils.user_errors import user_errors
+from cmk.gui.valuespec import Labels
 from cmk.livestatus_client import LivestatusColumn, MultiSiteConnection
 from cmk.web.utils.choices import Choice
 
@@ -127,10 +129,6 @@ def check_command_autocompleter(config: Config, value: str, params: dict) -> lis
 
 def label_autocompleter(config: Config, value: str, params: dict) -> list[Choice]:  # noqa: ARG001
     """Return all known labels to support tagify label input dropdown completion"""
-    from cmk.ccc.regex import regex  # ruff: ignore[import-outside-top-level]
-    from cmk.gui.utils.labels import LABEL_REGEX  # ruff: ignore[import-outside-top-level]
-    from cmk.gui.valuespec import Labels  # ruff: ignore[import-outside-top-level]
-
     group_labels = params.get("context", {}).get("group_labels", [])
     object_type = params.get("object_type")
     if object_type not in ("host", "service"):
@@ -152,8 +150,6 @@ def label_autocompleter(config: Config, value: str, params: dict) -> list[Choice
 
 def label_key_autocompleter(config: Config, value: str, params: dict) -> list[Choice]:  # noqa: ARG001
     """Return the typed key, then the known label keys containing it in any case."""
-    from cmk.gui.valuespec import Labels  # ruff: ignore[import-outside-top-level]
-
     object_type = params.get("object_type")
     if object_type not in ("host", "service"):
         object_type = None

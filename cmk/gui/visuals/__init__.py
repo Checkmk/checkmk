@@ -5,6 +5,8 @@
 
 from collections.abc import Callable
 
+import cmk.gui.plugins.visuals as api_module  # astrein: disable=module-layers
+import cmk.gui.plugins.visuals.utils as plugin_utils  # astrein: disable=module-layers
 from cmk.ccc import store
 from cmk.gui import hooks
 from cmk.gui.autocompleters import AutocompleterRegistry
@@ -154,10 +156,6 @@ def _register_pre_21_plugin_api() -> None:
 
     CMK-12228
     """
-    # Needs to be a local import to not influence the regular plug-in loading order
-    import cmk.gui.plugins.visuals as api_module  # astrein: disable=module-layers  # ruff: ignore[import-outside-top-level]
-    import cmk.gui.plugins.visuals.utils as plugin_utils  # astrein: disable=module-layers  # ruff: ignore[import-outside-top-level]
-
     for name, val in (
         ("Filter", Filter),
         ("filter_registry", filter_registry),

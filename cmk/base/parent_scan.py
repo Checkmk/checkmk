@@ -18,7 +18,7 @@ from cmk.automations.results import Gateway, GatewayResult
 from cmk.ccc import tty
 from cmk.ccc.exceptions import MKGeneralException, MKIPAddressLookupError
 from cmk.ccc.hostaddress import HostAddress, HostName, Hosts
-from cmk.utils.caching import cache_manager, DictCache
+from cmk.utils.caching import cache_manager
 from cmk.utils.ip_lookup import IPStackConfig
 from cmk.utils.log import console
 
@@ -319,7 +319,7 @@ def _ip_to_hostname(
 
 
 def _fill_ip_to_hostname_cache(
-    cache: DictCache,
+    cache: dict[HostAddress | None, HostName],
     scan_config: Mapping[HostName, ScanConfig],
     hosts_config: Hosts,
     *,

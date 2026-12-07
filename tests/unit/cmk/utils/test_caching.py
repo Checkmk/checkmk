@@ -19,29 +19,17 @@ def test_create_dict_cache() -> None:
     assert key in mgr
 
     assert isinstance(cache, dict)
-    assert isinstance(cache, cmk.utils.caching.DictCache)
 
 
 def test_clear_all() -> None:
     mgr = cmk.utils.caching.CacheManager()
 
     cache = mgr.obtain_cache("test_dict")
-    assert cache.is_empty()
+    assert not cache
 
     cache["asd"] = 1
     cache.update({"a": 1, "b": 3})
-    assert not cache.is_empty()
+    assert cache
 
     mgr.clear_all()
-    assert cache.is_empty()
-
-
-def test_populated() -> None:
-    mgr = cmk.utils.caching.CacheManager()
-
-    cache = mgr.obtain_cache("test1")
-    assert not cache.is_populated()
-    cache.set_populated()
-    assert cache.is_populated()
-    cache.clear()
-    assert not cache.is_populated()
+    assert not cache

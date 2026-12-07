@@ -10,17 +10,17 @@
 import collections
 import sys
 from collections.abc import Callable, Iterator
-from typing import Any, override
+from typing import Any
 
 
 class CacheManager:
     def __init__(self) -> None:
-        self._caches: dict[str, DictCache] = collections.defaultdict(DictCache)
+        self._caches: dict[str, dict] = collections.defaultdict(dict)
 
     def __contains__(self, name: str) -> bool:
         return name in self._caches
 
-    def obtain_cache(self, name: str) -> DictCache:
+    def obtain_cache(self, name: str) -> dict:
         """get or create cache with provided name"""
         return self._caches[name]
 
@@ -64,31 +64,6 @@ def _total_size(o: object) -> int:
         return s
 
     return sizeof(o)
-
-
-class DictCache(dict):
-    _populated = False
-
-    def is_empty(self) -> bool:
-        """Whether or not there is something in the collection at the moment"""
-        return not self
-
-    def is_populated(self) -> bool:
-        """Whether or not the cache has been marked as populated. This is just a flag
-        to tell the caller the initialization state of the cache. It has to be set
-        to True manually by using self.set_populated()"""
-        return self._populated
-
-    def set_populated(self) -> None:
-        self._populated = True
-
-    def set_not_populated(self) -> None:
-        self._populated = False
-
-    @override
-    def clear(self) -> None:
-        super().clear()
-        self.set_not_populated()
 
 
 # This cache manager holds all caches that rely on the configuration

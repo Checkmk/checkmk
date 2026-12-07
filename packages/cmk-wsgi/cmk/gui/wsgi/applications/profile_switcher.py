@@ -42,6 +42,8 @@ from collections.abc import Iterator
 from typing import override
 from wsgiref.types import StartResponse, WSGIApplication, WSGIEnvironment
 
+from cmk.profiling.gui import ProfileStore
+from cmk.utils import paths
 from cmk.web.utils.urls import is_truthy_query_value
 
 P = typing.ParamSpec("P")
@@ -293,9 +295,6 @@ class ProfilingMiddleware(abc.ABC):
         # Not gated by ``profiling_options.enabled``: cProfile already ran, so
         # dropping the capture here would only lose data (the flag gates the reader
         # side). ``active_config`` is not safely readable from middleware anyway.
-        from cmk.profiling.gui import ProfileStore  # ruff: ignore[import-outside-top-level]
-        from cmk.utils.paths import profiles_dir  # ruff: ignore[import-outside-top-level]
-
         path_info = environ.get("PATH_INFO", "/")
         query_string = environ.get("QUERY_STRING", "")
         if not _should_save_to_store(path_info, query_string):
@@ -305,7 +304,7 @@ class ProfilingMiddleware(abc.ABC):
         if query_string:
             request_url = f"{request_url}?{_sanitize_query_string(query_string)}"
 
-        ProfileStore(profiles_dir).save_gui_request(stats, request_url, duration_ms)
+        ProfileStore(paths.profiles_dir).save_gui_request(stats, request_url, duration_ms)
 
 
 class DirectWrappingProfilingMiddleware(ProfilingMiddleware):

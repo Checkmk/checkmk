@@ -14,7 +14,6 @@ from cmk.graphing_engine import (
     Curve,
     CurveAttributes,
     DecimalNotation,
-    EngineeringScientificNotation,
     EvaluatedCurve,
     EvaluatedGraph,
     EvaluatedLine,
@@ -22,7 +21,6 @@ from cmk.graphing_engine import (
     FixedRange,
     Graph,
     HostName,
-    IECNotation,
     LineLayout,
     MetricName,
     MinimalRange,
@@ -33,9 +31,7 @@ from cmk.graphing_engine import (
     ScalarOf,
     ServiceName,
     SINotation,
-    StandardScientificNotation,
     StrictPrecision,
-    TimeNotation,
     TimeRange,
     TimeSeries,
     Unit,
@@ -82,15 +78,6 @@ from cmk.shared_typing.global_time_picker import (
 _STACKED = AreaLayout(base="previous_area", inverse=False)
 _LINE = LineLayout(inverse=False)
 
-
-_Notation = (  # astrein: disable=unused-private-name
-    DecimalNotation
-    | SINotation
-    | IECNotation
-    | StandardScientificNotation
-    | EngineeringScientificNotation
-    | TimeNotation
-)
 
 _UNIT = Unit(notation=DecimalNotation("X"), precision=AutoPrecision(2))
 _RRD = RRDMetric(

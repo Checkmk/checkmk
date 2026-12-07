@@ -93,13 +93,17 @@ function onAnchorSelect(pos: ANCHOR_POSITION) {
     :aria-label="dataTitle ?? contentProps.effectiveTitle"
   >
     <div :style="{ position: 'relative', height: '100%', width: '100%' }">
-      <MissingFiltersMsg :effective-filter-context="contentProps.effective_filter_context">
-        <DashboardContent
-          v-bind="contentProps"
-          @update-time-range="emit('updateTimeRange', $event)"
-          @update-title="dataTitle = $event"
-        />
-      </MissingFiltersMsg>
+      <!-- The controls cover the content from the pointer; inert keeps the keyboard out too.
+           Vue may render false as inert="false", which still makes it inert. -->
+      <div :style="{ height: '100%', width: '100%' }" :inert="props.isEditing || undefined">
+        <MissingFiltersMsg :effective-filter-context="contentProps.effective_filter_context">
+          <DashboardContent
+            v-bind="contentProps"
+            @update-time-range="emit('updateTimeRange', $event)"
+            @update-title="dataTitle = $event"
+          />
+        </MissingFiltersMsg>
+      </div>
 
       <div
         v-if="props.isEditing"

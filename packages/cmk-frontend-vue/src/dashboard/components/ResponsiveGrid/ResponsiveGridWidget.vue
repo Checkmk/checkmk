@@ -64,14 +64,17 @@ defineEmits<
         />
       </div>
     </div>
-    <MissingFiltersMsg :effective-filter-context="spec.effective_filter_context">
-      <DashboardContent
-        v-bind="spec"
-        class="db-responsive-grid-widget__content"
-        @update-time-range="$emit('updateTimeRange', $event)"
-        @update-title="dataTitle = $event"
-      />
-    </MissingFiltersMsg>
+    <!-- The controls cover the content from the pointer; inert keeps the keyboard out too.
+         Vue may render false as inert="false", which still makes it inert. -->
+    <div class="db-responsive-grid-widget__content" :inert="isEditing || undefined">
+      <MissingFiltersMsg :effective-filter-context="spec.effective_filter_context">
+        <DashboardContent
+          v-bind="spec"
+          @update-time-range="$emit('updateTimeRange', $event)"
+          @update-title="dataTitle = $event"
+        />
+      </MissingFiltersMsg>
+    </div>
   </div>
 </template>
 

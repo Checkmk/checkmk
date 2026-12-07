@@ -47,6 +47,18 @@ describe('ResponsiveGridWidget', () => {
     expect(screen.getByRole('group', { name: 'Host overview' })).toBeInTheDocument()
   })
 
+  it('keeps the keyboard out of its content while editing', () => {
+    renderWidget({ spec: makeContentProps(), isEditing: true })
+
+    expect(screen.getByText('example').closest('[inert]')).not.toBeNull()
+  })
+
+  it('lets the keyboard into its content when not editing', () => {
+    renderWidget({ spec: makeContentProps(), isEditing: false })
+
+    expect(screen.getByText('example').closest('[inert]')).toBeNull()
+  })
+
   it('allows clicking all edit buttons without errors', async () => {
     renderWidget({ spec: makeContentProps(), isEditing: true })
 

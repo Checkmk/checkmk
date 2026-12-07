@@ -36,7 +36,7 @@ Interfaces
 
 **Inbound (from CMC via stdin / file descriptor):**
 
-* A ``*``-prefixed line triggers a **config reload**.
+* A line ``*`` triggers a **config reload** of the latest config.
 * Otherwise the line is a **command** (hostname, parameters) parsed by the specific executor, followed by a **timeout** on the next line.
 
 **Outbound (to CMC via file descriptor):**
@@ -54,7 +54,7 @@ The ``do_keepalive()`` main loop
 1. Initialise a ``Loader`` (loads the packed config) and a ``CompositeObserver`` (memory, file descriptors, globals).
 2. **Loop**, reading lines from stdin:
 
-   a. A ``*``-prefixed line triggers a **config reload** (unless the executor opts out, as ``CheckerExecutor`` does — it reloads by config serial instead).
+   a. A line ``*`` triggers a **config reload** of the latest config (unless the executor opts out, as ``CheckerExecutor`` does — it reloads by config serial instead).
    b. Otherwise the line is a **command** parsed by the executor class.
 
 3. Read a **timeout** on the next line, then the **payload**, before the time limit starts.

@@ -324,13 +324,6 @@ agent_section_local = AgentSection(
     parse_function=parse_local,
 )
 
-_STATE_MARKERS = {  # astrein: disable=unused-private-name
-    State.OK: "",
-    State.WARN: "(!)",
-    State.UNKNOWN: "(?)",
-    State.CRIT: "(!!)",
-}
-
 
 # Compute state according to warn/crit levels contained in the
 # performance data.

@@ -263,33 +263,6 @@ notification_spooldir = cmk.utils.paths.var_dir / "notify/spool"
 notification_bulkdir = str(cmk.utils.paths.var_dir / "notify/bulk")
 notification_log = cmk.utils.paths.log_dir / "notify.log"
 
-notification_log_template = (
-    "$CONTACTNAME$ - $NOTIFICATIONTYPE$ - $HOSTNAME$ $HOSTSTATE$ - $SERVICEDESC$ $SERVICESTATE$ "
-)
-
-notification_host_subject = "Check_MK: $HOSTNAME$ - $NOTIFICATIONTYPE$"
-notification_service_subject = "Check_MK: $HOSTNAME$/$SERVICEDESC$ $NOTIFICATIONTYPE$"
-
-notification_common_body = """Host:     $HOSTNAME$
-Alias:    $HOSTALIAS$
-Address:  $HOSTADDRESS$
-"""
-
-notification_host_body = """State:    $LASTHOSTSTATE$ -> $HOSTSTATE$ ($NOTIFICATIONTYPE$)
-Command:  $HOSTCHECKCOMMAND$
-Output:   $HOSTOUTPUT$
-Perfdata: $HOSTPERFDATA$
-$LONGHOSTOUTPUT$
-"""
-
-notification_service_body = """Service:  $SERVICEDESC$
-State:    $LASTSERVICESTATE$ -> $SERVICESTATE$ ($NOTIFICATIONTYPE$)
-Command:  $SERVICECHECKCOMMAND$
-Output:   $SERVICEOUTPUT$
-Perfdata: $SERVICEPERFDATA$
-$LONGSERVICEOUTPUT$
-"""
-
 # .
 #   .--helper--------------------------------------------------------------.
 #   |                    _          _                                      |

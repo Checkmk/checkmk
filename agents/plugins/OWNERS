@@ -26,6 +26,8 @@ per-file mk_apt=file:/component_owners/plugins_apt/OWNERS_DEFINITION
 per-file mk_apt=set noparent
 per-file mk_haproxy.freebsd=file:/component_owners/plugins_haproxy/OWNERS_DEFINITION
 per-file mk_haproxy.freebsd=set noparent
+per-file mk_logwatch.py=file:/component_owners/logwatch/OWNERS_DEFINITION
+per-file mk_logwatch.py=set noparent
 per-file mk_omreport=file:/component_owners/plugins_dell/OWNERS_DEFINITION
 per-file mk_omreport=set noparent
 

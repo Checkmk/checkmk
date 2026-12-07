@@ -21,6 +21,7 @@ cmk/plugins/podman/agents/mk_podman.py
 cmk/plugins/postgres/agents/mk_postgres.py
 cmk/plugins/sap/agents/mk_sap.py
 cmk/plugins/unitrends/agents/unitrends_replication.py
+tests/agent-plugin-unit/datasets/mk_logwatch/OWNERS
 tests/agent-plugin-unit/datasets/mk_logwatch/test_append.log
 tests/agent-plugin-unit/datasets/mk_logwatch/test_data_for_mk_logwatch_crlf.txt
 tests/agent-plugin-unit/datasets/mk_logwatch/test_data_for_mk_logwatch.txt

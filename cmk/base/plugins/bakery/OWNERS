@@ -14,6 +14,8 @@ per-file mssql*=file:/component_owners/plugins_databases/OWNERS_DEFINITION
 per-file mssql*=set noparent
 per-file ibm_mq.py=file:/component_owners/plugins_ibm_mq/OWNERS_DEFINITION
 per-file ibm_mq.py=set noparent
+per-file mk_logwatch.py=file:/component_owners/logwatch/OWNERS_DEFINITION
+per-file mk_logwatch.py=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

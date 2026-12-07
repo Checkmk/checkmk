@@ -8,7 +8,6 @@ automation functions on slaves,"""
 # mypy: disable-error-code="no-any-return"
 # mypy: disable-error-code="type-arg"
 
-import secrets
 import traceback
 from collections.abc import Sequence
 from contextlib import nullcontext
@@ -17,10 +16,8 @@ from typing import override
 
 import cmk.ccc.version as cmk_version
 import cmk.gui.watolib.utils as watolib_utils
-import cmk.utils.paths
 from cmk import trace
 from cmk.automations.internal import AutomationID
-from cmk.ccc import store
 from cmk.ccc.exceptions import MKGeneralException
 from cmk.ccc.site import omd_site
 from cmk.ccc.user import UserId
@@ -322,21 +319,3 @@ def _set_version_headers(edition: Edition) -> None:
     """
     response.headers["x-checkmk-version"] = cmk_version.__version__
     response.headers["x-checkmk-edition"] = edition.short
-
-
-# astrein: disable=unused-private-name
-def _get_login_secret(create_on_demand: bool = False) -> str | None:
-    path = cmk.utils.paths.var_dir / "wato/automation_secret.mk"
-
-    secret = store.load_object_from_file(path, default=None, debug=False)
-    if secret is not None:
-        return secret
-
-    if not create_on_demand:
-        return None
-
-    # Note: This will make a secret and base64 encode it, so we'll end up with 43 chars for our
-    #       32 bytes. It would be better to store the raw secret bytes and encode when needed.
-    secret = secrets.token_urlsafe(32)
-    store.save_object_to_file(path, secret)
-    return secret

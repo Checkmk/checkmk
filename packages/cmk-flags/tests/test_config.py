@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 import json
-from dataclasses import dataclass, field, fields
+from dataclasses import fields
 from pathlib import Path
 
 import pytest
@@ -17,19 +17,11 @@ from cmk.flags.config import (
     write,
 )
 
+from ._stand_ins import ConfigWithDerivedFlag
+
 
 def _all(value: bool) -> FlagConfig:
     return FlagConfig.parse(dict.fromkeys(flag_names(), value))
-
-
-@dataclass(frozen=True)
-class _ConfigWithDerivedFlag(FlagConfig):
-    """Stand-in with a derived flag, since ``FlagConfig`` may declare none."""
-
-    exp_no_ai_assistant: bool = field(init=False)
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "exp_no_ai_assistant", not self.exp_ai_assistant)
 
 
 def test_only_configurable_flags_are_initialized() -> None:
@@ -51,16 +43,16 @@ def test_a_flag_not_set_to_true_is_off(value: object) -> None:
 
 
 def test_a_derived_flag_that_is_off_is_disabled() -> None:
-    assert "exp_no_ai_assistant" in _ConfigWithDerivedFlag(exp_ai_assistant=True).disabled()
+    assert "exp_no_ai_assistant" in ConfigWithDerivedFlag(exp_ai_assistant=True).disabled()
 
 
 def test_a_derived_flag_that_is_on_is_not_disabled() -> None:
-    assert "exp_no_ai_assistant" not in _ConfigWithDerivedFlag().disabled()
+    assert "exp_no_ai_assistant" not in ConfigWithDerivedFlag().disabled()
 
 
 def test_a_stored_value_of_a_derived_flag_is_ignored() -> None:
     # A flag that became derived ignores the value it had stored as a configurable flag.
-    assert _ConfigWithDerivedFlag.parse({"exp_no_ai_assistant": False}).exp_no_ai_assistant
+    assert ConfigWithDerivedFlag.parse({"exp_no_ai_assistant": False}).exp_no_ai_assistant
 
 
 def test_unknown_flags_are_dropped() -> None:
@@ -85,7 +77,7 @@ def test_all_declared_flags_are_written(tmp_path: Path) -> None:
 
 
 def test_derived_flags_are_not_written(tmp_path: Path) -> None:
-    write(_ConfigWithDerivedFlag(), path := tmp_path / CONFIG_FILENAME)
+    write(ConfigWithDerivedFlag(), path := tmp_path / CONFIG_FILENAME)
 
     assert set(json.loads(path.read_text())) == flag_names()
 

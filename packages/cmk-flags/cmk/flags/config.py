@@ -109,7 +109,11 @@ def site_config_file(omd_root: Path) -> Path:
 
 
 def read(path: Path) -> FlagConfig:
-    """The flags stored in ``path``. A missing or broken file switches all flags off."""
+    """The flags stored in ``path``.
+
+    A missing or broken file switches all configurable flags off; derived flags
+    follow their configurable flag.
+    """
     try:
         return FlagConfig.parse(json.loads(path.read_text()))
     except OSError, ValueError:

@@ -250,8 +250,9 @@ ConfigVariableGroupFeatureFlags = ConfigVariableGroup(
     sort_index=200,
     icon=IconNames.experiment,
     description=_l(
-        "Try out features that are not finished yet, go back to the previous behavior of a "
-        "feature that recently became the default, or keep a deprecated feature for now. "
+        "Try out new features before they become the default, go back to the previous "
+        "behavior of a feature that recently became the default, or keep a deprecated "
+        "feature for now. "
         "Each option will be removed in a future version."
     ),
 )

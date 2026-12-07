@@ -22,7 +22,7 @@ It imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so 
   A flag that is not set and one that is switched off are the same.
   ``read()`` loads it, ``write()`` stores all declared flags, and ``disabled()`` names the flags that are not on.
   Only a literal ``true`` switches a flag on, and names of flags that are not declared (any more) are dropped.
-  As a fallback, a missing key, or a missing or broken file, switches the flags off.
+  As a fallback, a missing key, or a missing or broken file, switches the configurable flags off; derived flags follow their configurable flag.
   ``FlagConfig`` may also hold the negation of a flag, which is computed and never stored (see `Flags are independent`_).
 * ``FlagDescriptions`` (``packages/cmk-flags/cmk/flags/gui/descriptions.py``) describes each flag for the GUI: what it gates and the ticket tracking its removal.
   Responsibility for the removal follows that ticket (assignee and component).
@@ -88,7 +88,7 @@ Unfinished features are internal; the other stages are customer-facing.
 Code reads only the value of a flag, never the stage of its feature: the stage decides who can switch the flag, not how the feature behaves.
 
 A hidden toggle is still registered, so flags already set in ``feature_flags.json`` stay in effect.
-On the Cloud edition the flags are exempt from the SaaS allow list of global settings, so an experimental feature is shown to SaaS users as well.
+On the Cloud edition the flags are exempt from the SaaS allow list of global settings, so the toggles of all customer-facing stages are shown to SaaS users as well.
 
 Changing a flag
 ---------------
@@ -126,6 +126,7 @@ Declaring a flag
 ----------------
 
 Name the flag ``exp_<feature>``.
+A fallback flag is named ``<flag>_fallback``, and the flag of a deprecated feature ``deprecated_<feature>`` (see `Moving a feature on`_).
 A flag is declared in three places, and type checking reports any of them you miss.
 
 In ``packages/cmk-flags/cmk/flags/config.py``::
@@ -163,7 +164,7 @@ Reading a flag
     ).exp_new_monitoring_views:
         ...
 
-``read()`` does not fail: should the file be missing, e.g. in a process that starts before the sample config is created, all flags are off.
+``read()`` does not fail: should the file be missing, e.g. in a process that starts before the sample config is created, all configurable flags are off.
 Call it fresh wherever the current state matters: ``FlagConfig`` is frozen, but the file can change between two calls.
 
 Reading a flag in a shell script
@@ -248,9 +249,10 @@ Moving a feature on
   Being frozen keeps the derived flag in step with its fallback flag: nothing can change one without the other.
   A field, unlike a property, is in ``fields()``, so ``disabled()`` and ``cmk-flags`` see it.
   The code that reads ``exp_new_monitoring_views``, shell scripts that query it, and the tag of a gated wheel stay as they are.
+  If the old implementation is a wheel gated by the negation of the flag, drop that derived flag and tag the old wheel ``cmk.flags.<flag>_fallback`` instead: ``<flag>`` is derived itself now, and there is no derived flag built on another derived flag.
   On update, the stored value of the old flag is dropped and the fallback flag is added as off: every site gets the new behavior, and can go back to the previous one.
 * **To the standard:** remove the flags in one commit (see `Removing a flag`_).
-* **Deprecation:** a feature that is part of the standard gets a new flag, described as ``DeprecatedFeature``.
+* **Deprecation:** a feature that is part of the standard gets a new flag ``deprecated_<feature>``, described as ``DeprecatedFeature``.
   Gate the feature by it like any other.
   The update action switches the flag on for existing sites, while new sites store it as off from the sample config.
 

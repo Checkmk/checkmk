@@ -156,6 +156,8 @@ def test_moved_files_survive_the_actions_resaving_all_config_domains(tmp_path: P
     ) == dict.fromkeys(flag_names(), False)
 
 
+# The tests below call update_declared_flags directly, not the update action:
+# features() declares no deprecated feature yet.
 _DEPRECATED = DeprecatedFeature(ticket="CMK-00000", title=Title("Old"), help=Help("Old."))
 _EXPERIMENTAL = ExperimentalFeature(ticket="CMK-00000", title=Title("New"), help=Help("New."))
 

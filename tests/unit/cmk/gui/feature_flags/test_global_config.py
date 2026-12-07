@@ -150,7 +150,7 @@ def test_a_fallback_flag_tells_that_it_brings_back_the_previous_behavior() -> No
     assert "go back to the previous behavior" in form_spec.help_text.localize(lambda text: text)
 
 
-def test_a_deprecated_flag_says_that_the_feature_will_be_removed() -> None:
+def test_a_deprecated_flag_says_that_it_is_deprecated() -> None:
     form_spec = _variable(_DEPRECATED, dev_site=False).value_model(_CONTEXT)
 
     assert form_spec.help_text is not None

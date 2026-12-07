@@ -24,7 +24,7 @@ Editions are still separate packages, and the license options are currently deri
 The import filter is a preparatory step: it puts the enforcement mechanism in place now, so that code is already gated per option by the time the license becomes the source of truth.
 
 The same mechanism serves a second, unrelated purpose:
-unfinished work that lives in its own wheel can be merged and shipped while staying invisible, until a developer switches on its :doc:`feature flag <arch-comp-feature-flags>`.
+unfinished work that lives in its own wheel can be merged and shipped while staying invisible, until its :doc:`feature flag <arch-comp-feature-flags>` is switched on, and the old implementation can stay in reach after the new one became the default.
 
 The filter works at the lowest possible layer, the Python import system.
 Code that belongs exclusively to a closed gate is **not importable** in that site, so it cannot register GUI pages, plugins, check functions, REST endpoints or cron jobs.
@@ -162,7 +162,7 @@ Naming conventions
 
 * License option groups mirror the field names of the model that decides them: ``cmk.license_options.<field of LicenseOptions>``.
 * Flag groups are named after the package ``cmk.flags``: ``cmk.flags.<flag of ConfigurableFlags>``, e.g. ``cmk.flags.exp_new_thing``.
-  The flags themselves are named ``exp_<feature>`` (see :doc:`arch-comp-feature-flags`).
+  The flags themselves are named as described in :doc:`arch-comp-feature-flags`.
   Renaming a group is safe: the dist-info is shipped with, and only read by, the same version.
 * Wheel names (``distribution``) are not used for gating.
   They are unique (two wheels of the same name cannot be installed side by side), but coupling gates to them would tie wheel names to flag names, would not allow one flag to gate several wheels, and would silently gate any wheel whose name happens to match.
@@ -227,7 +227,7 @@ Gating a wheel by a feature flag
 5. Test the gate.
    Nothing checks the names in the tags, so a misspelled flag leaves the wheel importable for everybody.
    Whoever gates a wheel is responsible for a test that its modules are not importable in a site while the flag is off.
-6. When the feature is finished, remove the flag and the tag (see "Removing a flag" in :doc:`arch-comp-feature-flags`).
+6. When the feature moves on to the next stage, follow "Moving a feature on" in :doc:`arch-comp-feature-flags`; when it is finished, remove the flag and the tag (see "Removing a flag" there).
    Until the tag is removed, it is harmless: the wheel becomes importable everywhere once the flag is gone.
 
 Changing a flag restarts the whole site on activation, so every process picks up the new set of blocked files.

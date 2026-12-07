@@ -4,8 +4,6 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-from typing import override
-
 import pytest
 
 from cmk.gui import hooks
@@ -25,9 +23,3 @@ def test_legacy_configvar_order_access() -> None:
     with pytest.raises(NotImplementedError) as e:
         configvar_order()["x"] = 10
     assert "werk #6911" in "%s" % e
-
-
-class _EvulToStr:  # astrein: disable=unused-private-name
-    @override
-    def __str__(self) -> str:
-        return "' boom!"

@@ -83,7 +83,3 @@ def test_check_openhardwaremonitor(item: str, expected_summary: str, expected_va
 def test_check_openhardwaremonitor_unknown_item() -> None:
     parsed = parse_openhardwaremonitor(_STRING_TABLE)
     assert list(check_openhardwaremonitor_clock("does-not-exist", {}, parsed)) == []
-
-
-def _expected_results_unused(_x: object) -> None:  # astrein: disable=unused-private-name
-    pass

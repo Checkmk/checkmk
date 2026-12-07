@@ -362,7 +362,7 @@ age_red_days = 7
 # fails; map the compass name to their username or email (the OWNERS_DEFINITION
 # files list the email). Also marks them as a reviewer in the detail pane.
 # [reviewer_aliases]
-# "Andreas Umbreit" = "andreas.umbreit@checkmk.com"
+# "Andreas Umbreit" = "andreas.umbreit@example.com"
 
 # Short chip labels for CI jobs in the list's CI column (job name -> chip).
 # Unlisted jobs show a trimmed job name.

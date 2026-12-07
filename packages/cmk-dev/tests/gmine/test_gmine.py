@@ -413,7 +413,7 @@ def test_clickable_markdown_links_get_click_action():
 
 
 def test_mention_md_wraps_only_mentions():
-    assert gm.mention_md("lgtm @logan.connolly@checkmk.com") == "lgtm `@logan.connolly@checkmk.com`"
+    assert gm.mention_md("lgtm @logan.connolly@example.com") == "lgtm `@logan.connolly@example.com`"
 
 
 def test_linkify_md_wraps_bare_urls_only():
@@ -430,7 +430,7 @@ def test_linkify_md_wraps_bare_urls_only():
     assert gm.linkify_md("[t](https://x.io/p)") == "[t](https://x.io/p)"
     assert gm.linkify_md("<https://x.io/p>") == "<https://x.io/p>"
     assert gm.linkify_md("use `curl https://x.io/p`") == "use `curl https://x.io/p`"
-    assert gm.mention_md("mail noreply@checkmk.com") == "mail noreply@checkmk.com"  # not a mention
+    assert gm.mention_md("mail noreply@example.com") == "mail noreply@example.com"  # not a mention
 
 
 def test_thread_unresolved():
@@ -3121,11 +3121,11 @@ def test_a_reviewer_alias_resolves_a_name_gerrit_spells_differently(monkeypatch)
     # name lookup can't match, so the alias answers, without a request
     calls = []
     monkeypatch.setattr(gm, "FAKE", False)
-    monkeypatch.setattr(gm, "REVIEWER_ALIASES", {"andreas umbreit": "andreas.umbreit@checkmk.com"})
+    monkeypatch.setattr(gm, "REVIEWER_ALIASES", {"andreas umbreit": "andreas.umbreit@example.com"})
     _fake_gerrit(monkeypatch, get=_as_coro(lambda p: calls.append(p) or []))
     gm._ACCOUNT_BY_NAME.clear()
     try:
-        assert asyncio.run(gm.account_key("Andreas  UMBREIT", 9)) == "andreas.umbreit@checkmk.com"
+        assert asyncio.run(gm.account_key("Andreas  UMBREIT", 9)) == "andreas.umbreit@example.com"
         assert calls == []
     finally:
         gm._ACCOUNT_BY_NAME.clear()
@@ -6450,7 +6450,7 @@ def test_my_cr_vote_reads_current_patchset_approvals():
         "currentPatchSet": {
             "number": 3,
             "approvals": [
-                {"type": "Code-Review", "value": "2", "by": {"email": "benjamin.knapp@checkmk.com"}}
+                {"type": "Code-Review", "value": "2", "by": {"email": "benjamin.knapp@example.com"}}
             ],
         },
     }

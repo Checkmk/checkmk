@@ -37,7 +37,6 @@ import contextlib
 import copy
 import shutil
 import time
-import traceback
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
@@ -83,7 +82,6 @@ from cmk.gui import hooks, log
 from cmk.gui.config import active_config
 from cmk.gui.customer import customer_api
 from cmk.gui.exceptions import MKUserError
-from cmk.gui.htmllib.html import html
 from cmk.gui.i18n import _
 from cmk.gui.logged_in import user as logged_in_user
 from cmk.gui.site_config import has_distributed_setup_remote_sites
@@ -285,15 +283,6 @@ def _get_ad_locator() -> Any:
             return str(sites_list[0][1])
 
     return FasterDetectLocator()
-
-
-# astrein: disable=unused-private-name
-def _show_exception(connection_id: str, title: str, e: Exception, debug: bool = True) -> None:
-    with contextlib.suppress(AttributeError):
-        html.show_error(
-            "<b>" + connection_id + " - " + title + "</b>"
-            "<pre>%s</pre>" % (debug and traceback.format_exc() or e)
-        )
 
 
 @dataclass

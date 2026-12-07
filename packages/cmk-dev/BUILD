@@ -1,6 +1,7 @@
 load("@aspect_rules_py//py:defs.bzl", "py_library")
 load("@cmk_requirements//:requirements.bzl", "requirement")
 load("@rules_python//python:packaging.bzl", "py_wheel")
+load("@rules_shell//shell:sh_library.bzl", "sh_library")
 load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 load("//bazel/rules:py_requirements_test.bzl", "py_requirements_test")
 
@@ -256,6 +257,12 @@ py_wheel(
     ]},
     version = "1.0.0",
     visibility = ["//visibility:public"],
+)
+
+# Lets shellcheck see the script. Nothing depends on this target.
+sh_library(
+    name = "shell_scripts",
+    srcs = ["publish-single-tool-manually.sh"],
 )
 
 py_cmk_test(

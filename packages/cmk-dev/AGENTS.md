@@ -86,7 +86,11 @@ incubator `cmk-cockpit`, `cockpit`, `cmk-infect`, `cmk-check-plugins`,
 - A new command goes into the tool's `pyproject.toml` and into
   `wheel_entrypoint_only` in `BUILD`.
 - Check a wheel with `uv build --wheel packages/cmk-dev/<module>`; it lands in
-  `<module>/dist/`.
+  `<module>/dist/`. Plain `uv build` fails: it builds an sdist first.
+- Publish a tool by hand with
+  `packages/cmk-dev/publish-single-tool-manually.sh <module>`: it builds the
+  wheel from the committed tree, lists it and asks before the upload. For now
+  only cmk-up is on PyPI.
 
 ## Build and test
 

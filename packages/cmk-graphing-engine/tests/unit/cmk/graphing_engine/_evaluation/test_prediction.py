@@ -6,14 +6,9 @@
 from collections.abc import Mapping, Sequence
 
 from cmk.graphing_engine import (
-    AutoPrecision,
-    Curve,
-    CurveAttributes,
-    DecimalNotation,
     EvaluationContext,
     FetchedData,
     HostName,
-    LineLayout,
     MetricName,
     MetricProtocol,
     PredictionCurveKind,
@@ -21,12 +16,9 @@ from cmk.graphing_engine import (
     ServiceName,
     SiteID,
     TimeSeries,
-    Unit,
 )
 
 from .._fixtures import _time_series, _TR
-
-_UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 
 
 def _prediction(curve_kind: PredictionCurveKind, valid_until: int = 86400) -> PredictionMetric:
@@ -50,14 +42,6 @@ def _context(
         for metric, series in time_series.items()
     }
     return EvaluationContext(fetched=fetched, time_range=_TR)
-
-
-def _curve(metric: PredictionMetric) -> Curve:  # astrein: disable=unused-private-name
-    return Curve(
-        quantity=metric,
-        attributes=CurveAttributes(title="", unit=_UNIT, color="#000000"),
-        layout=LineLayout(inverse=False),
-    )
 
 
 def test_a_prediction_curve_is_absent_until_it_was_fetched() -> None:

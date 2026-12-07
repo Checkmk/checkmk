@@ -10,6 +10,7 @@ from opentelemetry.instrumentation.wsgi import get_default_span_name, OpenTeleme
 from cmk import trace
 from cmk.ccc.site import get_omd_config, omd_site
 from cmk.ccc.version import edition
+from cmk.gui import log, single_global_setting
 from cmk.gui.wsgi.applications.profile_switcher import (
     LazyImportProfilingMiddleware,
     ProfileConfigLoader,
@@ -31,8 +32,6 @@ def load_default_config() -> ProfileSetting:
 
 def load_actual_config() -> ProfileSetting:
     """Load the profiling global setting from the Setup GUI config"""
-    from cmk.gui import log, single_global_setting  # ruff: ignore[import-outside-top-level]
-
     # Initialize logging as early as possible, before even importing most of the code.
     log.init_logging()
     log.set_log_levels(single_global_setting.load_gui_log_levels())

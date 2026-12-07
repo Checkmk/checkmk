@@ -1,7 +1,15 @@
 per-file bakelet_testing.py=file:/component_owners/agent_bakery_updater/OWNERS_DEFINITION
 per-file bakelet_testing.py=set noparent
+per-file openapi_endpoint_validation.py=file:/component_owners/rest_api_framework/OWNERS_DEFINITION
+per-file openapi_endpoint_validation.py=set noparent
+per-file openapi_slim_registration.py=file:/component_owners/rest_api_framework/OWNERS_DEFINITION
+per-file openapi_slim_registration.py=set noparent
+per-file openapi_spec_parity.py=file:/component_owners/rest_api_framework/OWNERS_DEFINITION
+per-file openapi_spec_parity.py=set noparent
 per-file rabbitmq.py=file:/component_owners/messaging/OWNERS_DEFINITION
 per-file rabbitmq.py=set noparent
+per-file rest_api_client.py=file:/component_owners/rest_api_framework/OWNERS_DEFINITION
+per-file rest_api_client.py=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

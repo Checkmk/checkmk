@@ -6,32 +6,33 @@
 
 import argparse
 import atexit
+import contextlib
 import os
 import sys
 import termios
+import time
 from pathlib import Path
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from cmk.dev_deploy.frontend.frontend_supervisor import FrontendSupervisor
-    from cmk.dev_deploy.types import FrontendConfig
-
-import contextlib
 
 from cmk.dev_deploy.cli import parse_args
 from cmk.dev_deploy.core import output
 from cmk.dev_deploy.core.bazel import request_shared_server
+from cmk.dev_deploy.core.diagnostics import capture_diagnostic_bundle
 from cmk.dev_deploy.deployers.bazel_builder import build_and_install
 from cmk.dev_deploy.deployers.config_deployer import deploy_config
 from cmk.dev_deploy.deployers.wheel_deployer import deploy_wheels, has_wheel_changes
 from cmk.dev_deploy.errors import (
+    BazelBuildError,
     ChangeDetectionError,
+    CloneError,
+    ConfigDeployError,
     DeployError,
+    FrontendError,
     ManifestBuildError,
     RepoNotFoundError,
     SiteError,
     SiteNotFoundError,
     SudoersError,
+    WheelDeployError,
 )
 from cmk.dev_deploy.execution.bazel_resolver import resolve_bazel_targets
 from cmk.dev_deploy.execution.parallel import DeployStep, execute_parallel
@@ -42,14 +43,29 @@ from cmk.dev_deploy.execution.step_registry import (
     STEP_DISPLAY_NAMES,
     STEP_TO_DEPLOYER,
 )
+from cmk.dev_deploy.frontend.frontend_supervisor import _pid_file, FrontendSupervisor, VITE_TARGET
 from cmk.dev_deploy.manifest.registry import uncovered_changed_files
+from cmk.dev_deploy.manifest.staleness import ensure_manifest
+from cmk.dev_deploy.site import sudoers
 from cmk.dev_deploy.site.preparation import (
     check_backend_conflict,
     create_backend,
     DEFAULT_BACKEND,
     resolve_backend_name,
 )
-from cmk.dev_deploy.site.site_resolver import find_repo_root, resolve_site
+from cmk.dev_deploy.site.site_config import (
+    check_site_running,
+    is_stale_override,
+    override_mk_path,
+    remove_override,
+    write_override,
+)
+from cmk.dev_deploy.site.site_resolver import (
+    find_repo_root,
+    find_site_root,
+    resolve_site,
+    resolve_site_name,
+)
 from cmk.dev_deploy.site.warnings import check_branch_mismatch, check_edition_mismatch
 from cmk.dev_deploy.state.change_detector import (
     detect_changes,
@@ -76,7 +92,9 @@ from cmk.dev_deploy.types import (
     ChangeCategory,
     ChangeSet,
     DeployCycleResult,
+    detect_frontend_project,
     DiffBaseSource,
+    FrontendConfig,
     SiteInfo,
     SkipResult,
     StepResult,
@@ -199,11 +217,8 @@ def _run_deploy_cycle(
     prepare_elapsed: float = 0.0,
 ) -> DeployCycleResult:
     """Execute one deploy cycle: change detection through parallel execution."""
-    import time as _time  # ruff: ignore[import-outside-top-level]
 
-    from cmk.dev_deploy.manifest.staleness import ensure_manifest  # ruff: ignore[import-outside-top-level]
-
-    _cycle_start = _time.monotonic()
+    _cycle_start = time.monotonic()
 
     # Every git query below is answered once and reused for the rest of the
     # cycle; a watch cycle re-reads the working tree by starting over here.
@@ -213,10 +228,10 @@ def _run_deploy_cycle(
     # site preparation does not read the manifest).  --rebuild-manifest
     # forces it once; subsequent watch cycles fall back to the staleness
     # check so BUILD file edits still trigger rebuilds mid-session.
-    t0 = _time.monotonic()
+    t0 = time.monotonic()
     ensure_manifest(repo_root, force_rebuild=args.rebuild_manifest)
     args.rebuild_manifest = False
-    manifest_elapsed = _time.monotonic() - t0
+    manifest_elapsed = time.monotonic() - t0
 
     # Derive frontend_supervised from CLI args
     frontend_supervised = args.frontend
@@ -532,7 +547,7 @@ def _run_deploy_cycle(
         output.error(f"{len(failed)} deploy step(s) failed: " + ", ".join(r.name for r in failed))
         if (log_path := output.get_log_file_path()) is not None:
             output.info(f"Full log: {log_path}")
-        _total_elapsed = _time.monotonic() - _cycle_start
+        _total_elapsed = time.monotonic() - _cycle_start
         output.print_deploy_total(_total_elapsed, success=False)
         # Still save state for successful deployers (partial failure recovery).
         # Keep the diff base this run detected changes against so the next
@@ -597,7 +612,7 @@ def _run_deploy_cycle(
     )
 
     # Total deploy time and optional verbose timing table
-    _cycle_elapsed = _time.monotonic() - _cycle_start
+    _cycle_elapsed = time.monotonic() - _cycle_start
     _total_elapsed = _cycle_elapsed + prepare_elapsed
     _print_timing_display(
         results,
@@ -617,21 +632,6 @@ def _setup_frontend_supervisor(
     site: SiteInfo,
 ) -> tuple[FrontendSupervisor, FrontendConfig, Path] | int:
     """Shared frontend setup: site check, stale cleanup, supervisor start, .mk override."""
-    from cmk.dev_deploy.errors import FrontendError  # ruff: ignore[import-outside-top-level]
-    from cmk.dev_deploy.frontend.frontend_supervisor import (  # ruff: ignore[import-outside-top-level]
-        _pid_file,
-        FrontendSupervisor,
-        VITE_TARGET,
-    )
-    from cmk.dev_deploy.site.site_config import (  # ruff: ignore[import-outside-top-level]
-        check_site_running,
-        is_stale_override,
-        override_mk_path,
-        remove_override,
-        write_override,
-    )
-    from cmk.dev_deploy.types import detect_frontend_project, FrontendConfig  # ruff: ignore[import-outside-top-level]
-
     output.set_combined_mode(True)
 
     if not check_site_running(site.name):
@@ -676,10 +676,6 @@ def _setup_frontend_supervisor(
 
 def _run_frontend(repo_root: Path, site: SiteInfo) -> int:
     """Start the frontend supervisor as foreground blocking process."""
-    import time  # ruff: ignore[import-outside-top-level]
-
-    from cmk.dev_deploy.errors import FrontendError  # ruff: ignore[import-outside-top-level]
-    from cmk.dev_deploy.site.site_config import remove_override  # ruff: ignore[import-outside-top-level]
 
     result = _setup_frontend_supervisor(repo_root, site)
     if isinstance(result, int):
@@ -720,9 +716,6 @@ def _run_frontend(repo_root: Path, site: SiteInfo) -> int:
 
 def _run_frontend_watch(args: argparse.Namespace, repo_root: Path, site: SiteInfo) -> int:
     """Combined --frontend --watch: deploy first, start the dev server, enter watch loop."""
-    from cmk.dev_deploy.errors import FrontendError  # ruff: ignore[import-outside-top-level]
-    from cmk.dev_deploy.site.site_config import remove_override  # ruff: ignore[import-outside-top-level]
-
     result = _setup_frontend_supervisor(repo_root, site)
     if isinstance(result, int):
         return result
@@ -752,14 +745,6 @@ def _run_frontend_watch(args: argparse.Namespace, repo_root: Path, site: SiteInf
 
 
 def _infer_phase(error: BaseException) -> str:
-    from cmk.dev_deploy.errors import (  # ruff: ignore[import-outside-top-level]
-        BazelBuildError,
-        CloneError,
-        ConfigDeployError,
-        FrontendError,
-        WheelDeployError,
-    )
-
     phase_map: dict[type, str] = {
         ManifestBuildError: "manifest_build",
         ChangeDetectionError: "change_detection",
@@ -819,9 +804,6 @@ def main(argv: list[str] | None = None) -> int:
     # --print-setup / --remove-setup only need the site name; they exit
     # before any manifest, sudo, or site preparation work.
     if args.print_setup or args.remove_setup:
-        from cmk.dev_deploy.site import sudoers  # ruff: ignore[import-outside-top-level]
-        from cmk.dev_deploy.site.site_resolver import resolve_site_name  # ruff: ignore[import-outside-top-level]
-
         flag = "--print-setup" if args.print_setup else "--remove-setup"
         site_name = resolve_site_name(args.site, repo_root, Path.cwd())
         if site_name is None:
@@ -845,18 +827,14 @@ def main(argv: list[str] | None = None) -> int:
     # fall back to the normal name resolution chain (.site file, $SITE,
     # omd sites), and finally scan the deploy data dirs for orphaned data.
     if args.purge:
-        from cmk.dev_deploy.site.site_resolver import find_site_root, resolve_site_name  # ruff: ignore[import-outside-top-level]
-
         site_name = resolve_site_name(args.site, repo_root, Path.cwd())
         site_root = find_site_root(site_name)
 
         # Last resort: scan the deploy data dirs for orphaned site data
         # (deploy state, version clones).
         if site_root is None:
-            from cmk.dev_deploy.site.sudoers import DEV_VERSIONS_DIR  # ruff: ignore[import-outside-top-level]
-
             candidates: set[str] = set()
-            for base in (STATE_BASE, DEV_VERSIONS_DIR):
+            for base in (STATE_BASE, sudoers.DEV_VERSIONS_DIR):
                 if base.is_dir():
                     # Hidden dirs (e.g. the .uv-cache next to the clones)
                     # are not site data.
@@ -908,8 +886,6 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return _main_with_site(args, repo_root, site)
         except DeployError as e:
-            from cmk.dev_deploy.core.diagnostics import capture_diagnostic_bundle  # ruff: ignore[import-outside-top-level]
-
             capture_diagnostic_bundle(
                 e,
                 site=site,
@@ -921,8 +897,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _main_with_site(args: argparse.Namespace, repo_root: Path, site: SiteInfo) -> int:
-    import time as _time  # ruff: ignore[import-outside-top-level]
-
     if output.get_verbosity() >= output.Verbosity.VERBOSE:
         output.print_blank()
         output.info("Detected site:")
@@ -964,11 +938,11 @@ def _main_with_site(args: argparse.Namespace, repo_root: Path, site: SiteInfo) -
         output.error(str(e))
         return 1
 
-    t0 = _time.monotonic()
+    t0 = time.monotonic()
     if args.full:
         backend.teardown(site.root)
     backend.ensure(site.root)
-    _prepare_elapsed = _time.monotonic() - t0
+    _prepare_elapsed = time.monotonic() - t0
 
     # Branch mismatch warning
     branch_warning = check_branch_mismatch(site.build_commit, repo_root)

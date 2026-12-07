@@ -850,13 +850,13 @@ class TestShutdownParity:
         with (
             patch("cmk.dev_deploy.__main__.output"),
             patch(
-                "cmk.dev_deploy.frontend.frontend_supervisor.FrontendSupervisor",
+                "cmk.dev_deploy.__main__.FrontendSupervisor",
                 return_value=mock_supervisor,
             ),
-            patch("cmk.dev_deploy.site.site_config.check_site_running", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.is_stale_override", return_value=False),
-            patch("cmk.dev_deploy.site.site_config.write_override", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.remove_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.check_site_running", return_value=True),
+            patch("cmk.dev_deploy.__main__.is_stale_override", return_value=False),
+            patch("cmk.dev_deploy.__main__.write_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.remove_override", return_value=True),
         ):
             result = _run_frontend(tmp_path, mock_site)
         assert result == 0
@@ -878,13 +878,13 @@ class TestShutdownParity:
         with (
             patch("cmk.dev_deploy.__main__.output"),
             patch(
-                "cmk.dev_deploy.frontend.frontend_supervisor.FrontendSupervisor",
+                "cmk.dev_deploy.__main__.FrontendSupervisor",
                 return_value=mock_supervisor,
             ),
-            patch("cmk.dev_deploy.site.site_config.check_site_running", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.is_stale_override", return_value=False),
-            patch("cmk.dev_deploy.site.site_config.write_override", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.remove_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.check_site_running", return_value=True),
+            patch("cmk.dev_deploy.__main__.is_stale_override", return_value=False),
+            patch("cmk.dev_deploy.__main__.write_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.remove_override", return_value=True),
         ):
             result = _run_frontend(tmp_path, mock_site)
         assert result == 1
@@ -907,17 +907,17 @@ class TestShutdownParity:
         with (
             patch("cmk.dev_deploy.__main__.output"),
             patch(
-                "cmk.dev_deploy.frontend.frontend_supervisor.FrontendSupervisor",
+                "cmk.dev_deploy.__main__.FrontendSupervisor",
                 return_value=mock_supervisor,
             ),
             patch(
                 "cmk.dev_deploy.__main__.watch_loop",
                 side_effect=KeyboardInterrupt,
             ),
-            patch("cmk.dev_deploy.site.site_config.check_site_running", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.is_stale_override", return_value=False),
-            patch("cmk.dev_deploy.site.site_config.write_override", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.remove_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.check_site_running", return_value=True),
+            patch("cmk.dev_deploy.__main__.is_stale_override", return_value=False),
+            patch("cmk.dev_deploy.__main__.write_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.remove_override", return_value=True),
         ):
             result = _run_frontend_watch(mock_args, tmp_path, mock_site)
         assert result == 0
@@ -1187,10 +1187,10 @@ class TestRunFrontend:
         mock_site = self._make_mock_site(tmp_path)
         with (
             patch("cmk.dev_deploy.__main__.output"),
-            patch("cmk.dev_deploy.site.site_config.check_site_running", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.is_stale_override", return_value=False),
-            patch("cmk.dev_deploy.site.site_config.write_override", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.remove_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.check_site_running", return_value=True),
+            patch("cmk.dev_deploy.__main__.is_stale_override", return_value=False),
+            patch("cmk.dev_deploy.__main__.write_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.remove_override", return_value=True),
         ):
             result = _run_frontend(tmp_path, mock_site)
         assert result == 1
@@ -1209,13 +1209,13 @@ class TestRunFrontend:
         with (
             patch("cmk.dev_deploy.__main__.output"),
             patch(
-                "cmk.dev_deploy.frontend.frontend_supervisor.FrontendSupervisor",
+                "cmk.dev_deploy.__main__.FrontendSupervisor",
                 return_value=mock_supervisor,
             ),
-            patch("cmk.dev_deploy.site.site_config.check_site_running", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.is_stale_override", return_value=False),
-            patch("cmk.dev_deploy.site.site_config.write_override", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.remove_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.check_site_running", return_value=True),
+            patch("cmk.dev_deploy.__main__.is_stale_override", return_value=False),
+            patch("cmk.dev_deploy.__main__.write_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.remove_override", return_value=True),
         ):
             result = _run_frontend(tmp_path, mock_site)
         assert result == 1
@@ -1236,13 +1236,13 @@ class TestRunFrontend:
         with (
             patch("cmk.dev_deploy.__main__.output") as mock_output,
             patch(
-                "cmk.dev_deploy.frontend.frontend_supervisor.FrontendSupervisor",
+                "cmk.dev_deploy.__main__.FrontendSupervisor",
                 return_value=mock_supervisor,
             ),
-            patch("cmk.dev_deploy.site.site_config.check_site_running", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.is_stale_override", return_value=False),
-            patch("cmk.dev_deploy.site.site_config.write_override", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.remove_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.check_site_running", return_value=True),
+            patch("cmk.dev_deploy.__main__.is_stale_override", return_value=False),
+            patch("cmk.dev_deploy.__main__.write_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.remove_override", return_value=True),
         ):
             result = _run_frontend(tmp_path, mock_site)
         assert result == 0
@@ -1265,13 +1265,13 @@ class TestRunFrontend:
         with (
             patch("cmk.dev_deploy.__main__.output") as mock_output,
             patch(
-                "cmk.dev_deploy.frontend.frontend_supervisor.FrontendSupervisor",
+                "cmk.dev_deploy.__main__.FrontendSupervisor",
                 return_value=mock_supervisor,
             ),
-            patch("cmk.dev_deploy.site.site_config.check_site_running", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.is_stale_override", return_value=False),
-            patch("cmk.dev_deploy.site.site_config.write_override", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.remove_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.check_site_running", return_value=True),
+            patch("cmk.dev_deploy.__main__.is_stale_override", return_value=False),
+            patch("cmk.dev_deploy.__main__.write_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.remove_override", return_value=True),
         ):
             result = _run_frontend(tmp_path, mock_site)
         assert result == 1
@@ -1292,13 +1292,13 @@ class TestRunFrontend:
         with (
             patch("cmk.dev_deploy.__main__.output") as mock_output,
             patch(
-                "cmk.dev_deploy.frontend.frontend_supervisor.FrontendSupervisor",
+                "cmk.dev_deploy.__main__.FrontendSupervisor",
                 return_value=mock_supervisor,
             ),
-            patch("cmk.dev_deploy.site.site_config.check_site_running", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.is_stale_override", return_value=False),
-            patch("cmk.dev_deploy.site.site_config.write_override", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.remove_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.check_site_running", return_value=True),
+            patch("cmk.dev_deploy.__main__.is_stale_override", return_value=False),
+            patch("cmk.dev_deploy.__main__.write_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.remove_override", return_value=True),
         ):
             result = _run_frontend(tmp_path, mock_site)
 
@@ -1722,14 +1722,14 @@ class TestRunFrontendWatch:
         with (
             patch("cmk.dev_deploy.__main__.output"),
             patch(
-                "cmk.dev_deploy.frontend.frontend_supervisor.FrontendSupervisor",
+                "cmk.dev_deploy.__main__.FrontendSupervisor",
                 return_value=mock_supervisor,
             ),
             patch("cmk.dev_deploy.__main__.watch_loop", return_value=0) as mock_watch,
-            patch("cmk.dev_deploy.site.site_config.check_site_running", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.is_stale_override", return_value=False),
-            patch("cmk.dev_deploy.site.site_config.write_override", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.remove_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.check_site_running", return_value=True),
+            patch("cmk.dev_deploy.__main__.is_stale_override", return_value=False),
+            patch("cmk.dev_deploy.__main__.write_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.remove_override", return_value=True),
         ):
             result = _run_frontend_watch(mock_args, tmp_path, mock_site)
 
@@ -1748,10 +1748,10 @@ class TestRunFrontendWatch:
 
         with (
             patch("cmk.dev_deploy.__main__.output"),
-            patch("cmk.dev_deploy.site.site_config.check_site_running", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.is_stale_override", return_value=False),
-            patch("cmk.dev_deploy.site.site_config.write_override", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.remove_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.check_site_running", return_value=True),
+            patch("cmk.dev_deploy.__main__.is_stale_override", return_value=False),
+            patch("cmk.dev_deploy.__main__.write_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.remove_override", return_value=True),
         ):
             result = _run_frontend_watch(mock_args, tmp_path, mock_site)
 
@@ -1774,13 +1774,13 @@ class TestRunFrontendWatch:
         with (
             patch("cmk.dev_deploy.__main__.output"),
             patch(
-                "cmk.dev_deploy.frontend.frontend_supervisor.FrontendSupervisor",
+                "cmk.dev_deploy.__main__.FrontendSupervisor",
                 return_value=mock_supervisor,
             ),
-            patch("cmk.dev_deploy.site.site_config.check_site_running", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.is_stale_override", return_value=False),
-            patch("cmk.dev_deploy.site.site_config.write_override", return_value=True),
-            patch("cmk.dev_deploy.site.site_config.remove_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.check_site_running", return_value=True),
+            patch("cmk.dev_deploy.__main__.is_stale_override", return_value=False),
+            patch("cmk.dev_deploy.__main__.write_override", return_value=True),
+            patch("cmk.dev_deploy.__main__.remove_override", return_value=True),
         ):
             result = _run_frontend_watch(mock_args, tmp_path, mock_site)
 
@@ -1821,7 +1821,7 @@ class TestMainCombinedMode:
             patch("cmk.dev_deploy.__main__.output", self._mock_output()),
             patch("cmk.dev_deploy.__main__.find_repo_root", return_value=Path("/repo")),
             patch("cmk.dev_deploy.__main__.resolve_site"),
-            patch("cmk.dev_deploy.manifest.staleness.ensure_manifest"),
+            patch("cmk.dev_deploy.__main__.ensure_manifest"),
             patch("cmk.dev_deploy.__main__.resolve_backend_name", return_value="clone"),
             patch("cmk.dev_deploy.__main__.create_backend"),
             patch("cmk.dev_deploy.__main__.check_backend_conflict", return_value=None),
@@ -1854,7 +1854,7 @@ class TestMainCombinedMode:
             patch("cmk.dev_deploy.__main__.output", self._mock_output()),
             patch("cmk.dev_deploy.__main__.find_repo_root", return_value=Path("/repo")),
             patch("cmk.dev_deploy.__main__.resolve_site"),
-            patch("cmk.dev_deploy.manifest.staleness.ensure_manifest"),
+            patch("cmk.dev_deploy.__main__.ensure_manifest"),
             patch("cmk.dev_deploy.__main__.resolve_backend_name", return_value="clone"),
             patch("cmk.dev_deploy.__main__.create_backend"),
             patch("cmk.dev_deploy.__main__.check_backend_conflict", return_value=None),
@@ -2009,21 +2009,6 @@ class TestSiteConfigIntegration:
         param_names = list(sig.parameters.keys())
         assert "repo_root" in param_names
         assert "site" in param_names
-
-    def test_setup_imports_site_config(self) -> None:
-        """_setup_frontend_supervisor imports from site_config module."""
-        source = inspect.getsource(_setup_frontend_supervisor)
-        assert "site_config" in source
-
-    def test_run_frontend_imports_site_config(self) -> None:
-        """_run_frontend imports from site_config module."""
-        source = inspect.getsource(_run_frontend)
-        assert "site_config" in source
-
-    def test_run_frontend_watch_imports_site_config(self) -> None:
-        """_run_frontend_watch imports from site_config module."""
-        source = inspect.getsource(_run_frontend_watch)
-        assert "site_config" in source
 
     def test_setup_has_site_running_check(self) -> None:
         """_setup_frontend_supervisor checks if the site is running."""

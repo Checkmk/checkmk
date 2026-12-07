@@ -6,8 +6,9 @@
 
 The launcher runs the tool on the checkout's ``.venv``, which the Bazel
 sandbox does not have.  Each test therefore stages a minimal checkout: the
-launcher under ``scripts/``, the package under ``packages/``, and a ``.venv``
-whose ``python3`` is the test interpreter.
+launcher under ``scripts/``, the package under ``packages/``, the devserver
+under ``bazel/tools/``, and a ``.venv`` whose ``python3`` is the test
+interpreter.
 """
 
 import shutil
@@ -22,6 +23,7 @@ import pytest
 #   <root>/scripts/cmk-dev-deploy.py   (data dependency of the test target)
 _LAUNCHER = Path(__file__).parents[3] / "scripts" / "cmk-dev-deploy.py"
 _PACKAGE_DIR = Path(__file__).parents[1]
+_DEVSERVER_DIR = Path(__file__).parents[3] / "bazel" / "tools" / "devserver"
 
 
 @pytest.fixture
@@ -30,6 +32,8 @@ def checkout(tmp_path: Path) -> Path:
     shutil.copy(_LAUNCHER, tmp_path / "scripts" / "cmk-dev-deploy.py")
     (tmp_path / "packages").mkdir()
     (tmp_path / "packages" / "cmk-dev-deploy").symlink_to(_PACKAGE_DIR)
+    (tmp_path / "bazel" / "tools").mkdir(parents=True)
+    (tmp_path / "bazel" / "tools" / "devserver").symlink_to(_DEVSERVER_DIR)
     venv_bin = tmp_path / ".venv" / "bin"
     venv_bin.mkdir(parents=True)
     (venv_bin / "python3").symlink_to(sys.executable)

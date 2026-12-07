@@ -18,7 +18,7 @@ from cmk.ccc.log import VERBOSE
 
 from .config import Config
 from .event import Event, scrub_string
-from .history import _log_event, ActiveHistoryPeriod, get_logfile, History, HistoryWhat, quote_tab
+from .history import ActiveHistoryPeriod, get_logfile, History, HistoryWhat, log_event, quote_tab
 from .query import Columns, OperatorName, QueryFilter, QueryGET, time_conditions
 from .regex_translation import grep_regex, is_literal_regex, translated_text
 from .settings import Settings
@@ -56,7 +56,7 @@ class FileHistory(History):
         3: additional information about the action
         4-oo: StatusTableEvents.columns
         """
-        _log_event(self._config, self._logger, event, what, who, addinfo)
+        log_event(self._config, self._logger, event, what, who, addinfo)
         with self._lock:
             columns = [
                 quote_tab(str(time.time())),

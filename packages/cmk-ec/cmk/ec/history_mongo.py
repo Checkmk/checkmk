@@ -16,7 +16,7 @@ from typing import Any, Literal, override
 
 from .config import Config
 from .event import Event
-from .history import _log_event, History
+from .history import History, log_event
 from .query import Columns, LIST_COLUMNS, QueryFilter, QueryGET, TIME_COLUMNS, time_conditions
 from .regex_translation import pcre_regex, translated_text
 from .settings import Settings
@@ -62,7 +62,7 @@ class MongoDBHistory(History):
 
     @override
     def add(self, event: Event, what: HistoryWhat, who: str = "", addinfo: str = "") -> None:
-        _log_event(self._config, self._logger, event, what, who, addinfo)
+        log_event(self._config, self._logger, event, what, who, addinfo)
         if not self._mongodb.connection:
             _connect_mongodb(self._settings, self._mongodb)
         # We converted _id to be an auto incrementing integer. This makes the unique

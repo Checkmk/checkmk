@@ -230,7 +230,7 @@ class ErrorLoggingHistory(History):
         self._history.close()
 
 
-def _log_event(  # astrein: disable=unused-private-name
+def log_event(
     config: Config, logger: Logger, event: Event, what: HistoryWhat, who: str, addinfo: str
 ) -> None:
     if config["debug_rules"]:

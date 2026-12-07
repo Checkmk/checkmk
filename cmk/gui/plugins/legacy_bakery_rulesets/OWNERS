@@ -33,6 +33,8 @@ per-file mssql*=file:/component_owners/plugins_databases/OWNERS_DEFINITION
 per-file mssql*=set noparent
 per-file win_*=file:/component_owners/plugins_windows/OWNERS_DEFINITION
 per-file win_*=set noparent
+per-file runas.py=file:/component_owners/plugins_generic_agent_options/OWNERS_DEFINITION
+per-file runas.py=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

@@ -4,6 +4,12 @@ per-file test_mssql*=file:/component_owners/plugins_databases/OWNERS_DEFINITION
 per-file test_mssql*=set noparent
 per-file test_ibm_mq.py=file:/component_owners/plugins_ibm_mq/OWNERS_DEFINITION
 per-file test_ibm_mq.py=set noparent
+per-file test_agent_port.py=file:/component_owners/plugins_generic_agent_options/OWNERS_DEFINITION
+per-file test_agent_port.py=set noparent
+per-file test_only_from.py=file:/component_owners/plugins_generic_agent_options/OWNERS_DEFINITION
+per-file test_only_from.py=set noparent
+per-file test_runas.py=file:/component_owners/plugins_generic_agent_options/OWNERS_DEFINITION
+per-file test_runas.py=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

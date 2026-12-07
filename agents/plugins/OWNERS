@@ -34,6 +34,8 @@ per-file mk_omreport=file:/component_owners/plugins_dell/OWNERS_DEFINITION
 per-file mk_omreport=set noparent
 per-file mk_tinkerforge.py=file:/component_owners/plugins_tinkerforge/OWNERS_DEFINITION
 per-file mk_tinkerforge.py=set noparent
+per-file runas=file:/component_owners/plugins_generic_agent_options/OWNERS_DEFINITION
+per-file runas=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

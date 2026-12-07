@@ -7,6 +7,8 @@
 ///
 ///   check-mk-windows-agent-python-<version>-bill-of-materials.json
 ///   check-mk-agent-updater-<version>-bill-of-materials.json
+///   check-mk-agent-controller-<version>-bill-of-materials.json
+///   check-mk-mk-sql-<version>-bill-of-materials.json
 ///
 /// In 2.4 the Windows agent's python-3.cab comes from winagt-build-modules and the
 /// agent updater from build-linux-agent-updater, so both are read after
@@ -15,13 +17,40 @@
 /// agents/modules/windows/python_cab_libraries.yml and
 /// non-free/cmk-update-agent/agent_updater_components.yml declare, and list their
 /// components.
+///
+/// The Rust binaries cmk-agent-ctl and mk-sql are built with cargo in other jobs.
+/// cargo tree lists the crates they link, from packages/host/Cargo.lock, and the
+/// dependencyscanner's cargo_tree type turns the lists into BOMs.
+
+// The cargo packages of the Rust binaries, by the name of their BOM
+def rust_binaries() {
+    return ["agent-controller": "cmk-agent-ctl", "mk-sql": "mk-sql"];
+}
+
+// The names of the BOMs' root components, as in 2.5
+def rust_root_names() {
+    return ["agent-controller": "Checkmk agent controller", "mk-sql": "Checkmk mk-sql"];
+}
+
+// The targets packages/host/*/run (Linux) and run.ps1 (Windows) build for
+def rust_targets() {
+    return ["x86_64-unknown-linux-musl", "i686-pc-windows-msvc"];
+}
 
 def create(Map args) {
+    // The build image has the Rust toolchain of packages/host/rust-toolchain.toml.
+    inside_container() {
+        rust_crate_lists(args.checkout_dir);
+    }
     with_dependencyscanner(args.checkout_dir) {
         windows_agent_python(args.checkout_dir, args.cmk_version);
         agent_updater(args.checkout_dir, args.cmk_version);
+        rust_binaries().each { bom_name, cargo_package ->
+            rust_binary(args.checkout_dir, args.cmk_version, bom_name, cargo_package);
+        }
     }
 }
+
 
 def with_dependencyscanner(checkout_dir, Closure body) {
     dir("${WORKSPACE}/dependencyscanner") {
@@ -101,6 +130,51 @@ def agent_updater(checkout_dir, cmk_version) {
             --version '${cmk_version}' \
             --outfile '${bom_path}' \
             '${scan_dir}'
+    """);
+}
+
+def rust_scan_dir(cargo_package) {
+    return "${WORKSPACE}/rust-scan/${cargo_package}";
+}
+
+def rust_crate_lists(checkout_dir) {
+    rust_binaries().values().each { cargo_package ->
+        def scan_dir = rust_scan_dir(cargo_package);
+        sh("rm -rf '${scan_dir}' && mkdir -p '${scan_dir}'");
+        rust_targets().each { target ->
+            // Only the normal edges end up in the binary. The vendored OpenSSL is
+            // built by openssl-src, a build dependency: its line is added from the
+            // build edges, see the dependencyscanner's cargo_tree type.
+            dir("${checkout_dir}/packages/host") {
+                sh("""
+                    set -e
+                    out='${scan_dir}/${cargo_package}.${target}.cargo-tree'
+                    for edges in normal,no-proc-macro normal,build,no-proc-macro; do
+                        cargo tree --locked --package '${cargo_package}' --target '${target}' \\
+                            --edges "\${edges}" --prefix none --format '{p}' \\
+                            > "\${out}.\${edges}"
+                    done
+                    cp "\${out}.normal,no-proc-macro" "\${out}"
+                    { grep '^openssl-src ' "\${out}.normal,build,no-proc-macro" || true; } \\
+                        | sort -u >> "\${out}"
+                    rm "\${out}".normal,*
+                """);
+            }
+        }
+    }
+}
+
+def rust_binary(checkout_dir, cmk_version, bom_name, cargo_package) {
+    sh("""
+        python3 -m dependencyscanner \\
+            --stage prod \\
+            --type cargo_tree \\
+            --research_file researched_2.4.0_agent-rust-binaries.yml \\
+            --license_cache license_cache_2.4.0.json \\
+            --name '${rust_root_names()[bom_name]}' \\
+            --version '${cmk_version}' \\
+            --outfile '${checkout_dir}/omd/${bom_name}-bill-of-materials.json' \\
+            '${rust_scan_dir(cargo_package)}'
     """);
 }
 

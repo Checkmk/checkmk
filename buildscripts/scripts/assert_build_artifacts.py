@@ -122,8 +122,14 @@ WINDOWS_AGENT_PYTHON_PSEUDO_EDITION = "windows-agent-python"
 # The BOM of the agent updater (cmk-update-agent), the same for all editions that
 # ship it.
 AGENT_UPDATER_PSEUDO_EDITION = "agent-updater"
+# The BOMs of the agent's Rust binaries cmk-agent-ctl and mk-sql.
+RUST_AGENT_BINARY_PSEUDO_EDITIONS = ("agent-controller", "mk-sql")
 # Pseudo editions that only come with a JSON BOM.
-BOM_ONLY_PSEUDO_EDITIONS = (WINDOWS_AGENT_PYTHON_PSEUDO_EDITION, AGENT_UPDATER_PSEUDO_EDITION)
+BOM_ONLY_PSEUDO_EDITIONS = (
+    WINDOWS_AGENT_PYTHON_PSEUDO_EDITION,
+    AGENT_UPDATER_PSEUDO_EDITION,
+    *RUST_AGENT_BINARY_PSEUDO_EDITIONS,
+)
 
 
 def meta_file_name(edition: str, version: str, extension: MetaFileExtension) -> str:

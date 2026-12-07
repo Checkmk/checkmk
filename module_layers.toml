@@ -932,6 +932,11 @@ allows = [
 [components."cmk.flags"]
 allows = ["cmk.ccc.fileio"]
 
+# What each flag is for and the ticket tracking its removal. Not part of
+# cmk.flags, which sitecustomize.py imports and must stay cheap.
+[components."cmk.flags.descriptions"]
+allows = ["cmk.flags", "cmk.rulesets.v1"]
+
 # GUI integration for the feature flags. Lives in the cmk-flags package but
 # imports cmk.gui internals (like cmk.maps.gui).
 [components."cmk.flags.gui"]
@@ -1854,6 +1859,7 @@ allows = [
   "cmk.gui",
   "cmk.inventory",
   "cmk.licensing",
+  "cmk.flags.descriptions",
   "cmk.flags.gui",
   "cmk.maps.migration",
   "cmk.message_broker_certs",

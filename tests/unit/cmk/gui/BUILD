@@ -211,6 +211,7 @@ py_cmk_test(
         "//packages/cmk-ccc:version",
         "//packages/cmk-crypto",
         "//packages/cmk-flags",
+        "//packages/cmk-flags:descriptions",
         "//packages/cmk-licensing",
         "//packages/cmk-livestatus-client:py_livestatus",
         "//packages/cmk-plugin-apis:password_store",

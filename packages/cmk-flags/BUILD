@@ -39,6 +39,22 @@ py_library(
     deps = [":cmk-flags"],
 )
 
+# What each flag is for and the ticket tracking its removal. Not part of :gui,
+# so that tools reading this metadata do not depend on the GUI.
+py_library(
+    name = "descriptions",
+    srcs = ["cmk/flags/descriptions.py"],
+    imports = ["."],
+    visibility = [
+        "//cmk:__subpackages__",
+        "//tests:__subpackages__",
+    ],
+    deps = [
+        ":cmk-flags",
+        "//packages/cmk-plugin-apis:rulesets",
+    ],
+)
+
 py_library(
     name = "gui",
     srcs = glob(["cmk/flags/gui/**/*.py"]),
@@ -49,6 +65,7 @@ py_library(
     ],
     deps = [
         ":cmk-flags",
+        ":descriptions",
         "//cmk/gui:core_toolkit",
         "//cmk/gui/watolib",
         "//cmk/gui/watolib:config_infra",
@@ -76,6 +93,7 @@ py_library(
 _ALL = [
     "cli",
     "cmk-flags",
+    "descriptions",
     "plugins",
 ]
 

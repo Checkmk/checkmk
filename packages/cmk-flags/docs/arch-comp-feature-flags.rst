@@ -24,7 +24,7 @@ It imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so 
   Only a literal ``true`` switches a flag on, and names of flags that are not declared (any more) are dropped.
   As a fallback, a missing key, or a missing or broken file, switches the configurable flags off; derived flags follow their configurable flag.
   ``FlagConfig`` may also hold the negation of a flag, which is computed and never stored (see `Flags are independent`_).
-* ``FlagDescriptions`` (``packages/cmk-flags/cmk/flags/gui/descriptions.py``) describes each flag for the GUI: what it gates and the ticket tracking its removal.
+* ``FlagDescriptions`` (``packages/cmk-flags/cmk/flags/descriptions.py``) describes each flag: what it gates and the ticket tracking its removal.
   Responsibility for the removal follows that ticket (assignee and component).
 
 Both ``FlagConfig`` and ``FlagDescriptions`` derive from ``ConfigurableFlags``, so a flag that is missing in one of them fails type checking and instantiation.
@@ -140,7 +140,7 @@ In ``packages/cmk-flags/cmk/flags/config.py``::
     class FlagConfig(ConfigurableFlags[bool]):
         exp_new_monitoring_views: bool = False
 
-In ``packages/cmk-flags/cmk/flags/gui/descriptions.py``::
+In ``packages/cmk-flags/cmk/flags/descriptions.py``::
 
     class FlagDescriptions(ConfigurableFlags[Feature]):
         exp_new_monitoring_views: Feature = UnfinishedFeature(

@@ -20,7 +20,7 @@ class GlobalSettings(BaseModel):
 
     def is_activated(self, varname: str) -> bool:
         # Feature flags are not on the allow list: their lifecycle stage decides whether
-        # they show (see cmk.flags.gui.descriptions).
+        # they show (see cmk.flags.descriptions).
         return (
             edition(paths.omd_root) is not Edition.CLOUD
             or varname in self.is_activate

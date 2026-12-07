@@ -5,7 +5,7 @@
 """The feature flags: which ones exist, their state, and where it is stored.
 
 A feature flag hides a feature, or the old behavior it replaces, during one stage of
-its life cycle (see ``cmk.flags.gui.descriptions``). Flags are persisted as JSON in
+its life cycle (see ``cmk.flags.descriptions``). Flags are persisted as JSON in
 ``$OMD_ROOT/etc/check_mk/feature_flags.json``.
 
 :class:`ConfigurableFlags` declares the flags, one abstract property each. Every
@@ -13,7 +13,7 @@ view on the flags derives from it, so a flag that is missing in one of them
 fails type checking and instantiation:
 
 * :class:`FlagConfig` -- the state of the flags, as read from the file.
-* ``cmk.flags.gui.descriptions.FlagDescriptions`` -- what the GUI shows.
+* ``cmk.flags.descriptions.FlagDescriptions`` -- what each flag gates and its removal ticket.
 
 ``sitecustomize.py`` reads the flags at the start of every site Python process,
 so this module must stay cheap to import: no pydantic, only the standard library.

@@ -12,7 +12,7 @@ from cmk.ccc.site import SiteId
 from cmk.ccc.version import Edition
 from cmk.flags import gui as feature_flags
 from cmk.flags.config import flag_names
-from cmk.flags.gui.descriptions import (
+from cmk.flags.descriptions import (
     DeprecatedFeature,
     ExperimentalFeature,
     FallbackToPrevious,

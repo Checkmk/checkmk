@@ -11,8 +11,8 @@ import pytest
 
 import cmk.utils.paths
 from cmk.flags.config import CONFIG_FILENAME, flag_names, read
+from cmk.flags.descriptions import DeprecatedFeature, ExperimentalFeature
 from cmk.flags.gui import global_config
-from cmk.flags.gui.descriptions import DeprecatedFeature, ExperimentalFeature
 from cmk.flags.gui.global_config import ConfigDomainFeatureFlags
 from cmk.rulesets.v1 import Help, Title
 from cmk.update_config.plugins.actions import (  # noqa: F401

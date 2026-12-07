@@ -9,7 +9,7 @@ package) in the global settings UI. Changed flags take effect once the changes
 are activated.
 
 The config variables are generated from
-:data:`cmk.flags.gui.descriptions.FLAG_DESCRIPTIONS`, so declaring and describing a
+:data:`cmk.flags.descriptions.FLAG_DESCRIPTIONS`, so declaring and describing a
 flag is enough to make it appear in the UI -- no per-flag boilerplate here.
 
 Who sees a flag depends on the lifecycle stage of its feature: unfinished
@@ -33,7 +33,7 @@ from cmk.flags.config import (
     stored_flag_names,
     write,
 )
-from cmk.flags.gui.descriptions import (
+from cmk.flags.descriptions import (
     DeprecatedFeature,
     ExperimentalFeature,
     FallbackToPrevious,

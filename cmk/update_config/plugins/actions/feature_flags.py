@@ -6,7 +6,7 @@
 from logging import Logger
 from typing import Final, override
 
-from cmk.flags.gui.descriptions import features
+from cmk.flags.descriptions import features
 from cmk.flags.gui.global_config import ConfigDomainFeatureFlags
 from cmk.update_config.internal import ExpiryVersion, UpdateAction
 from cmk.update_config.registry import update_action_registry

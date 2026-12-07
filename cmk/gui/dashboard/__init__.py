@@ -4,6 +4,8 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import cmk.ccc.version as cmk_version
+import cmk.gui.plugins.dashboard as api_module  # astrein: disable=module-layers
+import cmk.gui.plugins.dashboard.utils as plugin_utils  # astrein: disable=module-layers
 from cmk.gui import visuals
 from cmk.gui.config import default_authorized_builtin_role_ids
 from cmk.gui.i18n import _
@@ -125,10 +127,6 @@ def _register_pre_21_plugin_api() -> None:
 
     CMK-12228
     """
-    # Needs to be a local import to not influence the regular plug-in loading order
-    import cmk.gui.plugins.dashboard as api_module  # astrein: disable=module-layers  # ruff: ignore[import-outside-top-level]
-    import cmk.gui.plugins.dashboard.utils as plugin_utils  # astrein: disable=module-layers  # ruff: ignore[import-outside-top-level]
-
     for name, val in (
         ("ABCFigureDashlet", ABCFigureDashlet),
         ("builtin_dashboards", builtin_dashboards),

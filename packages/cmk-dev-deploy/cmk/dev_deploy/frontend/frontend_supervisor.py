@@ -20,6 +20,7 @@ from bazel_devserver import process_tree
 
 from cmk.dev_deploy.core import output
 from cmk.dev_deploy.core.bazel import _cache_dir, bazel_command, command_options, startup_options
+from cmk.dev_deploy.core.output import _print_locked
 from cmk.dev_deploy.errors import FrontendError
 
 if TYPE_CHECKING:
@@ -191,10 +192,8 @@ def _check_inotify_watches() -> None:
 
 
 def _print_frontend_line(line: str) -> None:
-    from cmk.dev_deploy.core.output import _print_locked, GREEN, RESET  # ruff: ignore[import-outside-top-level]
-
     if stripped := line.rstrip("\n"):
-        _print_locked(f"{GREEN}[frontend]{RESET} {stripped}")
+        _print_locked(f"{output.GREEN}[frontend]{output.RESET} {stripped}")
 
 
 class _StderrCapture:

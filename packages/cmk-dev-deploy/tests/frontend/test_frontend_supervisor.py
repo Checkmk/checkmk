@@ -1077,7 +1077,7 @@ class TestStdoutPrefixer:
 
     def test_prefixes_lines_with_frontend(self) -> None:
         pipe = io.StringIO("VITE v5.2.0 ready\nhmr update /src/App.vue\n")
-        with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
+        with patch("cmk.dev_deploy.frontend.frontend_supervisor._print_locked") as mock_print:
             prefixer = _StdoutPrefixer(pipe)
             prefixer._thread.join(timeout=2.0)  # noqa: SLF001
             assert mock_print.call_count == 2
@@ -1090,7 +1090,7 @@ class TestStdoutPrefixer:
     def test_no_vue_prefix(self) -> None:
         """Output uses [frontend], NOT [vue]."""
         pipe = io.StringIO("test line\n")
-        with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
+        with patch("cmk.dev_deploy.frontend.frontend_supervisor._print_locked") as mock_print:
             prefixer = _StdoutPrefixer(pipe)
             prefixer._thread.join(timeout=2.0)  # noqa: SLF001
             output_text = mock_print.call_args[0][0]
@@ -1099,7 +1099,7 @@ class TestStdoutPrefixer:
 
     def test_skips_empty_lines(self) -> None:
         pipe = io.StringIO("line1\n\n\nline2\n")
-        with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
+        with patch("cmk.dev_deploy.frontend.frontend_supervisor._print_locked") as mock_print:
             prefixer = _StdoutPrefixer(pipe)
             prefixer._thread.join(timeout=2.0)  # noqa: SLF001
             # Only non-empty lines should produce output
@@ -1107,7 +1107,7 @@ class TestStdoutPrefixer:
 
     def test_handles_empty_input(self) -> None:
         pipe = io.StringIO("")
-        with patch("cmk.dev_deploy.core.output._print_locked") as mock_print:
+        with patch("cmk.dev_deploy.frontend.frontend_supervisor._print_locked") as mock_print:
             prefixer = _StdoutPrefixer(pipe)
             prefixer._thread.join(timeout=2.0)  # noqa: SLF001
             mock_print.assert_not_called()

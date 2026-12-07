@@ -28,14 +28,6 @@ from cmk.plugins.network.agent_based.ip_addresses_snmp import (
     Section,
 )
 
-__broken = [  # astrein: disable=unused-private-name
-    [
-        "1.4w.10.10.10.230",  # OID end -> type: ipv4, length: 4, ipv4 address
-        [],  # ip address -> empty
-        "3",  # interface index
-        ".1.3.6.1.2.1.4.32.1.5.3.1.4.10.10.10.228.30",  # prefix -> last number (30)
-    ],
-]
 __ip_info_34_ios = [
     [
         "1.4.10.10.10.230",  # OID end -> type: ipv4, length: 4, ipv4 address

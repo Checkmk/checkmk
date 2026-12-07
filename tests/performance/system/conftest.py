@@ -358,14 +358,3 @@ def _perftest_dist(
     return PerformanceTest(
         central_site, remote_sites=[remote_site, remote_site_2], pytestconfig=pytestconfig
     )
-
-
-def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
-    """Print the monitoring-page comparison, if this run produced one."""
-    from tests.performance.system.monitoring_views.test_monitoring_views import REPORT  # ruff: ignore[import-outside-top-level]
-
-    if not (lines := REPORT.lines()):
-        return
-    terminalreporter.write_sep("=", "monitoring page comparison (real site)")
-    for line in lines:
-        terminalreporter.write_line(line)

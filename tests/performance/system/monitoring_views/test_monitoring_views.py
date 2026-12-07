@@ -68,9 +68,29 @@ _SITES_MK = "etc/check_mk/multisite.d/sites.mk"
 #: offers no socket for a site the GUI has been told to reach through it.
 _LIVEPROXYD_MK = "etc/check_mk/liveproxyd.mk"
 
-#: Filled as the measurements run; the conftest prints it once the run is over. A test
-#: module is not a plugin, so the hook that renders it cannot live here.
-REPORT = Report()
+
+class _ReportPrinter:
+    """Prints the comparison once the run is over. A test module is not a plugin, so the
+    report fixture registers this one to implement the hook."""
+
+    def __init__(self, report: Report) -> None:
+        self._report = report
+
+    def pytest_terminal_summary(self, terminalreporter: pytest.TerminalReporter) -> None:
+        if not (lines := self._report.lines()):
+            return
+        terminalreporter.write_sep("=", "monitoring page comparison (real site)")
+        for line in lines:
+            terminalreporter.write_line(line)
+
+
+@pytest.fixture(name="report", scope="module")
+def _report(pytestconfig: pytest.Config) -> Report:
+    """One report for the module, so every measurement lands in the same table however the
+    tests are sliced up by parametrisation."""
+    report = Report()
+    pytestconfig.pluginmanager.register(_ReportPrinter(report))
+    return report
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -358,6 +378,7 @@ def test_monitoring_page_load(
     track_system_resources: None,
     page: Page,
     pytestconfig: pytest.Config,
+    report: Report,
 ) -> None:
     """Time a first page load of each page against a real site."""
     _measure(
@@ -369,6 +390,7 @@ def test_monitoring_page_load(
         fake_remote_shape,
         central_site,
         pytestconfig,
+        report,
     )
 
 
@@ -382,6 +404,7 @@ def test_monitoring_page_refresh(
     track_system_resources: None,
     page: Page,
     pytestconfig: pytest.Config,
+    report: Report,
 ) -> None:
     """Time what the page repeats on its refresh timer, which is what an open tab costs."""
     _measure(
@@ -393,6 +416,7 @@ def test_monitoring_page_refresh(
         fake_remote_shape,
         central_site,
         pytestconfig,
+        report,
     )
 
 
@@ -405,6 +429,7 @@ def _measure(
     shape: EstateShape,
     site: Site,
     pytestconfig: pytest.Config,
+    report: Report,
 ) -> None:
     requests_ = page.load if phase == "load" else page.poll
     started = time()
@@ -428,7 +453,7 @@ def _measure(
         time() - started,
         after.cpu_seconds - before.cpu_seconds,
     )
-    REPORT.add(
+    report.add(
         Measurement(
             scenario="real site",
             page=page.id,

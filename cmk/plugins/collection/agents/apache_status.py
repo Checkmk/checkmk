@@ -26,6 +26,7 @@
 import contextlib
 import os
 import re
+import ssl
 import sys
 from urllib.error import HTTPError, URLError
 from urllib.request import build_opener, HTTPSHandler, install_opener, Request, urlopen
@@ -195,8 +196,6 @@ def _unpack(config):
 
 
 def get_ssl_no_verify_context():
-    import ssl  # ruff: ignore[import-outside-top-level]
-
     context = ssl.create_default_context()
     context.check_hostname = False
     context.verify_mode = ssl.CERT_NONE
@@ -204,8 +203,6 @@ def get_ssl_no_verify_context():
 
 
 def get_ssl_cafile_context(cafile):
-    import ssl  # ruff: ignore[import-outside-top-level]
-
     return ssl.create_default_context(cafile=cafile)
 
 

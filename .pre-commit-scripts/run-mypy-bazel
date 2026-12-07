@@ -25,5 +25,5 @@ fi
 mapfile -t PACKAGES < <(printf '%s\n' "${PACKAGES[@]}" | sort -u)
 
 pushd "${GIT_ROOT}" >/dev/null
-bazel build --config=mypy -- "${PACKAGES[@]}"
+bazel build --config=mypy --build_manual_tests -- "${PACKAGES[@]}"
 popd >/dev/null

@@ -63,6 +63,9 @@ Scope them to your change and leave `//...` to CI.
 | Type-check TypeScript and Vue               | `bazel build //<pkg>:<lib>_type_check`                   |
 | Type-check the frontend's Node config files | `bazel test //packages/cmk-frontend-vue:type-check-node` |
 
+- Target patterns such as `//<pkg>:all` skip the targets tagged `manual`, e.g.
+  e2e and performance tests; `--build_manual_tests` type-checks them, too, as
+  CI does.
 - Each `vue_library` `<lib>` has a `<lib>_type_check` target.
 
 ## Running tests

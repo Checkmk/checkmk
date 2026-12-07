@@ -160,7 +160,7 @@ repos:
             stages: [manual]
           - id: mypy-full
             name: Check types full repository
-            entry: bazel build --config=mypy ...
+            entry: bazel build --config=mypy --build_manual_tests ...
             language: system
             pass_filenames: false
             require_serial: true

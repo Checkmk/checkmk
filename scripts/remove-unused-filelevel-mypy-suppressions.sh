@@ -16,8 +16,8 @@ set -o pipefail
 TMPFILE="$(mktemp)"
 
 run_mypy() {
-    echo "Running: bazel build --config=mypy ..."
-    bazel build --config=mypy ...
+    echo "Running: bazel build --config=mypy --build_manual_tests ..."
+    bazel build --config=mypy --build_manual_tests ...
 }
 
 list_files_with_suppression() {

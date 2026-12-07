@@ -120,7 +120,7 @@ run_check_format() {
 }
 
 run_mypy() {
-    bazel build --config=mypy :all
+    bazel build --config=mypy --build_manual_tests :all
 }
 
 run_ruff() {

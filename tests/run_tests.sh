@@ -497,7 +497,7 @@ test-packaging() {
 test-mypy() { test-mypy-cmk; }
 
 test-mypy-cmk() {
-    bazel build --config=mypy ...
+    bazel build --config=mypy --build_manual_tests ...
 }
 
 test-mypy-not-cmk() {
@@ -505,7 +505,7 @@ test-mypy-not-cmk() {
 }
 
 test-mypy-gpl() {
-    bazel build --config=mypy-gpl ...
+    bazel build --config=mypy-gpl --build_manual_tests ...
 }
 
 test-github-actions() {

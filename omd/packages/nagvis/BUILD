@@ -12,16 +12,6 @@ py_binary(
 )
 
 pkg_files(
-    name = "skel",
-    srcs = [
-        "skel/etc/logrotate.d/redis",
-        "skel/etc/redis/redis.conf",
-    ],
-    strip_prefix = strip_prefix.from_pkg(""),
-    tags = ["manual"],
-)
-
-pkg_files(
     name = "share",
     srcs = [
         "@nagvis//:share_fg",

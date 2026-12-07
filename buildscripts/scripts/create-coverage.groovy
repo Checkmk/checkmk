@@ -12,6 +12,29 @@ void main() {
     // Deliberately not using test_helper.execute_test: it swallows the error, so a failing run
     // would neither abort the job nor trigger the failure notification.
     dir("${checkout_dir}") {
+        // Before the coverage run, so that a failing run does not hold back the list
+        // Compass shows of the feature flags' removal tickets. catchError the other way
+        // round: a failing export fails the job, but the coverage run still happens.
+        stage("Publish feature flag tickets") {
+            catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
+                container(container_name) {
+                    // Absolute: bazel run executes in its runfiles directory.
+                    sh("""
+                        bazel run //tests/qa_metrics/feature_flags:export -- \
+                            --output ${checkout_dir}/results/feature_flags/feature_flags.json \
+                            --commit \$(git rev-parse HEAD)
+                    """);
+                    // groovylint-disable-next-line DuplicateMapLiteral
+                    withCredentials([file(credentialsId: 'Release_Key', variable: 'RELEASE_KEY')]) {
+                        sh("""
+                            scp -r -o StrictHostKeyChecking=accept-new -i ${RELEASE_KEY} \
+                            results/feature_flags/. ${DEV_DOCS_URL}/feature_flags
+                        """);
+                    }
+                }
+            }
+        }
+
         stage("Run create-coverage") {
             container(container_name) {
                 withCredentials([
@@ -34,6 +57,7 @@ void main() {
 
         stage("Deploy HTML report") {
             container(container_name) {
+                // groovylint-disable-next-line DuplicateMapLiteral
                 withCredentials([file(credentialsId: 'Release_Key', variable: 'RELEASE_KEY')]) {
                     // html/. instead of html/*: the glob skips dot-prefixed .ide folders
                     sh("""

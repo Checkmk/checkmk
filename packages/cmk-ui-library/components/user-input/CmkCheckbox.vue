@@ -24,6 +24,7 @@ const {
   padding = 'both',
   label,
   ariaLabel,
+  describedBy,
   labelPosition = 'right',
   disabled = false,
   externalErrors
@@ -38,6 +39,7 @@ const {
    * tooling that reads both. Ignored when `label` or the `label` slot is used.
    */
   ariaLabel?: TranslatedString
+  describedBy?: string
   labelPosition?: 'left' | 'right'
   padding?: 'top' | 'bottom' | 'both'
   help?: TranslatedString
@@ -69,6 +71,11 @@ const validationId = useId()
 const hasValidationErrors = computed(() => {
   return externalErrors && externalErrors.length > 0
 })
+
+const describedByIds = computed(
+  () =>
+    [describedBy, hasValidationErrors.value && validationId].filter(Boolean).join(' ') || undefined
+)
 </script>
 
 <template>
@@ -90,7 +97,7 @@ const hasValidationErrors = computed(() => {
         :class="{ 'cmk-checkbox__button--error': hasValidationErrors }"
         :disabled="disabled"
         :aria-invalid="hasValidationErrors || undefined"
-        :aria-describedby="hasValidationErrors ? validationId : undefined"
+        :aria-describedby="describedByIds"
       >
         <CheckboxIndicator class="cmk-checkbox__indicator" aria-hidden="true">
           <span v-if="value === 'indeterminate'" class="cmk-checkbox__dash" />

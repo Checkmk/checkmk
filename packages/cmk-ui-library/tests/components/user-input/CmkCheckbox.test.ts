@@ -131,6 +131,41 @@ test('CmkCheckbox without validation is neither marked nor described', async () 
   expect(checkbox).toHaveAccessibleDescription('')
 })
 
+test('CmkCheckbox takes a description from outside', async () => {
+  render(
+    defineComponent({
+      components: { CmkCheckbox },
+      template: `
+        <p id="hint-id">some external hint</p>
+        <CmkCheckbox :model-value="false" described-by="hint-id" />
+      `
+    })
+  )
+
+  expect(screen.getByRole('checkbox')).toHaveAccessibleDescription('some external hint')
+})
+
+test('CmkCheckbox keeps an outside description alongside its validation', async () => {
+  render(
+    defineComponent({
+      components: { CmkCheckbox },
+      template: `
+        <p id="hint-id">some external hint</p>
+        <CmkCheckbox
+          :model-value="false"
+          described-by="hint-id"
+          :external-errors="['some validation']"
+        />
+      `
+    })
+  )
+
+  const checkbox = screen.getByRole('checkbox')
+
+  expect(checkbox).toHaveAccessibleDescription(/some external hint/)
+  expect(checkbox).toHaveAccessibleDescription(/some validation/)
+})
+
 test('slotted content renders below the label without joining the accessible name', async () => {
   render(CmkCheckbox, {
     props: { label: 'Expire on' },

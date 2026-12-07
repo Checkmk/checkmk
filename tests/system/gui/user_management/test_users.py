@@ -162,7 +162,7 @@ def test_locked_user(
     problem_dashboard_page.page.reload()
     login_page.validate_page()
     login_page.login(new_user_credentials)
-    login_page.check_error("User is locked")
+    login_page.check_error("Incorrect username or password. Please try again.")
 
     logger.info("As cmkadmin: unlock the user '%s'", user_data.user_id)
     edit_user_page.navigate()

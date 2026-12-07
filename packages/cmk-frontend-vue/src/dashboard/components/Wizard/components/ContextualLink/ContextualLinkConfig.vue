@@ -217,44 +217,53 @@ function confirmDelete() {
 
     <div
       v-if="selectedChoice === 'default' && defaultTarget"
-      class="db-contextual-link-config__mode db-contextual-link-config__field"
+      class="db-contextual-link-config__mode"
     >
-      <p>{{ _t('Target page') }}</p>
-      <span class="db-contextual-link-config__target">
-        <CmkMultitoneIcon name="chain" primary-color="font" size="small" aria-hidden="true" />
-        <span class="db-contextual-link-config__target-title">{{ defaultTarget }}</span>
-        <span class="db-contextual-link-config__copy">{{ _t('(set by Checkmk)') }}</span>
-      </span>
+      <CmkIndent class="db-contextual-link-config__indent db-contextual-link-config__field">
+        <p>{{ _t('Target page') }}</p>
+        <span class="db-contextual-link-config__target">
+          <CmkMultitoneIcon name="chain" primary-color="font" size="small" aria-hidden="true" />
+          <span class="db-contextual-link-config__target-title">{{ defaultTarget }}</span>
+          <span class="db-contextual-link-config__copy">{{ _t('(set by Checkmk)') }}</span>
+        </span>
+      </CmkIndent>
     </div>
 
-    <div
-      v-if="selectedChoice === 'inherited'"
-      class="db-contextual-link-config__mode db-contextual-link-config__group"
-    >
-      <div class="db-contextual-link-config__field">
-        <p>{{ _t('Target page') }}</p>
-        <ContextualLinkTargetPicker
-          v-model="handler.inheritedTarget.value"
-          :targets="targets"
-          :views-error="viewsError"
-          :dashboards-error="dashboardsError"
-        />
-      </div>
-      <div class="db-contextual-link-config__field">
-        <p>{{ _t('Pass on to target page') }}</p>
-        <span class="db-contextual-link-config__always">
-          <CmkMultitoneIcon name="checkmark" primary-color="font" size="small" aria-hidden="true" />
-          <span>
-            {{ _t('Filters from the clicked item') }}
-            <span class="db-contextual-link-config__copy">{{ _t('(always passed on)') }}</span>
+    <div v-if="selectedChoice === 'inherited'" class="db-contextual-link-config__mode">
+      <CmkIndent class="db-contextual-link-config__indent db-contextual-link-config__group">
+        <div class="db-contextual-link-config__field">
+          <p>{{ _t('Target page') }}</p>
+          <ContextualLinkTargetPicker
+            v-model="handler.inheritedTarget.value"
+            :targets="targets"
+            :views-error="viewsError"
+            :dashboards-error="dashboardsError"
+          />
+        </div>
+        <div class="db-contextual-link-config__field">
+          <p>{{ _t('Pass on to target page') }}</p>
+          <span class="db-contextual-link-config__always">
+            <CmkMultitoneIcon
+              name="checkmark"
+              primary-color="font"
+              size="small"
+              aria-hidden="true"
+            />
+            <span>
+              {{ _t('Filters from the clicked item') }}
+              <span class="db-contextual-link-config__copy">{{ _t('(always passed on)') }}</span>
+            </span>
           </span>
-        </span>
-        <CmkCheckbox
-          v-model="handler.inheritedIncludeContext.value"
-          :label="_t('Dashboard & widget filters')"
-        />
-        <CmkCheckbox v-model="handler.inheritedIncludeTimeRange.value" :label="_t('Time range')" />
-      </div>
+          <CmkCheckbox
+            v-model="handler.inheritedIncludeContext.value"
+            :label="_t('Dashboard & widget filters')"
+          />
+          <CmkCheckbox
+            v-model="handler.inheritedIncludeTimeRange.value"
+            :label="_t('Time range')"
+          />
+        </div>
+      </CmkIndent>
     </div>
 
     <div
@@ -402,13 +411,8 @@ function confirmDelete() {
 </template>
 
 <style scoped>
-/* The gaps alone space the indents, so that an indent's line spans just its content. Doubled
-   for the specificity over the indent's own spacing. */
-.db-contextual-link-config__indent.db-contextual-link-config__indent {
-  margin-top: 0;
-  margin-bottom: 0;
-  padding-top: 0;
-  padding-bottom: 0;
+.db-contextual-link-config__indent {
+  border-left-color: var(--border-color-subtle);
 }
 
 .db-contextual-link-config {

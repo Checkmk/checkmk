@@ -45,6 +45,12 @@ void main() {
     def setup_values = single_tests.common_prepare(version: "daily", docker_tag: params.CIPARAM_OVERRIDE_DOCKER_TAG_BUILD);
     def trigger_fips_chain = false;
 
+    def triggered_jobs_base_params = [
+        stringParam(name: "CUSTOM_GIT_REF", value: effective_git_ref),
+        stringParam(name: "CIPARAM_CLEANUP_WORKSPACE", value: params.CIPARAM_CLEANUP_WORKSPACE),
+        stringParam(name: "CIPARAM_BISECT_COMMENT", value: params.CIPARAM_BISECT_COMMENT),
+    ];
+
     inside_container_minimal(safe_branch_name: safe_branch_name) {
         // run everything requiring python in this container
         selected_fips_distros = versioning.get_distros(use_case: "fips");
@@ -227,11 +233,8 @@ void main() {
     ) {
         build(
             job: "${branch_base_folder}/trigger-post-submit-tests-heavy",
-            parameters: [
-                stringParam(name: "CUSTOM_GIT_REF", value: effective_git_ref),
+            parameters: triggered_jobs_base_params + [
                 stringParam(name: "CIPARAM_OVERRIDE_BUILD_NODE", value: params.CIPARAM_OVERRIDE_BUILD_NODE),
-                stringParam(name: "CIPARAM_CLEANUP_WORKSPACE", value: params.CIPARAM_CLEANUP_WORKSPACE),
-                stringParam(name: "CIPARAM_BISECT_COMMENT", value: params.CIPARAM_BISECT_COMMENT),
                 booleanParam(name: "DISABLE_CMK_DISTRO_PACKAGE_SIGNING", value: disable_signing),
             ],
             wait: false,
@@ -244,12 +247,9 @@ void main() {
     ) {
         build(
             job: fips_job_name,
-            parameters: [
+            parameters: triggered_jobs_base_params + [
                 stringParam(name: "EDITION", value: "pro"),
-                stringParam(name: "CUSTOM_GIT_REF", value: effective_git_ref),
                 stringParam(name: "CIPARAM_OVERRIDE_BUILD_NODE", value: ""),
-                stringParam(name: "CIPARAM_CLEANUP_WORKSPACE", value: CIPARAM_CLEANUP_WORKSPACE),
-                stringParam(name: "CIPARAM_BISECT_COMMENT", value: CIPARAM_BISECT_COMMENT),
                 booleanParam(name: "DISABLE_CMK_DISTRO_PACKAGE_SIGNING", value: disable_signing),
             ],
             wait: false,

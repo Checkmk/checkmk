@@ -6,18 +6,13 @@
 from cmk.graphing.v1 import Title
 from cmk.graphing.v1.graphs import Graph
 from cmk.graphing.v1.metrics import (
-    AutoPrecision,
     Color,
     CriticalOf,
     DecimalNotation,
-    IECNotation,
     Metric,
     Unit,
     WarningOf,
 )
-
-_UNIT_BYTES = Unit(IECNotation("B"))  # astrein: disable=unused-private-name
-_UNIT_COUNT = Unit(DecimalNotation(""), AutoPrecision(2))  # astrein: disable=unused-private-name
 
 metric_graylog_journal_usage = Metric(
     name="journal_usage",

@@ -88,6 +88,14 @@ from cmk.gui.views.layout import LayoutRegistry
 from cmk.gui.views.row_post_processing import RowPostProcessorRegistry
 from cmk.gui.views.sorter import SorterRegistry
 from cmk.gui.views.store import multisite_builtin_views
+from cmk.gui.visuals._autocompleters import (
+    check_command_autocompleter,
+    kubernetes_labels_autocompleter,
+    label_autocompleter,
+    label_key_autocompleter,
+    monitored_hostname_autocompleter,
+    monitored_service_description_autocompleter,
+)
 from cmk.gui.visuals.filter import FilterRegistry
 from cmk.gui.visuals.info import VisualInfoRegistry
 from cmk.gui.visuals.type import VisualTypeRegistry
@@ -438,15 +446,6 @@ def register(
 def _register_visuals_autocompleters(
     autocompleter_registry: AutocompleterRegistry,
 ) -> None:
-    from cmk.gui.visuals._autocompleters import (  # ruff: ignore[import-outside-top-level]
-        check_command_autocompleter,
-        kubernetes_labels_autocompleter,
-        label_autocompleter,
-        label_key_autocompleter,
-        monitored_hostname_autocompleter,
-        monitored_service_description_autocompleter,
-    )
-
     autocompleter_registry.register_autocompleter(
         "monitored_hostname", monitored_hostname_autocompleter
     )

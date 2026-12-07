@@ -1,3 +1,7 @@
+per-file all_hosts.py=file:/component_owners/ui_monitoring/OWNERS_DEFINITION
+per-file all_hosts.py=set noparent
+per-file all_hosts_experimental.py=file:/component_owners/ui_monitoring/OWNERS_DEFINITION
+per-file all_hosts_experimental.py=set noparent
 per-file bi_all_aggregations.py=file:/component_owners/business_intelligence/OWNERS_DEFINITION
 per-file bi_all_aggregations.py=set noparent
 per-file custom_dashboard.py=file:/component_owners/dashboards/OWNERS_DEFINITION
@@ -10,10 +14,22 @@ per-file edit_element_top_list.py=file:/component_owners/dashboards/OWNERS_DEFIN
 per-file edit_element_top_list.py=set noparent
 per-file empty_dashboard.py=file:/component_owners/dashboards/OWNERS_DEFINITION
 per-file empty_dashboard.py=set noparent
+per-file host_search.py=file:/component_owners/ui_monitoring/OWNERS_DEFINITION
+per-file host_search.py=set noparent
+per-file host_services_experimental.py=file:/component_owners/ui_monitoring/OWNERS_DEFINITION
+per-file host_services_experimental.py=set noparent
+per-file host_status.py=file:/component_owners/ui_monitoring/OWNERS_DEFINITION
+per-file host_status.py=set noparent
 per-file hosts_dashboard.py=file:/component_owners/dashboards/OWNERS_DEFINITION
 per-file hosts_dashboard.py=set noparent
 per-file rest_dashboard.py=file:/component_owners/dashboards/OWNERS_DEFINITION
 per-file rest_dashboard.py=set noparent
+per-file service.py=file:/component_owners/ui_monitoring/OWNERS_DEFINITION
+per-file service.py=set noparent
+per-file service_search.py=file:/component_owners/ui_monitoring/OWNERS_DEFINITION
+per-file service_search.py=set noparent
+per-file services_of_host.py=file:/component_owners/ui_monitoring/OWNERS_DEFINITION
+per-file services_of_host.py=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

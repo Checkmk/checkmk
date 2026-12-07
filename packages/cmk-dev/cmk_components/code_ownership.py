@@ -66,7 +66,7 @@ class Component(BaseModel):
         return component_id.replace("_", " ").title().replace(" And ", " and ")
 
     @staticmethod
-    def sanatized_description(raw_description: str) -> str:
+    def sanitized_description(raw_description: str) -> str:
         return "\n".join(
             line
             for raw_line in raw_description.splitlines()
@@ -85,7 +85,7 @@ class Component(BaseModel):
     @classmethod
     def fix_component_model(cls, obj: Json[dict[str, Any]]) -> Json[dict[str, Any]]:
         if "description" in obj:
-            obj["description"] = cls.sanatized_description(obj["description"])
+            obj["description"] = cls.sanitized_description(obj["description"])
         if "checkmk_component" in obj:
             obj["display_name"] = obj["checkmk_component"]
             del obj["checkmk_component"]
@@ -193,19 +193,11 @@ class CodeOwnership:
     async def all_components_info(
         self, *, with_code_locations: bool = False
     ) -> Mapping[str, Component]:
-        """Get comprehensive component data.
+        """Returns every component below self._component_root_directory by its name.
 
-        This method:
-        1. Parses component names from self._component_root_directory paths
-        2. Retrieves owner and member information for each component
-        3. Extracts meta information from comments in OWNERS_DEFINITION files
-        4. Returns a cohesive data structure
-
-        Returns:
-            Dictionary with component names as keys and component data as values.
-            Each component data includes 'owners', 'members', 'definition_file', 'all_emails',
-            and 'meta_info' keys. The 'meta_info' contains 'description' and 'raw_comments'
-            parsed from the beginning comments of the OWNERS_DEFINITION file.
+        A Component holds what its definition file says: name, type, description,
+        owners and members by email, product managers, tier. With @with_code_locations
+        the OWNERS files are read as well, which fills in the code locations.
         """
         await self._ensure_all_components_loaded()
         if with_code_locations:

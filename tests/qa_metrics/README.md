@@ -19,6 +19,9 @@ push the result to the QA Metabase postgres for dashboarding.
   `common.sh`: `repository.sh` measures the whole repository and is what the nightly
   runs, `component.sh <component-id>` measures one component locally and never
   uploads. See `component.sh --help` for its options.
+- `feature_flags/` — not a postgres metric: `export` writes each feature flag's
+  stage and removal ticket to a JSON file, which the nightly coverage job
+  publishes on devdocs for Compass. Compass looks the tickets up in Jira.
 
 ## Adding a new metric
 
@@ -53,6 +56,7 @@ bazel test //tests/unit/qa_metrics/db:db                            # shared-lib
 bazel test //tests/unit/qa_metrics/components:tests                 # ownership shared-lib tests
 bazel test //tests/unit/qa_metrics/change_quality:change_quality    # change-quality metric tests
 bazel test //tests/unit/qa_metrics/test_coverage:tests              # code-coverage metric tests
+bazel test //tests/unit/qa_metrics/feature_flags:tests              # feature flag export tests
 ```
 
 [BAZEL.md](../../BAZEL.md) describes the general Bazel workflows.

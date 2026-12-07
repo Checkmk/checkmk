@@ -26,6 +26,7 @@ It imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so 
   ``FlagConfig`` may also hold the negation of a flag, which is computed and never stored (see `Flags are independent`_).
 * ``FlagDescriptions`` (``packages/cmk-flags/cmk/flags/descriptions.py``) describes each flag: what it gates and the ticket tracking its removal.
   Responsibility for the removal follows that ticket (assignee and component).
+  ``tests/qa_metrics/feature_flags`` exports the tickets nightly for Compass, which shows the overdue ones.
 
 Both ``FlagConfig`` and ``FlagDescriptions`` derive from ``ConfigurableFlags``, so a flag that is missing in one of them fails type checking and instantiation.
 

@@ -8,6 +8,10 @@ per-file mssql*=file:/component_owners/plugins_databases/OWNERS_DEFINITION
 per-file mssql*=set noparent
 per-file arcserve_backup.ps1=file:/component_owners/plugins_arcserve/OWNERS_DEFINITION
 per-file arcserve_backup.ps1=set noparent
+per-file megaraid.bat=file:/component_owners/plugins_broadcom/OWNERS_DEFINITION
+per-file megaraid.bat=set noparent
+per-file storcli.bat=file:/component_owners/plugins_broadcom/OWNERS_DEFINITION
+per-file storcli.bat=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

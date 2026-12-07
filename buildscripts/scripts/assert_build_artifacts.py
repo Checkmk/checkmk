@@ -119,6 +119,11 @@ def build_package_artifacts(
 
 # The BOM of the Windows agent's python-3.cab, the same for all editions.
 WINDOWS_AGENT_PYTHON_PSEUDO_EDITION = "windows-agent-python"
+# The BOM of the agent updater (cmk-update-agent), the same for all editions that
+# ship it.
+AGENT_UPDATER_PSEUDO_EDITION = "agent-updater"
+# Pseudo editions that only come with a JSON BOM.
+BOM_ONLY_PSEUDO_EDITIONS = (WINDOWS_AGENT_PYTHON_PSEUDO_EDITION, AGENT_UPDATER_PSEUDO_EDITION)
 
 
 def meta_file_name(edition: str, version: str, extension: MetaFileExtension) -> str:
@@ -144,11 +149,10 @@ def build_meta_artifacts(
         yield csv_file_name, internal_only
         yield hash_file(csv_file_name), internal_only
 
-    bom_file_name = meta_file_name(
-        WINDOWS_AGENT_PYTHON_PSEUDO_EDITION, version.version_without_rc, "json"
-    )
-    yield bom_file_name, False
-    yield hash_file(bom_file_name), False
+    for pseudo_edition in BOM_ONLY_PSEUDO_EDITIONS:
+        bom_file_name = meta_file_name(pseudo_edition, version.version_without_rc, "json")
+        yield bom_file_name, False
+        yield hash_file(bom_file_name), False
 
 
 def build_meta_file_latest_mapping(
@@ -176,14 +180,15 @@ def build_docker_meta_file_latest_mapping(args: Args, loaded_yaml: dict) -> dict
     }
 
 
-def build_windows_agent_python_latest_mapping(args: Args) -> dict[str, str]:
+def build_bom_only_latest_mapping(args: Args) -> dict[str, str]:
     base_version = Version.from_str(args.version).base
     return {
         meta_file_name(
-            WINDOWS_AGENT_PYTHON_PSEUDO_EDITION,
+            pseudo_edition,
             f"{'' if args.version_agnostic else f'{base_version}-'}latest",
             "json",
-        ): meta_file_name(WINDOWS_AGENT_PYTHON_PSEUDO_EDITION, args.version, "json")
+        ): meta_file_name(pseudo_edition, args.version, "json")
+        for pseudo_edition in BOM_ONLY_PSEUDO_EDITIONS
     }
 
 
@@ -372,7 +377,7 @@ def dump_meta_artifacts_mapping(args: Args, loaded_yaml: dict) -> None:
                 **build_meta_file_latest_mapping(args, loaded_yaml, "json"),
                 **build_meta_file_latest_mapping(args, loaded_yaml, "csv"),
                 **build_docker_meta_file_latest_mapping(args, loaded_yaml),
-                **build_windows_agent_python_latest_mapping(args),
+                **build_bom_only_latest_mapping(args),
             }
         )
     )

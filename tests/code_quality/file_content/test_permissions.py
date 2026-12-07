@@ -51,6 +51,7 @@ _PERMISSIONS: list[tuple[str, Callable[[Path], bool], list[str], list[str]]] = [
         "non-free/cmk-update-agent/*",
         is_executable,
         [
+            "agent_updater_components.yml",
             "chroot_version",
             "Dockerfile",
             "Makefile",

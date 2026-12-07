@@ -17,7 +17,7 @@ def main() {
 
     def versioning = load("${checkout_dir}/buildscripts/scripts/utils/versioning.groovy");
     def package_helper = load("${checkout_dir}/buildscripts/scripts/utils/package_helper.groovy");
-    def windows_agent_python_bom = load("${checkout_dir}/buildscripts/scripts/utils/windows_agent_python_bom.groovy");
+    def agent_boms = load("${checkout_dir}/buildscripts/scripts/utils/agent_boms.groovy");
 
     def edition = EDITION;
     def version = VERSION;
@@ -163,7 +163,7 @@ def main() {
         condition: create_agent_boms,
         raiseOnError: true,
     ) {
-        windows_agent_python_bom.create(checkout_dir: checkout_dir, cmk_version: cmk_version);
+        agent_boms.create(checkout_dir: checkout_dir, cmk_version: cmk_version);
         dir("${checkout_dir}") {
             archiveArtifacts(
                 artifacts: agent_bom_paths,

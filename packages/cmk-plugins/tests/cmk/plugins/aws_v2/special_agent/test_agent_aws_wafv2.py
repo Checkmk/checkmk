@@ -399,9 +399,10 @@ def test_agent_aws_wafv2_regional_cloudfront() -> None:
     wafv2_limits_regional = WAFV2Limits(client, "us-east-1", config, "CLOUDFRONT")
     assert wafv2_limits_regional._region_report == "CloudFront"  # noqa: SLF001
 
-    with pytest.raises(AssertionError):
+    with pytest.raises(AssertionError, match="only be set to 'CLOUDFRONT'"):
         WAFV2Limits(client, "region", config, "CLOUDFRONT")
-        WAFV2Limits(client, "region", config, "WRONG")  # type: ignore[arg-type]
+
+    with pytest.raises(AssertionError, match="is_regional should only be set to False"):
         WAFV2WebACL(client, "region", config, False)
 
     assert len(WAFV2WebACL(client, "region", config, True)._static_metric_dimensions) == 2  # noqa: SLF001

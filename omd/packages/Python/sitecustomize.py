@@ -7,15 +7,11 @@
 
 import os
 import sys
+from collections.abc import Iterable
 from pathlib import Path
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable
-    from importlib.metadata import Distribution
 
 
-def files_to_block_in_site(omd_root: Path, dists: Iterable[Distribution]) -> frozenset[str]:
+def files_to_block_in_site(omd_root: Path, search_paths: Iterable[str]) -> frozenset[str]:
     """The files to hide in the site in ``omd_root``.
 
     These are the files of the wheels that are not licensed for the site or are
@@ -28,7 +24,7 @@ def files_to_block_in_site(omd_root: Path, dists: Iterable[Distribution]) -> fro
     from cmk.licensing.basics.options import get_license_options  # ruff: ignore[import-outside-top-level]
 
     return import_filter.files_to_block(
-        dists,
+        search_paths,
         disabled_license_options=get_license_options(omd_root, edition(omd_root)).disabled(),
         disabled_flags=flags_config.read(flags_config.site_config_file(omd_root)).disabled(),
     )
@@ -45,10 +41,8 @@ if omd_root:
 
     # Block the import of modules that are not licensed for the current edition
     # or are hidden behind a disabled feature flag.
-    from importlib.metadata import distributions
-
     from cmk.ccc import import_filter
 
     sys.meta_path[:] = import_filter.install(
-        sys.meta_path, files_to_block_in_site(Path(omd_root), distributions())
+        sys.meta_path, files_to_block_in_site(Path(omd_root), sys.path)
     )

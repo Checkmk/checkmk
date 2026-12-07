@@ -23,19 +23,22 @@ the standard library.
 See ``packages/cmk-ccc/docs/arch-import-filter.rst``.
 """
 
+import csv
 import os
 import sys
-from collections.abc import Iterable, Sequence, Set
+from collections.abc import Iterable, Iterator, Sequence, Set
 from dataclasses import dataclass
 from functools import cached_property
 from importlib.machinery import ModuleSpec
-from importlib.metadata import Distribution
 from types import ModuleType
 from typing import Final, Protocol, Self
 
 LICENSE_OPTION_GROUP_PREFIX: Final = "cmk.license_options."
 FEATURE_FLAG_GROUP_PREFIX: Final = "cmk.flags."
-_DISTRIBUTION_PREFIX: Final = "cmk-"
+# Wheel installers normalize the name of the ``.dist-info`` directory, so the
+# ``cmk-`` distributions are the directories starting with ``cmk_``.
+_DIST_INFO_PREFIX: Final = "cmk_"
+_DIST_INFO_SUFFIX: Final = ".dist-info"
 
 
 class FinderP(Protocol):
@@ -50,8 +53,7 @@ class _Gates:
     feature_flags: frozenset[str]
 
     @classmethod
-    def of(cls, dist: Distribution) -> Self:
-        groups = {ep.group for ep in dist.entry_points}
+    def of(cls, groups: Iterable[str]) -> Self:
         return cls(
             license_options=_suffixes(groups, LICENSE_OPTION_GROUP_PREFIX),
             feature_flags=_suffixes(groups, FEATURE_FLAG_GROUP_PREFIX),
@@ -67,21 +69,64 @@ def _suffixes(groups: Iterable[str], prefix: str) -> frozenset[str]:
 
 
 def files_to_block(
-    distributions: Iterable[Distribution],
+    search_paths: Iterable[str],
     *,
     disabled_license_options: Set[str],
     disabled_flags: Set[str],
 ) -> frozenset[str]:
-    """The files of all ``cmk-*`` distributions whose gates are closed."""
+    """The files of all ``cmk-*`` distributions in ``search_paths`` whose gates are closed.
+
+    This reads the ``.dist-info`` directories directly instead of using
+    ``importlib.metadata``: that one parses the metadata of every installed
+    distribution just to learn its name, which dominates the start-up time
+    of every site Python process.
+    """
     return frozenset(
-        str(file.locate())
-        for dist in distributions
-        if dist.name.startswith(_DISTRIBUTION_PREFIX)
-        and _Gates.of(dist).is_closed(
+        file
+        for dist_info in _cmk_dist_infos(search_paths)
+        if _Gates.of(_entry_point_groups(dist_info)).is_closed(
             disabled_license_options=disabled_license_options, disabled_flags=disabled_flags
         )
-        for file in (dist.files or ())
+        for file in _recorded_files(dist_info)
     )
+
+
+def _cmk_dist_infos(search_paths: Iterable[str]) -> Iterator[str]:
+    for search_path in search_paths:
+        try:
+            entries = list(os.scandir(search_path or "."))
+        except OSError:  # missing directories, zip files, ...
+            continue
+        yield from (
+            entry.path
+            for entry in entries
+            if entry.name.startswith(_DIST_INFO_PREFIX)
+            and entry.name.endswith(_DIST_INFO_SUFFIX)
+            and entry.is_dir()
+        )
+
+
+def _entry_point_groups(dist_info: str) -> frozenset[str]:
+    """The section names of ``entry_points.txt``, an INI file with one section per group."""
+    try:
+        with open(os.path.join(dist_info, "entry_points.txt"), encoding="utf-8") as f:
+            lines = [line.strip() for line in f]
+    except FileNotFoundError:
+        return frozenset()
+    return frozenset(
+        line[1:-1].strip() for line in lines if line.startswith("[") and line.endswith("]")
+    )
+
+
+def _recorded_files(dist_info: str) -> list[str]:
+    """The files listed in ``RECORD``, located like ``importlib.metadata.PackagePath.locate``."""
+    try:
+        with open(os.path.join(dist_info, "RECORD"), encoding="utf-8", newline="") as f:
+            rows = list(csv.reader(f))
+    except FileNotFoundError:
+        return []
+    location = os.path.dirname(dist_info)
+    return [os.path.join(location, row[0]) for row in rows if row]
 
 
 def install(meta_path: Iterable[FinderP], blocked: Iterable[str]) -> list[FinderP]:

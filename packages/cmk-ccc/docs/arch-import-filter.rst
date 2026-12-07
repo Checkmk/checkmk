@@ -102,7 +102,7 @@ The mechanism has three parts:
        )
 
    ``package_wheel`` (``bazel/rules/package_wheel.bzl``) unpacks the wheel into the site's ``site-packages``, so the ``*.dist-info`` directory (with ``RECORD`` and ``entry_points.txt``) is available at runtime.
-   The filter only looks at distributions whose name starts with ``cmk-``.
+   The filter only looks at distributions whose name starts with ``cmk-``, i.e. the ``cmk_*.dist-info`` directories (installers normalize the name).
 
    This is the *fine-grained* layer.
    The *coarse* layer is still build time: ``edition_deps`` in ``omd/BUILD`` selects per ``--cmk_edition`` which non-free ``pkg_tar`` targets are shipped at all (Community gets none).
@@ -119,7 +119,9 @@ The mechanism has three parts:
    * ``cmk.flags.config.read(site_config_file(omd_root)).disabled()`` -- the declared flags not set to literal ``true`` in ``etc/check_mk/feature_flags.json``, and the derived flags that are off.
      A missing or broken file disables all configurable flags; a derived flag follows from them (e.g. a negation is on).
 
-   ``cmk.ccc.import_filter.files_to_block`` collects all files (from ``dist.files``, i.e. the wheel ``RECORD``) of every ``cmk-*`` distribution whose gates are closed (see `Gate rule`_).
+   ``cmk.ccc.import_filter.files_to_block`` scans ``sys.path`` for these directories and collects all files (from the wheel ``RECORD``) of every ``cmk-*`` distribution whose gates are closed (see `Gate rule`_).
+   It reads ``entry_points.txt`` and ``RECORD`` directly rather than through ``importlib.metadata``:
+   that would parse the metadata of every installed distribution, cmk or not, just to learn its name, which used to dominate the start-up time of every site Python process.
 
 3. **Blocking (import time).**
    ``cmk.ccc.import_filter.install`` replaces each finder in ``sys.meta_path`` with a wrapper that delegates ``find_spec`` to the original and returns ``None`` (i.e. "not found") whenever the resulting spec's ``origin`` is one of the blocked files.

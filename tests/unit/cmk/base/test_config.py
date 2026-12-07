@@ -16,7 +16,7 @@ import time
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, fields, replace
 from pathlib import Path
-from typing import Literal, NoReturn
+from typing import Literal
 
 import pytest
 from pytest import MonkeyPatch
@@ -342,10 +342,6 @@ def test_a_given_fake_dns_address_wins_over_the_configured_one() -> None:
     assert make_lookup_ip_address(ip_lookup_config)(
         HostName("testhost"), socket.AddressFamily.AF_INET
     ) == HostAddress("10.0.0.2")
-
-
-def _assert_not_called(*args: object) -> NoReturn:  # astrein: disable=unused-private-name
-    raise AssertionError(f"Unexpected call with {args}")
 
 
 @pytest.mark.parametrize(

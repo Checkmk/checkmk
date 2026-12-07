@@ -1,6 +1,6 @@
 
 
-per-file test_ibm_mq*=file:/component_owners/plugins_ibm/OWNERS_DEFINITION
+per-file test_ibm_mq*=file:/component_owners/plugins_ibm_mq/OWNERS_DEFINITION
 per-file test_ibm_mq*=set noparent
 per-file test_kaspersky_av*=file:/component_owners/plugins_kaspersky/OWNERS_DEFINITION
 per-file test_kaspersky_av*=set noparent

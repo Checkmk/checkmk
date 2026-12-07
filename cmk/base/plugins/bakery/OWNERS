@@ -12,6 +12,8 @@ per-file mk_sap_hana*=file:/component_owners/plugins_databases/OWNERS_DEFINITION
 per-file mk_sap_hana*=set noparent
 per-file mssql*=file:/component_owners/plugins_databases/OWNERS_DEFINITION
 per-file mssql*=set noparent
+per-file ibm_mq.py=file:/component_owners/plugins_ibm_mq/OWNERS_DEFINITION
+per-file ibm_mq.py=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

@@ -28,6 +28,7 @@ from cmk.plugins.aws_v2.special_agent.sections.dynamodb import (
 )
 
 from .agent_aws_fake_clients import (
+    as_client,
     DynamoDBDescribeLimitsIB,
     DynamoDBDescribeTableIB,
     DynamoDBListTagsOfResourceIB,
@@ -95,8 +96,8 @@ def test_dynamodb_summary_does_not_list_tables_again_when_limits_found_none() ->
     config.add_service_tags("dynamodb_tags", (None, None))
     client = FakeEmptyDynamoDBClient()
     distributor = ResultDistributor()
-    dynamodb_limits = DynamoDBLimits(client, "region", config, distributor)
-    dynamodb_summary = DynamoDBSummary(client, "region", config, distributor)
+    dynamodb_limits = DynamoDBLimits(as_client(client), "region", config, distributor)
+    dynamodb_summary = DynamoDBSummary(as_client(client), "region", config, distributor)
     distributor.add(dynamodb_limits.name, dynamodb_summary)
 
     dynamodb_limits.run()
@@ -166,8 +167,8 @@ def get_dynamodb_sections() -> DynamobSections:
         config.add_single_service_config("dynamodb_names", names)
         config.add_service_tags("dynamodb_tags", tags)
 
-        fake_dynamodb_client = FakeDynamoDBClient()
-        fake_cloudwatch_client = FakeCloudwatchClient()
+        fake_dynamodb_client = as_client(FakeDynamoDBClient())
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
 
         distributor = ResultDistributor()
 

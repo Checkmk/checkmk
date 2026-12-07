@@ -26,7 +26,12 @@ from cmk.plugins.aws_deprecated.special_agent.agent_aws import (
     TagsOption,
 )
 
-from .agent_aws_fake_clients import FakeCloudwatchClient, S3BucketTaggingIB, S3ListBucketsIB
+from .agent_aws_fake_clients import (
+    as_client,
+    FakeCloudwatchClient,
+    S3BucketTaggingIB,
+    S3ListBucketsIB,
+)
 
 
 class FakeS3Client:
@@ -89,8 +94,8 @@ def get_s3_sections(monkeypatch: pytest.MonkeyPatch) -> CreateS3Sections:
         config.add_single_service_config("s3_names", names)
         config.add_service_tags("s3_tags", tags)
 
-        fake_s3_client = FakeS3Client()
-        fake_cloudwatch_client = FakeCloudwatchClient()
+        fake_s3_client = as_client(FakeS3Client())
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
 
         distributor = ResultDistributor()
 

@@ -26,7 +26,7 @@ def test_proxy_without_secret_has_no_credentials() -> None:
     config = agent._get_proxy(args)  # noqa: SLF001
 
     assert config is not None
-    assert config.proxies == {"https": "proxy.example.com:3128"}
+    assert config.proxies == {"https": "proxy.example.com:3128"}  # type: ignore[attr-defined]
 
 
 def test_proxy_secret_becomes_part_of_the_address() -> None:
@@ -35,4 +35,4 @@ def test_proxy_secret_becomes_part_of_the_address() -> None:
     config = agent._get_proxy(args)  # noqa: SLF001
 
     assert config is not None
-    assert config.proxies == {"https": "alice:s3cret@proxy.example.com:3128"}
+    assert config.proxies == {"https": "alice:s3cret@proxy.example.com:3128"}  # type: ignore[attr-defined]

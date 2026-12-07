@@ -29,6 +29,7 @@ from cmk.plugins.aws_v2.special_agent.sections.wafv2 import (
 )
 
 from .agent_aws_fake_clients import (
+    as_client,
     FakeCloudwatchClient,
     WAFV2GetWebACLIB,
     WAFV2ListOperationIB,
@@ -108,8 +109,12 @@ def test_wafv2_summary_does_not_list_web_acls_again_when_limits_found_none() -> 
     config.add_service_tags("wafv2_tags", (None, None))
     client = FakeEmptyWAFV2Client()
     distributor = ResultDistributor()
-    wafv2_limits = WAFV2Limits(client, "region", config, "REGIONAL", distributor=distributor)
-    wafv2_summary = WAFV2Summary(client, "region", config, "REGIONAL", distributor=distributor)
+    wafv2_limits = WAFV2Limits(
+        as_client(client), "region", config, "REGIONAL", distributor=distributor
+    )
+    wafv2_summary = WAFV2Summary(
+        as_client(client), "region", config, "REGIONAL", distributor=distributor
+    )
     distributor.add(wafv2_limits.name, wafv2_summary)
 
     wafv2_limits.run()
@@ -122,7 +127,7 @@ Wafv2Sections = Mapping[str, WAFV2Limits | WAFV2Summary | WAFV2WebACL]
 
 
 def test_search_string_bytes_handling_in_get_wafv2_web_acls() -> None:
-    fake_wafv2_client = FakeWAFV2Client()
+    fake_wafv2_client = as_client(FakeWAFV2Client())
 
     def get_response_content(
         response: Mapping[str, object], key: str, dflt: object = None
@@ -214,7 +219,11 @@ def test_nested_search_strings_can_be_written_as_json() -> None:
         return response[key]
 
     web_acls = _get_wafv2_web_acls(
-        FakeNestedStatementsWAFV2Client(), "REGIONAL", get_response_content, None, None
+        as_client(FakeNestedStatementsWAFV2Client()),
+        "REGIONAL",
+        get_response_content,
+        None,
+        None,
     )
 
     written = json.dumps(web_acls)
@@ -252,7 +261,11 @@ def test_search_string_that_is_not_utf8_keeps_its_bytes_escaped() -> None:
         return response[key]
 
     web_acls = _get_wafv2_web_acls(
-        FakeBinarySearchStringWAFV2Client(), "REGIONAL", get_response_content, None, None
+        as_client(FakeBinarySearchStringWAFV2Client()),
+        "REGIONAL",
+        get_response_content,
+        None,
+        None,
     )
 
     statement = web_acls[0]["Rules"][0]["Statement"]  # type: ignore[index]
@@ -279,8 +292,8 @@ def create_sections(
     config.add_single_service_config("wafv2_names", names)
     config.add_service_tags("wafv2_tags", tags)
 
-    fake_wafv2_client = FakeWAFV2Client()
-    fake_cloudwatch_client = FakeCloudwatchClient()
+    fake_wafv2_client = as_client(FakeWAFV2Client())
+    fake_cloudwatch_client = as_client(FakeCloudwatchClient())
 
     distributor = ResultDistributor()
 
@@ -378,21 +391,21 @@ def test_agent_aws_wafv2_regional_cloudfront() -> None:
         NonEC2PiggybackTemplate.LONG,
     ).for_account("123456789012")
 
+    client = as_client(FakeWAFV2Client())
     region = "region"
-    # TODO: This is plainly wrong, the client can't be None.
-    wafv2_limits_regional = WAFV2Limits(None, region, config, "REGIONAL")
+    wafv2_limits_regional = WAFV2Limits(client, region, config, "REGIONAL")
     assert wafv2_limits_regional._region_report == region  # noqa: SLF001
 
-    wafv2_limits_regional = WAFV2Limits(None, "us-east-1", config, "CLOUDFRONT")
+    wafv2_limits_regional = WAFV2Limits(client, "us-east-1", config, "CLOUDFRONT")
     assert wafv2_limits_regional._region_report == "CloudFront"  # noqa: SLF001
 
     with pytest.raises(AssertionError):
-        WAFV2Limits(None, "region", config, "CLOUDFRONT")
-        WAFV2Limits(None, "region", config, "WRONG")  # type: ignore[arg-type]
-        WAFV2WebACL(None, "region", config, False)
+        WAFV2Limits(client, "region", config, "CLOUDFRONT")
+        WAFV2Limits(client, "region", config, "WRONG")  # type: ignore[arg-type]
+        WAFV2WebACL(client, "region", config, False)
 
-    assert len(WAFV2WebACL(None, "region", config, True)._static_metric_dimensions) == 2  # noqa: SLF001
-    assert len(WAFV2WebACL(None, "us-east-1", config, False)._static_metric_dimensions) == 1  # noqa: SLF001
+    assert len(WAFV2WebACL(client, "region", config, True)._static_metric_dimensions) == 2  # noqa: SLF001
+    assert len(WAFV2WebACL(client, "us-east-1", config, False)._static_metric_dimensions) == 1  # noqa: SLF001
 
 
 def _test_limits(wafv2_sections: Wafv2Sections) -> None:

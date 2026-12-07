@@ -26,6 +26,7 @@ from cmk.plugins.aws_deprecated.special_agent.agent_aws import (
 )
 
 from .agent_aws_fake_clients import (
+    as_client,
     EC2DescribeAddressesIB,
     EC2DescribeInstancesIB,
     EC2DescribeNetworkInterfacesIB,
@@ -140,9 +141,9 @@ def get_ec2_sections() -> EC2Sections:
         )
         config.add_single_service_config("ec2_names", names)
         config.add_service_tags("ec2_tags", tags)
-        fake_ec2_client = FakeEC2Client(skip_entities)
-        fake_cloudwatch_client = FakeCloudwatchClient()
-        fake_service_quotas_client = FakeServiceQuotasClient()
+        fake_ec2_client = as_client(FakeEC2Client(skip_entities))
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
+        fake_service_quotas_client = as_client(FakeServiceQuotasClient())
 
         distributor = ResultDistributor()
 
@@ -505,13 +506,15 @@ def test_agent_aws_ec2_reports_a_status_check_that_failed_once_in_the_period() -
     config.add_single_service_config("ec2_names", None)
     config.add_service_tags("ec2_tags", (None, None))
     distributor = ResultDistributor()
-    ec2_summary = EC2Summary(FakeEC2Client(), "region", config, distributor)
+    ec2_summary = EC2Summary(as_client(FakeEC2Client()), "region", config, distributor)
     ec2 = EC2(
-        SampledCloudwatchClient(
-            {
-                "StatusCheckFailed_System": [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
-                "StatusCheckFailed_Instance": [0.0] * 10,
-            }
+        as_client(
+            SampledCloudwatchClient(
+                {
+                    "StatusCheckFailed_System": [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                    "StatusCheckFailed_Instance": [0.0] * 10,
+                }
+            )
         ),
         "region",
         config,

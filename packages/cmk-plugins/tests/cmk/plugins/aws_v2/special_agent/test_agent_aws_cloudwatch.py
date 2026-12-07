@@ -21,7 +21,7 @@ from cmk.plugins.aws_v2.special_agent.sections.cloudwatch import (
 )
 from cmk.plugins.aws_v2.special_agent.sections.core import ResultDistributor
 
-from .agent_aws_fake_clients import CloudwatchDescribeAlarmsIB, FakeCloudwatchClient
+from .agent_aws_fake_clients import as_client, CloudwatchDescribeAlarmsIB, FakeCloudwatchClient
 
 ACCOUNT_HOST = TargetHost("aws_account_123456789012")
 
@@ -45,7 +45,7 @@ def get_cloudwatch_alarms_sections() -> CreateCloudwatchAlarmSections:
         ).for_account("123456789012")
         config.add_single_service_config("cloudwatch_alarms", alarm_names)
 
-        fake_cloudwatch_client = FakeCloudwatchClient()
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
 
         distributor = ResultDistributor()
 
@@ -95,8 +95,8 @@ def test_cloudwatch_alarms_do_not_describe_alarms_again_after_limits(amount: int
     config.add_single_service_config("cloudwatch_alarms", None)
     client = AlarmsClient(amount)
     distributor = ResultDistributor()
-    alarms_limits = CloudwatchAlarmsLimits(client, "region", config, distributor)
-    alarms = CloudwatchAlarms(client, "region", config)
+    alarms_limits = CloudwatchAlarmsLimits(as_client(client), "region", config, distributor)
+    alarms = CloudwatchAlarms(as_client(client), "region", config)
     distributor.add(alarms_limits.name, alarms)
 
     alarms_limits.run()

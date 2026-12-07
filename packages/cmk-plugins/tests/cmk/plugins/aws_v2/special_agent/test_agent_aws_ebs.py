@@ -27,6 +27,7 @@ from cmk.plugins.aws_v2.special_agent.sections.ebs import EBS, EBSLimits, EBSSum
 from cmk.plugins.aws_v2.special_agent.sections.ec2 import EC2Summary
 
 from .agent_aws_fake_clients import (
+    as_client,
     EC2DescribeInstancesIB,
     EC2DescribeSnapshotsIB,
     EC2DescribeVolumesIB,
@@ -134,14 +135,14 @@ def get_ebs_sections() -> EBSSections:
         config.add_service_tags("ec2_tags", ([], []))
 
         fake_ec2_client = FakeEC2Client() if ec2_client is None else ec2_client
-        fake_cloudwatch_client = FakeCloudwatchClient()
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
 
         distributor = ResultDistributor()
 
         # TODO: FakeEC2Client shoud actually subclass EC2Client, etc.
-        ec2_summary = EC2Summary(fake_ec2_client, region, config, distributor)
-        ebs_limits = EBSLimits(fake_ec2_client, region, config, distributor)
-        ebs_summary = EBSSummary(fake_ec2_client, region, config, distributor)
+        ec2_summary = EC2Summary(as_client(fake_ec2_client), region, config, distributor)
+        ebs_limits = EBSLimits(as_client(fake_ec2_client), region, config, distributor)
+        ebs_summary = EBSSummary(as_client(fake_ec2_client), region, config, distributor)
         ebs = EBS(fake_cloudwatch_client, region, config)
 
         distributor.add(ec2_summary.name, ebs_summary)

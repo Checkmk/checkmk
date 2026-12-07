@@ -29,6 +29,7 @@ from cmk.plugins.aws_deprecated.special_agent.agent_aws import (
 )
 
 from .agent_aws_fake_clients import (
+    as_client,
     Entity,
     FakeCloudwatchClient,
     FakeCloudwatchClientLogsClient,
@@ -110,9 +111,9 @@ def get_lambda_sections(
 
     # TODO: FakeLambdaClient shoud actually subclass LambdaClient, etc.
     return _create_lamdba_sections(
-        FakeLambdaClient(),
-        FakeCloudwatchClient(),
-        FakeCloudwatchClientLogsClient(),
+        as_client(FakeLambdaClient()),
+        as_client(FakeCloudwatchClient()),
+        as_client(FakeCloudwatchClientLogsClient()),
         "region",
         create_config(names, tags, tag_import),
         distributor,

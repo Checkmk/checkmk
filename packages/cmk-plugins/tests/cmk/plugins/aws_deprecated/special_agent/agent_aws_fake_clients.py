@@ -9,9 +9,21 @@
 import abc
 import random
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
-from typing import Any, override, TypedDict
+from typing import Any, cast, override, TypedDict
+
+from botocore.client import BaseClient
 
 from cmk.plugins.aws_deprecated.constants import AWS_EC2_INST_TYPES
+
+
+def as_client(fake: object) -> BaseClient:
+    """The fake as the botocore client that the agent's sections take.
+
+    The sections type every client as BaseClient, which declares none of the service methods
+    that the fakes provide.
+    """
+    return cast(BaseClient, fake)
+
 
 #   .--entities------------------------------------------------------------.
 #   |                             _   _ _   _                              |

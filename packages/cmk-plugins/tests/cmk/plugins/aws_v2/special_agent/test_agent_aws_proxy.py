@@ -21,7 +21,7 @@ def test_explicit_proxy_is_used() -> None:
         parse_arguments([*BASE_ARGS, "--proxy", "http://alice:s3cret@proxy.example.com:3128"])
     )
 
-    assert config.proxies == {"https": "http://alice:s3cret@proxy.example.com:3128"}
+    assert config.proxies == {"https": "http://alice:s3cret@proxy.example.com:3128"}  # type: ignore[attr-defined]
 
 
 @pytest.mark.parametrize(
@@ -35,7 +35,7 @@ def test_proxy_comes_from_the_environment(proxy_args: list[str]) -> None:
     # botocore uses the proxy of the environment if it gets no proxies.
     config = agent._client_config(parse_arguments([*BASE_ARGS, *proxy_args]))  # noqa: SLF001
 
-    assert config.proxies is None
+    assert config.proxies is None  # type: ignore[attr-defined]
 
 
 def test_no_proxy_ignores_the_environment() -> None:
@@ -44,10 +44,10 @@ def test_no_proxy_ignores_the_environment() -> None:
         parse_arguments([*BASE_ARGS, "--proxy", "NO_PROXY"])
     )
 
-    assert config.proxies == {}
+    assert config.proxies == {}  # type: ignore[attr-defined]
 
 
 def test_throttled_calls_are_retried_in_standard_mode() -> None:
     config = agent._client_config(parse_arguments(BASE_ARGS))  # noqa: SLF001
 
-    assert config.retries == {"mode": "standard"}
+    assert config.retries == {"mode": "standard"}  # type: ignore[attr-defined]

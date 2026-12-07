@@ -33,6 +33,7 @@ from cmk.plugins.aws_v2.special_agent.sections.aws_lambda import (
 from cmk.plugins.aws_v2.special_agent.sections.core import ResultDistributor
 
 from .agent_aws_fake_clients import (
+    as_client,
     Entity,
     FakeCloudwatchClient,
     FakeCloudwatchClientLogsClient,
@@ -132,9 +133,9 @@ def get_lambda_sections(
 
     # TODO: FakeLambdaClient shoud actually subclass LambdaClient, etc.
     return _create_lamdba_sections(
-        FakeLambdaClient(),
-        FakeCloudwatchClient(),
-        FakeCloudwatchClientLogsClient(),
+        as_client(FakeLambdaClient()),
+        as_client(FakeCloudwatchClient()),
+        as_client(FakeCloudwatchClientLogsClient()),
         "region",
         create_config(names, tags, tag_import),
         distributor,
@@ -144,7 +145,7 @@ def get_lambda_sections(
 def test_lambda_summary_fetches_tags_only_of_the_named_functions() -> None:
     client = TagRecordingLambdaClient()
     config = create_config(["FunctionName-0"], (None, None), TagsImportPatternOption.import_all)
-    lambda_summary = LambdaSummary(client, "region", config)
+    lambda_summary = LambdaSummary(as_client(client), "region", config)
 
     lambda_summary.run()
 
@@ -538,9 +539,9 @@ def test_agent_aws_lambda_asks_for_the_durations_in_milliseconds() -> None:
     cloudwatch = UnitRecordingCloudwatchClient()
     _limits, summary, provisioned_concurrency, lambda_cloudwatch, _insights = (
         _create_lamdba_sections(
-            FakeLambdaClient(),
-            cloudwatch,
-            FakeCloudwatchClientLogsClient(),
+            as_client(FakeLambdaClient()),
+            as_client(cloudwatch),
+            as_client(FakeCloudwatchClientLogsClient()),
             "region",
             create_config(None, (None, None), TagsImportPatternOption.import_all),
             ResultDistributor(),

@@ -12,7 +12,7 @@ from cmk.plugins.aws_deprecated.special_agent.agent_aws import (
     NamingConvention,
 )
 
-from .agent_aws_fake_clients import CEGetCostsAndUsageIB
+from .agent_aws_fake_clients import as_client, CEGetCostsAndUsageIB
 
 
 class FakeCEClient:
@@ -37,7 +37,7 @@ def test_agent_aws_costs_and_usage() -> None:
     config = AWSConfig("hostname", Args(), ([], []), NamingConvention.ip_region_instance)
 
     # TODO: FakeECClient shoud actually subclass ECClient.
-    ce = CostsAndUsage(FakeCEClient(), region, config)
+    ce = CostsAndUsage(as_client(FakeCEClient()), region, config)
     ce_results = ce.run().results
 
     assert ce.name == "costs_and_usage"

@@ -23,6 +23,7 @@ from cmk.plugins.aws_deprecated.special_agent.agent_aws import (
 )
 
 from .agent_aws_fake_clients import (
+    as_client,
     DynamoDBDescribeLimitsIB,
     DynamoDBDescribeTableIB,
     DynamoDBListTagsOfResourceIB,
@@ -108,8 +109,8 @@ def get_dynamodb_sections() -> DynamobSections:
         config.add_single_service_config("dynamodb_names", names)
         config.add_service_tags("dynamodb_tags", tags)
 
-        fake_dynamodb_client = FakeDynamoDBClient()
-        fake_cloudwatch_client = FakeCloudwatchClient()
+        fake_dynamodb_client = as_client(FakeDynamoDBClient())
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
 
         distributor = ResultDistributor()
 

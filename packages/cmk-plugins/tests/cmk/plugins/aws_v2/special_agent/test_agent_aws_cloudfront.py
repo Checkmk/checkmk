@@ -25,7 +25,7 @@ from cmk.plugins.aws_v2.special_agent.hosts import TargetHost
 from cmk.plugins.aws_v2.special_agent.sections.cloudfront import CloudFront, CloudFrontSummary
 from cmk.plugins.aws_v2.special_agent.sections.core import ResultDistributor
 
-from .agent_aws_fake_clients import FakeCloudwatchClient
+from .agent_aws_fake_clients import as_client, FakeCloudwatchClient
 
 ACCOUNT_HOST = TargetHost("aws_account_123456789012")
 DISTRIBUTION_HOSTS = {
@@ -260,7 +260,12 @@ def test_cloudfront_summary_does_not_fetch_tags_without_distributions() -> None:
     config.add_single_service_config("cloudfront_names", None)
     config.add_service_tags("cloudfront_tags", (None, None))
     tagging_client = CountingTaggingClient()
-    summary = CloudFrontSummary(FakeEmptyCloudFrontClient(), tagging_client, "us-east-1", config)
+    summary = CloudFrontSummary(
+        as_client(FakeEmptyCloudFrontClient()),
+        as_client(tagging_client),
+        "us-east-1",
+        config,
+    )
 
     summary.run()
 
@@ -301,9 +306,9 @@ def get_cloudfront_sections() -> CloudFrontSections:
         config.add_single_service_config("cloudfront_names", names)
         config.add_service_tags("cloudfront_tags", tags)
 
-        fake_cloudfront_client = FakeCloudFrontClient()
-        fake_cloudwatch_client = FakeCloudwatchClient()
-        fake_tagging_client = FakeTaggingClient()
+        fake_cloudfront_client = as_client(FakeCloudFrontClient())
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
+        fake_tagging_client = as_client(FakeTaggingClient())
 
         distributor = ResultDistributor()
 

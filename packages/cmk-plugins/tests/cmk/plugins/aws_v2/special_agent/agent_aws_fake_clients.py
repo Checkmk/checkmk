@@ -7,13 +7,26 @@
 
 
 import abc
-import importlib
 import random
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from types import SimpleNamespace
-from typing import Any, override, TypedDict
+from typing import Any, cast, override, TypedDict
+
+from botocore.client import BaseClient
+from botocore.paginate import Paginator
+from botocore.session import get_session
 
 from cmk.plugins.aws_v2.constants import AWS_EC2_INST_TYPES
+
+
+def as_client(fake: object) -> BaseClient:
+    """The fake as the botocore client that the agent's sections take.
+
+    The sections type every client as BaseClient, which declares none of the service methods
+    that the fakes provide.
+    """
+    return cast(BaseClient, fake)
+
 
 #   .--entities------------------------------------------------------------.
 #   |                             _   _ _   _                              |
@@ -3016,9 +3029,7 @@ class FakeCloudwatchClientDescribeAlarmsPaginator:
         yield {"MetricAlarms": alarms, "NextToken": "string"}
 
 
-# The mypy setup of this test target does not see botocore, so we load it at run time.
-_Paginator = importlib.import_module("botocore.paginate").Paginator
-_BOTOCORE_SESSION = importlib.import_module("botocore.session").get_session()
+_BOTOCORE_SESSION = get_session()
 _GET_METRIC_DATA_PAGINATION = _BOTOCORE_SESSION.get_paginator_model("cloudwatch").get_paginator(
     "GetMetricData"
 )
@@ -3029,7 +3040,12 @@ _GET_METRIC_DATA_MODEL = _BOTOCORE_SESSION.get_service_model("cloudwatch").opera
 
 def get_metric_data_paginator(get_metric_data: Callable[..., Mapping[str, Any]]) -> Any:
     """The paginator of botocore for GetMetricData, on a fake get_metric_data."""
-    return _Paginator(get_metric_data, _GET_METRIC_DATA_PAGINATION, _GET_METRIC_DATA_MODEL)
+    # botocore-stubs type the paginated method as a str, but botocore calls it.
+    return Paginator(
+        get_metric_data,  # type: ignore[arg-type]
+        _GET_METRIC_DATA_PAGINATION,
+        _GET_METRIC_DATA_MODEL,
+    )
 
 
 class FakeCloudwatchClient:

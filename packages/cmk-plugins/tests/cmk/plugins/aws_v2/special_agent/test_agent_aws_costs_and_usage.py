@@ -14,7 +14,7 @@ from cmk.plugins.aws_v2.special_agent.config import (
 from cmk.plugins.aws_v2.special_agent.hosts import TargetHost
 from cmk.plugins.aws_v2.special_agent.sections.costs_and_usage import CostsAndUsage
 
-from .agent_aws_fake_clients import CEGetCostsAndUsageIB
+from .agent_aws_fake_clients import as_client, CEGetCostsAndUsageIB
 
 ACCOUNT_HOST = TargetHost("aws_account_123456789012")
 
@@ -47,7 +47,7 @@ def test_agent_aws_costs_and_usage() -> None:
     ).for_account("123456789012")
 
     # TODO: FakeECClient shoud actually subclass ECClient.
-    ce = CostsAndUsage(FakeCEClient(), region, config)
+    ce = CostsAndUsage(as_client(FakeCEClient()), region, config)
     ce_results = ce.run().results
 
     assert ce.name == "costs_and_usage"

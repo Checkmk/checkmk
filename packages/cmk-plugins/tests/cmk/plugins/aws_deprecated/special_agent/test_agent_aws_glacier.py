@@ -21,7 +21,7 @@ from cmk.plugins.aws_deprecated.special_agent.agent_aws import (
     TagsOption,
 )
 
-from .agent_aws_fake_clients import GlacierListTagsInstancesIB, GlacierListVaultsIB
+from .agent_aws_fake_clients import as_client, GlacierListTagsInstancesIB, GlacierListVaultsIB
 
 
 class FakeGlacierClient:
@@ -66,7 +66,7 @@ def get_glacier_sections() -> GetGlacierSections:
         config.add_single_service_config("glacier_names", names)
         config.add_service_tags("glacier_tags", tags)
 
-        fake_glacier_client = FakeGlacierClient()
+        fake_glacier_client = as_client(FakeGlacierClient())
 
         distributor = ResultDistributor()
 

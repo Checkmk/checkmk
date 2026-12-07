@@ -7,6 +7,7 @@ py_cmk_test(
     srcs = glob(["**/*.py"]),
     deps = [
         "//packages/cmk-plugins/cmk/plugins/aws_deprecated",
+        requirement("botocore"),
         requirement("mypy-boto3-logs"),
         requirement("python-dateutil"),
     ],

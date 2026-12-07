@@ -33,6 +33,7 @@ from cmk.plugins.aws_v2.special_agent.sections.ec2 import (
 from cmk.plugins.aws_v2.special_agent.sections.s3 import ResultDistributorS3Limits
 
 from .agent_aws_fake_clients import (
+    as_client,
     EC2DescribeAddressesIB,
     EC2DescribeInstancesIB,
     EC2DescribeNetworkInterfacesIB,
@@ -168,8 +169,14 @@ def test_ec2_summary_does_not_describe_instances_again_after_limits(
     config.add_service_tags("ec2_tags", (None, None))
     client = CountingEC2Client(has_instances)
     distributor = ResultDistributor()
-    ec2_limits = EC2Limits(client, "region", config, distributor, FakeServiceQuotasClient())
-    ec2_summary = EC2Summary(client, "region", config, distributor)
+    ec2_limits = EC2Limits(
+        as_client(client),
+        "region",
+        config,
+        distributor,
+        as_client(FakeServiceQuotasClient()),
+    )
+    ec2_summary = EC2Summary(as_client(client), "region", config, distributor)
     distributor.add(ec2_limits.name, ec2_summary)
 
     ec2_limits.run()
@@ -214,9 +221,9 @@ def get_ec2_sections() -> EC2Sections:
         ).for_account("123456789012")
         config.add_single_service_config("ec2_names", names)
         config.add_service_tags("ec2_tags", tags)
-        fake_ec2_client = FakeEC2Client(skip_entities, name_tags)
-        fake_cloudwatch_client = FakeCloudwatchClient()
-        fake_service_quotas_client = FakeServiceQuotasClient()
+        fake_ec2_client = as_client(FakeEC2Client(skip_entities, name_tags))
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
+        fake_service_quotas_client = as_client(FakeServiceQuotasClient())
 
         distributor = ResultDistributor()
 
@@ -545,7 +552,11 @@ def test_agent_aws_ec2_limits_go_to_the_account_host_of_a_listed_account() -> No
     config.add_single_service_config("ec2_names", None)
     config.add_service_tags("ec2_tags", (None, None))
     ec2_limits = EC2Limits(
-        FakeEC2Client(), "region", config, ResultDistributor(), FakeServiceQuotasClient()
+        as_client(FakeEC2Client()),
+        "region",
+        config,
+        ResultDistributor(),
+        as_client(FakeServiceQuotasClient()),
     )
 
     ec2_limits_results = ec2_limits.run().results
@@ -694,8 +705,8 @@ def _run_ec2_metrics(
     config.add_single_service_config("ec2_names", None)
     config.add_service_tags("ec2_tags", (None, None))
     distributor = ResultDistributor()
-    ec2_summary = EC2Summary(FakeEC2Client(), "region", config, distributor)
-    ec2 = EC2(cloudwatch_client, "region", config)
+    ec2_summary = EC2Summary(as_client(FakeEC2Client()), "region", config, distributor)
+    ec2 = EC2(as_client(cloudwatch_client), "region", config)
     distributor.add(ec2_summary.name, ec2)
     ec2_summary.run()
 

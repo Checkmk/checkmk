@@ -27,7 +27,7 @@ from cmk.plugins.aws_deprecated.special_agent.agent_aws import (
     TagsOption,
 )
 
-from .agent_aws_fake_clients import FakeCloudwatchClient, FakeServiceQuotasClient
+from .agent_aws_fake_clients import as_client, FakeCloudwatchClient, FakeServiceQuotasClient
 
 CLUSTERS_RESPONSE1: Final[Sequence[Mapping[str, object]]] = [
     {
@@ -360,11 +360,11 @@ def get_elasticache_sections() -> ElasticacheSections:
         )
         config.add_single_service_config("elasticache_names", names)
         config.add_service_tags("elasticache_tags", tags)
-        fake_elasticache_client1 = FakeElastiCacheClient(CLUSTERS_RESPONSE1)
-        fake_elasticache_client2 = FakeElastiCacheClient(CLUSTERS_RESPONSE2)
-        fake_cloudwatch_client = FakeCloudwatchClient()
-        fake_quota_client = FakeServiceQuotasClient()
-        fake_tagging_client = FakeTaggingClient()
+        fake_elasticache_client1 = as_client(FakeElastiCacheClient(CLUSTERS_RESPONSE1))
+        fake_elasticache_client2 = as_client(FakeElastiCacheClient(CLUSTERS_RESPONSE2))
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
+        fake_quota_client = as_client(FakeServiceQuotasClient())
+        fake_tagging_client = as_client(FakeTaggingClient())
 
         distributor = ResultDistributor()
 
@@ -433,7 +433,7 @@ def test_agent_aws_elasticache_limits(
 def test_agent_aws_elasticache_limits_without_quota_client() -> None:
     region = "region"
     config = AWSConfig("hostname", Args(), ([], []), NamingConvention.ip_region_instance)
-    fake_elasticache_client = FakeElastiCacheClient(CLUSTERS_RESPONSE1)
+    fake_elasticache_client = as_client(FakeElastiCacheClient(CLUSTERS_RESPONSE1))
     # TODO: FakeElastiCacheClient shoud actually subclass ElastiCacheClient.
     elasticache_limits = ElastiCacheLimits(fake_elasticache_client, region, config)
 

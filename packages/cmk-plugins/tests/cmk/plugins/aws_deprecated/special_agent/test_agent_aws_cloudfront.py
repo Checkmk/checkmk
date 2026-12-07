@@ -23,7 +23,7 @@ from cmk.plugins.aws_deprecated.special_agent.agent_aws import (
     TagsOption,
 )
 
-from .agent_aws_fake_clients import FakeCloudwatchClient
+from .agent_aws_fake_clients import as_client, FakeCloudwatchClient
 
 PIGGYBACK_HOSTNAME = "giordano-dev-cmk.s3.us-east-1.amazonaws.com"
 
@@ -248,9 +248,9 @@ def get_cloudfront_sections() -> CloudFrontSections:
         config.add_single_service_config("cloudfront_names", names)
         config.add_service_tags("cloudfront_tags", tags)
 
-        fake_cloudfront_client = FakeCloudFrontClient()
-        fake_cloudwatch_client = FakeCloudwatchClient()
-        fake_tagging_client = FakeTaggingClient()
+        fake_cloudfront_client = as_client(FakeCloudFrontClient())
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
+        fake_tagging_client = as_client(FakeTaggingClient())
 
         distributor = ResultDistributor()
 

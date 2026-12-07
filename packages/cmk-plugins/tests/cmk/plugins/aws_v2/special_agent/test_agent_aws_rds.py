@@ -28,6 +28,7 @@ from cmk.plugins.aws_v2.special_agent.sections.rds import (
 )
 
 from .agent_aws_fake_clients import (
+    as_client,
     FakeCloudwatchClient,
     RDSDescribeAccountAttributesIB,
     RDSDescribeDBInstancesIB,
@@ -127,7 +128,7 @@ def test_rds_summary_uses_the_tags_of_the_instance_description() -> None:
     config.add_single_service_config("rds_names", None)
     config.add_service_tags("rds_tags", (None, None))
     client = FakeTaggedRDSClient()
-    rds_summary = RDSSummary(client, "region", config)
+    rds_summary = RDSSummary(as_client(client), "region", config)
 
     instances = rds_summary.run().results[0].content
 
@@ -168,13 +169,13 @@ def get_rds_sections() -> RDSSections:
         config.add_single_service_config("rds_names", names)
         config.add_service_tags("rds_tags", tags)
 
-        fake_rds_client = FakeRDSClient()
-        fake_cloudwatch_client = FakeCloudwatchClient()
+        fake_rds_client = as_client(FakeRDSClient())
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
 
         distributor = ResultDistributor()
 
         # TODO: FakeRDSClient shoud actually subclass RDSClient, etc.
-        rds_limits = RDSLimits(FakeRDSClient(), region, config)
+        rds_limits = RDSLimits(as_client(FakeRDSClient()), region, config)
         rds_summary = RDSSummary(fake_rds_client, region, config, distributor)
         rds = RDS(fake_cloudwatch_client, region, config)
         distributor.add(rds_summary.name, rds)

@@ -28,7 +28,7 @@ from cmk.plugins.aws_v2.special_agent.sections.core import (
 )
 from cmk.plugins.aws_v2.special_agent.sections.ecs import ECS, ECSLimits, ECSSummary, StatusEnum
 
-from .agent_aws_fake_clients import FakeCloudwatchClient, FakeServiceQuotasClient
+from .agent_aws_fake_clients import as_client, FakeCloudwatchClient, FakeServiceQuotasClient
 
 ACCOUNT_HOST = TargetHost("aws_account_123456789012")
 CLUSTER_HOSTS = {
@@ -176,8 +176,14 @@ def test_ecs_summary_does_not_list_clusters_again_when_limits_found_none() -> No
     config.add_service_tags("ecs_tags", (None, None))
     client = FakeEmptyECSClient()
     distributor = ResultDistributor()
-    ecs_limits = ECSLimits(client, "region", config, distributor, FakeServiceQuotasClient())
-    ecs_summary = ECSSummary(client, "region", config, distributor)
+    ecs_limits = ECSLimits(
+        as_client(client),
+        "region",
+        config,
+        distributor,
+        as_client(FakeServiceQuotasClient()),
+    )
+    ecs_summary = ECSSummary(as_client(client), "region", config, distributor)
     distributor.add(ecs_limits.name, ecs_summary)
 
     ecs_limits.run()
@@ -213,7 +219,13 @@ def test_ecs_limits_ask_for_100_quotas_per_page() -> None:
     config.add_single_service_config("ecs_names", None)
     config.add_service_tags("ecs_tags", (None, None))
     quota_client = PageSizeRecordingQuotaClient()
-    ecs_limits = ECSLimits(FakeEmptyECSClient(), "region", config, None, quota_client)
+    ecs_limits = ECSLimits(
+        as_client(FakeEmptyECSClient()),
+        "region",
+        config,
+        None,
+        as_client(quota_client),
+    )
 
     ecs_limits.run()
 
@@ -230,9 +242,17 @@ def test_ecs_limits_use_the_stored_quotas() -> None:
     ).for_account("123456789012")
     config.add_single_service_config("ecs_names", None)
     config.add_service_tags("ecs_tags", (None, None))
-    ServiceQuotas(PageSizeRecordingQuotaClient(), config, "region", "ecs").get(use_cache=True)
+    ServiceQuotas(as_client(PageSizeRecordingQuotaClient()), config, "region", "ecs").get(
+        use_cache=True
+    )
     quota_client = PageSizeRecordingQuotaClient()
-    ecs_limits = ECSLimits(FakeEmptyECSClient(), "region", config, None, quota_client)
+    ecs_limits = ECSLimits(
+        as_client(FakeEmptyECSClient()),
+        "region",
+        config,
+        None,
+        as_client(quota_client),
+    )
 
     ecs_limits.run(use_cache=True)
 
@@ -269,10 +289,10 @@ def get_ecs_sections() -> ECSSections:
         ).for_account("123456789012")
         config.add_single_service_config("ecs_names", names)
         config.add_service_tags("ecs_tags", tags)
-        fake_ecs_client1 = FakeECSClient(CLUSTERS_CLIENT_RESPONSE1)
-        fake_ecs_client2 = FakeECSClient(CLUSTERS_CLIENT_RESPONSE2)
-        fake_cloudwatch_client = FakeCloudwatchClient()
-        fake_quota_client = FakeServiceQuotasClient()
+        fake_ecs_client1 = as_client(FakeECSClient(CLUSTERS_CLIENT_RESPONSE1))
+        fake_ecs_client2 = as_client(FakeECSClient(CLUSTERS_CLIENT_RESPONSE2))
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
+        fake_quota_client = as_client(FakeServiceQuotasClient())
 
         distributor = ResultDistributor()
 
@@ -413,7 +433,7 @@ def test_agent_aws_ecs_limits_without_quota_client() -> None:
     ).for_account("123456789012")
     config.add_single_service_config("ecs_names", None)
     config.add_service_tags("ecs_tags", (None, None))
-    fake_ecs_client = FakeECSClient(CLUSTERS_CLIENT_RESPONSE2)
+    fake_ecs_client = as_client(FakeECSClient(CLUSTERS_CLIENT_RESPONSE2))
 
     # TODO: FakeECSClient shoud actually subclass ECSClient, etc.
     ecs_limits = ECSLimits(fake_ecs_client, region, config)

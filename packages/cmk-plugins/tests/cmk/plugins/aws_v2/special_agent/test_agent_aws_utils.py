@@ -3,12 +3,12 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-import importlib
 import time
 from argparse import Namespace as Args
 from collections.abc import Iterator, Mapping
 
 import pytest
+from botocore.exceptions import ClientError
 
 from cmk.plugins.aws_v2.special_agent.config import (
     AWSConfig,
@@ -20,6 +20,8 @@ from cmk.plugins.aws_v2.special_agent.sections.core import (
     filter_resources_matching_tags,
     ServiceQuotas,
 )
+
+from .agent_aws_fake_clients import as_client
 
 
 @pytest.mark.parametrize(
@@ -130,9 +132,6 @@ class CountingQuotaClient:
         yield {"Quotas": [{"QuotaName": "Clusters per account", "Value": 42.0}]}
 
 
-# The mypy setup of this test target does not see botocore, so we load it at run time.
-ClientError = importlib.import_module("botocore.exceptions").ClientError
-
 QUOTAS = [{"QuotaName": "Clusters per account", "Value": 42.0}]
 
 
@@ -166,9 +165,9 @@ def _config() -> AWSConfig:
 
 def test_service_quotas_are_read_from_aws_every_six_hours() -> None:
     client = CountingQuotaClient()
-    ServiceQuotas(client, _config(), "region", "ecs").get(use_cache=True)
+    ServiceQuotas(as_client(client), _config(), "region", "ecs").get(use_cache=True)
 
-    cached = ServiceQuotas(client, _config(), "region", "ecs").get(
+    cached = ServiceQuotas(as_client(client), _config(), "region", "ecs").get(
         use_cache=True, now=time.time() + 5 * 3600
     )
 
@@ -178,9 +177,9 @@ def test_service_quotas_are_read_from_aws_every_six_hours() -> None:
 
 def test_service_quotas_are_read_from_aws_again_after_six_hours() -> None:
     client = CountingQuotaClient()
-    ServiceQuotas(client, _config(), "region", "ecs").get(use_cache=True)
+    ServiceQuotas(as_client(client), _config(), "region", "ecs").get(use_cache=True)
 
-    ServiceQuotas(client, _config(), "region", "ecs").get(
+    ServiceQuotas(as_client(client), _config(), "region", "ecs").get(
         use_cache=True, now=time.time() + 7 * 3600
     )
 
@@ -188,9 +187,9 @@ def test_service_quotas_are_read_from_aws_again_after_six_hours() -> None:
 
 
 def test_service_quotas_fall_back_to_stored_quotas_when_aws_throttles() -> None:
-    ServiceQuotas(CountingQuotaClient(), _config(), "region", "ecs").get(use_cache=True)
+    ServiceQuotas(as_client(CountingQuotaClient()), _config(), "region", "ecs").get(use_cache=True)
     quotas = ServiceQuotas(
-        FailingQuotaClient("TooManyRequestsException"), _config(), "region", "ecs"
+        as_client(FailingQuotaClient("TooManyRequestsException")), _config(), "region", "ecs"
     )
 
     stored = quotas.get(use_cache=True, now=time.time() + 6.5 * 3600)
@@ -209,8 +208,8 @@ def test_service_quotas_fall_back_to_stored_quotas_when_aws_throttles() -> None:
 def test_service_quotas_report_the_aws_error(
     error_code: str, hours: float, use_cache: bool
 ) -> None:
-    ServiceQuotas(CountingQuotaClient(), _config(), "region", "ecs").get(use_cache=True)
-    quotas = ServiceQuotas(FailingQuotaClient(error_code), _config(), "region", "ecs")
+    ServiceQuotas(as_client(CountingQuotaClient()), _config(), "region", "ecs").get(use_cache=True)
+    quotas = ServiceQuotas(as_client(FailingQuotaClient(error_code)), _config(), "region", "ecs")
 
     with pytest.raises(ClientError):
         quotas.get(use_cache=use_cache, now=time.time() + hours * 3600)

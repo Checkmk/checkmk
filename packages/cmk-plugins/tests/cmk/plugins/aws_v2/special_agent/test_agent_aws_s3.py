@@ -34,7 +34,12 @@ from cmk.plugins.aws_v2.special_agent.sections.s3 import (
     S3Summary,
 )
 
-from .agent_aws_fake_clients import FakeCloudwatchClient, S3BucketTaggingIB, S3ListBucketsIB
+from .agent_aws_fake_clients import (
+    as_client,
+    FakeCloudwatchClient,
+    S3BucketTaggingIB,
+    S3ListBucketsIB,
+)
 
 ACCOUNT_HOST = TargetHost("aws_account_123456789012")
 BUCKET_HOSTS = {
@@ -111,8 +116,8 @@ def test_s3_summary_does_not_list_buckets_again_when_limits_found_none() -> None
     config.add_service_tags("s3_tags", (None, None))
     client = FakeEmptyS3Client()
     distributor = ResultDistributor()
-    s3_limits = S3Limits(client, "region", config, distributor)
-    s3_summary = S3Summary(client, "region", config, distributor)
+    s3_limits = S3Limits(as_client(client), "region", config, distributor)
+    s3_summary = S3Summary(as_client(client), "region", config, distributor)
     distributor.add(s3_limits.name, s3_summary)
 
     s3_limits.run()
@@ -146,7 +151,7 @@ def get_s3_sections(monkeypatch: pytest.MonkeyPatch) -> CreateS3Sections:
         config.add_single_service_config("s3_names", names)
         config.add_service_tags("s3_tags", tags)
 
-        fake_s3_client = FakeS3Client()
+        fake_s3_client = as_client(FakeS3Client())
         fake_cloudwatch_client = FakeCloudwatchClient()
         fake_cloudwatch_client.meta = SimpleNamespace(partition=partition)
 
@@ -155,9 +160,9 @@ def get_s3_sections(monkeypatch: pytest.MonkeyPatch) -> CreateS3Sections:
         # TODO: FakeS3Client shoud actually subclass S3Client, etc.
         s3_limits = S3Limits(fake_s3_client, region, config, distributor)
         s3_summary = S3Summary(fake_s3_client, region, config, distributor)
-        s3 = S3(fake_cloudwatch_client, region, config, distributor)
-        s3_bucket = S3Bucket(fake_cloudwatch_client, region, config)
-        s3_requests = S3Requests(fake_cloudwatch_client, region, config)
+        s3 = S3(as_client(fake_cloudwatch_client), region, config, distributor)
+        s3_bucket = S3Bucket(as_client(fake_cloudwatch_client), region, config)
+        s3_requests = S3Requests(as_client(fake_cloudwatch_client), region, config)
 
         distributor.add(s3_limits.name, s3_summary)
         distributor.add(s3_summary.name, s3)
@@ -492,7 +497,7 @@ class PagedS3Client:
 
 
 def test_list_buckets_reads_every_page() -> None:
-    buckets = S3BucketHelper.list_buckets(PagedS3Client())
+    buckets = S3BucketHelper.list_buckets(as_client(PagedS3Client()))
 
     assert [bucket["Name"] for bucket in buckets] == ["bucket-0", "bucket-1", "bucket-2"]
 
@@ -514,7 +519,7 @@ class PolicyDeniedS3Client:
 
 
 def test_list_buckets_takes_the_region_from_the_list() -> None:
-    [bucket] = S3BucketHelper.list_buckets(PolicyDeniedS3Client())
+    [bucket] = S3BucketHelper.list_buckets(as_client(PolicyDeniedS3Client()))
 
     assert bucket == {
         "Name": "private",

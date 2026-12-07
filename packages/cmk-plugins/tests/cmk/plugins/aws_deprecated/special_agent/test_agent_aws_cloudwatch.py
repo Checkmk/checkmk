@@ -17,7 +17,7 @@ from cmk.plugins.aws_deprecated.special_agent.agent_aws import (
     ResultDistributor,
 )
 
-from .agent_aws_fake_clients import FakeCloudwatchClient
+from .agent_aws_fake_clients import as_client, FakeCloudwatchClient
 
 CreateCloudwatchAlarmSections = Callable[
     [object | None], tuple[CloudwatchAlarmsLimits, CloudwatchAlarms]
@@ -33,7 +33,7 @@ def get_cloudwatch_alarms_sections() -> CreateCloudwatchAlarmSections:
         config = AWSConfig("hostname", Args(), ([], []), NamingConvention.ip_region_instance)
         config.add_single_service_config("cloudwatch_alarms", alarm_names)
 
-        fake_cloudwatch_client = FakeCloudwatchClient()
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
 
         distributor = ResultDistributor()
 

@@ -26,7 +26,7 @@ from cmk.plugins.aws_deprecated.special_agent.agent_aws import (
     TagsOption,
 )
 
-from .agent_aws_fake_clients import FakeCloudwatchClient, FakeServiceQuotasClient
+from .agent_aws_fake_clients import as_client, FakeCloudwatchClient, FakeServiceQuotasClient
 
 CLUSTERS_CLIENT_RESPONSE1: Final[Sequence[Mapping[str, object]]] = [
     {
@@ -165,10 +165,10 @@ def get_ecs_sections() -> ECSSections:
         )
         config.add_single_service_config("ecs_names", names)
         config.add_service_tags("ecs_tags", tags)
-        fake_ecs_client1 = FakeECSClient(CLUSTERS_CLIENT_RESPONSE1)
-        fake_ecs_client2 = FakeECSClient(CLUSTERS_CLIENT_RESPONSE2)
-        fake_cloudwatch_client = FakeCloudwatchClient()
-        fake_quota_client = FakeServiceQuotasClient()
+        fake_ecs_client1 = as_client(FakeECSClient(CLUSTERS_CLIENT_RESPONSE1))
+        fake_ecs_client2 = as_client(FakeECSClient(CLUSTERS_CLIENT_RESPONSE2))
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
+        fake_quota_client = as_client(FakeServiceQuotasClient())
 
         distributor = ResultDistributor()
 
@@ -300,7 +300,7 @@ def test_agent_aws_ecs_limits(
 def test_agent_aws_ecs_limits_without_quota_client() -> None:
     region = "region"
     config = AWSConfig("hostname", Args(), ([], []), NamingConvention.ip_region_instance)
-    fake_ecs_client = FakeECSClient(CLUSTERS_CLIENT_RESPONSE2)
+    fake_ecs_client = as_client(FakeECSClient(CLUSTERS_CLIENT_RESPONSE2))
 
     # TODO: FakeECSClient shoud actually subclass ECSClient, etc.
     ecs_limits = ECSLimits(fake_ecs_client, region, config)

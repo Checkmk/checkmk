@@ -30,7 +30,12 @@ from cmk.plugins.aws_v2.special_agent.sections.sns import (
     SNSTopicsFetcher,
 )
 
-from .agent_aws_fake_clients import FakeCloudwatchClient, SNSListSubscriptionsIB, SNSListTopicsIB
+from .agent_aws_fake_clients import (
+    as_client,
+    FakeCloudwatchClient,
+    SNSListSubscriptionsIB,
+    SNSListTopicsIB,
+)
 
 ACCOUNT_HOST = TargetHost("aws_account_123456789012")
 TOPIC_HOSTS = {
@@ -135,8 +140,8 @@ def _create_sns_limits(
     ).for_account(account_id)
     config.add_single_service_config("sns_names", [])
     config.add_single_service_config("sns_tags", [])
-    fake_sns_client = FakeSNSClient(n_std_topics, n_fifo_topics, n_subs)
-    fake_tagging_client = FakeTaggingClient()
+    fake_sns_client = as_client(FakeSNSClient(n_std_topics, n_fifo_topics, n_subs))
+    fake_tagging_client = as_client(FakeTaggingClient())
     # TODO: FakeSNSClient shoud actually subclass SNSClient.
     topics_fetcher = SNSTopicsFetcher(fake_sns_client, fake_tagging_client, "region", config)
     return SNSLimits(
@@ -184,10 +189,10 @@ def test_sns_summary_does_not_list_topics_again_when_limits_found_none() -> None
     config.add_single_service_config("sns_names", None)
     config.add_service_tags("sns_tags", (None, None))
     client = FakeSNSClient(n_std_topics=0, n_fifo_topics=0, n_subs=0)
-    fetcher = SNSTopicsFetcher(client, FakeTaggingClient(), "region", config)
+    fetcher = SNSTopicsFetcher(as_client(client), as_client(FakeTaggingClient()), "region", config)
     distributor = ResultDistributor()
-    sns_limits = SNSLimits(client, "region", config, fetcher, distributor)
-    sns_summary = SNSSummary(client, "region", config, fetcher, distributor)
+    sns_limits = SNSLimits(as_client(client), "region", config, fetcher, distributor)
+    sns_summary = SNSSummary(as_client(client), "region", config, fetcher, distributor)
     distributor.add(sns_limits.name, sns_summary)
 
     sns_limits.run()
@@ -216,9 +221,9 @@ def test_sns_summary_does_not_fetch_tags_without_topics() -> None:
     ).for_account("123456789012")
     config.add_single_service_config("sns_names", None)
     config.add_service_tags("sns_tags", (None, None))
-    client = FakeSNSClient(n_std_topics=0, n_fifo_topics=0, n_subs=0)
+    client = as_client(FakeSNSClient(n_std_topics=0, n_fifo_topics=0, n_subs=0))
     tagging_client = CountingTaggingClient()
-    fetcher = SNSTopicsFetcher(client, tagging_client, "region", config)
+    fetcher = SNSTopicsFetcher(client, as_client(tagging_client), "region", config)
     sns_summary = SNSSummary(client, "region", config, fetcher)
 
     sns_summary.run()
@@ -259,9 +264,9 @@ def get_sns_sections() -> SNSSections:
 
         distributor = ResultDistributor()
 
-        fake_sns_client = FakeSNSClient(n_std_topics=3, n_fifo_topics=2, n_subs=7)
-        fake_cloudwatch_client = FakeCloudwatchClient()
-        fake_tagging_client = FakeTaggingClient()
+        fake_sns_client = as_client(FakeSNSClient(n_std_topics=3, n_fifo_topics=2, n_subs=7))
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
+        fake_tagging_client = as_client(FakeTaggingClient())
 
         # TODO: FakeSNSClient shoud actually subclass SNSClient, FakeCloudwatchClient should subclass CloudWatchClient, etc.
         sns_topics_fetcher = SNSTopicsFetcher(fake_sns_client, fake_tagging_client, region, config)

@@ -10,6 +10,8 @@ py_cmk_test(
     ),
     deps = [
         "//packages/cmk-plugins/cmk/plugins/aws_v2",
+        requirement("boto3"),
+        requirement("botocore"),
         requirement("mypy-boto3-logs"),
         requirement("python-dateutil"),
     ],

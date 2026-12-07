@@ -26,7 +26,12 @@ from cmk.plugins.aws_deprecated.special_agent.agent_aws import (
     TagsOption,
 )
 
-from .agent_aws_fake_clients import FakeCloudwatchClient, SNSListSubscriptionsIB, SNSListTopicsIB
+from .agent_aws_fake_clients import (
+    as_client,
+    FakeCloudwatchClient,
+    SNSListSubscriptionsIB,
+    SNSListTopicsIB,
+)
 
 ALL_TOPICS = {
     "TopicName-0 [eu-west-1]",
@@ -112,8 +117,8 @@ def _create_sns_limits(n_std_topics: int, n_fifo_topics: int, n_subs: int) -> SN
     config = AWSConfig("hostname", Args(), ([], []), NamingConvention.ip_region_instance)
     config.add_single_service_config("sns_names", [])
     config.add_single_service_config("sns_tags", [])
-    fake_sns_client = FakeSNSClient(n_std_topics, n_fifo_topics, n_subs)
-    fake_tagging_client = FakeTaggingClient()
+    fake_sns_client = as_client(FakeSNSClient(n_std_topics, n_fifo_topics, n_subs))
+    fake_tagging_client = as_client(FakeTaggingClient())
     # TODO: FakeSNSClient shoud actually subclass SNSClient.
     topics_fetcher = SNSTopicsFetcher(fake_sns_client, fake_tagging_client, "region", config)
     return SNSLimits(
@@ -169,9 +174,9 @@ def get_sns_sections() -> SNSSections:
 
         distributor = ResultDistributor()
 
-        fake_sns_client = FakeSNSClient(n_std_topics=3, n_fifo_topics=2, n_subs=7)
-        fake_cloudwatch_client = FakeCloudwatchClient()
-        fake_tagging_client = FakeTaggingClient()
+        fake_sns_client = as_client(FakeSNSClient(n_std_topics=3, n_fifo_topics=2, n_subs=7))
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
+        fake_tagging_client = as_client(FakeTaggingClient())
 
         # TODO: FakeSNSClient shoud actually subclass SNSClient, FakeCloudwatchClient should subclass CloudWatchClient, etc.
         sns_topics_fetcher = SNSTopicsFetcher(fake_sns_client, fake_tagging_client, region, config)

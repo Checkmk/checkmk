@@ -25,6 +25,7 @@ from cmk.plugins.aws_deprecated.special_agent.agent_aws import (
 )
 
 from .agent_aws_fake_clients import (
+    as_client,
     ELBDescribeAccountLimitsIB,
     ELBDescribeInstanceHealthIB,
     ELBDescribeLoadBalancersIB,
@@ -99,8 +100,8 @@ def get_elb_sections() -> ELBSections:
         config.add_single_service_config("elb_names", names)
         config.add_service_tags("elb_tags", tags)
 
-        fake_elb_client = FakeELBClient()
-        fake_cloudwatch_client = FakeCloudwatchClient()
+        fake_elb_client = as_client(FakeELBClient())
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
 
         distributor = ResultDistributor()
 

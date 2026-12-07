@@ -3,7 +3,9 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from typing import Protocol
+from typing import cast, Protocol
+
+from boto3.session import Session
 
 from cmk.plugins.aws_v2.special_agent.api_calls import ApiCallCounter
 
@@ -28,10 +30,15 @@ class FakeSession:
         self.events = FakeEvents()
 
 
+def fake_session() -> Session:
+    """The fake as the boto3 session that ApiCallCounter.watch() takes."""
+    return cast(Session, FakeSession())
+
+
 def test_api_call_counter_counts_the_calls_of_all_sessions_per_operation() -> None:
     counter = ApiCallCounter()
-    first = counter.watch(FakeSession())
-    second = counter.watch(FakeSession())
+    first = counter.watch(fake_session())
+    second = counter.watch(fake_session())
 
     first.events.emit("after-call.service-quotas.ListServiceQuotas")
     second.events.emit("after-call.service-quotas.ListServiceQuotas")

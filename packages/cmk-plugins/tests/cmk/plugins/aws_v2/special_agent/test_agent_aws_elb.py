@@ -32,6 +32,7 @@ from cmk.plugins.aws_v2.special_agent.sections.elb import (
 )
 
 from .agent_aws_fake_clients import (
+    as_client,
     ELBDescribeAccountLimitsIB,
     ELBDescribeInstanceHealthIB,
     ELBDescribeLoadBalancersIB,
@@ -124,8 +125,10 @@ def test_elb_summary_does_not_describe_load_balancers_again_when_limits_found_no
     config.add_service_tags("elb_tags", (None, None))
     client = FakeEmptyELBClient()
     distributor = ResultDistributor()
-    elb_limits = ELBLimits(client, "region", config, distributor)
-    elb_summary = ELBSummaryGeneric(client, "region", config, distributor, resource="elb")
+    elb_limits = ELBLimits(as_client(client), "region", config, distributor)
+    elb_summary = ELBSummaryGeneric(
+        as_client(client), "region", config, distributor, resource="elb"
+    )
     distributor.add(elb_limits.name, elb_summary)
 
     elb_limits.run()
@@ -174,7 +177,7 @@ def test_elb_summary_fetches_the_tags_of_20_load_balancers_per_request() -> None
     config.add_single_service_config("elb_names", None)
     config.add_service_tags("elb_tags", (None, None))
     client = FakeManyELBClient(amount=45)
-    elb_summary = ELBSummaryGeneric(client, "region", config, resource="elb")
+    elb_summary = ELBSummaryGeneric(as_client(client), "region", config, resource="elb")
 
     load_balancers = elb_summary.get_live_data(AWSColleagueContents(None, 0.0))
 
@@ -214,8 +217,8 @@ def get_elb_sections() -> ELBSections:
         config.add_single_service_config("elb_names", names)
         config.add_service_tags("elb_tags", tags)
 
-        fake_elb_client = FakeELBClient()
-        fake_cloudwatch_client = FakeCloudwatchClient()
+        fake_elb_client = as_client(FakeELBClient())
+        fake_cloudwatch_client = as_client(FakeCloudwatchClient())
 
         distributor = ResultDistributor()
 

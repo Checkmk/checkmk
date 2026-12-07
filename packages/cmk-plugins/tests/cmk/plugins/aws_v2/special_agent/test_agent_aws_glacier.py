@@ -26,7 +26,7 @@ from cmk.plugins.aws_v2.special_agent.sections.glacier import (
     GlacierSummary,
 )
 
-from .agent_aws_fake_clients import GlacierListTagsInstancesIB, GlacierListVaultsIB
+from .agent_aws_fake_clients import as_client, GlacierListTagsInstancesIB, GlacierListVaultsIB
 
 ACCOUNT_HOST = TargetHost("aws_account_123456789012")
 VAULT_HOSTS = [
@@ -86,8 +86,8 @@ def test_glacier_summary_does_not_list_vaults_again_when_limits_found_none() -> 
     config.add_service_tags("glacier_tags", (None, None))
     client = FakeEmptyGlacierClient()
     distributor = ResultDistributor()
-    glacier_limits = GlacierLimits(client, "region", config, distributor)
-    glacier_summary = GlacierSummary(client, "region", config, distributor)
+    glacier_limits = GlacierLimits(as_client(client), "region", config, distributor)
+    glacier_summary = GlacierSummary(as_client(client), "region", config, distributor)
     distributor.add(glacier_limits.name, glacier_summary)
 
     glacier_limits.run()
@@ -115,7 +115,7 @@ def get_glacier_sections() -> GetGlacierSections:
         config.add_single_service_config("glacier_names", names)
         config.add_service_tags("glacier_tags", tags)
 
-        fake_glacier_client = FakeGlacierClient()
+        fake_glacier_client = as_client(FakeGlacierClient())
 
         distributor = ResultDistributor()
 

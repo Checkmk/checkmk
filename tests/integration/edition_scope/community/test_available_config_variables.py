@@ -182,7 +182,7 @@ def test_registered_configvar_groups() -> None:
         "Support",
         "Developer tools",
         "Product usage analytics",
-        "Experimental features",
+        "Feature switches",
     ]
 
     registered = sorted(config_variable_group_registry.keys())

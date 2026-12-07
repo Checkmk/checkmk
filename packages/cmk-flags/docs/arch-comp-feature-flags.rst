@@ -68,7 +68,8 @@ Lifecycle stages
 
 ``FlagDescriptions`` declares the lifecycle stage of each feature.
 Every flag is off by default, whatever its stage.
-The stage decides who sees the flag in the "Experimental features" group of Global Settings:
+The toggles of all stages are in the "Feature switches" group of Global Settings.
+The stage decides who sees a toggle there:
 
 * ``UnfinishedFeature(ticket, description)`` -- work in progress.
   The toggle appears only on development sites, i.e. sites with the environment variable ``CMK_DEV=true``.
@@ -146,7 +147,7 @@ In ``packages/cmk-flags/cmk/flags/gui/descriptions.py``::
             description="Enable the experimental new monitoring views.",
         )
 
-The description makes the flag appear in the "Experimental features" group of Global Settings on development sites.
+The description makes the flag appear in the "Feature switches" group of Global Settings on development sites.
 To let users try the feature, describe it as an ``ExperimentalFeature`` instead (see `Lifecycle stages`_).
 
 Reading a flag

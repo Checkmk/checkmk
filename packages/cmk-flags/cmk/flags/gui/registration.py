@@ -26,7 +26,7 @@ def _register(ctx: RegistrationContext) -> None:
     # Snapshots the staged flags, so that discarding changes reverts them.
     backup_domains["feature_flags"] = {
         "group": _("Configuration"),
-        "title": _("Experimental features"),
+        "title": _("Feature switches"),
         "prefix": FEATURE_FLAGS_CONFIG_DIR,
         "paths": [("file", FEATURE_FLAGS_STAGED_FILENAME)],
         "default": True,

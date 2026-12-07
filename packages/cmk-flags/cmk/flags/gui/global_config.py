@@ -98,10 +98,7 @@ class ConfigDomainFeatureFlags(ABCConfigDomain):
     @override
     def hint(cls) -> HTML:
         return HTML.without_escaping(
-            _(
-                "Experimental features may change or be removed without notice. "
-                "Changing one restarts the whole site during activate changes."
-            )
+            _("Changing one of these options restarts the whole site during activate changes.")
         )
 
     @override
@@ -251,12 +248,13 @@ class ConfigGeneratorFeatureFlags(SampleConfigGenerator):
 
 
 ConfigVariableGroupFeatureFlags = ConfigVariableGroup(
-    title=_l("Experimental features"),
+    title=_l("Feature switches"),
     sort_index=200,
     icon=IconNames.experiment,
     description=_l(
-        "Try out features that are not finished yet. They may change or be removed in a "
-        "future version."
+        "Try out features that are not finished yet, go back to the previous behavior of a "
+        "feature that recently became the default, or keep a deprecated feature for now. "
+        "Each option will be removed in a future version."
     ),
 )
 

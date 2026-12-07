@@ -7,10 +7,10 @@ from collections.abc import Sequence
 
 from cmk.gui.i18n import _
 
-from .type_defs import _ColumnSpec, AVObjectType
+from .type_defs import AVColumnSpec, AVObjectType
 
 
-def availability_columns(what: AVObjectType) -> Sequence[_ColumnSpec]:
+def availability_columns(what: AVObjectType) -> Sequence[AVColumnSpec]:
     if what == "host":
         return [
             ("up", "state0", _("UP"), None),

@@ -10,8 +10,7 @@ from cmk.gui.oauth.token.token_store import get_token_store, IssuedTokens
 from cmk.gui.scopes import DEFAULT_SCOPE
 
 
-# astrein: disable=unused-private-name
-def _start_grant(user_id: UserId, client_id: str) -> IssuedTokens:
+def start_grant(user_id: UserId, client_id: str) -> IssuedTokens:
     now = datetime.now(UTC)
     with get_token_store() as store:
         issued = store.start_grant(
@@ -28,13 +27,13 @@ def _start_grant(user_id: UserId, client_id: str) -> IssuedTokens:
     return issued.ok
 
 
-def _grant_id(issued: IssuedTokens) -> str:  # astrein: disable=unused-private-name
+def grant_id_of(issued: IssuedTokens) -> str:
     with get_token_store() as store:
         record = store.get_refresh_token(issued.refresh)
     assert record is not None
     return record.grant.grant_id
 
 
-def _is_session_alive(issued: IssuedTokens) -> bool:  # astrein: disable=unused-private-name
+def is_session_alive(issued: IssuedTokens) -> bool:
     with get_token_store() as store:
         return store.get_refresh_token(issued.refresh) is not None

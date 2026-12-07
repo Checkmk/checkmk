@@ -22,7 +22,7 @@ from cmk.gui.oauth.wato._user_tokens_page import UserOAuthTokensOverview
 from cmk.gui.permissions import all_permissions
 from cmk.gui.utils.output_funnel import output_funnel
 from cmk.gui.utils.roles import UserPermissions
-from tests.unit.cmk.gui.oauth.wato._token_helpers import _grant_id, _is_session_alive, _start_grant
+from tests.unit.cmk.gui.oauth.wato._token_helpers import grant_id_of, is_session_alive, start_grant
 
 
 def _register_client(name: str) -> str:
@@ -56,8 +56,8 @@ def test_show_form_renders_only_the_callers_own_grants(
     monkeypatch.setattr(LoggedInNobody, "save_tableoptions", lambda self: None)  # noqa: ARG005
     own_client = _register_client("own-client")
     other_client = _register_client("other-client")
-    _start_grant(with_admin_login, own_client)
-    _start_grant(UserId("other"), other_client)
+    start_grant(with_admin_login, own_client)
+    start_grant(UserId("other"), other_client)
 
     with output_funnel.plugged():
         UserOAuthTokensOverview(test_edition)._show_form(request, Config())  # noqa: SLF001
@@ -80,11 +80,11 @@ def test_show_form_renders_empty_table_without_error(test_edition: Edition) -> N
 def test_action_removes_the_callers_own_grant(
     test_edition: Edition, with_admin_login: UserId
 ) -> None:
-    token = _start_grant(with_admin_login, _register_client("client"))
+    token = start_grant(with_admin_login, _register_client("client"))
 
-    _remove_one(test_edition, _grant_id(token))
+    _remove_one(test_edition, grant_id_of(token))
 
-    assert not _is_session_alive(token)
+    assert not is_session_alive(token)
 
 
 def _login(user_id: UserId, load_config: Config) -> AbstractContextManager[None]:
@@ -134,17 +134,17 @@ def test_action_bulk_remove_ends_only_the_callers_own_checked_grants(
 ) -> None:
     user_id = with_admin[0]
     client_id = _register_client("client")
-    checked = _start_grant(user_id, client_id)
-    unchecked = _start_grant(user_id, client_id)
-    others = _start_grant(UserId("other"), client_id)
+    checked = start_grant(user_id, client_id)
+    unchecked = start_grant(user_id, client_id)
+    others = start_grant(UserId("other"), client_id)
 
     _bulk_remove(
-        flask_app, test_edition, user_id, load_config, _grant_id(checked), _grant_id(others)
+        flask_app, test_edition, user_id, load_config, grant_id_of(checked), grant_id_of(others)
     )
 
-    assert not _is_session_alive(checked)
-    assert _is_session_alive(unchecked)
-    assert _is_session_alive(others)
+    assert not is_session_alive(checked)
+    assert is_session_alive(unchecked)
+    assert is_session_alive(others)
 
 
 @pytest.mark.usefixtures("with_admin_login")

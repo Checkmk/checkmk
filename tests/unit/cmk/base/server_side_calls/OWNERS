@@ -1,0 +1,14 @@
+per-file test_active_checks.py=file:/component_owners/check_and_discovery_engine/OWNERS_DEFINITION
+per-file test_active_checks.py=set noparent
+per-file test_commons.py=file:/component_owners/check_and_discovery_engine/OWNERS_DEFINITION
+per-file test_commons.py=set noparent
+per-file test_special_agents.py=file:/component_owners/check_and_discovery_engine/OWNERS_DEFINITION
+per-file test_special_agents.py=set noparent
+
+# Please
+#  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead
+#  - consider a `per-file <PATH>=set noparent` line for each `per-file` rule
+#
+# Find information about code-owners (+ find-owners syntax) here:
+#  - https://android-review.googlesource.com/plugins/code-owners/Documentation/backend-find-owners-cookbook.html
+#  - https://android-review.googlesource.com/plugins/code-owners/Documentation/backend-find-owners.html#syntax

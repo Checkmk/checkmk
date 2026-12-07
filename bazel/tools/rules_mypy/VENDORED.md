@@ -65,6 +65,11 @@ Both cache fixes only matter with `cache = True`, which
 `bazel/tools/tests/test_mypy_runner.py` checks them, and the column numbers: it
 runs the aspect's runner on small modules, some with an upstream cache.
 
+In `mypy/private/types.bzl`:
+
+- Requirements with extras, e.g. `boto3-stubs[logs]`, count as stubs, too, so
+  that `boto3` maps to `boto3-stubs`.
+
 ## Limits of the cache merge
 
 Measured on the closure of `//cmk/base:all` with `cache = True`:

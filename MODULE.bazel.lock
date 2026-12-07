@@ -589,7 +589,7 @@
     },
     "//bazel/tools/rules_mypy/mypy:types.bzl%types": {
       "general": {
-        "bzlTransitiveDigest": "q27Hd1UDhAOAq0+JVH8jLAmA6w1W8+iaBkh8YmqAoBQ=",
+        "bzlTransitiveDigest": "tfW9CSfmBEqMJxZMmlLX36qcECQT2pEyTFnZciviiTE=",
         "usagesDigest": "Vb0xhrDPEGuMSKDDPkZF57hIAC/Y1TkNJTZwmHBav0M=",
         "recordedFileInputs": {},
         "recordedDirentsInputs": {},

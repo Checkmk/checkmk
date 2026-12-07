@@ -59,6 +59,8 @@ def _generate_impl(rctx):
         else:
             continue
 
+        # Stubs with extras, e.g. boto3-stubs[logs], map like the others.
+        req, _, _ = req.partition("[")
         req = req.strip()
         if req in rctx.attr.exclude_requirements:
             continue

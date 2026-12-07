@@ -161,6 +161,29 @@ LoadBalancers = dict[str, list[tuple[str, Sequence[str]]]]
 Buckets = Sequence[Mapping[Literal["Name", "CreationDate"], str | datetime]]
 Results = dict[tuple[str, float, float], Sequence["AWSSectionResult"]]
 
+# The services whose clients the agent creates: boto3's client() is overloaded on the literal name.
+ServiceName = Literal[
+    "ce",
+    "cloudfront",
+    "cloudwatch",
+    "dynamodb",
+    "ec2",
+    "ecs",
+    "elasticache",
+    "elb",
+    "elbv2",
+    "glacier",
+    "lambda",
+    "logs",
+    "rds",
+    "resourcegroupstaggingapi",
+    "route53",
+    "s3",
+    "service-quotas",
+    "sns",
+    "wafv2",
+]
+
 
 class Quota(BaseModel):
     QuotaName: str
@@ -7025,10 +7048,8 @@ class AWSSections(abc.ABC):
     ) -> None:
         pass
 
-    def _init_client(self, client_key: str) -> BaseClient:
+    def _init_client(self, client_key: ServiceName) -> BaseClient:
         try:
-            # TODO: The signature of the client() method depends on the literal(!) value of its
-            # first argument, so using a plain str here is wrong.
             return self._session.client(client_key, config=self.config)
         except (
             ValueError,

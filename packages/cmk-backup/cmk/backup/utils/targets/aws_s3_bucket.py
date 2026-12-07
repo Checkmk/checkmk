@@ -3,8 +3,6 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-# mypy: disable-error-code="no-untyped-call"
-
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Final, NotRequired, override, ReadOnly, TypedDict
@@ -87,9 +85,15 @@ def _object_keys(pages: Iterable[_ListObjectsPage]) -> Iterator[Path]:
             yield Path(obj["Key"])
 
 
-def _client_args(params: S3Params, secret: str) -> dict[str, str]:
+class _ClientArgs(TypedDict):
+    aws_access_key_id: str
+    aws_secret_access_key: str
+    endpoint_url: NotRequired[str]
+
+
+def _client_args(params: S3Params, secret: str) -> _ClientArgs:
     endpoint_url = params.get("endpoint_url")
-    client_args = {
+    client_args: _ClientArgs = {
         "aws_access_key_id": params["access_key"],
         "aws_secret_access_key": secret,
     }

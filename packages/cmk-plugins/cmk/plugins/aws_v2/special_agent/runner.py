@@ -5,7 +5,6 @@
 
 # mypy: disable-error-code="explicit-any"
 # mypy: disable-error-code="no-any-return"
-# mypy: disable-error-code="no-untyped-call"
 # mypy: disable-error-code="no-untyped-def"
 # mypy: disable-error-code="type-arg"
 
@@ -15,7 +14,7 @@ import sys
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import override, TextIO
+from typing import Literal, override, TextIO
 
 import boto3
 import botocore
@@ -88,6 +87,29 @@ from .sections.sns import (
 from .sections.wafv2 import WAFV2Limits, WAFV2Summary, WAFV2WebACL
 
 Results = dict[tuple[str, float, float], Sequence["AWSSectionResult"]]
+
+# The services whose clients the agent creates: boto3's client() is overloaded on the literal name.
+ServiceName = Literal[
+    "ce",
+    "cloudfront",
+    "cloudwatch",
+    "dynamodb",
+    "ec2",
+    "ecs",
+    "elasticache",
+    "elb",
+    "elbv2",
+    "glacier",
+    "lambda",
+    "logs",
+    "rds",
+    "resourcegroupstaggingapi",
+    "route53",
+    "s3",
+    "service-quotas",
+    "sns",
+    "wafv2",
+]
 
 
 def datetime_serializer(obj):
@@ -274,10 +296,8 @@ class AWSSections(abc.ABC):
     ) -> None:
         pass
 
-    def _init_client(self, client_key: str) -> BaseClient:
+    def _init_client(self, client_key: ServiceName) -> BaseClient:
         try:
-            # TODO: The signature of the client() method depends on the literal(!) value of its
-            # first argument, so using a plain str here is wrong.
             with CLIENT_LOCK:
                 return self._session.client(
                     client_key, region_name=self._region, config=self.config

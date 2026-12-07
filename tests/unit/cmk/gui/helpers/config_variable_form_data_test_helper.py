@@ -180,6 +180,10 @@ class EditionDependentDefault:
 
 
 _DATA_BACKEND_LOGGING = {"general": 30, "schema": 30, "sql": False, "reads": False}
+_DATA_BACKEND_LOGGING_OF_ALL_FEATURES = {
+    **_DATA_BACKEND_LOGGING,
+    "query_log": {"telemetry": False, "synthetic_monitoring_dashboard": False},
+}
 
 FACTORY_DEFAULTS_NORMALIZED_BY_LOAD: Mapping[str, object] = {
     "data_backend": EditionDependentDefault(
@@ -187,7 +191,7 @@ FACTORY_DEFAULTS_NORMALIZED_BY_LOAD: Mapping[str, object] = {
         pro={"logging": _DATA_BACKEND_LOGGING},
         ultimate={
             "features": {"telemetry": "disabled", "synthetic_monitoring_dashboard": "disabled"},
-            "logging": _DATA_BACKEND_LOGGING,
+            "logging": _DATA_BACKEND_LOGGING_OF_ALL_FEATURES,
         },
     ),
     "notification_spooling": "local",
@@ -1345,7 +1349,7 @@ DEFAULT_DISK_VALUES: Mapping[str, object] = {
         pro={"logging": _DATA_BACKEND_LOGGING},
         ultimate={
             "features": {"telemetry": "disabled", "synthetic_monitoring_dashboard": "disabled"},
-            "logging": _DATA_BACKEND_LOGGING,
+            "logging": _DATA_BACKEND_LOGGING_OF_ALL_FEATURES,
         },
     ),
     "mkeventd_notify_remotehost": None,
@@ -2323,7 +2327,7 @@ CASES: Mapping[str, list[Case] | EditionDependentDefault] = {
                         "telemetry": "disabled",
                         "synthetic_monitoring_dashboard": "disabled",
                     },
-                    "logging": _DATA_BACKEND_LOGGING,
+                    "logging": _DATA_BACKEND_LOGGING_OF_ALL_FEATURES,
                 },
             ),
             CaseMigrates(
@@ -2346,7 +2350,7 @@ CASES: Mapping[str, list[Case] | EditionDependentDefault] = {
                         "https_port": 8443,
                         "relative_memory_limit_percentage": 50.0,
                     },
-                    "logging": _DATA_BACKEND_LOGGING,
+                    "logging": _DATA_BACKEND_LOGGING_OF_ALL_FEATURES,
                 },
             ),
             CaseFail(
@@ -2366,7 +2370,7 @@ CASES: Mapping[str, list[Case] | EditionDependentDefault] = {
                         "synthetic_monitoring_dashboard": "disabled",
                     },
                     "address_seen_by_central": "10.0.0.2",
-                    "logging": _DATA_BACKEND_LOGGING,
+                    "logging": _DATA_BACKEND_LOGGING_OF_ALL_FEATURES,
                 },
             ),
             CasePass(
@@ -2381,7 +2385,7 @@ CASES: Mapping[str, list[Case] | EditionDependentDefault] = {
                         "https_port": 8443,
                         "relative_memory_limit_percentage": 50.0,
                     },
-                    "logging": _DATA_BACKEND_LOGGING,
+                    "logging": _DATA_BACKEND_LOGGING_OF_ALL_FEATURES,
                 },
             ),
             CaseFail(

@@ -14,7 +14,6 @@ You can find an introduction to time periods in the
 [Checkmk guide](https://docs.checkmk.com/latest/en/timeperiods.html).
 """
 
-import datetime as dt
 from collections.abc import Mapping
 from http import HTTPStatus
 from typing import Any, cast
@@ -414,11 +413,6 @@ def _exceptions_readable(mk_exceptions: dict[str, Any]) -> list[dict[str, Any]]:
     return result
 
 
-def _time_readable(mk_time: str) -> str:  # astrein: disable=unused-private-name
-    minutes = "00" if mk_time[1] == "0" else mk_time[1]
-    return f"{mk_time[0]}:{minutes}"
-
-
 def _format_time_range(time_range: dict[str, str]) -> TIME_RANGE:
     """Convert time iso format to Checkmk format"""
     return _mk_time_format(time_range["start"]), _mk_time_format(time_range["end"])
@@ -440,21 +434,6 @@ def _mk_time_format(time_string: str) -> str:
     hours = time_components[0]
     minutes = time_components[1]
     return f"{hours}:{minutes}"
-
-
-def _mk_date_format(exception_date: dt.date) -> str:  # astrein: disable=unused-private-name
-    """
-
-    Examples:
-
-        >>> _mk_date_format(dt.date(2021, 12, 21))
-        '2021-12-21'
-
-        >>> _mk_date_format(dt.date(2021, 1, 1))
-        '2021-01-01'
-
-    """
-    return exception_date.strftime("%Y-%m-%d")
 
 
 def _to_checkmk_format(

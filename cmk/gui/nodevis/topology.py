@@ -1738,25 +1738,6 @@ def cleanup_topology_layouts(config: Config) -> None:  # noqa: ARG001
         store.save_object_to_file(topology_settings_lookup, topology_settings)
 
 
-def _create_filter_configuration_from_hash(  # astrein: disable=unused-private-name
-    hash_value: str,
-) -> TopologyFilterConfiguration | None:
-    # Try to create filter- and frontend configuration from this hash
-    # This is quite ugly and will vanish once we have a better mechanism to save layouts
-    all_query_ids_by_hash = {y: x for x, y in _all_settings().items()}
-    query_spec = all_query_ids_by_hash.get(hash_value)
-    if query_spec is None:
-        return None
-
-    _topology_type, max_nodes, mesh_depth, auto_nodes, query_string = query_spec
-    return TopologyFilterConfiguration(
-        mesh_depth=int(mesh_depth),
-        max_nodes=int(max_nodes),
-        growth_auto_max_nodes=int(auto_nodes),
-        query=str(query_string),
-    )
-
-
 def get_topology_configuration(
     *,
     config: Config,

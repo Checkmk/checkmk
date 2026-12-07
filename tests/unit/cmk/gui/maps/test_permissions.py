@@ -51,7 +51,7 @@ def test_pagetype_declares_the_publish_permission_set(load_plugins: None) -> Non
     """``MapPage.declare_overriding_permissions()`` is what gives maps the publish model.
 
     Pinned here because the SPA's visibility form and the REST API's
-    ``_authorized_public`` are written against exactly this set — losing one of
+    ``authorized_public`` are written against exactly this set — losing one of
     them (or gaining one) silently changes who may share a map with whom.
     """
     assert {name for name in global_permission_registry if name.endswith("_map")} == {

@@ -495,7 +495,7 @@ def validate_visibility(visibility: MapVisibility) -> None:
 
 def public_request_from_visibility(visibility: MapVisibility) -> VisualPublic:
     """The *requested* visibility, pre-clamp. Callers must still run it through
-    ``cmk.maps.gui._pages._authorized_public`` to enforce publish permissions."""
+    ``cmk.maps.gui._pages.authorized_public`` to enforce publish permissions."""
     if visibility.publish == "all":
         return True
     if visibility.publish in ("contact_groups", "sites"):

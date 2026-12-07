@@ -24,7 +24,7 @@ from cmk.gui.openapi.restful_objects.constructors import object_href
 from cmk.gui.openapi.utils import ProblemException, RestAPIRequestGeneralException
 from cmk.gui.type_defs import VisualPublic
 from cmk.maps.gui._images import prune_backgrounds, rotate_background
-from cmk.maps.gui._pages import _authorized_public
+from cmk.maps.gui._pages import authorized_public
 from cmk.maps.gui.pagetype import MapPage
 from cmk.maps.gui.store import get_own_map, save_map
 from cmk.maps.rest_api.endpoint_family import MAPS_FAMILY
@@ -106,7 +106,7 @@ def update_map_v1(
     existing_own = get_own_map(target_owner, name)
     if not isinstance(body.visibility, ApiOmitted):
         validate_visibility(body.visibility)
-        public = _authorized_public(
+        public = authorized_public(
             public_request_from_visibility(body.visibility), user_permissions
         )
     elif existing_own is not None and existing_own.config.public is not None:

@@ -11,7 +11,7 @@ The edit/delete escalation surface is the pagetype authorization itself
 (``MapPage.may_edit``/``may_delete``), which the list, save and delete endpoints
 delegate to: built-ins are read-only, own maps need the create/edit permission,
 foreign maps need the explicit "edit/delete foreign maps" permissions.
-``_authorized_public`` decides who may publish a map (and to which groups/sites).
+``authorized_public`` decides who may publish a map (and to which groups/sites).
 The client cannot be trusted to self-limit, so these must clamp server-side.
 ``gather_capabilities`` resolves the per-user flags the SPA gets — the UI only
 shows what they permit.
@@ -28,7 +28,7 @@ from cmk.gui.session_context import UserContext
 from cmk.gui.utils.roles import UserPermissions
 from cmk.maps.gui import store
 from cmk.maps.gui._capabilities import gather_capabilities
-from cmk.maps.gui._pages import _authorized_public, _require_visible_map
+from cmk.maps.gui._pages import _require_visible_map, authorized_public
 from cmk.maps.gui.pagetype import MapPage
 from cmk.maps.gui.type_defs import map_config_from_spec
 
@@ -77,7 +77,7 @@ def test_without_edit_permission_own_map_is_read_only(
 def test_authorized_public_admin_may_publish_all(
     request_context: None, with_admin_login: UserId
 ) -> None:
-    assert _authorized_public(True, _user_permissions()) is True
+    assert authorized_public(True, _user_permissions()) is True
 
 
 def test_authorized_public_clamps_group_user_cannot_publish_to(
@@ -86,14 +86,14 @@ def test_authorized_public_clamps_group_user_cannot_publish_to(
     # A contact group the user isn't authorized for is dropped; with nothing
     # left, the map stays private rather than leaking to that group.
     assert (
-        _authorized_public(("contact_groups", ["nonexistent-group"]), _user_permissions()) is False
+        authorized_public(("contact_groups", ["nonexistent-group"]), _user_permissions()) is False
     )
 
 
 def test_authorized_public_rejects_malformed_request(
     request_context: None, with_admin_login: UserId
 ) -> None:
-    assert _authorized_public(42, _user_permissions()) is False
+    assert authorized_public(42, _user_permissions()) is False
 
 
 def test_authorized_public_empty_scope_list_is_private(
@@ -101,8 +101,8 @@ def test_authorized_public_empty_scope_list_is_private(
 ) -> None:
     # A scope tuple with no names leaves nothing to publish to -> private, never
     # a (scope, []) that the daemon/UI might misread as "shared".
-    assert _authorized_public(("contact_groups", []), _user_permissions()) is False
-    assert _authorized_public(("sites", []), _user_permissions()) is False
+    assert authorized_public(("contact_groups", []), _user_permissions()) is False
+    assert authorized_public(("sites", []), _user_permissions()) is False
 
 
 def test_authorized_public_rejects_unknown_scope(
@@ -110,7 +110,7 @@ def test_authorized_public_rejects_unknown_scope(
 ) -> None:
     # Only contact_groups / sites are valid publish scopes; anything else (e.g. a
     # crafted "roles" scope) must clamp to private rather than be honoured.
-    assert _authorized_public(("roles", ["admin"]), _user_permissions()) is False
+    assert authorized_public(("roles", ["admin"]), _user_permissions()) is False
 
 
 def test_authorized_public_is_private_without_publish_permission(
@@ -121,8 +121,8 @@ def test_authorized_public_is_private_without_publish_permission(
     uid = with_user[0]
     no_publishing = UserPermissions({}, {}, {}, [])
     with UserContext(uid, no_publishing, explicit_permissions={"general.edit_map"}):
-        assert _authorized_public(True, no_publishing) is False
-        assert _authorized_public(("contact_groups", ["all"]), no_publishing) is False
+        assert authorized_public(True, no_publishing) is False
+        assert authorized_public(("contact_groups", ["all"]), no_publishing) is False
 
 
 def test_gather_capabilities_reflects_only_granted_permissions(

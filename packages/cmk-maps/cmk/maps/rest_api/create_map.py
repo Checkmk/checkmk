@@ -21,7 +21,7 @@ from cmk.gui.openapi.framework.model import ApiOmitted
 from cmk.gui.openapi.framework.model.response import ApiResponse
 from cmk.gui.openapi.restful_objects.constructors import collection_href
 from cmk.gui.openapi.utils import ProblemException, RestAPIRequestGeneralException
-from cmk.maps.gui._pages import _authorized_public
+from cmk.maps.gui._pages import authorized_public
 from cmk.maps.gui.pagetype import MapPage
 from cmk.maps.gui.store import create_map, get_own_map
 from cmk.maps.rest_api.endpoint_family import MAPS_FAMILY
@@ -94,7 +94,7 @@ def create_map_v1(api_context: ApiContext, body: MapRequest) -> ApiResponse[MapO
             user_id,
             name,
             spec,
-            _authorized_public(requested, user_permissions),
+            authorized_public(requested, user_permissions),
             hidden,
             prepare=lambda: adopt_map_background(spec, user_id, name, {}, user_permissions),
         )

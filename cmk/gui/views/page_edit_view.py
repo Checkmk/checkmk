@@ -28,7 +28,6 @@ from typing import (
 )
 
 from cmk.ccc.exceptions import MKGeneralException
-from cmk.ccc.user import UserId
 from cmk.gui import visuals
 from cmk.gui.config import active_config, Config
 from cmk.gui.dashboard.type_defs import ViewDashletConfig
@@ -97,7 +96,6 @@ from cmk.gui.visuals.type import visual_type_registry
 from cmk.inventory.trees import SDPath
 from cmk.ruleset_matcher.tags import TagConfig
 from cmk.web.utils.autocompleter_config import AutocompleterConfig, AutocompleterParams
-from cmk.web.utils.icons import DynamicIconName
 
 from .drilldown_filters import (
     drilldown_filters,
@@ -1493,42 +1491,6 @@ def get_sorter_plugin_title_for_choices(
     title: str
     title = plugin.title(dummy_cell) if callable(plugin.title) else plugin.title
     return f"{_get_info_title(plugin)}: {title}"
-
-
-def _dummy_view_spec() -> ViewSpec:  # astrein: disable=unused-private-name
-    # Just some dummy view to make the query() method callable. We'll review this for a cleanup.
-    return ViewSpec(
-        {
-            "browser_reload": 30,
-            "column_headers": "pergroup",
-            "datasource": "hosts",
-            "description": "",
-            "group_painters": [],
-            "hidden": False,
-            "hidebutton": False,
-            "layout": "table",
-            "mustsearch": False,
-            "name": "allhosts",
-            "num_columns": 3,
-            "owner": UserId.builtin(),
-            "painters": [],
-            "play_sounds": False,
-            "public": True,
-            "sorters": [],
-            "title": "",
-            "topic": "overview",
-            "sort_index": 20,
-            "icon": DynamicIconName("folder"),
-            "user_sortable": True,
-            "single_infos": [],
-            "context": {},
-            "link_from": {},
-            "add_context_to_title": True,
-            "is_show_more": False,
-            "packaged": False,
-            "main_menu_search_terms": [],
-        }
-    )
 
 
 def _get_info_title(plugin: InternalPainter | Sorter) -> str:

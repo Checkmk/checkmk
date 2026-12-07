@@ -415,7 +415,7 @@ describe('ContextualLinkConfig', () => {
   it('keeps a link when the deletion is cancelled', async () => {
     const handler = renderCustomConfig()
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Add another link' }))
+    await user.click(screen.getByRole('link', { name: 'Add another link' }))
 
     await user.click(screen.getAllByRole('button', { name: 'Delete link' })[0]!)
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -426,7 +426,7 @@ describe('ContextualLinkConfig', () => {
   it('asks whether to delete the link by its number', async () => {
     renderCustomConfig()
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Add another link' }))
+    await user.click(screen.getByRole('link', { name: 'Add another link' }))
 
     await user.click(screen.getAllByRole('button', { name: 'Delete link' })[1]!)
 
@@ -436,7 +436,7 @@ describe('ContextualLinkConfig', () => {
   it('deletes a link once the deletion is confirmed', async () => {
     const handler = renderCustomConfig()
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Add another link' }))
+    await user.click(screen.getByRole('link', { name: 'Add another link' }))
 
     await user.click(screen.getAllByRole('button', { name: 'Delete link' })[0]!)
     await user.click(screen.getByRole('button', { name: 'Delete' }))

@@ -8,9 +8,11 @@ import type { Autocompleter } from 'cmk-shared-typing/typescript/vue_formspec_co
 import CmkCollapsible, { CmkCollapsibleTitle } from 'cmk-ui-library/components/CmkCollapsible'
 import CmkDropdown from 'cmk-ui-library/components/CmkDropdown'
 import CmkHelpText from 'cmk-ui-library/components/CmkHelpText.vue'
+import CmkIcon from 'cmk-ui-library/components/CmkIcon'
 import CmkMultitoneIcon from 'cmk-ui-library/components/CmkIcon/CmkMultitoneIcon.vue'
 import CmkIconButton from 'cmk-ui-library/components/CmkIconButton.vue'
 import CmkIndent from 'cmk-ui-library/components/CmkIndent.vue'
+import CmkLink from 'cmk-ui-library/components/CmkLink.vue'
 import CmkMenu, { type CmkMenuCategory, type CmkMenuItem } from 'cmk-ui-library/components/CmkMenu'
 import CmkToggleButtonGroup from 'cmk-ui-library/components/CmkToggleButtonGroup.vue'
 import FormAutocompleter from 'cmk-ui-library/components/FormAutocompleter/FormAutocompleter.vue'
@@ -21,7 +23,6 @@ import {
   useFilterGroups
 } from 'cmk-ui-library/components/filter'
 import CmkCheckbox from 'cmk-ui-library/components/user-input/CmkCheckbox.vue'
-import CmkInlineButton from 'cmk-ui-library/components/user-input/CmkInlineButton.vue'
 import CmkInlineValidation from 'cmk-ui-library/components/user-input/CmkInlineValidation.vue'
 import CmkInput from 'cmk-ui-library/components/user-input/CmkInput.vue'
 import usei18n, { untranslated } from 'cmk-ui-library/lib/i18n'
@@ -387,9 +388,12 @@ function confirmDelete() {
           </CmkIndent>
         </CmkCollapsible>
       </div>
-      <CmkInlineButton class="db-contextual-link-config__add-link" @click="handler.addCustomLink()">
-        {{ _t('Add another link') }}
-      </CmkInlineButton>
+      <div class="db-contextual-link-config__add-link">
+        <CmkLink href="#" @click.prevent="handler.addCustomLink()">
+          <CmkIcon name="plus" size="small" />
+          {{ _t('Add another link') }}
+        </CmkLink>
+      </div>
       <DeleteContextualLinkPopup
         v-if="pendingDelete !== null"
         open
@@ -503,7 +507,6 @@ function confirmDelete() {
   gap: var(--dimension-4);
 }
 
-/* Buttons hug their content instead of stretching across the column. */
 .db-contextual-link-config__add-filter,
 .db-contextual-link-config__add-link {
   align-self: flex-start;

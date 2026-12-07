@@ -4,7 +4,6 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from pathlib import Path
-from typing import Final
 
 import pytest
 from pytest_mock import MockerFixture
@@ -12,8 +11,6 @@ from pytest_mock import MockerFixture
 from cmk.bakery.v2 import WindowsConfigEntry
 from cmk.plugins.generic_agent_options.bakery.agent_controller import bakery_plugin_agent_controller
 from tests.testlib.unit.bakelet_testing import APIBakeletTestSet, run_v2_bakelet_test
-
-_PLUGIN_NAME: Final = "agent_controller"  # astrein: disable=unused-private-name
 
 
 def _controller_path(entry: str) -> list[str]:

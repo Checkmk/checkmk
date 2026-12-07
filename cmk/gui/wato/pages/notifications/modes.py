@@ -86,9 +86,7 @@ from cmk.gui.search.matchers import (
     MatchItems,
 )
 from cmk.gui.site_config import (
-    distributed_setup_remote_sites,
     has_distributed_setup_remote_sites,
-    site_is_local,
 )
 from cmk.gui.table import Table, table_element
 from cmk.gui.type_defs import ActionResult, Users
@@ -2896,15 +2894,6 @@ class ABCUserNotificationsMode(ABCNotificationsMode):
             userid=self._user_id(),
             profilemode=isinstance(self, ModePersonalUserNotifications),
         )
-
-
-# astrein: disable=unused-private-name
-def _get_notification_sync_sites(site_configs: SiteConfigurations) -> list[SiteId]:
-    return sorted(
-        site_id
-        for site_id in distributed_setup_remote_sites(site_configs)
-        if not site_is_local(site_configs[SiteId(site_id)])
-    )
 
 
 class ModeUserNotifications(ABCUserNotificationsMode):

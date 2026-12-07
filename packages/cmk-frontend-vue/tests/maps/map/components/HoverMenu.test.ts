@@ -157,6 +157,36 @@ describe('HoverMenu state counts', () => {
     expect(decodeURIComponent(pending.getAttribute('href') ?? '')).toContain('stp=on')
   })
 
+  it('links no count of a dynamic group of services, whose hosts have services it leaves out', async () => {
+    const services = fakeMapsServices()
+    const { findAllByText, queryByRole } = render(HoverMenu, {
+      props: {
+        object: anObject({
+          id: 'd1',
+          type: 'dyngroup',
+          object_types: 'service',
+          object_filter: 'Filter: state > 0'
+        }),
+        state: aState({
+          object_id: 'd1',
+          type: 'dyngroup',
+          state: 'WARNING',
+          services_summary: { ok: 0, warning: 2, critical: 0, unknown: 0, pending: 0 }
+        }),
+        x: 0,
+        y: 0,
+        anchorRect: null,
+        connectionId: 'live_1',
+        checkmkUrl: 'http://h/SITE/check_mk/'
+      },
+      global: mapsGlobal({}, services)
+    })
+
+    await findAllByText(/WARN/)
+    expect(queryByRole('link', { name: /WARN/ })).not.toBeInTheDocument()
+    expect(services.apis.objects.fetchDyngroupMembers).not.toHaveBeenCalled()
+  })
+
   it('links the hosts of a geo map bundle as the daemon resolves them', async () => {
     const services = fakeMapsServices()
     vi.mocked(services.apis.mapStates.fetchBundleMembers).mockResolvedValue({

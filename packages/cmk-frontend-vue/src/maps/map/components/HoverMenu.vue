@@ -18,7 +18,7 @@ import MapStateTag from '@/maps/map/radar/components/MapStateTag.vue'
 import { useMapsApis } from '@/maps/services/context'
 import type { MapElement, ObjectState, ServicesSummary } from '@/maps/types/api'
 import { objectTypeLabel } from '@/maps/utils/dropdownOptions'
-import { buildHostStateViewUrl, buildServiceStateViewUrl } from '@/maps/utils/mapNavigation'
+import { buildCountsViewUrl, countsServicesByFilter } from '@/maps/utils/mapNavigation'
 import {
   VISUAL_ONLY_TYPES,
   asBoundObject,
@@ -138,9 +138,9 @@ function loadMemberHosts(): void {
       .catch(() => {})
   } else if (obj.bundle_kind) {
     keep(obj.bundle_hosts ?? null)
-  } else if (obj.object_filter && props.connectionId) {
+  } else if (obj.object_filter && !countsServicesByFilter(obj) && props.connectionId) {
     objects
-      .fetchDyngroupMembers(obj.object_types ?? 'host', obj.object_filter)
+      .fetchDyngroupMembers('host', obj.object_filter)
       .then((rows) => keep([...new Set(rows.map((r) => r.host).filter(Boolean))]))
       .catch(() => {})
   }
@@ -274,32 +274,15 @@ interface CountRow {
 }
 
 function buildCounts(summary: ServicesSummary, kind: 'hosts' | 'services'): MapStateCount[] {
-  const hosts = dyngroupMemberHosts.value
-  const linkFor = (state: string): string | null => {
-    if (!props.checkmkUrl) {
-      return null
-    }
-    if (kind === 'hosts') {
-      return target.value.type === 'dyngroup' && hosts?.length
-        ? buildHostStateViewUrl(props.checkmkUrl, { hosts }, state)
-        : null
-    }
-    if (target.value.type === 'host') {
-      return buildServiceStateViewUrl(props.checkmkUrl, { host: props.object.host_name }, state)
-    }
-    if (target.value.type === 'hostgroup') {
-      return buildServiceStateViewUrl(
-        props.checkmkUrl,
-        { hostgroup: props.object.group_name },
-        state
-      )
-    }
-    if (target.value.type === 'dyngroup' && hosts?.length) {
-      return buildServiceStateViewUrl(props.checkmkUrl, { hosts }, state)
-    }
-    return null
-  }
-  return summaryStateCounts(_t, summary, kind, linkFor)
+  return summaryStateCounts(_t, summary, kind, (state) =>
+    buildCountsViewUrl(
+      props.checkmkUrl ?? null,
+      props.object,
+      kind,
+      dyngroupMemberHosts.value,
+      state
+    )
+  )
 }
 
 const countRows = computed<CountRow[]>(() => {

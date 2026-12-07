@@ -70,6 +70,27 @@ describe('serviceChips', () => {
     expect(serviceChips.value).toEqual([])
   })
 
+  it('links the service counts of a dynamic group of hosts to the services of its hosts', () => {
+    const { serviceChips } = useSummaryChips({
+      object: () => obj('dyngroup', { object_types: 'host', object_filter: 'Filter: state > 0' }),
+      state: () => state({ services_summary: summary({ warning: 1 }) }),
+      checkmkUrl: () => 'https://cmk.example.com/mysite',
+      dyngroupHosts: () => ['web01']
+    })
+    expect(serviceChips.value.find((c) => c.label === 'WARN')?.url).toContain('web01')
+  })
+
+  it('links no count of a dynamic group of services, whose hosts have services it leaves out', () => {
+    const { serviceChips } = useSummaryChips({
+      object: () =>
+        obj('dyngroup', { object_types: 'service', object_filter: 'Filter: state > 0' }),
+      state: () => state({ services_summary: summary({ warning: 1 }) }),
+      checkmkUrl: () => 'https://cmk.example.com/mysite',
+      dyngroupHosts: () => ['web01']
+    })
+    expect(serviceChips.value.find((c) => c.label === 'WARN')?.url).toBeNull()
+  })
+
   it('links service chips to the checkmk view for a host', () => {
     const { serviceChips } = setup(
       obj('host', { host_name: 'web01' }),

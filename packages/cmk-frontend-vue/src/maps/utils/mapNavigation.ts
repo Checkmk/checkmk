@@ -318,6 +318,49 @@ export function buildHostStateViewUrl(
   return buildCheckmkViewUrl(checkmkUrl, 'allhosts', params, { chrome: true })
 }
 
+/**
+ * Whether *element* is a dynamic group that counts the services its filter
+ * matches. A view of the services of its hosts would list services the filter
+ * leaves out, so its counts link nowhere. A bundle counts its hosts and their
+ * services, whatever objects it names.
+ */
+export function countsServicesByFilter(element: MapElement): boolean {
+  const obj = asBoundObject(element)
+  return obj.type === 'dyngroup' && !obj.bundle_kind && obj.object_types === 'service'
+}
+
+/**
+ * Checkmk view behind a count of *state* of an object's hosts or services, as
+ * the hover card and the drawer link it. A dynamic group links through its
+ * member hosts, *dyngroupHosts*, unless ``countsServicesByFilter``.
+ */
+export function buildCountsViewUrl(
+  checkmkUrl: string | null,
+  element: MapElement,
+  kind: 'hosts' | 'services',
+  dyngroupHosts: string[] | null,
+  state: string
+): string | null {
+  const obj = asBoundObject(element)
+  const build = kind === 'hosts' ? buildHostStateViewUrl : buildServiceStateViewUrl
+  if (obj.type === 'dyngroup') {
+    return countsServicesByFilter(obj) ? null : build(checkmkUrl, { hosts: dyngroupHosts }, state)
+  }
+  if (obj.type === 'site') {
+    return build(checkmkUrl, { site: obj.host_name }, state)
+  }
+  if (kind === 'hosts') {
+    return null
+  }
+  if (obj.type === 'host') {
+    return buildServiceStateViewUrl(checkmkUrl, { host: obj.host_name }, state)
+  }
+  if (obj.type === 'hostgroup') {
+    return buildServiceStateViewUrl(checkmkUrl, { hostgroup: obj.group_name }, state)
+  }
+  return null
+}
+
 const SERVICE_STATE_VIEW = { view: 'allservices', filter: 'svcstate', box: svcStateOn }
 const HOST_STATE_VIEW = { view: 'allhosts', filter: 'hoststate', box: hostStateOn }
 

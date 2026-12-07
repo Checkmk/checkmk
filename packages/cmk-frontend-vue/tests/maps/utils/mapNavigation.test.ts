@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   buildCheckmkUrl,
+  buildCountsViewUrl,
   buildFolderStateViewUrl,
   buildHostStateViewUrl,
   buildServiceStateViewUrl,
@@ -16,6 +17,8 @@ import {
   svcStateOn
 } from '@/maps/utils/mapNavigation'
 import { newMapElement } from '@/maps/utils/model'
+
+import { anObject } from '../support/fixtures'
 
 describe('svcStateOn / hostStateOn', () => {
   it('maps monitoring states to Checkmk filter checkboxes', () => {
@@ -126,6 +129,36 @@ describe('buildHostStateViewUrl of a site', () => {
     expect(view.get('site')).toBe('remote')
     expect(view.get('hst1')).toBe('on')
     expect(view.get('_active')).toBe('hoststate;site')
+  })
+})
+
+describe('buildCountsViewUrl', () => {
+  const cmk = 'http://h/SITE/check_mk/'
+
+  it('links no count of a dynamic group of services', () => {
+    const group = anObject({ id: 'g', type: 'dyngroup', object_types: 'service' })
+    expect(buildCountsViewUrl(cmk, group, 'services', ['web01'], 'CRITICAL')).toBeNull()
+    expect(buildCountsViewUrl(cmk, group, 'hosts', ['web01'], 'DOWN')).toBeNull()
+  })
+
+  // A migrated bundle keeps the objects it named, but counts its hosts.
+  it('links the counts of a bundle that names services to its hosts', () => {
+    const bundle = anObject({
+      id: 'b',
+      type: 'dyngroup',
+      object_types: 'service',
+      bundle_kind: 'location'
+    })
+    const url = buildCountsViewUrl(cmk, bundle, 'services', ['web01'], 'CRITICAL')
+    const inner = new URL(url!, 'http://h').searchParams.get('start_url') ?? ''
+    expect(new URLSearchParams(inner.split('?')[1] ?? '').get('host_regex')).toBe('^(web01)$')
+  })
+
+  it('links the counts of a dynamic group of hosts to its member hosts', () => {
+    const group = anObject({ id: 'g', type: 'dyngroup', object_types: 'host' })
+    const url = buildCountsViewUrl(cmk, group, 'services', ['web01'], 'CRITICAL')
+    const inner = new URL(url!, 'http://h').searchParams.get('start_url') ?? ''
+    expect(new URLSearchParams(inner.split('?')[1] ?? '').get('host_regex')).toBe('^(web01)$')
   })
 })
 

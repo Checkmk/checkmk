@@ -8,7 +8,7 @@ import { computed } from 'vue'
 
 import type { MapStateCount } from '@/maps/map/components/MapStateCounts.vue'
 import type { MapElement, ObjectState } from '@/maps/types/api'
-import { buildHostStateViewUrl, buildServiceStateViewUrl } from '@/maps/utils/mapNavigation'
+import { buildCountsViewUrl } from '@/maps/utils/mapNavigation'
 import { summaryStateCounts } from '@/maps/utils/stateCounts'
 
 interface SummaryChipsOptions {
@@ -28,48 +28,23 @@ export function useSummaryChips(options: SummaryChipsOptions) {
   const { object, state, checkmkUrl, dyngroupHosts } = options
   const { _t } = usei18n()
 
-  function buildServiceChipUrl(stateName: string): string | null {
-    const obj = object()
-    if (!obj) {
-      return null
-    }
-    if (obj.type === 'dyngroup') {
-      const hosts = dyngroupHosts?.() ?? null
-      return hosts?.length
-        ? buildServiceStateViewUrl(checkmkUrl() ?? null, { hosts }, stateName)
+  function chipUrl(kind: 'hosts' | 'services'): (stateName: string) => string | null {
+    return (stateName) => {
+      const obj = object()
+      return obj
+        ? buildCountsViewUrl(checkmkUrl() ?? null, obj, kind, dyngroupHosts?.() ?? null, stateName)
         : null
     }
-    const target =
-      obj.type === 'site'
-        ? { site: obj.host_name }
-        : obj.type === 'hostgroup'
-          ? { hostgroup: obj.group_name }
-          : { host: obj.host_name }
-    return buildServiceStateViewUrl(checkmkUrl() ?? null, target, stateName)
-  }
-
-  function buildHostChipUrl(stateName: string): string | null {
-    const obj = object()
-    if (obj?.type === 'dyngroup') {
-      return buildHostStateViewUrl(
-        checkmkUrl() ?? null,
-        { hosts: dyngroupHosts?.() ?? null },
-        stateName
-      )
-    }
-    return obj?.type === 'site'
-      ? buildHostStateViewUrl(checkmkUrl() ?? null, { site: obj.host_name }, stateName)
-      : null
   }
 
   const serviceChips = computed<MapStateCount[]>(() => {
     const s = state()?.services_summary
-    return s ? summaryStateCounts(_t, s, 'services', buildServiceChipUrl) : []
+    return s ? summaryStateCounts(_t, s, 'services', chipUrl('services')) : []
   })
 
   const hostChips = computed<MapStateCount[]>(() => {
     const s = state()?.hosts_summary
-    return s ? summaryStateCounts(_t, s, 'hosts', buildHostChipUrl) : []
+    return s ? summaryStateCounts(_t, s, 'hosts', chipUrl('hosts')) : []
   })
 
   return { serviceChips, hostChips }

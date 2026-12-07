@@ -13,22 +13,22 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed448, ed25519, paddin
 from . import MKCryptoException
 from .hash import HashAlgorithm
 from .password import Password
-from .pem import _PEMData, PEMDecodingError
+from .pem import PEMData, PEMDecodingError
 
 
 class InvalidSignatureError(MKCryptoException):
     """A signature could not be verified"""
 
 
-class PlaintextPrivateKeyPEM(_PEMData):
+class PlaintextPrivateKeyPEM(PEMData):
     """A unencrypted private key in pem format"""
 
 
-class EncryptedPrivateKeyPEM(_PEMData):
+class EncryptedPrivateKeyPEM(PEMData):
     """A encrypted private key in pem format"""
 
 
-class PublicKeyPEM(_PEMData):
+class PublicKeyPEM(PEMData):
     """A public key in pem format"""
 
 

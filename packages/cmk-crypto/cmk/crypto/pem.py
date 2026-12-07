@@ -17,7 +17,7 @@ class PEMDecodingError(MKCryptoException):
     """
 
 
-class _PEMData:  # astrein: disable=unused-private-name
+class PEMData:
     """Some data serialized in PEM format.
 
     Offers convenience properties to access the data as str or bytes.

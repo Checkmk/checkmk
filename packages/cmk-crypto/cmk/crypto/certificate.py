@@ -48,7 +48,7 @@ from cryptography.hazmat import primitives as pyca_primitives
 from dateutil.relativedelta import relativedelta
 
 from . import MKCryptoException
-from .der import _DERData, DERDecodingError
+from .der import DERData, DERDecodingError
 from .hash import HashAlgorithm
 from .issued_certificates import IssuedCertificateEntry
 from .keys import (
@@ -61,18 +61,18 @@ from .keys import (
     PublicKey,
 )
 from .password import Password
-from .pem import _PEMData, PEMDecodingError
+from .pem import PEMData, PEMDecodingError
 from .x509 import (
     SubjectAlternativeNames,
     X509Name,
 )
 
 
-class CertificatePEM(_PEMData):
+class CertificatePEM(PEMData):
     """A certificate in pem format"""
 
 
-class CertificateDER(_DERData):
+class CertificateDER(DERData):
     """A certificate in X.690 DER format"""
 
 
@@ -767,7 +767,7 @@ class Certificate:
         ]
 
 
-class CertificateSigningRequestPEM(_PEMData):
+class CertificateSigningRequestPEM(PEMData):
     """A Certificate Signing Request in pem format"""
 
 
@@ -845,7 +845,7 @@ class CertificateSigningRequest:
             raise PEMDecodingError("Unable to load CSR.") from exc
 
 
-class CertificateRevocationListPEM(_PEMData):
+class CertificateRevocationListPEM(PEMData):
     """A certificate revocation list in pem format"""
 
 

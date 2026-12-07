@@ -13,7 +13,7 @@ from cmk.ccc.hostaddress import HostName
 from cmk.ccc.site import SiteId
 from cmk.ccc.version import Edition
 from cmk.gui.config import Config
-from cmk.gui.http import Request
+from cmk.gui.http import Request, request
 from cmk.gui.logged_in import user
 from cmk.gui.pages import PageContext
 from cmk.gui.permissions import all_permissions
@@ -109,10 +109,7 @@ class TestPermissionHandler:
     ) -> None:
         # NOTE: unfortunately, a test request fixture is difficult to create here since the host and
         # folders code relies heavily on adapting the global request proxy. For now, we will just
-        # import the global proxy here explicitly as it's implicitly shared by the
-        # `created_host_url` fixture.
-        from cmk.gui.http import request  # ruff: ignore[import-outside-top-level]
-
+        # use the global proxy here as it's implicitly shared by the `created_host_url` fixture.
         permissions_handler = SetupPermissionsHandler(
             test_edition,
             PageContext(

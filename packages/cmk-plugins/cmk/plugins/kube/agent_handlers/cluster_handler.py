@@ -7,10 +7,10 @@ from collections import defaultdict
 from collections.abc import Iterable, Iterator
 
 from cmk.plugins.kube.agent_handlers.common import (
-    _node_collector_replicas,
     Cluster,
     collect_cpu_resources_from_api_pods,
     collect_memory_resources_from_api_pods,
+    node_collector_replicas,
     pod_resources_from_api_pods,
 )
 from cmk.plugins.kube.common import SectionName, WriteableSection
@@ -144,8 +144,8 @@ def _node_collector_daemons(api_daemonsets: Iterable[api.DaemonSet]) -> section.
     container_status = collector_daemons.pop(api.LabelValue("container-metrics"), [])
 
     return section.CollectorDaemons(
-        machine=_node_collector_replicas(machine_status),
-        container=_node_collector_replicas(container_status),
+        machine=node_collector_replicas(machine_status),
+        container=node_collector_replicas(container_status),
         errors=section.IdentificationError(
             duplicate_machine_collector=len(machine_status) > 1,
             duplicate_container_collector=len(container_status) > 1,

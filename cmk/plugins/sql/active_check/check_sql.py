@@ -27,6 +27,11 @@ import sys
 from collections.abc import Sequence
 from typing import Any, NoReturn
 
+lazy import oracledb  # type: ignore[import-not-found]
+lazy import psycopg2
+lazy import pymssql
+lazy import pymysql
+
 from cmk.password_store.v1 import parser_add_secret_option, resolve_secret_option
 from cmk.server_side_programs.v1 import configure_logging
 
@@ -227,8 +232,6 @@ def _default_execute(
 
 
 def postgres_connect(host: str, port: int, db_name: str, user: str, pwd: str) -> Any:
-    import psycopg2  # ruff: ignore[import-outside-top-level]
-
     return psycopg2.connect(host=host, port=port, database=db_name, user=user, password=pwd)
 
 
@@ -239,8 +242,6 @@ def postgres_execute(
 
 
 def mysql_connect(host: str, port: int, db_name: str, user: str, pwd: str) -> Any:
-    import pymysql  # ruff: ignore[import-outside-top-level]
-
     return pymysql.connect(host=host, port=port, db=db_name, user=user, passwd=pwd)  # type: ignore[deprecated]
 
 
@@ -251,8 +252,6 @@ def mysql_execute(
 
 
 def mssql_connect(host: str, port: int, db_name: str, user: str, pwd: str) -> Any:
-    import pymssql  # ruff: ignore[import-outside-top-level]
-
     return pymssql.connect(host=host, port=str(port), database=db_name, user=user, password=pwd)
 
 
@@ -271,11 +270,10 @@ def mssql_execute(
 
 
 def oracle_connect(host: str, port: int, db_name: str, user: str, pwd: str) -> Any:
+    # Before the first use of the lazily imported oracledb, which is when it is looked up.
     sys.path.append(
         f"/usr/lib/python{sys.version_info.major}.{sys.version_info.minor}/site-packages"
     )
-    import oracledb  # type: ignore[import-not-found]  # ruff: ignore[import-outside-top-level]
-
     try:
         oracledb.init_oracle_client()
     except oracledb.DatabaseError as dbe:
@@ -296,8 +294,6 @@ def oracle_connect(host: str, port: int, db_name: str, user: str, pwd: str) -> A
 def oracle_execute(
     cursor: Any, cmd: str, inpt: Sequence[str], procedure: bool
 ) -> list[tuple[Any, ...]]:
-    import oracledb  # ruff: ignore[import-outside-top-level]
-
     if procedure:
         LOG.info("SQL Procedure Name: %(cmd)s", {"cmd": cmd})
         LOG.info("Input Values: %(input)s", {"input": inpt})

@@ -204,33 +204,6 @@ def _load_specs_from_toml(
     }
 
 
-# astrein: disable=unused-private-name
-def _validate_manual_specs(manual: dict[str, Any], repo_root: Path) -> None:
-    """Fail if [[service]]/[[package]] entries reference paths that no longer exist."""
-    errors: list[str] = []
-
-    for spec in manual.get("service_specs", []):
-        name = spec.get("name", "?")
-        sp = spec.get("source_prefix", "")
-        if sp and not (repo_root / sp.rstrip("/")).is_dir():
-            errors.append(f"[[service]] {name}: source_prefix {sp!r} does not exist")
-        pt = spec.get("package_target", "")
-        if pt and not (repo_root / _label_to_package_path(pt)).is_dir():
-            errors.append(f"[[service]] {name}: package_target {pt!r} does not exist")
-
-    for spec in manual.get("install_specs", []):
-        name = spec.get("name", "?")
-        pt = spec.get("package_target", "")
-        if pt and not (repo_root / _label_to_package_path(pt)).is_dir():
-            errors.append(f"[[package]] {name}: package_target {pt!r} does not exist")
-
-    if errors:
-        raise ValueError(
-            "deploy_specs.toml references paths that no longer exist:\n"
-            + "\n".join(f"  - {e}" for e in errors)
-        )
-
-
 # ---------------------------------------------------------------------------
 # Auto-discovery: config specs from deps_packages packaging targets
 # ---------------------------------------------------------------------------
@@ -719,18 +692,6 @@ def _enrich_install_specs(
 
         if spec.get("mode", -1) == -1 and modes:
             spec["mode"] = int(modes[0], 8)
-
-
-def _deploy_name_to_package_path(name: str) -> str:  # astrein: disable=unused-private-name
-    """Derive a package path from a deploy target name.
-
-    Strips the ``deploy_wheel_`` prefix and converts underscores to hyphens.
-
-    Example: ``deploy_wheel_cmk_plugins`` → ``packages/cmk-plugins``
-    """
-    short = name.removeprefix("deploy_wheel_")
-    pkg_name = short.replace("_", "-")
-    return f"packages/{pkg_name}"
 
 
 # ---------------------------------------------------------------------------

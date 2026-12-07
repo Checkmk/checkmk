@@ -5,13 +5,14 @@
 """Unit tests for _validate_manual_specs."""
 
 import os
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
 
 from cmk.dev_deploy.manifest.update import (
+    _label_to_package_path,
     _load_specs_from_toml,
-    _validate_manual_specs,
     specs_path,
 )
 from cmk.dev_deploy.types import Service
@@ -27,6 +28,34 @@ def _workspace_root() -> Path | None:
             return candidate
         candidate = candidate.parent
     return None
+
+
+def _validate_manual_specs(
+    manual: Mapping[str, Sequence[Mapping[str, str]]], repo_root: Path
+) -> None:
+    """Fail if [[service]]/[[package]] entries reference paths that no longer exist."""
+    errors: list[str] = []
+
+    for spec in manual.get("service_specs", []):
+        name = spec.get("name", "?")
+        sp = spec.get("source_prefix", "")
+        if sp and not (repo_root / sp.rstrip("/")).is_dir():
+            errors.append(f"[[service]] {name}: source_prefix {sp!r} does not exist")
+        pt = spec.get("package_target", "")
+        if pt and not (repo_root / _label_to_package_path(pt)).is_dir():
+            errors.append(f"[[service]] {name}: package_target {pt!r} does not exist")
+
+    for spec in manual.get("install_specs", []):
+        name = spec.get("name", "?")
+        pt = spec.get("package_target", "")
+        if pt and not (repo_root / _label_to_package_path(pt)).is_dir():
+            errors.append(f"[[package]] {name}: package_target {pt!r} does not exist")
+
+    if errors:
+        raise ValueError(
+            "deploy_specs.toml references paths that no longer exist:\n"
+            + "\n".join(f"  - {e}" for e in errors)
+        )
 
 
 def test_collects_all_stale_references(tmp_path: Path) -> None:

@@ -982,6 +982,71 @@ def config_based_custom_host_attribute_sync_plugins(
     return attributes
 
 
+# Host custom macros that are set by Checkmk itself while creating the core configuration (see
+# ConfigCache.get_host_attributes() and friends). The cores treat custom macro names case
+# insensitively, so a custom host attribute "customer" would clash with "_CUSTOMER".
+# The names are listed without the leading underscore.
+_RESERVED_HOST_MACRO_NAMES: Final = frozenset(
+    {
+        "ACTIONS",
+        "ADDRESSES_4",
+        "ADDRESSES_6",
+        "ADDRESS_4",
+        "ADDRESS_6",
+        "ADDRESS_FAMILY",
+        # Set in the Ultimate edition with multi-tenancy. Reserved in all editions to keep the
+        # configuration compatible between the editions.
+        "CUSTOMER",
+        "ESCAPE_PLUGIN_OUTPUT",
+        "FILENAME",
+        "NODEIPS",
+        "NODEIPS_4",
+        "NODEIPS_6",
+        "NODENAMES",
+        "TAGS",
+    }
+)
+
+_RESERVED_HOST_MACRO_PREFIXES: Final = (
+    "ADDRESSES_4_",
+    "ADDRESSES_6_",
+    "_LABELSOURCE_",
+    "_LABEL_",
+    "_TAG_",
+)
+
+# Keys of all built-in host attributes, including the ones that are only registered in some of the
+# editions. This keeps the reserved names independent of the edition. The additional lookup in the
+# host_attribute_registry below only adds attributes registered by local extensions.
+_RESERVED_HOST_ATTRIBUTE_NAMES: Final = (
+    frozenset(BuiltInHostAttributes.__annotations__)
+    | frozenset(BuiltInHostTagGroups.__annotations__)
+    | frozenset(CollectedHostAttributes.__annotations__)
+)
+
+
+def is_reserved_custom_host_attribute_name(
+    name: str,
+    tag_groups_by_topic: Sequence[tuple[str, Sequence[TagGroup]]],
+) -> bool:
+    """Whether the name must not be used for a custom host attribute
+
+    This is the case for names of built-in host attributes, tag group attributes and for names
+    that would result in a host custom macro that is set by Checkmk itself.
+    """
+    if (
+        name in _RESERVED_HOST_ATTRIBUTE_NAMES
+        or name in host_attribute_registry
+        or name in config_based_tag_group_attributes(_HashableTagGroupsByTopic(tag_groups_by_topic))
+    ):
+        return True
+
+    macro_name = name.upper()
+    return macro_name in _RESERVED_HOST_MACRO_NAMES or macro_name.startswith(
+        _RESERVED_HOST_MACRO_PREFIXES
+    )
+
+
 def transform_attribute_topic_title_to_id(topic_title: str) -> str | None:
     _topic_title_to_id_map = {
         "Basic settings": "basic",

@@ -47,7 +47,10 @@ from cmk.gui.watolib.custom_attributes import (
     update_host_custom_attrs,
     update_user_custom_attrs,
 )
-from cmk.gui.watolib.host_attributes import custom_host_attribute_topic_choices
+from cmk.gui.watolib.host_attributes import (
+    custom_host_attribute_topic_choices,
+    is_reserved_custom_host_attribute_name,
+)
 from cmk.gui.watolib.hosts_and_folders import (
     FolderTree,
     make_folder_tree,
@@ -164,6 +167,9 @@ class ModeEditCustomAttr[T: CustomAttrSpec](WatoMode):
     def _add_extra_form_sections(self) -> None:
         pass
 
+    def _validate_new_name(self, name: str, config: Config) -> None:
+        pass
+
     @override
     def action(self, config: Config) -> ActionResult:
         if not transactions.check_transaction(request):
@@ -201,6 +207,7 @@ class ModeEditCustomAttr[T: CustomAttrSpec](WatoMode):
                 )
             if [a for a in self._attrs if a["name"] == self._name]:
                 raise MKUserError("name", _("Sorry, there is already an attribute with that name."))
+            self._validate_new_name(self._name, config)
 
             ty = request.get_ascii_input_mandatory("type", "").strip()
             if ty not in [t[0] for t in custom_attr_types()]:
@@ -493,6 +500,18 @@ class ModeEditCustomHostAttr(ModeEditCustomAttr[CustomHostAttrSpec]):
         pprint_value: bool,
     ) -> None:
         update_host_custom_attrs(tree, custom_attributes, pprint_value=pprint_value)
+
+    @override
+    def _validate_new_name(self, name: str, config: Config) -> None:
+        if is_reserved_custom_host_attribute_name(name, config.tags.get_tag_groups_by_topic()):
+            raise MKUserError(
+                "name",
+                _(
+                    "The name <tt>%(name)s</tt> is reserved for internal use. "
+                    "Please choose a different name."
+                )
+                % {"name": name},
+            )
 
     @override
     def _show_in_table_option(self) -> None:

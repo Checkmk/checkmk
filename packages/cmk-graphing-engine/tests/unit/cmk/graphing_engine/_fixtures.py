@@ -52,11 +52,11 @@ def make_data(
     )
 
 
-def _time_series(*values: float | None) -> TimeSeries:  # astrein: disable=unused-private-name
+def make_time_series(*values: float | None) -> TimeSeries:
     return TimeSeries(time_range=_TR, values=list(values))
 
 
-def _fetched(  # astrein: disable=unused-private-name
+def make_fetched(
     performance_data: Mapping[RRDMetric, PerformanceData],
     time_series: Mapping[RRDMetric, TimeSeries],
 ) -> Mapping[MetricProtocol, Sequence[FetchedData]]:

@@ -18,7 +18,7 @@ from cmk.graphing_engine import (
     TimeSeries,
 )
 
-from .._fixtures import _time_series, _TR
+from .._fixtures import _TR, make_time_series
 
 
 def _prediction(curve_kind: PredictionCurveKind, valid_until: int = 86400) -> PredictionMetric:
@@ -52,7 +52,7 @@ def test_a_prediction_curve_is_absent_until_it_was_fetched() -> None:
 
 def test_a_fetched_prediction_curve_draws_the_series_it_was_fetched() -> None:
     reference = _prediction(PredictionCurveKind.UPPER_REFERENCE)
-    series = _time_series(1.0, 2.0, 3.0)
+    series = make_time_series(1.0, 2.0, 3.0)
 
     assert reference.evaluate(_context({reference: series}))[0].time_series == series
 
@@ -60,7 +60,7 @@ def test_a_fetched_prediction_curve_draws_the_series_it_was_fetched() -> None:
 def test_a_prediction_curve_reports_its_last_present_point_as_its_value() -> None:
     reference = _prediction(PredictionCurveKind.UPPER_REFERENCE)
 
-    evaluated = reference.evaluate(_context({reference: _time_series(1.0, 3.0, None)}))
+    evaluated = reference.evaluate(_context({reference: make_time_series(1.0, 3.0, None)}))
 
     assert evaluated[0].value == 3.0
 

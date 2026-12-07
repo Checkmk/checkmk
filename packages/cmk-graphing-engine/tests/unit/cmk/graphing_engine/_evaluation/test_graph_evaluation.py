@@ -45,11 +45,11 @@ from cmk.graphing_engine._evaluation._graph_evaluation import _evaluate_graph, _
 
 from .._fixtures import (
     _FakeRRDFetchData,
-    _fetched,
-    _time_series,
     _TR,
     make_data,
+    make_fetched,
     make_metric,
+    make_time_series,
 )
 
 _STACKED = AreaLayout(base="previous_area", inverse=False)
@@ -74,7 +74,9 @@ def _context(
     time_series: Mapping[RRDMetric, TimeSeries],
     time_range: TimeRange = _TR,
 ) -> EvaluationContext:
-    return EvaluationContext(fetched=_fetched(performance_data, time_series), time_range=time_range)
+    return EvaluationContext(
+        fetched=make_fetched(performance_data, time_series), time_range=time_range
+    )
 
 
 # --- _evaluate_graph -----------------------------------------------------------------------------
@@ -88,7 +90,7 @@ def test_evaluate_graph_keeps_stacks_and_lines_with_their_direction() -> None:
         kind="test",
         curves=[_curve(a, "a", layout=_STACKED_MIRRORED), _curve(b, "b", layout=_LINE)],
     )
-    time_series = {a: _time_series(1.0, 2.0, 3.0), b: _time_series(4.0, 5.0, 6.0)}
+    time_series = {a: make_time_series(1.0, 2.0, 3.0), b: make_time_series(4.0, 5.0, 6.0)}
     metric_data = {a: make_data(value=3.0), b: make_data(value=6.0)}
 
     # Stacks (filled areas) and lines stay separate, each keeping its direction; curves carry
@@ -105,7 +107,7 @@ def test_evaluate_graph_keeps_stacks_and_lines_with_their_direction() -> None:
                         id="-rrd_metric(h/svc/a)",
                         attributes=_attrs("a"),
                         value=3.0,
-                        time_series=_time_series(1.0, 2.0, 3.0),
+                        time_series=make_time_series(1.0, 2.0, 3.0),
                     )
                 ],
                 inverse=True,
@@ -117,7 +119,7 @@ def test_evaluate_graph_keeps_stacks_and_lines_with_their_direction() -> None:
                     id="rrd_metric(h/svc/b)",
                     attributes=_attrs("b"),
                     value=6.0,
-                    time_series=_time_series(4.0, 5.0, 6.0),
+                    time_series=make_time_series(4.0, 5.0, 6.0),
                 ),
                 inverse=False,
             )
@@ -136,7 +138,7 @@ def test_evaluate_graph_drops_curves_of_missing_metrics() -> None:
     )
     # "gone" has no metric data, so its stack is dropped; only the line for "a" remains.
     result = _evaluate_graph(
-        graph, _context({a: make_data(value=3.0)}, {a: _time_series(1.0, 2.0, 3.0)})
+        graph, _context({a: make_data(value=3.0)}, {a: make_time_series(1.0, 2.0, 3.0)})
     )
     assert result.stacks == []
     assert [line.curve.attributes.title for line in result.lines] == ["a"]
@@ -260,7 +262,7 @@ def test_evaluate_graph_disambiguates_repeated_curves() -> None:
         curves=[_curve(a, "a", layout=_LINE), _curve(a, "a", layout=_LINE)],
     )
     result = _evaluate_graph(
-        graph, _context({a: make_data(value=1.0)}, {a: _time_series(1.0, 2.0, 3.0)})
+        graph, _context({a: make_data(value=1.0)}, {a: make_time_series(1.0, 2.0, 3.0)})
     )
     # The same metric drawn twice gets distinct ids: the base, then the base with a "#n" suffix.
     assert [line.curve.id for line in result.lines] == [
@@ -278,7 +280,7 @@ def test_evaluate_graph_folds_direction_into_the_id() -> None:
         curves=[_curve(a, "a", layout=_STACKED_MIRRORED), _curve(a, "a", layout=_LINE)],
     )
     result = _evaluate_graph(
-        graph, _context({a: make_data(value=1.0)}, {a: _time_series(1.0, 2.0, 3.0)})
+        graph, _context({a: make_data(value=1.0)}, {a: make_time_series(1.0, 2.0, 3.0)})
     )
     # The inverted (lower) half of a bidirectional graph and the upright half share a metric but not
     # an id: direction is folded into the base, so no "#n" disambiguation is needed.
@@ -316,7 +318,7 @@ def test_evaluate_graph_preserves_ids_across_recalculation() -> None:
         graph,
         _context(
             {a: make_data(value=1.0), b: make_data(value=2.0)},
-            {a: _time_series(1.0, 2.0, 3.0), b: _time_series(4.0, 5.0, 6.0)},
+            {a: make_time_series(1.0, 2.0, 3.0), b: make_time_series(4.0, 5.0, 6.0)},
         ),
     )
     # Re-calculate over a different range with "a" now missing (so its line is dropped): "b" keeps
@@ -357,7 +359,7 @@ class _FannedQuantity:
         return [
             EvaluatedQuantity(
                 value=value,
-                time_series=_time_series(value),
+                time_series=make_time_series(value),
                 label_macros={"$SERIES_ID$": label},
                 series_attributes=self.series_attributes.get(label, {}),
                 fanned=True,
@@ -381,7 +383,7 @@ def test_evaluate_graph_carries_the_curve_source_id() -> None:
         graph,
         _context(
             {a: make_data(value=1.0), b: make_data(value=2.0)},
-            {a: _time_series(1.0), b: _time_series(2.0)},
+            {a: make_time_series(1.0), b: make_time_series(2.0)},
         ),
     )
     assert result.stacks[0].members[0].source_id == "A"
@@ -399,7 +401,7 @@ def test_evaluate_graph_ids_a_curve_by_its_source_id() -> None:
     )
 
     result = _evaluate_graph(
-        graph, _context({metric: make_data(value=1.0)}, {metric: _time_series(1.0)})
+        graph, _context({metric: make_data(value=1.0)}, {metric: make_time_series(1.0)})
     )
 
     assert [line.curve.id for line in result.lines] == ["A"]
@@ -438,7 +440,7 @@ def test_evaluate_graph_keeps_the_curve_colour_of_a_quantity_that_never_fans_out
     plain = make_metric("a")
     [line] = _evaluate_graph(
         Graph(name="g", title="g", kind="test", curves=[_curve(plain, "a", layout=_LINE)]),
-        _context({plain: make_data(value=1.0)}, {plain: _time_series(1.0)}),
+        _context({plain: make_data(value=1.0)}, {plain: make_time_series(1.0)}),
     ).lines
     assert line.curve.attributes.color == "#28a2f3"
 
@@ -522,7 +524,7 @@ def test_evaluate_graph_keeps_zero_curves_by_default() -> None:
     flat = make_metric("flat")
     graph = Graph(name="g", title="g", kind="test", curves=[_curve(flat, "flat", layout=_LINE)])
     result = _evaluate_graph(
-        graph, _context({flat: make_data(value=0.0)}, {flat: _time_series(0.0, 0.0, 0.0)})
+        graph, _context({flat: make_data(value=0.0)}, {flat: make_time_series(0.0, 0.0, 0.0)})
     )
     assert [line.curve.attributes.title for line in result.lines] == ["flat"]
 
@@ -545,9 +547,9 @@ def test_evaluate_graph_omits_zero_and_dataless_curves() -> None:
         _context(
             {flat: make_data(value=0.0), live: make_data(value=4.0)},
             {
-                flat: _time_series(0.0, 0.0, 0.0),
-                dataless: _time_series(None, None, None),
-                live: _time_series(0.0, 0.0, 4.0),
+                flat: make_time_series(0.0, 0.0, 0.0),
+                dataless: make_time_series(None, None, None),
+                live: make_time_series(0.0, 0.0, 4.0),
             },
         ),
     )
@@ -639,7 +641,7 @@ def test_evaluate_graph_pads_an_operation_over_operands_of_different_lengths() -
         graph,
         _context(
             {long_metric: make_data(value=1.0), short_metric: make_data(value=2.0)},
-            {long_metric: _time_series(1.0, 1.0, 1.0), short_metric: _time_series(2.0)},
+            {long_metric: make_time_series(1.0, 1.0, 1.0), short_metric: make_time_series(2.0)},
         ),
     )
 
@@ -689,7 +691,7 @@ def test_evaluate_graph_leaves_an_rrd_curve_without_attributes() -> None:
     graph = Graph(name="g", title="g", kind="test", curves=[_curve(metric, "a", layout=_LINE)])
 
     result = _evaluate_graph(
-        graph, _context({metric: make_data(value=1.0)}, {metric: _time_series(1.0)})
+        graph, _context({metric: make_data(value=1.0)}, {metric: make_time_series(1.0)})
     )
 
     assert [line.curve.series_attributes for line in result.lines] == [{}]
@@ -715,7 +717,7 @@ class _CountingQuantity:
 
     def evaluate(self, _context: EvaluationContext) -> Sequence[EvaluatedQuantity]:
         self.evaluations += 1
-        return [EvaluatedQuantity(value=1.0, time_series=_time_series(1.0, 1.0, 1.0))]
+        return [EvaluatedQuantity(value=1.0, time_series=make_time_series(1.0, 1.0, 1.0))]
 
 
 def test_evaluate_graph_evaluates_a_quantity_of_two_curves_once() -> None:

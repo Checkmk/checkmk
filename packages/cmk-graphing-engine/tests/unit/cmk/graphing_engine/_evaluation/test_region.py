@@ -16,7 +16,7 @@ from cmk.graphing_engine import (
     Unit,
 )
 
-from .._fixtures import _FakeRRDFetchData, _time_series, _TR, make_metric
+from .._fixtures import _FakeRRDFetchData, _TR, make_metric, make_time_series
 
 _UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 _ATTRIBUTES = CurveAttributes(title="confidence interval", unit=_UNIT, color="#F4E750")
@@ -36,7 +36,7 @@ def _evaluate(region: Region, fetch_data: _FakeRRDFetchData) -> EvaluatedGraph:
 
 def _fetched(metric: RRDMetric, *values: float | None) -> _FakeRRDFetchData:
     return _FakeRRDFetchData(
-        {metric: [FetchedData(performance_data=None, time_series=_time_series(*values))]}
+        {metric: [FetchedData(performance_data=None, time_series=make_time_series(*values))]}
     )
 
 
@@ -44,16 +44,20 @@ def test_a_region_carries_the_series_of_both_bounds_it_declares() -> None:
     lower, upper = make_metric("low"), make_metric("high")
     fetched = _FakeRRDFetchData(
         {
-            lower: [FetchedData(performance_data=None, time_series=_time_series(1.0, 2.0, 3.0))],
-            upper: [FetchedData(performance_data=None, time_series=_time_series(4.0, 5.0, 6.0))],
+            lower: [
+                FetchedData(performance_data=None, time_series=make_time_series(1.0, 2.0, 3.0))
+            ],
+            upper: [
+                FetchedData(performance_data=None, time_series=make_time_series(4.0, 5.0, 6.0))
+            ],
         }
     )
 
     evaluated = _evaluate(Region(lower=lower, upper=upper, attributes=_ATTRIBUTES), fetched)
 
     assert (evaluated.regions[0].lower, evaluated.regions[0].upper) == (
-        _time_series(1.0, 2.0, 3.0),
-        _time_series(4.0, 5.0, 6.0),
+        make_time_series(1.0, 2.0, 3.0),
+        make_time_series(4.0, 5.0, 6.0),
     )
 
 

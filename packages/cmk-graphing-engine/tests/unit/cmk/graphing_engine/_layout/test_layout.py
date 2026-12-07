@@ -25,7 +25,7 @@ from cmk.graphing_engine import (
     Unit,
 )
 
-from .._fixtures import _FakeRRDFetchData, _time_series, _TR
+from .._fixtures import _FakeRRDFetchData, _TR, make_time_series
 
 _UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 
@@ -50,7 +50,7 @@ class _Series:
         return [
             EvaluatedQuantity(
                 value=1.0,
-                time_series=_time_series(1.0, 1.0, 1.0),
+                time_series=make_time_series(1.0, 1.0, 1.0),
                 label_macros={"$SERIES_ID$": label},
                 fanned=self.fanned,
             )

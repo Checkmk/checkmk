@@ -30,3 +30,5 @@ per-file test_available_snmp_backends.py=file:/component_owners/check_and_discov
 per-file test_available_snmp_backends.py=set noparent
 per-file test_available_sources.py=file:/component_owners/check_and_discovery_engine/OWNERS_DEFINITION
 per-file test_available_sources.py=set noparent
+per-file test_license_usage_counters.py=file:/component_owners/licensing/OWNERS_DEFINITION
+per-file test_license_usage_counters.py=set noparent

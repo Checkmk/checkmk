@@ -1,3 +1,5 @@
+per-file trial_mode_selection.py=file:/component_owners/licensing/OWNERS_DEFINITION
+per-file trial_mode_selection.py=set noparent
 per-file werks.py=file:/component_owners/cmk_werks/OWNERS_DEFINITION
 per-file werks.py=set noparent
 

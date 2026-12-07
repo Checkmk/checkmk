@@ -39,12 +39,12 @@ from ._crash import (
     RobustJSONEncoder,
 )
 from ._fingerprint import (
-    _drop_from_index,
-    _load_fingerprint_index,
-    _save_fingerprint_index,
     crash_fingerprint,
     CrashFingerprint,
+    drop_from_index,
+    load_fingerprint_index,
     read_occurrences,
+    save_fingerprint_index,
 )
 
 _logger = logging.getLogger(__name__)
@@ -147,7 +147,7 @@ def cleanup_crash_reports(
         if not type_dir.is_dir():
             continue
         with fileio.locked(type_dir / ".crash_report_lock"):
-            index = _load_fingerprint_index(type_dir)
+            index = load_fingerprint_index(type_dir)
             crashes = sorted(
                 (
                     (_crash_dir_last_seen(p), _crash_dir_size(p), p)
@@ -159,10 +159,10 @@ def cleanup_crash_reports(
             for position, (last_seen, size, crash_dir) in enumerate(crashes):
                 if position >= keep_num_crashes or last_seen < age_cutoff:
                     _remove_crash_dir(crash_dir)
-                    _drop_from_index(index, crash_dir.name)
+                    drop_from_index(index, crash_dir.name)
                 else:
                     survivors.append((last_seen, size, crash_dir, type_dir))
-            _save_fingerprint_index(type_dir, index)
+            save_fingerprint_index(type_dir, index)
 
     total_size = sum(size for _, size, _, _ in survivors)
     if total_size <= max_total_size:
@@ -174,10 +174,10 @@ def cleanup_crash_reports(
         if total_size <= max_total_size:
             break
         with fileio.locked(type_dir / ".crash_report_lock"):
-            index = _load_fingerprint_index(type_dir)
+            index = load_fingerprint_index(type_dir)
             _remove_crash_dir(crash_dir)
-            _drop_from_index(index, crash_dir.name)
-            _save_fingerprint_index(type_dir, index)
+            drop_from_index(index, crash_dir.name)
+            save_fingerprint_index(type_dir, index)
         total_size -= size
 
 
@@ -192,11 +192,11 @@ class CrashReportStore:
         base_dir = crash.crash_dir().parent
         base_dir.mkdir(parents=True, exist_ok=True)
         with fileio.locked(base_dir / ".crash_report_lock"):
-            index = _load_fingerprint_index(base_dir)
+            index = load_fingerprint_index(base_dir)
 
             if existing_path := self._get_existing_crash(crash, base_dir, index):
                 self._merge_into_existing(crash, existing_path)
-                _save_fingerprint_index(base_dir, index)
+                save_fingerprint_index(base_dir, index)
                 return
 
             self._prepare_crash_dump_directory(crash.crash_dir())
@@ -228,7 +228,7 @@ class CrashReportStore:
                 index[fp.hash()] = crash.crash_dir().name
 
             self._cleanup_old_crashes(base_dir, index)
-            _save_fingerprint_index(base_dir, index)
+            save_fingerprint_index(base_dir, index)
 
     def _get_existing_crash[TDetails](
         self, crash: ABCCrashReport[TDetails], base_dir: Path, index: dict[str, str]
@@ -381,7 +381,7 @@ class CrashReportStore:
             None,
         ):
             _remove_crash_dir(crash_dir)
-            _drop_from_index(index, crash_dir.name)
+            drop_from_index(index, crash_dir.name)
 
     def consolidate_all_crash_dirs(self, crashes_base: Path) -> None:
         """Migrate, deduplicate, and prune all crash type directories.
@@ -475,7 +475,7 @@ class CrashReportStore:
                 new_index[fp.hash()] = surviving_dir.name
 
             self._cleanup_old_crashes(crash_type_dir, new_index)
-            _save_fingerprint_index(crash_type_dir, new_index)
+            save_fingerprint_index(crash_type_dir, new_index)
 
     @staticmethod
     def _merge_crash_group[T](

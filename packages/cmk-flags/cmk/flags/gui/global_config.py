@@ -160,29 +160,27 @@ class ConfigDomainFeatureFlags(ABCConfigDomain):
         return []
 
     def store_all_declared_flags(self) -> None:
+        """Make the flag files of a new site hold exactly the declared flags, all off."""
+        self.update_declared_flags({})
+
+    def update_declared_flags(self, flag_features: Mapping[str, Feature]) -> None:
         """Make the flag files hold exactly the declared flags.
 
         Other readers of the active file take its values as they are, without knowing
         the defaults, so it always holds every declared flag: newly declared flags are
-        added with their defaults, undeclared ones are dropped. The staged file is only
-        rewritten if it exists, as its existence means that there are pending changes.
-        """
-        write(read(active := self.active_config_file()), active)
-        if (staged := self.config_file(site_specific=False)).exists():
-            write(read(staged), staged)
+        added as off, undeclared ones are dropped. The staged file is only rewritten
+        if it exists, as its existence means that there are pending changes.
 
-    def update_declared_flags(self, flag_features: Mapping[str, Feature]) -> None:
-        """Like :meth:`store_all_declared_flags`, for the update of an existing site.
-
-        The site keeps its deprecated features: the flag of a newly deprecated
-        feature is stored as on (see :func:`keep_deprecated_features`).
+        On update, the site keeps its deprecated features: the flag of a newly
+        deprecated feature in ``flag_features`` is stored as on (see
+        :func:`_keep_deprecated_features`).
         """
         paths = [self.active_config_file()]
         if (staged := self.config_file(site_specific=False)).exists():
             paths.append(staged)
         for path in paths:
             write(
-                keep_deprecated_features(stored_flag_names(path), read(path), flag_features), path
+                _keep_deprecated_features(stored_flag_names(path), read(path), flag_features), path
             )
 
     @override
@@ -211,7 +209,7 @@ class ConfigDomainFeatureFlags(ABCConfigDomain):
         return dict.fromkeys(flag_names(), False)
 
 
-def keep_deprecated_features(
+def _keep_deprecated_features(
     stored: frozenset[str], config: FlagConfig, flag_features: Mapping[str, Feature]
 ) -> FlagConfig:
     """``config``, with the flags of deprecated features switched on that aren't ``stored`` yet.

@@ -3,7 +3,6 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-import logging
 from typing import override
 
 from marshmallow import Schema
@@ -15,8 +14,6 @@ from cmk.gui.fields.utils import BaseSchema
 
 # TODO: Add Enum Field for http methods, action result types and similar fields which can only hold
 #       distinct values
-
-_logger = logging.getLogger(__name__)  # astrein: disable=unused-private-name
 
 
 class LinkSchema(BaseSchema):

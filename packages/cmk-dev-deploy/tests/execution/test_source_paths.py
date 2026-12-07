@@ -13,8 +13,7 @@ from cmk.dev_deploy.types import ConfigDeploySpec, DeployMethod, InstallSpec
 # Test helpers
 # ---------------------------------------------------------------------------
 
-_MANIFEST_PREFIX = "cmk.dev_deploy.manifest.reader"
-_DEPS_PREFIX = "cmk.dev_deploy.manifest.deps"
+_SOURCE_PATHS = "cmk.dev_deploy.execution.source_paths"
 
 
 def _make_config_spec(source_prefix: str) -> ConfigDeploySpec:
@@ -63,7 +62,7 @@ class TestPipelineDeployers:
             _make_config_spec("doc/treasures/"),
             _make_config_spec("omd/packages/omd/"),
         )
-        with patch(f"{_MANIFEST_PREFIX}.get_config_specs", return_value=specs):
+        with patch(f"{_SOURCE_PATHS}.get_config_specs", return_value=specs):
             result = resolve_source_paths("config_spec")
 
         assert result is not None
@@ -76,9 +75,9 @@ class TestPipelineDeployers:
             _make_install_spec("packages/neb"),
         )
         with (
-            patch(f"{_MANIFEST_PREFIX}.get_install_specs", return_value=specs),
+            patch(f"{_SOURCE_PATHS}.get_install_specs", return_value=specs),
             patch(
-                f"{_DEPS_PREFIX}.expand_dependencies",
+                f"{_SOURCE_PATHS}.expand_dependencies",
                 return_value={"packages/livestatus/", "packages/neb/"},
             ),
         ):
@@ -100,8 +99,8 @@ class TestPipelineDeployers:
             ),
         )
         with (
-            patch(f"{_MANIFEST_PREFIX}.get_install_specs", return_value=specs),
-            patch(f"{_DEPS_PREFIX}.expand_dependencies", side_effect=lambda dirs: dirs),
+            patch(f"{_SOURCE_PATHS}.get_install_specs", return_value=specs),
+            patch(f"{_SOURCE_PATHS}.expand_dependencies", side_effect=lambda dirs: dirs),
         ):
             result = resolve_source_paths("install_spec")
 
@@ -111,9 +110,9 @@ class TestPipelineDeployers:
         """Trailing '/' is added to package paths that lack it."""
         specs = (_make_install_spec("packages/livestatus"),)
         with (
-            patch(f"{_MANIFEST_PREFIX}.get_install_specs", return_value=specs),
+            patch(f"{_SOURCE_PATHS}.get_install_specs", return_value=specs),
             patch(
-                f"{_DEPS_PREFIX}.expand_dependencies",
+                f"{_SOURCE_PATHS}.expand_dependencies",
                 return_value={"packages/livestatus/"},
             ),
         ):
@@ -160,8 +159,8 @@ class TestTransitiveDeps:
             return changed_dirs | {"packages/neb/"}
 
         with (
-            patch(f"{_MANIFEST_PREFIX}.get_install_specs", return_value=specs),
-            patch(f"{_DEPS_PREFIX}.expand_dependencies", side_effect=_mock_expand),
+            patch(f"{_SOURCE_PATHS}.get_install_specs", return_value=specs),
+            patch(f"{_SOURCE_PATHS}.expand_dependencies", side_effect=_mock_expand),
         ):
             result = resolve_source_paths("install_spec")
 
@@ -181,8 +180,8 @@ class TestTransitiveDeps:
             return changed_dirs | {"packages/unixcat/"}
 
         with (
-            patch(f"{_MANIFEST_PREFIX}.get_install_specs", return_value=specs),
-            patch(f"{_DEPS_PREFIX}.expand_dependencies", side_effect=_mock_expand),
+            patch(f"{_SOURCE_PATHS}.get_install_specs", return_value=specs),
+            patch(f"{_SOURCE_PATHS}.expand_dependencies", side_effect=_mock_expand),
         ):
             result = resolve_source_paths("install_spec")
 

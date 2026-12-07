@@ -12,6 +12,10 @@ Public API:
     resolve_source_paths(deployer_name) -> tuple[str, ...] | None
 """
 
+from cmk.dev_deploy.deployers.wheel_deployer import wheel_prefixes
+from cmk.dev_deploy.manifest.deps import expand_dependencies
+from cmk.dev_deploy.manifest.reader import get_config_specs, get_install_specs
+
 
 def resolve_source_paths(deployer_name: str) -> tuple[str, ...] | None:
     """Resolve repo-relative source path prefixes for a deployer.
@@ -47,8 +51,6 @@ def resolve_source_paths(deployer_name: str) -> tuple[str, ...] | None:
 
 def _resolve_config_paths() -> tuple[str, ...]:
     """Return source_prefix from every config spec in the manifest."""
-    from cmk.dev_deploy.manifest.reader import get_config_specs  # ruff: ignore[import-outside-top-level]
-
     return tuple(spec.source_prefix for spec in get_config_specs())
 
 
@@ -59,8 +61,6 @@ def _resolve_config_paths() -> tuple[str, ...]:
 
 def _resolve_install_paths() -> tuple[str, ...]:
     """Return package + '/' and the input prefixes of every install spec, plus transitive deps."""
-    from cmk.dev_deploy.manifest.reader import get_install_specs  # ruff: ignore[import-outside-top-level]
-
     paths: list[str] = []
     for spec in get_install_specs():
         for prefix in (spec.package + "/", *spec.input_prefixes):
@@ -68,8 +68,6 @@ def _resolve_install_paths() -> tuple[str, ...]:
                 paths.append(prefix)
 
     # Expand transitive dependencies for install specs (non-Python deployer)
-    from cmk.dev_deploy.manifest.deps import expand_dependencies  # ruff: ignore[import-outside-top-level]
-
     expanded = expand_dependencies(set(paths))
     for dep_path in sorted(expanded):
         if dep_path not in paths:
@@ -89,6 +87,4 @@ def _resolve_wheel_paths() -> tuple[str, ...]:
     Used to record path-filtered dirty hashes in the deploy state so the
     dirty/revert detection in change_detector covers Python files.
     """
-    from cmk.dev_deploy.deployers.wheel_deployer import wheel_prefixes  # ruff: ignore[import-outside-top-level]
-
     return wheel_prefixes()

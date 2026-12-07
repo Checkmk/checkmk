@@ -13,7 +13,6 @@ import cmk.ccc.version as cmk_version
 from cmk import fields
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.regex import GROUP_NAME_PATTERN
-from cmk.events.notify_types import EventRule
 from cmk.gui import hooks
 from cmk.gui.config import Config
 from cmk.gui.customer import customer_api
@@ -292,11 +291,6 @@ def find_usages_of_contact_group(tree: FolderTree, name: GroupName) -> list[tupl
         used_in += finder(name, global_config)
 
     return used_in
-
-
-# astrein: disable=unused-private-name
-def _used_in_notification_rule(name: str, rule: EventRule) -> bool:
-    return name in rule.get("contact_groups", []) or name in rule.get("match_contactgroups", [])
 
 
 def find_usages_of_host_group(tree: FolderTree, name: GroupName) -> list[tuple[str, str]]:

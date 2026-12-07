@@ -26,14 +26,16 @@ from cmk.gui.background_job.job import BackgroundJob, BackgroundProcessInterface
 from cmk.gui.config import Config
 from cmk.gui.exceptions import MKAuthException
 from cmk.gui.http import Request, request
-from cmk.gui.i18n import _, _l
+from cmk.gui.i18n import _, _l, ungettext
 from cmk.gui.logged_in import user
+from cmk.gui.permissions import all_permissions
 from cmk.gui.type_defs import CustomHostAttrSpec, CustomUserAttrSpec
 from cmk.gui.user_connection_config_types import UserConnectionConfig
 from cmk.gui.user_sites import activation_sites
 from cmk.gui.userdb import get_user_attributes
-from cmk.gui.utils.roles import UserPermissionSerializableConfig
+from cmk.gui.utils.roles import UserPermissions, UserPermissionSerializableConfig
 from cmk.gui.watolib import bakery
+from cmk.gui.watolib.activate_changes import ActivateChanges
 from cmk.gui.watolib.agent_registration import uuid_links_locked
 from cmk.gui.watolib.audit_log import make_audit_log_change_hook
 from cmk.gui.watolib.automations import (
@@ -741,11 +743,6 @@ def rename_hosts_job_entry_point(
     job_interface: BackgroundProcessInterface,
     args: RenameHostsJobArgs,
 ) -> None:
-    from cmk.gui.i18n import ungettext  # ruff: ignore[import-outside-top-level]
-    from cmk.gui.permissions import all_permissions  # ruff: ignore[import-outside-top-level]
-    from cmk.gui.utils.roles import UserPermissions  # ruff: ignore[import-outside-top-level]
-    from cmk.gui.watolib.activate_changes import ActivateChanges  # ruff: ignore[import-outside-top-level]
-
     with job_interface.gui_context(
         UserPermissions.from_serialized_config(
             args.user_permission_config,

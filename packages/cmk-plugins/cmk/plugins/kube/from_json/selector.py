@@ -33,8 +33,7 @@ def _parse_match_expression_from_json(
     ]
 
 
-# astrein: disable=unused-private-name
-def _selector_from_json(selector: JSONSelector) -> api.Selector:
+def selector_from_json(selector: JSONSelector) -> api.Selector:
     return api.Selector(
         match_labels=parse_match_labels(selector.get("matchLabels", {})),
         match_expressions=_parse_match_expression_from_json(selector.get("matchExpressions", [])),

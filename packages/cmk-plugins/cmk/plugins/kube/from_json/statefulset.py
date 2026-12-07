@@ -6,8 +6,8 @@ from collections.abc import Sequence
 from typing import Literal, NotRequired, TypedDict
 
 from ..schemata import api
-from .metadata import _metadata_from_json, JSONObjectWithMetadata
-from .selector import _selector_from_json, JSONSelector
+from .metadata import JSONObjectWithMetadata, metadata_from_json
+from .selector import JSONSelector, selector_from_json
 
 
 class JSONStatefulSetRollingUpdate_(TypedDict):
@@ -63,7 +63,7 @@ def _statefulset_spec_from_json(spec: JSONStatefulSetSpec) -> api.StatefulSetSpe
     return api.StatefulSetSpec(
         min_ready_seconds=spec.get("minReadySeconds", 0),
         strategy=_statefulset_update_strategy_from_json(spec["updateStrategy"]),
-        selector=_selector_from_json(spec["selector"]),
+        selector=selector_from_json(spec["selector"]),
         replicas=spec["replicas"],
     )
 
@@ -73,7 +73,7 @@ def statefulset_from_json(
     pod_uids: Sequence[api.PodUID],
 ) -> api.StatefulSet:
     return api.StatefulSet(
-        metadata=_metadata_from_json(statefulset["metadata"]),
+        metadata=metadata_from_json(statefulset["metadata"]),
         spec=_statefulset_spec_from_json(statefulset["spec"]),
         status=api.StatefulSetStatus.model_validate(statefulset["status"]),
         pods=pod_uids,

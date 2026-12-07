@@ -14,7 +14,7 @@ from cmk.plugins.kube.from_json.deployment import (
     JSONDeployment,
     JSONDeploymentStatus,
 )
-from cmk.plugins.kube.from_json.metadata import _metadata_from_json, JSONMetaData
+from cmk.plugins.kube.from_json.metadata import JSONMetaData, metadata_from_json
 from cmk.plugins.kube.schemata import api
 from tests.cmk.plugins.kube.data.kube_1_33 import simple_deployment_default_fg
 
@@ -60,7 +60,7 @@ class TestAPIDeployments:
         ],
     )
     def test_parse_metadata(self, json_metadata: JSONMetaData) -> None:
-        metadata = _metadata_from_json(json_metadata)
+        metadata = metadata_from_json(json_metadata)
         assert metadata.name == "cluster-collector"
         assert metadata.namespace == "checkmk-monitoring"
         assert metadata.labels == {
@@ -79,7 +79,7 @@ class TestAPIDeployments:
             "creationTimestamp": "2022-03-25T13:24:42Z",
         }
 
-        metadata = _metadata_from_json(metadata_obj)
+        metadata = metadata_from_json(metadata_obj)
         assert metadata.name == "cluster-collector"
         assert metadata.namespace == "checkmk-monitoring"
         assert isinstance(metadata.creation_timestamp, float)

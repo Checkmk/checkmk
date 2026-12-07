@@ -6,8 +6,8 @@ from collections.abc import Mapping, Sequence
 from typing import Literal, NotRequired, TypedDict
 
 from ..schemata import api
-from .metadata import _metadata_from_json, JSONObjectWithMetadata
-from .selector import _selector_from_json, JSONSelector
+from .metadata import JSONObjectWithMetadata, metadata_from_json
+from .selector import JSONSelector, selector_from_json
 
 
 class JSONDeploymentStrategyRollingUpdate_(TypedDict):
@@ -97,7 +97,7 @@ def parse_deployment_spec(deployment_spec: JSONDeploymentSpec) -> api.Deployment
         return api.DeploymentSpec(
             min_ready_seconds=deployment_spec.get("minReadySeconds", 0),
             strategy=api.Recreate(),
-            selector=_selector_from_json(deployment_spec["selector"]),
+            selector=selector_from_json(deployment_spec["selector"]),
         )
     if deployment_spec["strategy"]["type"] == "RollingUpdate":
         return api.DeploymentSpec(
@@ -106,7 +106,7 @@ def parse_deployment_spec(deployment_spec: JSONDeploymentSpec) -> api.Deployment
                 max_surge=deployment_spec["strategy"]["rollingUpdate"]["maxSurge"],
                 max_unavailable=deployment_spec["strategy"]["rollingUpdate"]["maxUnavailable"],
             ),
-            selector=_selector_from_json(deployment_spec["selector"]),
+            selector=selector_from_json(deployment_spec["selector"]),
         )
     raise ValueError(f"Unknown strategy type: {deployment_spec['strategy']['type']}")
 
@@ -115,7 +115,7 @@ def deployment_from_json(
     deployment: JSONDeployment, pod_uids: Sequence[api.PodUID]
 ) -> api.Deployment:
     return api.Deployment(
-        metadata=_metadata_from_json(deployment["metadata"]),
+        metadata=metadata_from_json(deployment["metadata"]),
         spec=parse_deployment_spec(deployment["spec"]),
         status=api.DeploymentStatus(
             conditions=deployment_conditions(deployment["status"]),

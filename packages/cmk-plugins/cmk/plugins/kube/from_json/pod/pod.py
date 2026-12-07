@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from typing import TypedDict
 
 from ...schemata import api
-from ..metadata import _metadata_from_json, JSONObjectWithMetadata
+from ..metadata import JSONObjectWithMetadata, metadata_from_json
 from .container_status import pod_containers
 from .pod_spec import JSONPodSpec, pod_spec
 from .pod_status import JSONPodStatus, pod_status
@@ -24,7 +24,7 @@ class JSONPodList(TypedDict):
 def pod_from_client(pod: JSONPod, controllers: Sequence[api.Controller]) -> api.Pod:
     return api.Pod(
         uid=api.PodUID(pod["metadata"]["uid"]),
-        metadata=_metadata_from_json(pod["metadata"]),
+        metadata=metadata_from_json(pod["metadata"]),
         status=pod_status(pod["status"]),
         spec=pod_spec(pod["spec"]),
         containers=pod_containers(pod["status"].get("containerStatuses")),

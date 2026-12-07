@@ -7,7 +7,7 @@ from typing import NotRequired, TypedDict
 
 from ..schemata import api
 from ..util import map_optional
-from .metadata import _metadata_from_json, JSONObjectWithMetadata
+from .metadata import JSONObjectWithMetadata, metadata_from_json
 from .resources import JSONResourceRequirement, JSONResourceRequirements
 
 
@@ -73,7 +73,7 @@ def persistent_volume_claim_from_json(
     persistent_volume_claim: JSONPersistentVolumeClaim,
 ) -> api.PersistentVolumeClaim:
     return api.PersistentVolumeClaim(
-        metadata=_metadata_from_json(persistent_volume_claim["metadata"]),
+        metadata=metadata_from_json(persistent_volume_claim["metadata"]),
         spec=pvc_spec_from_json(persistent_volume_claim["spec"]),
         status=pvc_status_from_json(persistent_volume_claim["status"]),
     )

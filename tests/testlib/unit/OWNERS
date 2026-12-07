@@ -1,5 +1,7 @@
 per-file bakelet_testing.py=file:/component_owners/agent_bakery_updater/OWNERS_DEFINITION
 per-file bakelet_testing.py=set noparent
+per-file rabbitmq.py=file:/component_owners/messaging/OWNERS_DEFINITION
+per-file rabbitmq.py=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

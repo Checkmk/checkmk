@@ -44,6 +44,13 @@ def test_a_filegroup_tagged_python_gets_the_license_header_and_extension_checks(
     assert runs == [("LicenseHeaderCheck", []), ("PythonExtensionCheck", [])]
 
 
+def test_a_filegroup_with_source_files_gets_only_the_extension_check() -> None:
+    # Without a tag, the other two checks don't take its files for Python.
+    runs = _runs("plain_filegroup")
+
+    assert runs == [("PythonExtensionCheck", [])]
+
+
 def test_no_lint_leaves_only_the_extension_check() -> None:
     # Like its old separate aspect, the extension check ignores no-lint.
     runs = _runs("no_lint")
@@ -64,10 +71,12 @@ def test_generated_srcs_get_only_the_deballast_check() -> None:
     assert runs == [("deballast", [])]
 
 
-def test_a_target_without_source_files_gets_an_empty_report() -> None:
+def test_a_target_without_source_files_gets_no_report() -> None:
+    # Like npm's node_modules/<package>/dir filegroups, whose reports would lie
+    # inside their package's directory.
     runs = _runs("generated_filegroup")
 
-    assert runs == []
+    assert runs is None
 
 
 def test_an_unused_dep_is_reported() -> None:

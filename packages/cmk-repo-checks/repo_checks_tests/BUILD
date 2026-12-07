@@ -40,6 +40,12 @@ py_library(
     ],
 )
 
+filegroup(
+    name = "plain_filegroup",
+    srcs = ["fixture.py"],
+    tags = ["manual"],
+)
+
 genrule(
     name = "generate",
     outs = ["generated.py"],
@@ -81,6 +87,7 @@ repo_checks_reports(
     targets = [
         ":py_lib",
         ":tagged_filegroup",
+        ":plain_filegroup",
         ":no_lint",
         ":no_extension_check",
         ":generated_srcs",

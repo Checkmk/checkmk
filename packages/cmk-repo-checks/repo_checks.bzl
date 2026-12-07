@@ -135,12 +135,16 @@ def _repo_checks_aspect_impl(target, ctx):
 
     # rules_py's py_test adds a <test>.pytest_paths helper with the test's own
     # srcs and tags; checking it would only repeat the check of the test.
-    python_extension_visits = (
+    python_extension_files = filter_srcs(ctx.rule) if (
         hasattr(ctx.rule.attr, "srcs") and
         ctx.rule.kind != "pytest_paths" and
         "no-python-extension-checker" not in ctx.rule.attr.tags
-    )
-    python_extension_files = filter_srcs(ctx.rule) if python_extension_visits else []
+    ) else []
+
+    # The extension check visits only rules with source files: the
+    # node_modules/<package>/dir filegroups of npm list their package's
+    # directory, so outputs of their own would lie inside it.
+    python_extension_visits = len(python_extension_files) > 0
 
     providers = [] if deballast_info == None else [deballast_info]
     if deballast_info == None and not license_header_visits and not python_extension_visits:

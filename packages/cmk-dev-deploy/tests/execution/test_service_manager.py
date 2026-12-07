@@ -100,15 +100,15 @@ def _patch_specs(
 ) -> None:
     """Patch all three spec getters used by resolve_services()."""
     monkeypatch.setattr(
-        "cmk.dev_deploy.manifest.reader.get_service_specs",
+        "cmk.dev_deploy.execution.service_manager.get_service_specs",
         lambda: service_specs or [],
     )
     monkeypatch.setattr(
-        "cmk.dev_deploy.manifest.reader.get_wheel_prefixes",
+        "cmk.dev_deploy.execution.service_manager.get_wheel_prefixes",
         lambda: wheel_prefixes,
     )
     monkeypatch.setattr(
-        "cmk.dev_deploy.manifest.reader.get_config_specs",
+        "cmk.dev_deploy.execution.service_manager.get_config_specs",
         lambda: config_specs or [],
     )
 

@@ -9,7 +9,9 @@ import time
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+from cmk.dev_deploy.core import output
 from cmk.dev_deploy.core.timeouts import SERVICE_RELOAD, SERVICE_RESTART
+from cmk.dev_deploy.manifest.reader import get_config_specs, get_service_specs, get_wheel_prefixes
 from cmk.dev_deploy.site.sudoers import run_as_site_user
 from cmk.dev_deploy.types import (
     ChangeCategory,
@@ -95,12 +97,6 @@ def resolve_services(
 
     Explicit specs always take precedence over convention defaults.
     """
-    from cmk.dev_deploy.manifest.reader import (  # ruff: ignore[import-outside-top-level]
-        get_config_specs,
-        get_service_specs,
-        get_wheel_prefixes,
-    )
-
     all_service_specs = get_service_specs()
     all_config_specs = get_config_specs()
 
@@ -229,8 +225,6 @@ def restart_services(
         try:
             result = _run_omd_command(site.name, action.value, service.value, timeout=timeout)
         except subprocess.TimeoutExpired:
-            from cmk.dev_deploy.core import output  # ruff: ignore[import-outside-top-level]
-
             output.warn(f"omd {action.value} {service.value}: timed out after {timeout}s")
             failed += 1
             failures.append(service.value)
@@ -239,8 +233,6 @@ def restart_services(
         if result.returncode == 0:
             succeeded += 1
         else:
-            from cmk.dev_deploy.core import output  # ruff: ignore[import-outside-top-level]
-
             detail = result.stderr.strip() or result.stdout.strip() or f"exit {result.returncode}"
             output.verbose(
                 f"omd {action.value} {service.value} failed (exit {result.returncode}): {detail}"

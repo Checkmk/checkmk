@@ -105,10 +105,10 @@ def _make_targets(packages: tuple[str, ...]) -> BazelTargetSet:
 # ---------------------------------------------------------------------------
 
 
-@patch("cmk.dev_deploy.manifest.reader.get_config_specs", return_value=())
-@patch("cmk.dev_deploy.manifest.reader.get_wheel_prefixes", return_value=())
+@patch("cmk.dev_deploy.execution.service_manager.get_config_specs", return_value=())
+@patch("cmk.dev_deploy.execution.service_manager.get_wheel_prefixes", return_value=())
 @patch(
-    "cmk.dev_deploy.manifest.reader.get_service_specs",
+    "cmk.dev_deploy.execution.service_manager.get_service_specs",
     return_value=_TEST_SERVICE_SPECS,
 )
 class TestResolveServicesWithDeployedDeployers:
@@ -229,9 +229,9 @@ class TestResolveServicesWithDeployedDeployers:
         assert set(DEPLOYER_CATEGORIES.keys()) == expected
 
 
-@patch("cmk.dev_deploy.manifest.reader.get_config_specs", return_value=())
+@patch("cmk.dev_deploy.execution.service_manager.get_config_specs", return_value=())
 @patch(
-    "cmk.dev_deploy.manifest.reader.get_wheel_prefixes",
+    "cmk.dev_deploy.execution.service_manager.get_wheel_prefixes",
     return_value=("packages/cmk-profiling/",),
 )
 class TestWheelConvention:
@@ -250,9 +250,9 @@ class TestWheelConvention:
         assert result == [(Service.APACHE, ServiceAction.RELOAD)]
 
 
-@patch("cmk.dev_deploy.manifest.reader.get_config_specs", return_value=())
+@patch("cmk.dev_deploy.execution.service_manager.get_config_specs", return_value=())
 @patch(
-    "cmk.dev_deploy.manifest.reader.get_wheel_prefixes",
+    "cmk.dev_deploy.execution.service_manager.get_wheel_prefixes",
     return_value=("packages/cmk-shared-typing/",),
 )
 class TestSharedTypingRestarts:

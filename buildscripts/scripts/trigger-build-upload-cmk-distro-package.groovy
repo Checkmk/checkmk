@@ -42,6 +42,7 @@ void main() {
     def all_editions = ["ultimate", "pro", "ultimatemt", "community", "cloud", params.EDITION].unique().sort();
     def fips_edition = "pro";
     def fips_job_name = "${branch_base_folder}/trigger-fips-chain";
+    def ai_router_job_name = "${branch_base_folder}/builders/build-cmk-ai-router-image";
     def setup_values = single_tests.common_prepare(version: "daily", docker_tag: params.CIPARAM_OVERRIDE_DOCKER_TAG_BUILD);
     def trigger_fips_chain = false;
 
@@ -251,6 +252,20 @@ void main() {
                 stringParam(name: "EDITION", value: "pro"),
                 stringParam(name: "CIPARAM_OVERRIDE_BUILD_NODE", value: ""),
                 booleanParam(name: "DISABLE_CMK_DISTRO_PACKAGE_SIGNING", value: disable_signing),
+            ],
+            wait: false,
+        );
+    }
+
+    smart_stage(
+        name: "Trigger AI Router Image Build",
+        condition: safe_branch_name == "master",
+        raiseOnError: true,
+    ) {
+        build(
+            job: ai_router_job_name,
+            parameters: triggered_jobs_base_params + [
+                stringParam(name: "CIPARAM_OVERRIDE_BUILD_NODE", value: params.CIPARAM_OVERRIDE_BUILD_NODE),
             ],
             wait: false,
         );

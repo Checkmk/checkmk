@@ -170,12 +170,6 @@ def _formspec_aws_piggyback_naming_convention() -> dict[str, DictElement]:
     }
 
 
-def _convert_regions(values: object) -> list[str]:  # astrein: disable=unused-private-name
-    if not isinstance(values, list):
-        raise TypeError(values)
-    return [region.replace("-", "_") for region in values]
-
-
 def quick_setup_stage_1() -> Mapping[str, DictElement]:
     return {
         "access_key_id": DictElement(

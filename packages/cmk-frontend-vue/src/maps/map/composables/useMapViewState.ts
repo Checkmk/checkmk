@@ -110,8 +110,7 @@ export function useMapViewState(): MapViewState {
   }
 
   function savedProblemsOnly(): boolean {
-    const view = maps.currentMap.value?.view as { problems_only?: boolean } | undefined
-    return view?.problems_only ?? false
+    return maps.currentMap.value?.view.problems_only ?? false
   }
 
   return {

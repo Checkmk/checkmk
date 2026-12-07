@@ -17,6 +17,7 @@ import client, { unwrap } from 'cmk-ui-library/lib/rest-api-client/client'
 import { uploadedFile } from '@/maps/api/upload'
 import { accessFromWire, mapListObjectToRead, mapRequestBody } from '@/maps/api/wire'
 import type { CfgImport, MapAccess, MapConfig, MapEnvelope, MapRead } from '@/maps/types/api'
+import { withViewDefaults } from '@/maps/utils/model'
 
 /** The bytes the GUI signed, which the daemon verifies verbatim. */
 export interface SignedBytes {
@@ -68,8 +69,10 @@ function b64urlToString(b64url: string): string {
 }
 
 function decodeSignedMap(raw: RawSignedMap, etag: string): SignedMap {
+  const stored = JSON.parse(b64urlToString(raw.config_b64)) as MapConfig
   return {
-    config: JSON.parse(b64urlToString(raw.config_b64)) as MapConfig,
+    // A stored view leaves out what holds its default, as the API does.
+    config: { ...stored, view: withViewDefaults(stored.view) },
     config_b64: raw.config_b64,
     sig: raw.sig,
     access: accessFromWire(raw),

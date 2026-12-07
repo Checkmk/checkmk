@@ -146,6 +146,32 @@ describe('api client — map CRUD via the Checkmk REST API', () => {
     })
   })
 
+  it('reads a stored flow view without a host layout as a tree', async () => {
+    const flowMap = { ...staticMap, view: { type: 'flow', root: 'srv01' } }
+    server.use(
+      restApiHttp.get('/objects/maps_signed_map/{name}', ({ response }) =>
+        response(200).json(
+          {
+            owner: 'alice',
+            visibility: { publish: 'private', hide_in_monitor_menu: false },
+            is_builtin: true,
+            can_edit: false,
+            can_delete: false,
+            config_b64: base64url(flowMap),
+            sig: 'deadbeef',
+            map_link_titles: {}
+          },
+          { headers: { ETag: '"shown"' } }
+        )
+      )
+    )
+
+    const signed = await api.get('map1')
+
+    expect(signed.config.view).toMatchObject({ type: 'flow', root: 'srv01', host_layout: 'tree' })
+    expect(signed.config_b64).toBe(base64url(flowMap))
+  })
+
   it('creates a map with a JSON POST to the collection', async () => {
     const seen: SeenRequest[] = []
     server.use(

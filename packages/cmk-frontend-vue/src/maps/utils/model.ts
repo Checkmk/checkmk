@@ -185,3 +185,8 @@ export function newMapView(mapType: string): MapView {
       return { type: 'static', problems_only: false }
   }
 }
+
+/** *view* with the defaults of what it leaves out, as the daemon reads it. */
+export function withViewDefaults<V extends MapView>(view: V): V {
+  return { ...newMapView(view.type), ...view }
+}

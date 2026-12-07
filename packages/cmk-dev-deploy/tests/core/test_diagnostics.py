@@ -6,6 +6,7 @@
 
 import json
 from pathlib import Path
+from subprocess import TimeoutExpired
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -48,7 +49,6 @@ class TestCollectEnvironment:
 
     def test_bazel_version_unavailable_on_timeout(self) -> None:
         """Bazel version shows 'unavailable' when bazel times out."""
-        from subprocess import TimeoutExpired  # ruff: ignore[import-outside-top-level]
 
         def _side_effect(cmd: list[str], **_kwargs: object) -> object:
             if cmd[0] == "bazel":
@@ -113,8 +113,6 @@ class TestCollectBazelState:
 
     def test_handles_timeout(self, tmp_path: Path) -> None:
         """Bazel info timeout does not crash the collector."""
-        from subprocess import TimeoutExpired  # ruff: ignore[import-outside-top-level]
-
         with patch(
             "cmk.dev_deploy.core.diagnostics.subprocess.run",
             side_effect=TimeoutExpired(["bazel"], 3),
@@ -167,14 +165,14 @@ class TestCollectManifestState:
 
     def test_manifest_not_found(self, tmp_path: Path) -> None:
         missing = tmp_path / "nonexistent.json"
-        with patch("cmk.dev_deploy.manifest.reader.manifest_path", return_value=missing):
+        with patch("cmk.dev_deploy.core.diagnostics.manifest_path", return_value=missing):
             state = _collect_manifest_state()
         assert state["manifest_exists"] is False
 
     def test_manifest_found(self, tmp_path: Path) -> None:
         manifest = tmp_path / "deploy_manifest.json"
         manifest.write_text(json.dumps({"wheel_prefixes": [1, 2, 3], "config_specs": [1]}))
-        with patch("cmk.dev_deploy.manifest.reader.manifest_path", return_value=manifest):
+        with patch("cmk.dev_deploy.core.diagnostics.manifest_path", return_value=manifest):
             state = _collect_manifest_state()
         assert state["manifest_exists"] is True
         spec_count = state["manifest_spec_count"]
@@ -199,14 +197,14 @@ class TestCollectDeployState:
         mock_state.deployers = {"a": 1, "b": 2}
         mock_state.diff_base_commit = "abc123"
         mock_state.branch = "main"
-        with patch("cmk.dev_deploy.state.deploy_state.load_state", return_value=mock_state):
+        with patch("cmk.dev_deploy.core.diagnostics.load_state", return_value=mock_state):
             state = _collect_deploy_state(MagicMock())
         assert state["state_file_exists"] is True
         assert state["deployer_count"] == 2
         assert state["diff_base_commit"] == "abc123"
 
     def test_returns_not_found_when_no_state(self) -> None:
-        with patch("cmk.dev_deploy.state.deploy_state.load_state", return_value=None):
+        with patch("cmk.dev_deploy.core.diagnostics.load_state", return_value=None):
             state = _collect_deploy_state(MagicMock())
         assert state["state_file_exists"] is False
 
@@ -245,14 +243,14 @@ class TestReadLogTail:
     """Tests for log file tail reading."""
 
     def test_returns_none_when_no_log(self) -> None:
-        with patch("cmk.dev_deploy.core.output.get_log_file_path", return_value=None):
+        with patch("cmk.dev_deploy.core.diagnostics.get_log_file_path", return_value=None):
             assert _read_log_tail() is None
 
     def test_reads_last_lines(self, tmp_path: Path) -> None:
         log_file = tmp_path / "deploy.log"
         lines = [f"line {i}" for i in range(300)]
         log_file.write_text("\n".join(lines))
-        with patch("cmk.dev_deploy.core.output.get_log_file_path", return_value=log_file):
+        with patch("cmk.dev_deploy.core.diagnostics.get_log_file_path", return_value=log_file):
             tail = _read_log_tail()
         assert tail is not None
         assert tail.startswith("line 100")
@@ -261,13 +259,13 @@ class TestReadLogTail:
     def test_handles_empty_log(self, tmp_path: Path) -> None:
         log_file = tmp_path / "deploy.log"
         log_file.write_text("")
-        with patch("cmk.dev_deploy.core.output.get_log_file_path", return_value=log_file):
+        with patch("cmk.dev_deploy.core.diagnostics.get_log_file_path", return_value=log_file):
             tail = _read_log_tail()
         assert tail == ""
 
     def test_handles_missing_file(self, tmp_path: Path) -> None:
         missing = tmp_path / "nonexistent.log"
-        with patch("cmk.dev_deploy.core.output.get_log_file_path", return_value=missing):
+        with patch("cmk.dev_deploy.core.diagnostics.get_log_file_path", return_value=missing):
             assert _read_log_tail() is None
 
 
@@ -327,9 +325,9 @@ class TestJsonErrors:
                 return_value=tmp_path,
             ),
             patch("cmk.dev_deploy.core.diagnostics.subprocess.run", side_effect=OSError),
-            patch("cmk.dev_deploy.core.output.get_log_file_path", return_value=None),
+            patch("cmk.dev_deploy.core.diagnostics.get_log_file_path", return_value=None),
             patch(
-                "cmk.dev_deploy.manifest.reader.manifest_path",
+                "cmk.dev_deploy.core.diagnostics.manifest_path",
                 return_value=tmp_path / "missing",
             ),
         ):
@@ -348,9 +346,9 @@ class TestJsonErrors:
                 return_value=tmp_path,
             ),
             patch("cmk.dev_deploy.core.diagnostics.subprocess.run", side_effect=OSError),
-            patch("cmk.dev_deploy.core.output.get_log_file_path", return_value=None),
+            patch("cmk.dev_deploy.core.diagnostics.get_log_file_path", return_value=None),
             patch(
-                "cmk.dev_deploy.manifest.reader.manifest_path",
+                "cmk.dev_deploy.core.diagnostics.manifest_path",
                 return_value=tmp_path / "missing",
             ),
         ):

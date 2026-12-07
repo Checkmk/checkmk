@@ -20,14 +20,20 @@ import os
 import platform
 import subprocess
 import sys
+import time
 import traceback
 from datetime import datetime, UTC
+from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from cmk.dev_deploy.core.bazel import bazel_command, deploy_output_base, use_shared_server
+from cmk.dev_deploy.core.output import get_log_file_path
 from cmk.dev_deploy.core.timeouts import BAZEL_INFO_QUICK
 from cmk.dev_deploy.errors import DeployError
+from cmk.dev_deploy.manifest.reader import manifest_path
+from cmk.dev_deploy.site.version_clone import is_clone_active
+from cmk.dev_deploy.state.deploy_state import load_state
 
 if TYPE_CHECKING:
     from cmk.dev_deploy.types import SiteInfo
@@ -106,8 +112,6 @@ def capture_diagnostic_bundle(
 def _get_tool_version() -> str:
     """Detect tool version via importlib.metadata, git describe, or 'unknown'."""
     try:
-        from importlib.metadata import version  # ruff: ignore[import-outside-top-level]
-
         return version("cmk-dev-deploy")
     except Exception:
         pass
@@ -268,8 +272,6 @@ def _collect_bazel_state(repo_root: Path | None) -> dict[str, object]:
 
 def _collect_site_info(site: SiteInfo) -> dict[str, object]:
     """Collect site information."""
-    from cmk.dev_deploy.site.version_clone import is_clone_active  # ruff: ignore[import-outside-top-level]
-
     info: dict[str, object] = {
         "site_name": site.name,
         "edition": site.edition.value,
@@ -283,14 +285,10 @@ def _collect_site_info(site: SiteInfo) -> dict[str, object]:
 
 def _collect_manifest_state() -> dict[str, object]:
     """Collect manifest state metadata."""
-    from cmk.dev_deploy.manifest.reader import manifest_path  # ruff: ignore[import-outside-top-level]
-
     state: dict[str, object] = {"manifest_exists": manifest_path().is_file()}
     if manifest_path().is_file():
         try:
             stat = manifest_path().stat()
-            import time  # ruff: ignore[import-outside-top-level]
-
             state["manifest_age_seconds"] = int(time.time() - stat.st_mtime)
             data = json.loads(manifest_path().read_text())
             if isinstance(data, dict):
@@ -307,8 +305,6 @@ def _collect_deploy_state(site: SiteInfo | None) -> dict[str, object]:
     if site is None:
         return {}
     try:
-        from cmk.dev_deploy.state.deploy_state import load_state  # ruff: ignore[import-outside-top-level]
-
         state = load_state(site.root)
         if state is None:
             return {"state_file_exists": False}
@@ -339,8 +335,6 @@ def _collect_error_info(error: BaseException, phase: str) -> dict[str, object]:
 
 def _read_log_tail() -> str | None:
     """Read the last N lines of the current deploy log file."""
-    from cmk.dev_deploy.core.output import get_log_file_path  # ruff: ignore[import-outside-top-level]
-
     log_path = get_log_file_path()
     if log_path is None or not log_path.is_file():
         return None

@@ -144,10 +144,7 @@ def test_missing_key_gets_default(key: str, caplog: pytest.LogCaptureFixture) ->
         entitlements = LicenseEntitlements.model_validate(raw)
 
     assert entitlements.model_dump(by_alias=True)[key] == _DEFAULTS[key]
-    assert [r.getMessage() for r in caplog.records] == [
-        f"License entitlement {key!r} is missing, using its default"
-    ]
-    assert [r.name for r in caplog.records] == ["cmk.licensing"]
+    assert not caplog.records
 
 
 @pytest.mark.parametrize("key", list(_RAW_5_0))
@@ -158,7 +155,7 @@ def test_null_gets_default(key: str, caplog: pytest.LogCaptureFixture) -> None:
     assert entitlements.model_dump(by_alias=True)[key] == _DEFAULTS[key]
     assert entitlements.model_extra == {}
     assert [r.getMessage() for r in caplog.records] == [
-        f"License entitlement {key!r} is missing, using its default"
+        f"License entitlement value for {key!r} is invalid, using its default"
     ]
     assert [r.name for r in caplog.records] == ["cmk.licensing"]
 
@@ -168,7 +165,7 @@ def test_empty_object_gets_all_defaults(caplog: pytest.LogCaptureFixture) -> Non
         entitlements = LicenseEntitlements.model_validate({})
 
     assert entitlements.model_dump(by_alias=True) == _DEFAULTS
-    assert len(caplog.records) == len(_DEFAULTS)
+    assert not caplog.records
 
 
 def test_not_an_object_is_rejected(caplog: pytest.LogCaptureFixture) -> None:
@@ -307,13 +304,18 @@ _OLD_EXPECTED = {
 }
 
 
+def _old_payload(version: AllowedVerificationResponseVersions) -> dict[str, object]:
+    """A copy of the complete payload of an old version"""
+    return dict(_OLD_PAYLOADS[_OLD_FORMATS[version]])
+
+
 def _old_response(
     version: AllowedVerificationResponseVersions, **payload: object
 ) -> dict[str, object]:
     return {
         "VERSION": version,
         "request_id": "e26038ce-e340-46a3-868d-ab28fac4b7ab",
-        "payload": {**_OLD_PAYLOADS[_OLD_FORMATS[version]], **payload},
+        "payload": {**_old_payload(version), **payload},
     }
 
 
@@ -384,36 +386,54 @@ def test_old_response_unknown_edition_and_state(
     ]
 
 
+# Old payload keys and the 5.0 keys they become, for the missing and null tests
+_OLD_KEYS = [
+    pytest.param("checkmk_edition", "checkmk_edition", id="edition"),
+    pytest.param("subscription_start_ts", "subscription_start_ts_sec", id="start"),
+    pytest.param("subscription_expiration_ts", "subscription_expiration_ts_sec", id="expiration"),
+    pytest.param("reseller_name", "reseller_name", id="reseller"),
+]
+
+
 @pytest.mark.parametrize("version", list(_OLD_FORMATS))
-@pytest.mark.parametrize(
-    "old_key, key",
-    [
-        pytest.param("checkmk_edition", "checkmk_edition", id="edition"),
-        pytest.param("subscription_start_ts", "subscription_start_ts_sec", id="start"),
-        pytest.param(
-            "subscription_expiration_ts", "subscription_expiration_ts_sec", id="expiration"
-        ),
-        pytest.param("reseller_name", "reseller_name", id="reseller"),
-    ],
-)
+@pytest.mark.parametrize("old_key, key", _OLD_KEYS)
 def test_old_response_missing_value_gets_default(
     version: AllowedVerificationResponseVersions,
     old_key: str,
     key: str,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    raw = _old_response(version, **{old_key: None})
+    payload = _old_payload(version)
+    del payload[old_key]
+    raw = {"VERSION": version, "payload": payload}
 
     with caplog.at_level(logging.WARNING):
         entitlements = entitlements_from_old_response(raw)
 
     assert entitlements.model_dump(by_alias=True)[key] == _DEFAULTS[key]
-    assert [r.getMessage() for r in caplog.records] == [
-        f"License entitlement {key!r} is missing, using its default"
-    ]
+    assert not caplog.records
 
 
-# In 2.x and 3.0/3.1 one value is used for both limits, so a wrong value affects both.
+@pytest.mark.parametrize("version", list(_OLD_FORMATS))
+@pytest.mark.parametrize("old_key, key", _OLD_KEYS)
+def test_old_response_null_value_gets_default(
+    version: AllowedVerificationResponseVersions,
+    old_key: str,
+    key: str,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    payload = _old_payload(version)
+    payload[old_key] = None
+    raw = {"VERSION": version, "payload": payload}
+
+    with caplog.at_level(logging.WARNING):
+        entitlements = entitlements_from_old_response(raw)
+
+    assert entitlements.model_dump(by_alias=True)[key] == _DEFAULTS[key]
+    assert not caplog.records
+
+
+# In 2.x and 3.0/3.1 one value is used for both limits, so a wrong or missing value affects both.
 _BOTH_LIMITS = ("service_limit", "active_metric_series_limit")
 
 
@@ -423,7 +443,6 @@ _BOTH_LIMITS = ("service_limit", "active_metric_series_limit")
         pytest.param(
             "2.0", {"limits": {"services": "1000"}}, _BOTH_LIMITS, id="2.0 limit is a string"
         ),
-        pytest.param("2.0", {"limits": []}, _BOTH_LIMITS, id="2.0 limits is not an object"),
         pytest.param("3.0", {"service_limit": -2}, _BOTH_LIMITS, id="3.0 limit below -1"),
         pytest.param(
             "3.2",
@@ -468,6 +487,17 @@ def test_old_response_wrong_value_gets_default(
     assert {k: dump[k] for k in keys} == {k: _DEFAULTS[k] for k in keys}
     assert len(caplog.records) == len(keys)
     assert all(repr(k) in caplog.text for k in keys)
+
+
+def test_old_response_limits_not_an_object_gets_default(caplog: pytest.LogCaptureFixture) -> None:
+    # In 2.x, a broken "limits" gives service_limit and active_metric_series_limit
+    # both 0, without a warning.
+    with caplog.at_level(logging.WARNING):
+        entitlements = entitlements_from_old_response(_old_response("2.0", limits=[]))
+
+    assert entitlements.service_limit == 0
+    assert entitlements.active_metric_series_limit == 0
+    assert not caplog.records
 
 
 @pytest.mark.parametrize(
@@ -534,7 +564,7 @@ def test_old_response_features_not_a_list(
 
     assert not entitlements.ntop_enabled
     assert not entitlements.synthetic_monitoring_enabled
-    assert len(caplog.records) == 4
+    assert not caplog.records
 
 
 @pytest.mark.parametrize("version", ["1.0", "1.5", "0.9"])

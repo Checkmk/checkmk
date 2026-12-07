@@ -12,7 +12,6 @@ from pydantic import (
     ConfigDict,
     Field,
     field_validator,
-    model_validator,
     StrictBool,
     StrictInt,
     ValidationError,
@@ -95,28 +94,12 @@ class LicenseEntitlements(BaseModel):
         """The key as the license writes it"""
         return cls.model_fields[field_name].alias or field_name
 
-    @model_validator(mode="before")
-    @classmethod
-    def _default_missing(cls, raw: object) -> object:
-        """A missing or null value gets its default and a warning naming the key"""
-        if not isinstance(raw, dict):
-            return raw
-        known_keys = [cls._key(name) for name in cls.model_fields]
-        for key in known_keys:
-            if raw.get(key) is None:
-                # Only the key is logged, never the value.
-                _LOGGER.warning(
-                    "License entitlement %(key)r is missing, using its default", {"key": key}
-                )
-        # Drop the null values of known keys, so pydantic uses their defaults.
-        return {k: v for k, v in raw.items() if v is not None or k not in known_keys}
-
     @field_validator("*", mode="wrap")
     @classmethod
     def _default_wrong(
         cls, value: object, handler: ValidatorFunctionWrapHandler, info: ValidationInfo[object]
     ) -> object:
-        """A wrong value gets its default and a warning naming the key"""
+        """A wrong or null value gets its default and a warning naming the key"""
         try:
             return handler(value)
         except ValidationError:
@@ -132,8 +115,9 @@ class LicenseEntitlements(BaseModel):
 def entitlements_from_old_response(raw: object) -> LicenseEntitlements:
     """Turn a 2.x or 3.x verification response into LicenseEntitlements
 
-    The old keys are renamed to the 5.0 keys and parsed like a 5.0 license,
-    so a missing or wrong value gets the same default and warning.
+    The old keys are renamed to the 5.0 keys and parsed like a 5.0 license:
+    a missing value gets its default, a wrong value gets its default and a
+    warning.
     """
     if not isinstance(raw, dict):
         raise TypeError("wrong verification response type: %r" % type(raw))
@@ -141,19 +125,21 @@ def entitlements_from_old_response(raw: object) -> LicenseEntitlements:
     if not isinstance(payload := raw.get("payload"), dict):
         raise TypeError("wrong payload type: %r" % type(payload))
 
-    return LicenseEntitlements.model_validate(
-        {
-            "checkmk_edition": payload.get("checkmk_edition"),
-            "operational_state": payload.get("operational_state"),
-            "unbound_license": payload.get("unbound_license"),
-            "subscription_start_ts_sec": payload.get("subscription_start_ts"),
-            "subscription_expiration_ts_sec": payload.get("subscription_expiration_ts"),
-            "subscription_auto_renewal": payload.get("subscription_auto_renewal"),
-            "reseller_name": payload.get("reseller_name"),
-            "group_and_managed_services_use": payload.get("group_and_managed_services_use"),
-            **_by_version(protocol_version, payload),
-        }
-    )
+    values: dict[str, object] = {
+        "checkmk_edition": payload.get("checkmk_edition"),
+        "operational_state": payload.get("operational_state"),
+        "unbound_license": payload.get("unbound_license"),
+        "subscription_start_ts_sec": payload.get("subscription_start_ts"),
+        "subscription_expiration_ts_sec": payload.get("subscription_expiration_ts"),
+        "subscription_auto_renewal": payload.get("subscription_auto_renewal"),
+        "reseller_name": payload.get("reseller_name"),
+        "group_and_managed_services_use": payload.get("group_and_managed_services_use"),
+        **_by_version(protocol_version, payload),
+    }
+    # payload.get() gives None for a missing old key. Leave those keys out, so
+    # they get their default without an "invalid" warning, like in 5.0.
+    sent_values = {key: value for key, value in values.items() if value is not None}
+    return LicenseEntitlements.model_validate(sent_values)
 
 
 def _by_version(
@@ -200,7 +186,7 @@ def _by_version(
 def _features_v2(raw: object) -> dict[str, object]:
     """Turn the feature list of a 2.x response into the 5.0 feature keys"""
     if not isinstance(raw, list):
-        return {}  # each feature key then gets its default and a warning
+        return {}  # each feature key then gets its default
     return {
         "ntop/enabled": "ntop" in raw,
         "virt1_appliance/enabled": "virt1_appliance" in raw,
@@ -213,7 +199,7 @@ def _features_v2(raw: object) -> dict[str, object]:
 def _features_v3(raw: object) -> dict[str, object]:
     """Turn the feature list of a 3.x response into the 5.0 feature keys"""
     if not isinstance(raw, list):
-        return {}  # each feature key then gets its default and a warning
+        return {}  # each feature key then gets its default
     features: dict[str, object] = {
         "ntop/enabled": False,
         "virt1_appliance/enabled": False,

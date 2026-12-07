@@ -10,10 +10,10 @@ from cmk.ccc.site import omd_site, SiteId
 from cmk.checkengine.discovery import CheckPreviewEntry
 from cmk.gui.quick_setup.v0_unstable.definitions import QSHostName, QSRelayId, QSSiteSelection
 from cmk.gui.quick_setup.v0_unstable.predefined._common import (
-    _match_service_interest,
     collect_passwords_from_form_data,
     create_diag_special_agent_input,
     find_id_in_form_data,
+    match_service_interest,
 )
 from cmk.gui.quick_setup.v0_unstable.setups import ProgressLogger, StepStatus
 from cmk.gui.quick_setup.v0_unstable.type_defs import (
@@ -72,7 +72,7 @@ def group_services_by_interest(
     }
     others: list[CheckPreviewEntry] = []
     for check_preview_entry in service_discovery_result.check_table:
-        if matching_services_interests := _match_service_interest(
+        if matching_services_interests := match_service_interest(
             check_preview_entry, services_of_interest
         ):
             check_preview_entry_by_service_interest[matching_services_interests].append(

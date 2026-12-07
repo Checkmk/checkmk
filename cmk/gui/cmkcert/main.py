@@ -39,6 +39,9 @@ from cmk.utils.certs import (
     SiteCA,
 )
 
+# Lazy, as only the rotation needs the whole GUI
+lazy from cmk.gui import main_modules
+
 from .cmkcert_rotate import (
     finalize_rotate_site_ca_certificate,
     request_relay_certificate_rotation,
@@ -287,8 +290,6 @@ def _run_rotate(
     force: bool = False,
 ) -> None:
     # Pending changes need the config domains, remote automations the licensing handlers
-    from cmk.gui import main_modules  # ruff: ignore[import-outside-top-level]
-
     main_modules.register(edition(omd_root), debug=False)
 
     if (

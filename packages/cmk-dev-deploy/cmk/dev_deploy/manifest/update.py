@@ -23,6 +23,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
@@ -1228,9 +1229,7 @@ def main(spinner: Spinner | None = None) -> int:
             function only adds/removes labels.  When ``None`` a local
             spinner is created and managed here.
     """
-    import time as _time  # ruff: ignore[import-outside-top-level]
-
-    total_start = _time.monotonic()
+    total_start = time.monotonic()
     repo_root = Path(__file__).resolve().parent.parent.parent.parent.parent.parent
 
     is_nonfree_checkout = (repo_root / "non-free").is_dir()
@@ -1243,11 +1242,11 @@ def main(spinner: Spinner | None = None) -> int:
     def _begin(label: str) -> float:
         assert spinner is not None
         spinner.add_label(label)
-        return _time.monotonic()
+        return time.monotonic()
 
     def _done(label: str, t0: float, detail: str = "") -> None:
         assert spinner is not None
-        elapsed = _time.monotonic() - t0
+        elapsed = time.monotonic() - t0
         spinner.remove_label(label)
         detail_str = f" ({detail})" if detail else ""
         output.info(f"  {label}{detail_str} [{elapsed:.1f}s]")
@@ -1390,7 +1389,7 @@ def main(spinner: Spinner | None = None) -> int:
         spinner.stop()
 
     n_specs = sum(len(manifest_data[k]) for k in ("config_specs", "install_specs", "service_specs"))
-    total_elapsed = _time.monotonic() - total_start
+    total_elapsed = time.monotonic() - total_start
     output.info(
         f"Manifest generated in {total_elapsed:.1f}s ({n_specs} specs, {len(computed_deps)} deps)"
     )

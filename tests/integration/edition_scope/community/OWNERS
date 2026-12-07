@@ -32,3 +32,5 @@ per-file test_available_sources.py=file:/component_owners/check_and_discovery_en
 per-file test_available_sources.py=set noparent
 per-file test_license_usage_counters.py=file:/component_owners/licensing/OWNERS_DEFINITION
 per-file test_license_usage_counters.py=set noparent
+per-file test_main_menu.py=file:/component_owners/navigation_and_sidebar/OWNERS_DEFINITION
+per-file test_main_menu.py=set noparent

@@ -7,7 +7,6 @@
 
 """Provides access to a Gerrit instance with some convenience functionality"""
 
-import asyncio
 import base64
 import inspect
 import json
@@ -31,15 +30,11 @@ from functools import wraps
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
 from typing import Any, cast, get_args, Literal, Self, TypeVar  # fixme(frans): remove cast
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import quote, urljoin
 
-# from aiohttp.http_exceptions import HttpBadRequest
 import aiohttp
 from aiohttp import ClientResponse
-from credentials_utils.credentials import (
-    credentials_from_netrc,
-    resolve_credentials,
-)
+from credentials_utils.credentials import resolve_credentials
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -1026,78 +1021,3 @@ def with_gerrit_client() -> Callable[
         return _with_gerrit_client
 
     return decorator
-
-
-async def _demo_fetch_open_reviews() -> None:
-    """Example: list all own open reviews"""
-    query = {
-        # "reviewer": "self",
-        # "-owner": "self",
-        "owner": "self",
-        "status": "open",
-        # "status": "closed",
-    }
-
-    # query for open reviews
-    query = {
-        # "reviewer": "self",
-        # "-owner": "self",
-        "attention": "self",
-        "status": "open",
-    }
-    # accounts = {}
-
-    if (creds := credentials_from_netrc(urlparse(GERRIT_URL).netloc)) is None:
-        return
-
-    username, password = creds
-
-    async with GerritClient(url=GERRIT_URL, username=username, password=password) as gerrit_client:
-        async for change in gerrit_client.fetch_changes(query):
-            owner = await gerrit_client.get_account(change.owner)
-            reviewers = await gerrit_client.change_reviewers(change)
-            print(
-                f"[link ={GERRIT_URL}/c/{change.project}/+/{change.number}]{change.project}/{change.branch} {change.change_id[:10]}/{change.number}[/link]"
-                f" - O: {owner.name}"
-                f" - [bold red]{change.subject}[/]"
-                f" - R: {', '.join(f'{r.name}' for r in reviewers)}"
-            )
-            # print(yaml.dump(change))
-
-
-# astrein: disable=unused-private-name
-async def _demo_show_code_owners_info() -> None:
-    """Example: use some of the Gerrit API wrappers"""
-    if (creds := credentials_from_netrc(urlparse(GERRIT_URL).netloc)) is None:
-        return
-
-    username, password = creds
-
-    async with GerritClient(GERRIT_URL, username, password) as gerrit_client:
-        owners_client = CodeOwnersClient(gerrit_client, DEFAULT_PROJECT_NAME, branch=DEFAULT_BRANCH)
-        print(await owners_client.project_config())
-        # await owners_client.check_config()
-        # for owners_file in await owners_client.all_code_owners_config_files(DEFAULT_BRANCH):
-        #    owners_file_content = await gerrit_client.repo_file_content(
-        #        owners_file, DEFAULT_PROJECT_NAME, DEFAULT_BRANCH
-        #    )
-        #    print(owners_file, len(owners_file_content))
-
-        # print(await owners_client.all_components_data(DEFAULT_BRANCH))
-        # print(await owners_client.component_for_path("mixed_component/core_part", DEFAULT_BRANCH))
-        # print(await owners_client.code_locations("core_component", DEFAULT_BRANCH))
-        # print(await owners_client.owners_for("mixed_component/core_part", DEFAULT_BRANCH))
-        # print(await owners_client.component_owners_and_members("core_component", DEFAULT_BRANCH))
-        # print(await owners_client.branch_config(DEFAULT_BRANCH))
-        # print(await owners_client.check(branch=DEFAULT_BRANCH, email="andreas.boesl@checkmk.de", path="mixed_component/core_part"))
-        # print(await owners_client.config_for(path="mixed_component/core_part", branch=DEFAULT_BRANCH))
-
-
-if __name__ == "__main__":
-    GERRIT_URL, DEFAULT_PROJECT_NAME = "https://review.lan.tribe29.com", "check_mk"
-    # GERRIT_URL, DEFAULT_PROJECT_NAME = "http://localhost:8080", "test-project"
-
-    DEFAULT_BRANCH = "master"
-
-    # asyncio.run(_demo_show_code_owners_info())
-    asyncio.run(_demo_fetch_open_reviews())

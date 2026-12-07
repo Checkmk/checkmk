@@ -42,7 +42,6 @@ from pathlib import Path, PurePosixPath
 from typing import ClassVar, ParamSpec, TypeVar
 
 import argcomplete
-import vcr
 import yaml
 from aiohttp import ClientResponseError
 from cmk_components.code_ownership import CodeOwnership, Component, gerrit_path
@@ -95,7 +94,7 @@ def parse_arguments(args: Sequence[str]) -> Args:
     parser.add_argument(
         "--vcr-cache-file",
         type=Path,
-        help="Cache requests replies in provided file (for debugging only!)",
+        help="Cache requests replies in provided file (for debugging only, needs the vcr extra)",
     )
 
     parser.set_defaults(func=_fn_tui)
@@ -1115,6 +1114,8 @@ def main(args: Sequence[str] | None = None) -> int:
             logging.getLogger("vcr.matchers").setLevel(logging.WARNING)
 
         if cli_args.vcr_cache_file:
+            import vcr  # noqa: PLC0415  # a debug aid, so vcrpy is an extra
+
             context.enter_context(
                 vcr.use_cassette(cli_args.vcr_cache_file, record_mode="new_episodes")
             )

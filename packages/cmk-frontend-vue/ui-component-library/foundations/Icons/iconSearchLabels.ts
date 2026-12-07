@@ -451,6 +451,7 @@ export const iconSearchLabels: Record<string, string[]> = {
   product: ['team', 'product management', 'pm'],
   prometheus: ['metrics', 'monitoring', 'time series'],
   'proxmox-ve': ['virtualization', 'hypervisor', 'vm', 'pve'],
+  'pulse-view': ['heartbeat', 'activity', 'live', 'monitor'],
   qa: ['quality assurance', 'testing', 'team'],
   'qs-aws': ['quick setup amazon', 'cloud wizard'],
   'qs-azure': ['quick setup microsoft', 'cloud wizard'],

@@ -403,6 +403,7 @@ import lightIconProblemSvg from 'cmk-ui-library/themes/facelift/images/icon_prob
 import lightIconProductSvg from 'cmk-ui-library/themes/facelift/images/icon_product.svg?url&no-inline'
 import lightIconPrometheusSvg from 'cmk-ui-library/themes/facelift/images/icon_prometheus.svg?url&no-inline'
 import lightIconProxmoxVeSvg from 'cmk-ui-library/themes/facelift/images/icon_proxmox_ve.svg?url&no-inline'
+import lightIconPulseViewPng from 'cmk-ui-library/themes/facelift/images/icon_pulse_view.png?url&no-inline'
 import lightIconQaSvg from 'cmk-ui-library/themes/facelift/images/icon_qa.svg?url&no-inline'
 import lightIconQsAwsSvg from 'cmk-ui-library/themes/facelift/images/icon_qs_aws.svg?url&no-inline'
 import lightIconQsAzureSvg from 'cmk-ui-library/themes/facelift/images/icon_qs_azure.svg?url&no-inline'
@@ -695,6 +696,7 @@ import darkIconNetworkSvg from 'cmk-ui-library/themes/modern-dark/images/icon_ne
 import darkIconPerformanceDataSvg from 'cmk-ui-library/themes/modern-dark/images/icon_performance_data.svg?url&no-inline'
 import darkIconProductSvg from 'cmk-ui-library/themes/modern-dark/images/icon_product.svg?url&no-inline'
 import darkIconProxmoxVeSvg from 'cmk-ui-library/themes/modern-dark/images/icon_proxmox_ve.svg?url&no-inline'
+import darkIconPulseViewPng from 'cmk-ui-library/themes/modern-dark/images/icon_pulse_view.png?url&no-inline'
 import darkIconQaSvg from 'cmk-ui-library/themes/modern-dark/images/icon_qa.svg?url&no-inline'
 import darkIconQsProxmoxVeSvg from 'cmk-ui-library/themes/modern-dark/images/icon_qs_proxmox_ve.svg?url&no-inline'
 import darkIconReloadCmkSvg from 'cmk-ui-library/themes/modern-dark/images/icon_reload_cmk.svg?url&no-inline'
@@ -1519,6 +1521,7 @@ export const themedIcons: Record<'light' | 'dark', Partial<Record<IconNames, str
     development: lightIconDevelopmentSvg,
     product: lightIconProductSvg,
     'proxmox-ve': lightIconProxmoxVeSvg,
+    'pulse-view': lightIconPulseViewPng,
     'qs-proxmox-ve': lightIconQsProxmoxVeSvg,
     unavailable: lightIconUnavailableSvg,
     ux: lightIconUXSvg
@@ -1599,6 +1602,7 @@ export const themedIcons: Record<'light' | 'dark', Partial<Record<IconNames, str
     development: darkIconDevelopmentSvg,
     product: darkIconProductSvg,
     'proxmox-ve': darkIconProxmoxVeSvg,
+    'pulse-view': darkIconPulseViewPng,
     'qs-proxmox-ve': darkIconQsProxmoxVeSvg,
     unavailable: darkIconUnavailableSvg,
     ux: darkIconUXSvg

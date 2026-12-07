@@ -508,6 +508,7 @@
         "prometheus",
         "problem",
         "proxmox-ve",
+        "pulse-view",
         "qs-aws",
         "qs-azure",
         "qs-gcp",

@@ -91,7 +91,7 @@ def _ajax_mark_step_as_complete(ctx: PageContext) -> None:  # noqa: ARG001
 class PageWelcomePageStageInformation(AjaxPage):
     @override
     def page(self, ctx: PageContext) -> PageResult:
-        return asdict(get_welcome_data().stage_information)
+        return asdict(get_stage_information())
 
 
 def _welcome_page(ctx: PageContext) -> None:
@@ -145,183 +145,189 @@ def _make_url(addvars: Sequence[HTTPVariable], filename: str) -> str:
 
 def get_welcome_data() -> WelcomePage:
     return WelcomePage(
-        cards=WelcomeCards(
-            checkmk_ai="https://chat.checkmk.com",
-            checkmk_forum="https://forum.checkmk.com",
-            checkmk_docs=doc_reference_url(
-                user.language,
-                DocReferenceUtm(campaign="setup_wizard", content="welcome.intro_gui"),
-                DocReference.INTRO_GUI,
-            ),
-            checkmk_best_practices=doc_reference_url(
-                user.language,
-                DocReferenceUtm(campaign="setup_wizard", content="welcome.best_practices"),
-                DocReference.INTRO_BESTPRACTICE,
-            ),
-            checkmk_trainings="https://checkmk.com/trainings/schedule",
-            checkmk_webinars="https://checkmk.com/webinars",
-            create_contactgroups=_make_url(
-                addvars=[("mode", "contact_groups")],
-                filename="wato.py",
-            ),
-            users=_make_url(
-                addvars=[("mode", "users")],
-                filename="wato.py",
-            ),
-            assign_host_to_contactgroups=_make_url(
-                addvars=[("mode", "edit_ruleset"), ("varname", "host_contactgroups")],
-                filename="wato.py",
-            ),
-            setup_backup=_make_url(
-                addvars=[("mode", "backup")],
-                filename="wato.py",
-            ),
-            setup_folder_structure=doc_reference_url(
-                user.language,
-                DocReferenceUtm(campaign="setup_wizard", content="welcome.hosts_structure"),
-                DocReference.HOSTS_STRUCTURE,
-            ),
-            start_page=_make_url(
-                addvars=[],
-                filename="user_profile.py",
-            ),
-            scale_monitoring=doc_reference_url(
-                user.language,
-                DocReferenceUtm(campaign="setup_wizard", content="welcome.distributed_monitoring"),
-                DocReference.DISTRIBUTED_MONITORING,
-            ),
-            fine_tune_monitoring=doc_reference_url(
-                user.language,
-                DocReferenceUtm(campaign="setup_wizard", content="welcome.finetune_monitoring"),
-                DocReference.FINETUNING_MONITORING,
-            ),
-            license_site=_make_url_or_callback_from_registry(
-                identifier="license_your_site",
-            ),
-            add_host=_make_url_or_callback_from_registry(
-                identifier="add_host",
-            )
-            or _make_url(
-                addvars=[("mode", "newhost")],
-                filename="wato.py",
-            ),
-            network_devices=_make_url_or_callback_from_registry(
-                identifier="network_devices",
-            ),
-            relays=_make_url_or_callback_from_registry(
-                identifier="relays",
-            ),
-            relay_configured=_flag_from_registry("relay_configured"),
-            aws_quick_setup=_make_url(
-                addvars=[
-                    ("mode", "new_special_agent_configuration"),
-                    ("varname", "special_agents:aws_v2"),
-                ],
-                filename="wato.py",
-            ),
-            azure_quick_setup=_make_url(
-                addvars=[
-                    ("mode", "new_special_agent_configuration"),
-                    ("varname", "special_agents:azure_v2"),
-                ],
-                filename="wato.py",
-            ),
-            gcp_quick_setup=_make_url(
-                addvars=[
-                    ("mode", "new_special_agent_configuration"),
-                    ("varname", "special_agents:gcp"),
-                ],
-                filename="wato.py",
-            ),
-            proxmox_quick_setup=_make_url(
-                addvars=[
-                    ("mode", "new_special_agent_configuration"),
-                    ("varname", "special_agents:proxmox_ve"),
-                ],
-                filename="wato.py",
-            ),
-            kubernetes_quick_setup=_make_url(
-                addvars=[
-                    ("mode", "new_special_agent_configuration"),
-                    ("varname", "special_agents:kube_v2"),
-                ],
-                filename="wato.py",
-            ),
-            synthetic_monitoring=_make_url_or_callback_from_registry(
-                identifier="robotmk_managed_robots_overview",
-                permitted=user.may("edit_managed_robots"),
-            ),
-            # TODO Readd if target is implemented, see CMK-31599
-            # opentelemetry=_make_url_or_callback_from_registry(
-            #    identifier="otel_collectors",
-            # ),
-            activate_changes=_make_url(
-                addvars=[("mode", "changelog")],
-                filename="wato.py",
-            ),
-            setup_hosts=_make_url(
-                addvars=[("mode", "folder")],
-                filename="wato.py",
-            ),
-            main_dashboard=_make_url(
-                addvars=[("name", "main")],
-                filename="dashboard.py",
-            ),
-            problem_dashboard=_make_url(
-                addvars=[("name", "problems")],
-                filename="dashboard.py",
-            ),
-            unhandled_service_problems=_make_url(
-                addvars=[("view_name", "svcproblems")],
-                filename="view.py",
-            ),
-            time_periods=_make_url(
-                addvars=[("mode", "timeperiods")],
-                filename="wato.py",
-            ),
-            host_groups=_make_url(
-                addvars=[("mode", "host_groups")],
-                filename="wato.py",
-            ),
-            add_notification_rule=_make_url(
-                addvars=[("mode", "notification_rule_quick_setup")],
-                filename="wato.py",
-            ),
-            test_notifications=_make_url(
-                addvars=[("mode", "test_notifications")],
-                filename="wato.py",
-            ),
-            add_custom_dashboard=_make_url(
-                addvars=[("mode", "create")],
-                filename="dashboard.py",
-            ),
-            all_dashboards=_make_url(
-                addvars=[],
-                filename="edit_dashboards.py",
-            ),
-            mark_step_completed=makeuri(
-                request,
-                addvars=[],
-                filename="ajax_mark_step_as_complete.py",
-            ),
-            get_stage_information=makeuri(
-                request,
-                addvars=[],
-                filename="ajax_get_welcome_page_stage_information.py",
-            ),
-            intro_users=doc_reference_url(
-                user.language,
-                DocReferenceUtm(campaign="setup_wizard", content="welcome.users"),
-                DocReference.INTRO_USERS,
-            ),
-            intro_notifications=doc_reference_url(
-                user.language,
-                DocReferenceUtm(campaign="setup_wizard", content="welcome.notifications"),
-                DocReference.INTRO_NOTIFICATIONS,
-            ),
-        ),
+        cards=get_welcome_cards(),
         is_start_url=user.start_url == "welcome.py",
-        stage_information=StageInformation(
-            finished=list(_get_finished_stages()),
+        stage_information=get_stage_information(),
+    )
+
+
+def get_welcome_cards() -> WelcomeCards:
+    return WelcomeCards(
+        checkmk_ai="https://chat.checkmk.com",
+        checkmk_forum="https://forum.checkmk.com",
+        checkmk_docs=doc_reference_url(
+            user.language,
+            DocReferenceUtm(campaign="setup_wizard", content="welcome.intro_gui"),
+            DocReference.INTRO_GUI,
+        ),
+        checkmk_best_practices=doc_reference_url(
+            user.language,
+            DocReferenceUtm(campaign="setup_wizard", content="welcome.best_practices"),
+            DocReference.INTRO_BESTPRACTICE,
+        ),
+        checkmk_trainings="https://checkmk.com/trainings/schedule",
+        checkmk_webinars="https://checkmk.com/webinars",
+        create_contactgroups=_make_url(
+            addvars=[("mode", "contact_groups")],
+            filename="wato.py",
+        ),
+        users=_make_url(
+            addvars=[("mode", "users")],
+            filename="wato.py",
+        ),
+        assign_host_to_contactgroups=_make_url(
+            addvars=[("mode", "edit_ruleset"), ("varname", "host_contactgroups")],
+            filename="wato.py",
+        ),
+        setup_backup=_make_url(
+            addvars=[("mode", "backup")],
+            filename="wato.py",
+        ),
+        setup_folder_structure=doc_reference_url(
+            user.language,
+            DocReferenceUtm(campaign="setup_wizard", content="welcome.hosts_structure"),
+            DocReference.HOSTS_STRUCTURE,
+        ),
+        start_page=_make_url(
+            addvars=[],
+            filename="user_profile.py",
+        ),
+        scale_monitoring=doc_reference_url(
+            user.language,
+            DocReferenceUtm(campaign="setup_wizard", content="welcome.distributed_monitoring"),
+            DocReference.DISTRIBUTED_MONITORING,
+        ),
+        fine_tune_monitoring=doc_reference_url(
+            user.language,
+            DocReferenceUtm(campaign="setup_wizard", content="welcome.finetune_monitoring"),
+            DocReference.FINETUNING_MONITORING,
+        ),
+        license_site=_make_url_or_callback_from_registry(
+            identifier="license_your_site",
+        ),
+        add_host=_make_url_or_callback_from_registry(
+            identifier="add_host",
+        )
+        or _make_url(
+            addvars=[("mode", "newhost")],
+            filename="wato.py",
+        ),
+        network_devices=_make_url_or_callback_from_registry(
+            identifier="network_devices",
+        ),
+        relays=_make_url_or_callback_from_registry(
+            identifier="relays",
+        ),
+        relay_configured=_flag_from_registry("relay_configured"),
+        aws_quick_setup=_make_url(
+            addvars=[
+                ("mode", "new_special_agent_configuration"),
+                ("varname", "special_agents:aws_v2"),
+            ],
+            filename="wato.py",
+        ),
+        azure_quick_setup=_make_url(
+            addvars=[
+                ("mode", "new_special_agent_configuration"),
+                ("varname", "special_agents:azure_v2"),
+            ],
+            filename="wato.py",
+        ),
+        gcp_quick_setup=_make_url(
+            addvars=[
+                ("mode", "new_special_agent_configuration"),
+                ("varname", "special_agents:gcp"),
+            ],
+            filename="wato.py",
+        ),
+        proxmox_quick_setup=_make_url(
+            addvars=[
+                ("mode", "new_special_agent_configuration"),
+                ("varname", "special_agents:proxmox_ve"),
+            ],
+            filename="wato.py",
+        ),
+        kubernetes_quick_setup=_make_url(
+            addvars=[
+                ("mode", "new_special_agent_configuration"),
+                ("varname", "special_agents:kube_v2"),
+            ],
+            filename="wato.py",
+        ),
+        synthetic_monitoring=_make_url_or_callback_from_registry(
+            identifier="robotmk_managed_robots_overview",
+            permitted=user.may("edit_managed_robots"),
+        ),
+        # TODO Readd if target is implemented, see CMK-31599
+        # opentelemetry=_make_url_or_callback_from_registry(
+        #    identifier="otel_collectors",
+        # ),
+        activate_changes=_make_url(
+            addvars=[("mode", "changelog")],
+            filename="wato.py",
+        ),
+        setup_hosts=_make_url(
+            addvars=[("mode", "folder")],
+            filename="wato.py",
+        ),
+        main_dashboard=_make_url(
+            addvars=[("name", "main")],
+            filename="dashboard.py",
+        ),
+        problem_dashboard=_make_url(
+            addvars=[("name", "problems")],
+            filename="dashboard.py",
+        ),
+        unhandled_service_problems=_make_url(
+            addvars=[("view_name", "svcproblems")],
+            filename="view.py",
+        ),
+        time_periods=_make_url(
+            addvars=[("mode", "timeperiods")],
+            filename="wato.py",
+        ),
+        host_groups=_make_url(
+            addvars=[("mode", "host_groups")],
+            filename="wato.py",
+        ),
+        add_notification_rule=_make_url(
+            addvars=[("mode", "notification_rule_quick_setup")],
+            filename="wato.py",
+        ),
+        test_notifications=_make_url(
+            addvars=[("mode", "test_notifications")],
+            filename="wato.py",
+        ),
+        add_custom_dashboard=_make_url(
+            addvars=[("mode", "create")],
+            filename="dashboard.py",
+        ),
+        all_dashboards=_make_url(
+            addvars=[],
+            filename="edit_dashboards.py",
+        ),
+        mark_step_completed=makeuri(
+            request,
+            addvars=[],
+            filename="ajax_mark_step_as_complete.py",
+        ),
+        get_stage_information=makeuri(
+            request,
+            addvars=[],
+            filename="ajax_get_welcome_page_stage_information.py",
+        ),
+        intro_users=doc_reference_url(
+            user.language,
+            DocReferenceUtm(campaign="setup_wizard", content="welcome.users"),
+            DocReference.INTRO_USERS,
+        ),
+        intro_notifications=doc_reference_url(
+            user.language,
+            DocReferenceUtm(campaign="setup_wizard", content="welcome.notifications"),
+            DocReference.INTRO_NOTIFICATIONS,
         ),
     )
+
+
+def get_stage_information() -> StageInformation:
+    return StageInformation(finished=list(_get_finished_stages()))

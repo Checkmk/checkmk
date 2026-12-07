@@ -9,7 +9,9 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import tempfile
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -317,8 +319,6 @@ def build_and_save_state(
     state, diff base = site build commit): advancing to HEAD there would
     silently drop the failed deployer's changes forever.
     """
-    import time as _time  # ruff: ignore[import-outside-top-level]
-
     head = get_head_commit(repo_root)
     if not head:
         return  # Can't record state without a commit
@@ -327,7 +327,7 @@ def build_and_save_state(
     _global_dirty: dict[str, str] | None = None
     # Current dirty files for pruning stale entries from carried-forward state
     current_dirty = set(get_dirty_files(repo_root))
-    now = _time.time()
+    now = time.time()
 
     # On partial failure, keep the diff base this run detected changes
     # against so failed deployers re-detect their changes on the next run.
@@ -379,8 +379,6 @@ def build_and_save_state(
     try:
         save_state(new_state, site_root, base_dir)
     except OSError:
-        import sys  # ruff: ignore[import-outside-top-level]
-
         print(  # noqa: T201 -- intentional fallback; output module not importable here
             "[warn] Failed to save deploy state (will retry on next deploy)",
             file=sys.stderr,

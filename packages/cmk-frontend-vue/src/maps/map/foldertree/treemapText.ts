@@ -70,7 +70,8 @@ export function tileText(options: TileTextOptions): TileText {
   function label(tile: Tile): string {
     const node = tile.data
     if (isContainer(tile)) {
-      const chevron = isExpanded(tile) ? '▾ ' : '▸ '
+      // An empty folder opens to nothing of its own, so it offers no toggle.
+      const chevron = isEmptyFolder(node) ? '' : isExpanded(tile) ? '▾ ' : '▸ '
       return chevron + (node.kind === 'folder' ? folderLabel(node) : node.title)
     }
     if (node.kind === 'folder') {

@@ -33,7 +33,7 @@ export const isEmptyFolder = (node: FolderTreeNode): boolean =>
  * opened to its services.
  */
 export const isContainer = (tile: Tile): boolean =>
-  (tile.data.kind === 'folder' && !tile.data.is_empty) ||
+  (tile.data.kind === 'folder' && (!tile.data.is_empty || isExpanded(tile))) ||
   (tile.data.kind === 'host' && isExpanded(tile))
 
 export function tileFill(tile: Tile): string {

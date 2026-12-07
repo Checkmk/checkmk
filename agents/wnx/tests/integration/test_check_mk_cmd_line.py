@@ -28,11 +28,6 @@ def test_check_mk_agent_cmd_line_help(
     assert 100 > len(output.stdout.split("\r\n")) > 50
 
 
-def _splitter(line: str) -> dict[str, str]:  # astrein: disable=unused-private-name
-    l = line.split("DIR=")
-    return {l[0]: l[1]}
-
-
 _ENV_MAP: Final = {
     "MK_LOCALDIR": "local",
     "MK_STATEDIR": "state",

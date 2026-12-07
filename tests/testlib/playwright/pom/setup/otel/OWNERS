@@ -1,0 +1,18 @@
+per-file add_open_telemetry_collector_prometheus_scraping.py=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
+per-file add_open_telemetry_collector_prometheus_scraping.py=set noparent
+per-file add_open_telemetry_collector_receiver.py=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
+per-file add_open_telemetry_collector_receiver.py=set noparent
+per-file new_password_slide_in.py=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
+per-file new_password_slide_in.py=set noparent
+per-file open_telemetry_collector_prometheus_scraping.py=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
+per-file open_telemetry_collector_prometheus_scraping.py=set noparent
+per-file open_telemetry_collector_receiver.py=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
+per-file open_telemetry_collector_receiver.py=set noparent
+
+# Please
+#  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead
+#  - consider a `per-file <PATH>=set noparent` line for each `per-file` rule
+#
+# Find information about code-owners (+ find-owners syntax) here:
+#  - https://android-review.googlesource.com/plugins/code-owners/Documentation/backend-find-owners-cookbook.html
+#  - https://android-review.googlesource.com/plugins/code-owners/Documentation/backend-find-owners.html#syntax

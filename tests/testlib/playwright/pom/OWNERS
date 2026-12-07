@@ -1,3 +1,5 @@
+per-file ai_conversation.py=file:/component_owners/explain_with_ai/OWNERS_DEFINITION
+per-file ai_conversation.py=set noparent
 per-file email.py=file:/component_owners/notifications/OWNERS_DEFINITION
 per-file email.py=set noparent
 per-file trial_mode_selection.py=file:/component_owners/licensing/OWNERS_DEFINITION

@@ -559,9 +559,6 @@ def _get_clustered_services(
     )
 
 
-CheckIncludes = list[str]
-
-
 class CheckmkCheckParameters(NamedTuple):
     enabled: bool
 
@@ -579,8 +576,6 @@ PingLevels = dict[str, int | tuple[float, float]]
 
 # TODO (sk): Make the type narrower: TypedDict isn't easy in the case - "too chaotic usage"(c) SP
 ObjectAttributes = dict[str, Any]  # type: ignore[explicit-any]
-
-GroupDefinitions = dict[str, str]
 
 
 def handle_ip_lookup_failure(host_name: HostName, exc: Exception) -> None:

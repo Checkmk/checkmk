@@ -24,7 +24,6 @@ class LogwatchConfig(TypedDict, total=False):
 
 
 LogwatchConfigListEntry = bool | LogwatchConfig | None
-LegacyLogwatchConfigListEntry = dict | LogwatchConfigListEntry | None
 LogwatchConfigList = list[LogwatchConfigListEntry]
 
 

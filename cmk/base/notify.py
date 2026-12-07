@@ -104,9 +104,6 @@ notify_mode = "notify"
 
 _ContactgroupName = str
 
-NotificationTableEntry = dict[str, NotificationPluginNameStr | list]
-NotificationTable = list[NotificationTableEntry]
-
 Event = str
 
 

@@ -572,7 +572,7 @@ def _s3_summary(client: TaggingErrorS3Client, tags: OverallTags = (None, None)) 
     ).for_account("123456789012")
     config.add_single_service_config("s3_names", None)
     config.add_service_tags("s3_tags", tags)
-    return S3Summary(client, "region", config)
+    return S3Summary(as_client(client), "region", config)
 
 
 @pytest.mark.parametrize(

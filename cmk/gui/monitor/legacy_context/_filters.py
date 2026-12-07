@@ -40,9 +40,15 @@ class UntranslatableFilterError(Exception):
     pass
 
 
-# The page field a legacy filter targets. A filter that spans several fields, e.g. a host's name
-# and alias, names a role for each of them, which the page maps to its field for it.
-type PageField = str | Mapping[str, str]
+# The part a page field plays in a legacy filter that spans several fields, e.g. the name and the
+# alias of a host.
+type FieldRole = Literal["name", "alias", "warn", "crit", "pending", "unknown"]
+
+# The page field for each role of a legacy filter that spans several fields.
+type FieldsByRole[F: str] = Mapping[FieldRole, F]
+
+# The page field a legacy filter targets, or the page field of each of its roles.
+type PageField = str | FieldsByRole[str]
 
 # The condition on a page field that the variables of a legacy filter mean, None if they restrict
 # nothing. Raises UntranslatableFilterError if a page cannot express it.
@@ -58,8 +64,8 @@ class MultiFieldFilter:
     """A legacy filter that spans several page fields, e.g. a host's name and alias. It names a
     role for each of them, and ``translate`` gets the field the page maps each role to."""
 
-    roles: frozenset[str]
-    translate: Callable[[FilterHTTPVariables, Mapping[str, str]], FilterJSON | None]
+    roles: frozenset[FieldRole]
+    translate: Callable[[FilterHTTPVariables, FieldsByRole[str]], FilterJSON | None]
 
 
 def text(var: str, *, negatable: bool = True) -> LegacyFilter:
@@ -353,13 +359,13 @@ def label_groups(prefix: str) -> LegacyFilter:
     return translate_label_groups
 
 
-def any_text(var: str, *, roles: Sequence[str]) -> MultiFieldFilter:
+def any_text(var: str, *, roles: Sequence[FieldRole]) -> MultiFieldFilter:
     """A legacy regular expression filter that matches if the text is in any of the fields of the
     ``roles``, e.g. a host's name or alias. It cannot be negated."""
     in_one_field = text(var, negatable=False)
 
     def translate_any_text(
-        value: FilterHTTPVariables, fields: Mapping[str, str]
+        value: FilterHTTPVariables, fields: FieldsByRole[str]
     ) -> FilterJSON | None:
         return any_of(
             [node for role in roles if (node := in_one_field(value, fields[role])) is not None]
@@ -368,13 +374,13 @@ def any_text(var: str, *, roles: Sequence[str]) -> MultiFieldFilter:
     return MultiFieldFilter(frozenset(roles), translate_any_text)
 
 
-def any_count_above_zero(counts: Mapping[str, str]) -> MultiFieldFilter:
+def any_count_above_zero(counts: Mapping[str, FieldRole]) -> MultiFieldFilter:
     """Legacy checkboxes for kinds of objects to count, one variable per kind, of which at least
     one has to be there. None or all of them checked means no filter. ``counts`` maps each variable
     to the role of the field that counts the objects of its kind."""
 
     def translate_any_count_above_zero(
-        value: FilterHTTPVariables, fields: Mapping[str, str]
+        value: FilterHTTPVariables, fields: FieldsByRole[str]
     ) -> FilterJSON | None:
         picked = [fields[role] for var, role in counts.items() if value.get(var)]
         if not picked or len(picked) == len(counts):

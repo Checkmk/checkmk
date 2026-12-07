@@ -3,7 +3,6 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from collections.abc import Mapping
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -13,6 +12,7 @@ from pydantic import TypeAdapter
 
 from cmk.gui.monitor.legacy_context import (
     ContextFilterTranslation,
+    FieldsByRole,
     NestedField,
     PageFilterModel,
     translate_context,
@@ -29,7 +29,7 @@ _SERVER_TIMEZONE = ZoneInfo("Europe/Berlin")
 _NOW = datetime(2026, 1, 1, 12, 0, tzinfo=_SERVER_TIMEZONE)
 _NOW_TS = int(_NOW.timestamp())
 
-type _Fields = dict[FilterName, str | Mapping[str, str]]
+type _Fields = dict[FilterName, str | FieldsByRole[str]]
 
 _FIELDS: _Fields = {
     "sites": "site_id",

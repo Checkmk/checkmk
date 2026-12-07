@@ -10,6 +10,7 @@ from cmk.gui.monitor.legacy_context import (
     build_column_filter_check,
     check_and_keep_tree,
     ContextFilterTranslation,
+    FieldsByRole,
     PageFilterModel,
     translate_context,
 )
@@ -44,7 +45,7 @@ _PAGE_FOR_LINKS = PageFilterModel(
     accepts_shape=build_column_filter_check(frozenset(AllHostsFilterCondition)),
 )
 
-_FIELDS: Mapping[FilterName, _HostField | Mapping[str, _HostField]] = {
+_FIELDS: Mapping[FilterName, _HostField | FieldsByRole[_HostField]] = {
     "sites": "site_id",
     "site": "site_id",
     "siteopt": "site_id",

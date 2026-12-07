@@ -132,6 +132,7 @@ py_library(
         "//cmk/gui/watolib:passwords",
         "//cmk/gui/watolib:registries",
         "//cmk/gui/watolib:timeperiods",
+        "//cmk/gui/watolib:user_element_kinds",
         "//cmk/utils",
         "//cmk/utils:encryption",
         "//packages/cmk-backup:gui",

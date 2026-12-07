@@ -13,6 +13,7 @@ from cmk.ccc import store
 from cmk.ccc.user import UserId
 from cmk.gui import visuals
 from cmk.gui.customer import CustomerAPIStub
+from cmk.gui.permissions import Permission, PermissionSection
 from cmk.gui.role_types import CustomUserRole
 from cmk.gui.type_defs import UserSpec
 from cmk.gui.utils.roles import UserPermissions
@@ -27,6 +28,7 @@ from cmk.gui.watolib.user_element_handover import (
     preview_handovers,
     published_elements_of,
     PublishedElement,
+    roles_to_check_for_instance_permissions,
     UnreadableElementFileError,
 )
 from cmk.gui.watolib.user_element_kinds import is_published
@@ -264,6 +266,72 @@ def test_a_handed_over_element_gets_a_free_id_if_the_new_owner_has_its_id() -> N
             title="CPU",
         )
     ]
+
+
+def _renamed_view(new_name: str) -> HandedOverElement:
+    return HandedOverElement(
+        owner=LEAVING,
+        new_owner=NEW_OWNER,
+        kind="views",
+        name="cpu",
+        new_name=new_name,
+        title="CPU",
+    )
+
+
+def _role(permissions: Mapping[str, bool]) -> CustomUserRole:
+    return {"alias": "Role", "builtin": False, "basedon": "guest", "permissions": dict(permissions)}
+
+
+_VIEW_PERMISSIONS = {
+    "view.cpu": Permission(
+        section=PermissionSection(name="view", title="Views"),
+        name="cpu",
+        title="CPU",
+        description="",
+        defaults=["guest"],
+    )
+}
+
+
+def test_roles_whose_setting_differs_for_the_new_id_are_named() -> None:
+    item = _renamed_view("cpu_1")
+    roles = {"restricted": _role({"view.cpu": False}), "unrestricted": _role({})}
+
+    assert roles_to_check_for_instance_permissions(
+        [item], roles, _VIEW_PERMISSIONS, element_kinds()
+    ) == {item: ["restricted"]}
+
+
+def test_roles_with_a_leftover_setting_for_the_new_id_are_named() -> None:
+    item = _renamed_view("cpu_1")
+    roles = {"stale": _role({"view.cpu_1": False})}
+
+    assert roles_to_check_for_instance_permissions(
+        [item], roles, _VIEW_PERMISSIONS, element_kinds()
+    ) == {item: ["stale"]}
+
+
+def test_roles_need_no_check_if_their_setting_is_the_default() -> None:
+    roles = {"granted": _role({"view.cpu": True})}
+
+    assert (
+        roles_to_check_for_instance_permissions(
+            [_renamed_view("cpu_1")], roles, _VIEW_PERMISSIONS, element_kinds()
+        )
+        == {}
+    )
+
+
+def test_roles_need_no_check_if_the_id_stays() -> None:
+    roles = {"restricted": _role({"view.cpu": False})}
+
+    assert (
+        roles_to_check_for_instance_permissions(
+            [_renamed_view("cpu")], roles, _VIEW_PERMISSIONS, element_kinds()
+        )
+        == {}
+    )
 
 
 @pytest.mark.parametrize(

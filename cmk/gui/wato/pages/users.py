@@ -11,6 +11,7 @@ import base64
 import time
 import traceback
 from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from dataclasses import asdict
 from datetime import datetime
 from typing import cast, Literal, NamedTuple, overload, override, TypedDict
 
@@ -90,6 +91,15 @@ from cmk.gui.watolib.pending_changes import (
 from cmk.gui.watolib.sidebar_reload import sidebar_reload_change_hook
 from cmk.gui.watolib.sites import ldap_connections_are_configurable
 from cmk.gui.watolib.timeperiods import load_timeperiods
+from cmk.gui.watolib.user_element_handover import (
+    element_kinds,
+    has_published_elements,
+    NewOwnerCandidates,
+    NewOwnerChoices,
+    published_elements_of,
+)
+from cmk.gui.watolib.user_element_handover import PublishedElement as PublishedUserElement
+from cmk.gui.watolib.user_element_kinds import ElementKind
 from cmk.gui.watolib.user_scripts import load_notification_scripts
 from cmk.gui.watolib.users import (
     create_user,
@@ -97,10 +107,18 @@ from cmk.gui.watolib.users import (
     edit_user,
     get_vs_user_idle_timeout,
     make_user_object_ref,
+    refuse_own_account,
     user_features_registry,
     verify_password_policy,
 )
 from cmk.livestatus_client import SiteConfigurations
+from cmk.shared_typing.mode_user_delete import (
+    NewOwner,
+    OwnerChoice,
+    PublishedElement,
+    UserDelete,
+    UserToDelete,
+)
 from cmk.utils import paths, render
 from cmk.web.utils.choices import Choice
 from cmk.web.utils.confirm_links import make_confirm_delete_link
@@ -136,6 +154,7 @@ def _iter_ntop_connections(sites: SiteConfigurations) -> Iterator[dict]:
 def register(_mode_registry: ModeRegistry) -> None:
     _mode_registry.register(ModeUsers)
     _mode_registry.register(ModeEditUser)
+    _mode_registry.register(ModeDeleteUsers)
 
 
 def has_customer(
@@ -346,6 +365,8 @@ class ModeUsers(WatoMode):
         if self._can_create_and_delete_users and (
             delete_user := request.get_validated_type_input(UserId, "_delete")
         ):
+            if has_published_elements(delete_user):
+                return redirect(ModeDeleteUsers.mode_url_for([delete_user]))
             deleted = delete_users(
                 [delete_user],
                 user_features_registry.features().sites,
@@ -437,13 +458,14 @@ class ModeUsers(WatoMode):
     ) -> None:
         selected_users = []
         users = userdb.load_users()
-        for varname, _value in request.itervars(prefix="_c_user_"):
+        for varname, _value in request.itervars(prefix=_SELECTION_ROW_PREFIX):
             if html.get_checkbox(varname):
-                user_id = UserId(
-                    base64.b64decode(varname.split("_c_user_")[-1].encode("utf-8")).decode("utf-8")
-                )
+                user_id = _user_of_selection_row(varname)
                 if user_id in users:
                     selected_users.append(user_id)
+
+        if any(has_published_elements(user_id) for user_id in selected_users):
+            raise redirect(ModeDeleteUsers.mode_url_for(selected_users))
 
         if selected_users:
             deleted = delete_users(
@@ -609,7 +631,7 @@ class ModeUsers(WatoMode):
                 )
 
                 if uid != user.id:
-                    html.checkbox("_c_user_%s" % base64.b64encode(uid.encode("utf-8")).decode())
+                    html.checkbox(_selection_row(uid))
 
                 user_connection_id = user_spec.get("connector")
                 connection = get_connection(user_connection_id)
@@ -849,6 +871,158 @@ class ModeUsers(WatoMode):
                 "notifications."
             )
             html.close_div()
+
+
+class ModeDeleteUsers(WatoMode):
+    """Asks who takes over the published elements of the users to delete."""
+
+    @classmethod
+    @override
+    def name(cls) -> str:
+        return "delete_users"
+
+    @staticmethod
+    @override
+    def static_permissions() -> Collection[PermissionName]:
+        return ["users", "edit"]
+
+    @classmethod
+    @override
+    def parent_mode(cls) -> type[WatoMode] | None:
+        return ModeUsers
+
+    @classmethod
+    def mode_url_for(cls, users_to_delete: Sequence[UserId]) -> str:
+        # Kept on the server: a bulk deletion can select more users than fit into a URL.
+        selection_id = SelectionId.generate()
+        user.set_rowselection(
+            selection_id, "users", [_selection_row(user_id) for user_id in users_to_delete], "set"
+        )
+        return cls.mode_url(selection=selection_id)
+
+    @override
+    def title(self) -> str:
+        if len(user.get_rowselection(SelectionId.from_request(request), "users")) == 1:
+            return _("Delete user")
+        return _("Delete users")
+
+    @override
+    def page_menu(self, config: Config, breadcrumb: Breadcrumb) -> PageMenu:
+        return PageMenu(dropdowns=[], breadcrumb=breadcrumb)
+
+    @override
+    def page(self, config: Config) -> None:
+        users = userdb.load_users()
+        users_to_delete = _requested_users_to_delete(users)
+        api = customer_api()
+        permissions = UserPermissions.from_config(config, all_permissions())
+        kinds = element_kinds()
+        published = {user_id: published_elements_of(user_id) for user_id in users_to_delete}
+        choices = NewOwnerCandidates(
+            users=users,
+            users_to_delete=users_to_delete,
+            api=api,
+            user_permissions=permissions,
+            kinds=kinds,
+        ).choices(
+            {
+                user_id: {item.kind for item in items}
+                for user_id, items in published.items()
+                if items
+            }
+        )
+        html.vue_component(
+            "cmk-mode-user-delete",
+            data=asdict(
+                _user_delete_props(
+                    users_to_delete,
+                    users,
+                    published,
+                    choices,
+                    kinds,
+                    api,
+                    users_url=ModeUsers.mode_url(),
+                    notification_rules_url=makeuri_contextless(
+                        request,
+                        [("mode", "notifications"), ("filled_in", "inpage_search_form")],
+                        filename="wato.py",
+                    ),
+                )
+            ),
+        )
+
+
+def _user_delete_props(
+    users_to_delete: Sequence[UserId],
+    users: Mapping[UserId, UserSpec],
+    published: Mapping[UserId, Sequence[PublishedUserElement]],
+    choices: NewOwnerChoices,
+    kinds: Mapping[str, ElementKind],
+    api: ABCCustomerAPI,
+    *,
+    users_url: str,
+    notification_rules_url: str,
+) -> UserDelete:
+    return UserDelete(
+        users=[
+            UserToDelete(
+                id=user_id,
+                alias=users[user_id].get("alias", user_id),
+                customer=api.get_customer_name(users[user_id]) or None,
+                published=[
+                    PublishedElement(
+                        kind=item.kind,
+                        kind_title=kinds[item.kind].title,
+                        name=item.name,
+                        title=item.title,
+                    )
+                    for item in published[user_id]
+                ],
+                owner_choice=str(choices.choice_of[user_id]),
+            )
+            for user_id in users_to_delete
+            if published[user_id]
+        ],
+        users_without_elements=[user_id for user_id in users_to_delete if not published[user_id]],
+        owner_choices=[
+            OwnerChoice(
+                id=str(choice),
+                owners=[
+                    NewOwner(id=owner, title=f"{owner} - {users[owner].get('alias', owner)}")
+                    for owner in candidates
+                ],
+            )
+            for choice, candidates in enumerate(choices.candidates)
+        ],
+        users_url=users_url,
+        notification_rules_url=notification_rules_url,
+    )
+
+
+_SELECTION_ROW_PREFIX = "_c_user_"
+
+
+def _selection_row(user_id: UserId) -> str:
+    return _SELECTION_ROW_PREFIX + base64.b64encode(user_id.encode("utf-8")).decode()
+
+
+def _user_of_selection_row(row: str) -> UserId:
+    return UserId(
+        base64.b64decode(row.removeprefix(_SELECTION_ROW_PREFIX).encode("utf-8")).decode("utf-8")
+    )
+
+
+def _requested_users_to_delete(users: Mapping[UserId, UserSpec]) -> list[UserId]:
+    requested = [
+        _user_of_selection_row(row)
+        for row in user.get_rowselection(SelectionId.from_request(request), "users")
+    ]
+    if not requested:
+        raise MKUserError(None, _("No users to delete."))
+    if missing := [user_id for user_id in requested if user_id not in users]:
+        raise MKUserError(None, _("Unknown users: %(users)s") % {"users": ", ".join(missing)})
+    refuse_own_account(user.id, requested)
+    return list(dict.fromkeys(requested))
 
 
 class _RoleAlias(TypedDict):

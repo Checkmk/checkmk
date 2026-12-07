@@ -607,6 +607,15 @@ class ActivateChangesClient(RestApiClient):
         return set_if_match_header(etag)
 
 
+def _users_to_delete(new_owners: Mapping[str, str | None]) -> dict[str, object]:
+    return {
+        "users": [
+            {"username": username, "new_owner": new_owner}
+            for username, new_owner in new_owners.items()
+        ]
+    }
+
+
 class UserClient(RestApiClient):
     domain: DomainType = "user_config"
 
@@ -783,6 +792,28 @@ class UserClient(RestApiClient):
             query_params=None if new_owner is None else {"new_owner": new_owner},
             expect_ok=expect_ok,
             headers=self._set_etag_header(username, etag),
+        )
+
+    def bulk_delete(self, new_owners: Mapping[str, str | None], expect_ok: bool = True) -> Response:
+        """Delete the users given as keys, handing their elements over to the values."""
+        return self.request(
+            "post",
+            url=f"/domain-types/{self.domain}/actions/bulk-delete/invoke",
+            body=_users_to_delete(new_owners),
+            expect_ok=expect_ok,
+            api_version=APIVersion.INTERNAL,
+        )
+
+    def preview_bulk_delete(
+        self, new_owners: Mapping[str, str], expect_ok: bool = True
+    ) -> Response:
+        """Show how deleting the users given as keys would hand their elements to the values."""
+        return self.request(
+            "post",
+            url=f"/domain-types/{self.domain}/actions/preview-bulk-delete/invoke",
+            body=_users_to_delete(new_owners),
+            expect_ok=expect_ok,
+            api_version=APIVersion.INTERNAL,
         )
 
     def dismiss_warning(self, warning: DismissableWarning) -> Response:

@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal, Self
 from annotated_types import MinLen
 from pydantic import AfterValidator, Discriminator, model_validator
 
+from cmk.ccc.user import UserId
 from cmk.ccc.version import Edition
 from cmk.gui.config import active_config
 from cmk.gui.exceptions import MKInternalError
@@ -37,6 +38,7 @@ from .._utils import (
     RefreshTimeDetails,
     TimePickerDetails,
     TimeRangeDetails,
+    username_should_exist,
     username_should_not_exist,
 )
 
@@ -808,4 +810,28 @@ class UserDismissWarningModel:
     warning: DismissableWarning = api_field(
         description="The warning to be dismissed.",
         example="notification_fallback",
+    )
+
+
+@api_model
+class UserToDeleteModel:
+    username: Annotated[UserId, TypedPlainValidator(str, username_should_exist)] = api_field(
+        description="The user to delete.",
+        example="cmkuser",
+    )
+    new_owner: Annotated[UserId, TypedPlainValidator(str, username_should_exist)] | None = (
+        api_field(
+            description="The user that takes over the published elements of the deleted user. "
+            "Set it explicitly to null for no new owner. The published elements are then no longer "
+            "available.",
+            example="cmkadmin",
+        )
+    )
+
+
+@api_model
+class BulkDeleteUsersModel:
+    users: Annotated[list[UserToDeleteModel], MinLen(1)] = api_field(
+        description="The users to delete, each with the new owner of its published elements.",
+        example=[{"username": "cmkuser", "new_owner": "cmkadmin"}],
     )

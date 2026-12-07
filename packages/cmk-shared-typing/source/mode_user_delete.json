@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "title": "user_delete",
+  "properties": {
+    "users": {
+      "description": "The users to delete that have published elements, each with the users that may take them over.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/user_to_delete" }
+    },
+    "users_without_elements": {
+      "description": "The IDs of the users to delete that have no published elements.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "owner_choices": {
+      "description": "The users that may take over published elements. Users to delete that may hand over to the same users share one choice.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/owner_choice" }
+    },
+    "users_url": { "type": "string" },
+    "notification_rules_url": {
+      "description": "The page of the notification rules, to be filtered by a search.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "users",
+    "users_without_elements",
+    "owner_choices",
+    "users_url",
+    "notification_rules_url"
+  ],
+  "$defs": {
+    "user_to_delete": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "alias": { "type": "string" },
+        "customer": {
+          "description": "The title of the user's customer. Only set with multi-tenancy.",
+          "type": "string"
+        },
+        "published": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/published_element" }
+        },
+        "owner_choice": {
+          "description": "The ID of the owner choice with the users that may take over the published elements.",
+          "type": "string"
+        }
+      },
+      "required": ["id", "alias", "published", "owner_choice"]
+    },
+    "published_element": {
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string" },
+        "kind_title": { "type": "string" },
+        "name": { "type": "string" },
+        "title": { "type": "string" }
+      },
+      "required": ["kind", "kind_title", "name", "title"]
+    },
+    "owner_choice": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "owners": {
+          "description": "Empty if nobody can take over.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/new_owner" }
+        }
+      },
+      "required": ["id", "owners"]
+    },
+    "new_owner": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" }
+      },
+      "required": ["id", "title"]
+    }
+  }
+}

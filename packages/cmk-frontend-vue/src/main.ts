@@ -19,6 +19,7 @@ import LoginPageApp from '@/login/LoginPageApp.vue'
 import MapsApp from '@/maps/MapsApp.vue'
 import ModeHostRelationDetectionApp from '@/mode-host-relation-detection/ModeHostRelationDetectionApp.vue'
 import ModeHostApp from '@/mode-host/ModeHostApp.vue'
+import ModeUserDeleteApp from '@/mode-user-delete/ModeUserDeleteApp.vue'
 import NotificationParametersOverviewApp from '@/notification/NotificationParametersOverviewApp.vue'
 import { registerCustomQueryFormComponents } from '@/telemetry-metrics-custom-query/registerFormComponents'
 import { translationLoader } from '@/translationLoader'
@@ -80,6 +81,7 @@ defineCmkComponent('cmk-agent-download', AgentDownload)
 defineCmkComponent('cmk-notification-parameters-overview', NotificationParametersOverviewApp)
 defineCmkComponent('cmk-mode-host', ModeHostApp)
 defineCmkComponent('cmk-mode-host-relation-detection', ModeHostRelationDetectionApp)
+defineCmkComponent('cmk-mode-user-delete', ModeUserDeleteApp)
 defineCmkComponent('cmk-mode-create-otel-conf', ModeCreateOTelConfApp)
 defineCmkComponent('cmk-mode-create-prometheus-conf', ModeCreatePrometheusConfApp)
 defineCmkComponent('cmk-mode-create-alert', AlertWizardApp)

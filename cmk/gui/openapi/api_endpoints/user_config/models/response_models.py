@@ -4,7 +4,8 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import datetime as dt
-from typing import Literal
+from collections.abc import Mapping
+from typing import Literal, Self
 
 from cmk.gui.openapi.framework.model import api_field, api_model, ApiOmitted
 from cmk.gui.openapi.framework.model.base_models import (
@@ -12,6 +13,7 @@ from cmk.gui.openapi.framework.model.base_models import (
     TitledDomainObjectModel,
 )
 from cmk.gui.openapi.framework.model.dynamic_fields import WithDynamicFields
+from cmk.gui.watolib.user_element_handover import HandedOverElement, OrphanedElement
 
 
 @api_model
@@ -287,4 +289,80 @@ class UserCollection(DomainObjectCollectionModel):
     )
     value: list[UserObject] = api_field(
         description="A list of user objects.",
+    )
+
+
+@api_model
+class HandedOverElementModel:
+    owner: str = api_field(
+        description="The deleted user the element belonged to.", example="cmkuser"
+    )
+    new_owner: str = api_field(
+        description="The user that took over the element.", example="cmkadmin"
+    )
+    kind: str = api_field(description="The type of the element.", example="views")
+    name: str = api_field(description="The ID of the element before the handover.", example="cpu")
+    new_name: str = api_field(
+        description="The ID of the element after the handover. It differs from the previous ID if "
+        "the new owner, a published element of another user or a built-in element already used it.",
+        example="cpu_2",
+    )
+    title: str = api_field(description="The title of the element.", example="CPU load")
+    roles_to_check_for_instance_permission: list[str] = api_field(
+        description="The roles that set the permission of the element differently for its "
+        "previous and its new ID, such as view.cpu and view.cpu_1. Their settings don't carry "
+        "over. Empty if the element keeps its ID.",
+        example=["guest"],
+    )
+
+    @classmethod
+    def from_internal(
+        cls, item: HandedOverElement, roles_to_check: Mapping[HandedOverElement, list[str]]
+    ) -> Self:
+        return cls(
+            owner=item.owner,
+            new_owner=item.new_owner,
+            kind=item.kind,
+            name=item.name,
+            new_name=item.new_name,
+            title=item.title,
+            roles_to_check_for_instance_permission=roles_to_check.get(item, []),
+        )
+
+
+@api_model
+class PlannedHandoversModel:
+    planned: list[HandedOverElementModel] = api_field(
+        description="The published elements on this site that would be handed over to the new "
+        "owners, with the IDs they would get.",
+    )
+
+
+@api_model
+class OrphanedElementModel:
+    owner: str = api_field(
+        description="The deleted user the element belonged to.", example="cmkuser"
+    )
+    kind: str = api_field(description="The type of the element.", example="views")
+    name: str = api_field(description="The ID of the element.", example="cpu")
+    title: str = api_field(description="The title of the element.", example="CPU load")
+
+    @classmethod
+    def from_internal(cls, item: OrphanedElement) -> Self:
+        return cls(owner=item.owner, kind=item.kind, name=item.name, title=item.title)
+
+
+@api_model
+class DeletedUsersModel:
+    deleted: list[str] = api_field(description="The deleted users.", example=["cmkuser"])
+    handed_over: list[HandedOverElementModel] = api_field(
+        description="The published elements handed over to the new owners.",
+    )
+    used_in_notification_rule: list[str] = api_field(
+        description="Deleted users that are the only specific user of a notification rule.",
+        example=["cmkuser"],
+    )
+    orphaned: list[OrphanedElementModel] = api_field(
+        description="The published elements on this site of deleted users without a new owner. They "
+        "are no longer available.",
     )

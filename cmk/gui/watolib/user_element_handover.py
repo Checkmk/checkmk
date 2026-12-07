@@ -10,7 +10,7 @@ owner in ``user_<kind>.mk`` files of the owner's profile directory. They are onl
 the owner exists, so deleting a user takes everything the user published away from everyone.
 """
 
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,6 +22,8 @@ from cmk.gui.customer import ABCCustomerAPI, CustomerIdOrGlobal
 from cmk.gui.default_name import unique_clone_increment_suggestion
 from cmk.gui.i18n import _
 from cmk.gui.logged_in import save_user_file
+from cmk.gui.permissions import Permission
+from cmk.gui.role_types import BuiltInUserRole, CustomUserRole
 from cmk.gui.type_defs import UserSpec
 from cmk.gui.utils.roles import is_user_with_publish_permissions, UserPermissions
 from cmk.gui.watolib.user_element_kinds import (
@@ -113,6 +115,10 @@ def published_elements_of(user_id: UserId) -> list[PublishedElement]:
     ]
 
 
+def has_published_elements(user_id: UserId) -> bool:
+    return any(_only_published(_load(path)) for _kind, path in _element_files(user_id))
+
+
 def hand_over_published_elements(
     new_owners: Mapping[UserId, UserId], user_permissions: UserPermissions
 ) -> list[HandedOverElement]:
@@ -187,6 +193,54 @@ def plan_handovers(
             kind_ids.update((to_user, item.new_name) for item in items)
             planned.extend(items)
     return planned
+
+
+def roles_to_check_for_instance_permissions(
+    handed_over: Iterable[HandedOverElement],
+    roles: Mapping[str, BuiltInUserRole | CustomUserRole],
+    permissions: Mapping[str, Permission],
+    kinds: Mapping[str, ElementKind],
+) -> dict[HandedOverElement, list[str]]:
+    """The roles to check per renamed element.
+
+    Settings for the instance permission of the previous ID don't carry over to the new ID,
+    which may also have a leftover setting of its own."""
+    to_check: dict[HandedOverElement, list[str]] = {}
+    for item in handed_over:
+        if item.name == item.new_name or (kind := kinds.get(item.kind)) is None:
+            continue
+        previous = kind.instance_permission(item.name)
+        new = kind.instance_permission(item.new_name)
+        if role_ids := sorted(
+            role_id
+            for role_id, role in roles.items()
+            if _setting_differs(role_id, role, previous, new, permissions)
+        ):
+            to_check[item] = role_ids
+    return to_check
+
+
+def _setting_differs(
+    role_id: str,
+    role: BuiltInUserRole | CustomUserRole,
+    previous: str,
+    new: str,
+    permissions: Mapping[str, Permission],
+) -> bool:
+    settings = role["permissions"]
+    if previous not in settings and new not in settings:
+        return False
+    default = _default(role_id, role, permissions.get(previous))
+    return settings.get(previous, default) != settings.get(new, default)
+
+
+def _default(
+    role_id: str, role: BuiltInUserRole | CustomUserRole, permission: Permission | None
+) -> bool | None:
+    # The permission of the new ID gets the defaults of the previous one, if this site knows it.
+    if permission is None:
+        return None
+    return (role_id if role["builtin"] else role["basedon"]) in permission.defaults
 
 
 def _check_new_owners(new_owners: Mapping[UserId, UserId]) -> None:

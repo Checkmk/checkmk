@@ -1957,56 +1957,6 @@ def test_migrate(  # type: ignore[misc]
     assert expected_transformed_value == actual_transformed_value
 
 
-def _exposed_form_specs() -> Sequence[FormSpec]:  # astrein: disable=unused-private-name
-    return [
-        api_v1.form_specs.Integer(),
-        api_v1.form_specs.Float(),
-        api_v1.form_specs.DataSize(displayed_magnitudes=tuple(api_v1.form_specs.IECMagnitude)),
-        api_v1.form_specs.Percentage(),
-        api_v1.form_specs.String(),
-        api_v1.form_specs.Dictionary(elements={}),
-        api_v1.form_specs.SingleChoice(
-            elements=[
-                api_v1.form_specs.SingleChoiceElement(
-                    name="foo",
-                    title=api_v1.Title("Whatever"),
-                ),
-            ],
-            prefill=api_v1.form_specs.DefaultValue("foo"),
-        ),
-        api_v1.form_specs.CascadingSingleChoice(elements=[]),
-        api_v1.form_specs.ServiceState(),
-        api_v1.form_specs.HostState(),
-        api_v1.form_specs.List(element_template=api_v1.form_specs.Integer()),
-        api_v1.form_specs.FixedValue(value=None),
-        api_v1.form_specs.TimeSpan(displayed_magnitudes=tuple(api_v1.form_specs.TimeMagnitude)),
-        api_v1.form_specs.SimpleLevels(
-            level_direction=api_v1.form_specs.LevelDirection.UPPER,
-            form_spec_template=api_v1.form_specs.Integer(),
-            prefill_fixed_levels=api_v1.form_specs.DefaultValue((23.0, 42.0)),
-        ),
-        api_v1.form_specs.Levels(
-            level_direction=api_v1.form_specs.LevelDirection.UPPER,
-            predictive=api_v1.form_specs.PredictiveLevels(
-                reference_metric="my_metric",
-                prefill_abs_diff=api_v1.form_specs.DefaultValue((1.0, 2.0)),
-            ),
-            form_spec_template=api_v1.form_specs.Integer(),
-            prefill_fixed_levels=api_v1.form_specs.DefaultValue((23.0, 42.0)),
-        ),
-        api_v1.form_specs.BooleanChoice(),
-        api_v1.form_specs.FileUpload(),
-        api_v1.form_specs.Proxy(),
-        api_v1.form_specs.Metric(),
-        api_v1.form_specs.MonitoredHost(),
-        api_v1.form_specs.MonitoredService(),
-        api_v1.form_specs.Password(),
-        api_v1.form_specs.RegularExpression(
-            predefined_help_text=api_v1.form_specs.MatchingScope.FULL
-        ),
-    ]
-
-
 def _get_legacy_no_levels_choice() -> tuple[str, str, legacy_valuespecs.FixedValue]:
     return (
         "no_levels",

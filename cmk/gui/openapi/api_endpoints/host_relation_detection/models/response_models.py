@@ -25,7 +25,7 @@ _RELATION_EXAMPLE: dict[str, object] = {
     "detail": "",
 }
 
-_GROUP_EXAMPLE: dict[str, object] = {  # astrein: disable=unused-private-name
+_GROUP_EXAMPLE: dict[str, object] = {
     "key": "management|w-4711,w-4712",
     "finding": "label:cmdb/sn",
     "kind": "management",
@@ -37,6 +37,7 @@ _GROUP_EXAMPLE: dict[str, object] = {  # astrein: disable=unused-private-name
     "outcome": "undecided",
     "settled": None,
     "refusals": {},
+    "partners": {"w-4711": ["w-4712"], "w-4712": ["w-4711"]},
 }
 
 _COUNTS_EXAMPLE = {
@@ -179,7 +180,8 @@ class RowsPageModel:
         example=[_RELATION_EXAMPLE],
     )
     groups: list[RelationGroupModel] = api_field(
-        description="The groups on this page, if groups were asked for.", example=[]
+        description="The groups on this page, if groups were asked for.",
+        example=[_GROUP_EXAMPLE],
     )
     conflicts: list[RelationConflictModel] = api_field(
         description="The conflicts on this page, if conflicts were asked for.", example=[]

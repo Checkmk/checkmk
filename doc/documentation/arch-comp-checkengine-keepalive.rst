@@ -38,6 +38,7 @@ Interfaces
 **Inbound (from CMC via stdin / file descriptor):**
 
 * A line ``*`` triggers a **config reload** of the latest config.
+  The core sends it only to the real-time checks helper, the checker takes its config from the serial of each command.
 * Otherwise the line is a **command** (hostname, parameters) parsed by the specific executor, followed by a **timeout** on the next line.
   Then follows the **payload** of the size that the command names: a fetcher entry for the checker, a package of agent data for the real-time checks.
 
@@ -56,7 +57,7 @@ The ``do_keepalive()`` main loop
 1. Initialise a ``Loader`` (loads the packed config) and a ``CompositeObserver`` (memory, file descriptors, globals).
 2. **Loop**, reading lines from stdin:
 
-   a. A line ``*`` triggers a **config reload** of the latest config (unless the executor opts out, as ``CheckerExecutor`` does — it reloads by config serial instead).
+   a. A line ``*`` triggers a **config reload** of the latest config, unless the executor opts out, as ``CheckerExecutor`` does.
    b. Otherwise the line is a **command** parsed by the executor class.
 
 3. Read a **timeout** on the next line, then the **payload**, before the time limit starts.

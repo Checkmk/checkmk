@@ -233,4 +233,46 @@ To benefit from this:
     >>> def basic_auth(connection: Connection) -> tuple[str, str]:
     ...     # reveal only here, where the HTTP library needs it
     ...     return (connection.user, connection.password.reveal())
+
+Supporting Checkmk 2.4 and 2.5
+------------------------------
+The server-side calls plug-in above works unchanged from Checkmk 2.4 on.
+Only the special agent has to look up the secret differently:
+:mod:`cmk.password_store.v1` is new in Checkmk 3.0.
+Checkmk 2.5 has the same functions in ``cmk.password_store.v1_unstable``,
+and Checkmk 2.4 has no API for it.
+
+If your package has to run on all of these versions, add a plain
+``--password-id`` option and resolve it with a helper like this one:
+
+    >>> import argparse
+    ...
+    ...
+    >>> def resolve_password(reference: str) -> str:
+    ...     \"\"\"Look up "<id>:<file>" as passed by the server-side calls plug-in.\"\"\"
+    ...     try:  # Checkmk 3.0 and later
+    ...         from cmk.password_store.v1 import dereference_secret
+    ...     except ImportError:
+    ...         try:  # Checkmk 2.5
+    ...             from cmk.password_store.v1_unstable import dereference_secret
+    ...         except ImportError:  # Checkmk 2.4
+    ...             from pathlib import Path
+    ...
+    ...             from cmk.utils import password_store
+    ...
+    ...             secret_id, store_file = reference.split(":", 1)
+    ...             return password_store.lookup(Path(store_file), secret_id)
+    ...     return dereference_secret(reference).reveal()
+    ...
+    ...
+    >>> parser = argparse.ArgumentParser()
+    >>> _ = parser.add_argument("--password-id", required=True)
+
+Then call ``resolve_password(args.password_id)`` where the password is needed.
+
+    * The branch for Checkmk 2.4 uses ``cmk.utils.password_store``, which is
+      not part of the plug-in API. It is only reached on Checkmk 2.4, where it
+      won't change any more.
+    * The helper returns the plain text, so call it as late as possible.
+    * Once you no longer support Checkmk 2.5, drop the helper and use the recipe above.
 """

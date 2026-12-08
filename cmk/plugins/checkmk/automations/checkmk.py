@@ -559,7 +559,7 @@ def _automation_special_agent_discovery_preview(
         debug=state.debug,
     )
     return _get_discovery_preview(
-        run_settings.host_config.host_name,
+        resolve_host(env.hosts_config.clusters, run_settings.host_config.host_name),
         {
             run_settings.host_config.host_name: run_settings.host_config.host_primary_family
         }.__getitem__,
@@ -568,7 +568,6 @@ def _automation_special_agent_discovery_preview(
         fetcher,
         file_cache_options,
         env.loaded_config,
-        env.hosts_config,
         env.final_service_name_config,
         env.passive_service_name_config,
         env.config_cache,
@@ -668,11 +667,11 @@ def _automation_discovery_preview(
             max_cachefile_age=MaxAge.zero(),
             debug=state.debug,
         )
-        hosts_config = env.hosts_config
+        host = resolve_host(env.hosts_config.clusters, host_name)
         ip_family = ip_lookup_config.default_address_family(host_name)
         ip_address = (
             None
-            if host_name in hosts_config.clusters
+            if isinstance(host, Cluster)
             or ip_lookup_config.ip_stack_config(host_name) is ip_lookup.IPStackConfig.NO_IP
             # We *must* do the lookup *before* calling `get_host_attributes()`
             # because...  I don't know... global variables I guess.  In any case,
@@ -681,14 +680,13 @@ def _automation_discovery_preview(
             else ip_address_of_with_fallback(host_name, ip_family)
         )
         return _get_discovery_preview(
-            host_name,
+            host,
             ip_lookup_config.default_address_family,
             ip_lookup_config.ip_stack_config,
             on_error,
             fetcher,
             file_cache_options,
             env.loaded_config,
-            hosts_config,
             active_service_name_config=env.final_service_name_config,
             passive_service_name_config=env.passive_service_name_config,
             config_cache=config_cache,
@@ -703,7 +701,7 @@ def _automation_discovery_preview(
 
 
 def _get_discovery_preview[PreviewT: ServiceDiscoveryPreviewResult](
-    host_name: HostName,
+    host: MonitoredHost,
     default_address_family: Callable[
         [HostName], Literal[socket.AddressFamily.AF_INET, socket.AddressFamily.AF_INET6]
     ],
@@ -712,7 +710,6 @@ def _get_discovery_preview[PreviewT: ServiceDiscoveryPreviewResult](
     fetcher: FetcherFunction,
     file_cache_options: FileCacheOptions,
     loaded_config: BaseConfig,
-    hosts_config: Hosts,
     active_service_name_config: Callable[
         [HostName, ServiceName, Callable[[HostName], Labels]], ServiceName
     ],
@@ -733,10 +730,9 @@ def _get_discovery_preview[PreviewT: ServiceDiscoveryPreviewResult](
     with redirect_stdout(buf), redirect_stderr(buf):
         check_preview = _execute_discovery(
             loaded_config=loaded_config,
-            hosts_config=hosts_config,
             ruleset_matcher=config_cache.ruleset_matcher,
             label_manager=config_cache.label_manager,
-            host_name=host_name,
+            host=host,
             default_address_family=default_address_family,
             get_ip_stack_config=get_ip_stack_config,
             on_error=on_error,
@@ -753,7 +749,7 @@ def _get_discovery_preview[PreviewT: ServiceDiscoveryPreviewResult](
             debug=debug,
         )
 
-        _warn_service_name_conflicts(host_name, check_preview)
+        _warn_service_name_conflicts(host.name, check_preview)
 
         def make_discovered_host_labels(
             labels: Sequence[HostLabel],
@@ -771,8 +767,8 @@ def _get_discovery_preview[PreviewT: ServiceDiscoveryPreviewResult](
 
         return result_type(
             output=buf.getvalue(),
-            check_table=check_preview.table[host_name],
-            nodes_check_table={h: t for h, t in check_preview.table.items() if h != host_name},
+            check_table=check_preview.table[host.name],
+            nodes_check_table={h: t for h, t in check_preview.table.items() if h != host.name},
             host_labels=make_discovered_host_labels(check_preview.labels.present),
             new_labels=make_discovered_host_labels(
                 [l for l in check_preview.labels.new if l.name not in changed_labels]
@@ -875,10 +871,9 @@ def _make_compute_check_parameters_of_autocheck(
 def _execute_discovery(
     *,
     loaded_config: BaseConfig,
-    hosts_config: Hosts,
     ruleset_matcher: RulesetMatcher,
     label_manager: LabelManager,
-    host_name: HostName,
+    host: MonitoredHost,
     default_address_family: Callable[
         [HostName], Literal[socket.AddressFamily.AF_INET, socket.AddressFamily.AF_INET6]
     ],
@@ -898,6 +893,7 @@ def _execute_discovery(
     for_relay: bool,
     debug: bool,
 ) -> CheckPreview:
+    host_name = host.name
     set_global_logwatch_config(
         loaded_config,
         ruleset_matcher,
@@ -957,7 +953,7 @@ def _execute_discovery(
             debug=debug,
         )
         passive_check_preview = get_check_preview(
-            resolve_host(hosts_config.clusters, host_name),
+            host,
             ip_address,
             omd_root=cmk.utils.paths.omd_root,
             parser=parser,

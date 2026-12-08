@@ -126,10 +126,12 @@ from cmk.ccc.exceptions import (
     OnError,
 )
 from cmk.ccc.hostaddress import (
+    Cluster,
     HostAddress,
     HostName,
     HostNameValidationError,
     Hosts,
+    MonitoredHost,
     RealHost,
     resolve_host,
 )
@@ -310,24 +312,26 @@ def _schedule_discovery_check(
 
 def _trigger_discovery_check(
     config_cache: config.ConfigCache,
-    hosts_config: Hosts,
-    host_name: HostName,
+    host: MonitoredHost,
     monitoring_core: Literal["nagios", "cmc"],
-    inventory_check_autotrigger: bool,
     use_new_descriptions_for: Mapping[str, bool],
+    *,
+    inventory_check_autotrigger: bool,
     debug: bool,
 ) -> None:
     """if required, schedule the "Check_MK Discovery" check"""
     if not inventory_check_autotrigger:
         return
 
-    if config_cache.discovery_check_parameters(host_name).commandline_only:
-        return
-
-    if host_name in hosts_config.clusters:
-        return
-
-    _schedule_discovery_check(host_name, monitoring_core, use_new_descriptions_for, debug=debug)
+    match host:
+        case Cluster():
+            return
+        case RealHost(name=host_name):
+            if config_cache.discovery_check_parameters(host_name).commandline_only:
+                return
+            _schedule_discovery_check(
+                host_name, monitoring_core, use_new_descriptions_for, debug=debug
+            )
 
 
 def _extract_directive(directive: str, args: list[str]) -> tuple[bool, list[str]]:
@@ -497,11 +501,10 @@ def _automation_service_discovery(
             # make the service reflect the new state as soon as possible.
             _trigger_discovery_check(
                 config_cache,
-                env.hosts_config,
-                hostname,
+                host,
                 env.loaded_config.monitoring_core,
-                env.loaded_config.inventory_check_autotrigger,
                 env.loaded_config.use_new_descriptions_for,
+                inventory_check_autotrigger=env.loaded_config.inventory_check_autotrigger,
                 debug=state.debug,
             )
 
@@ -1477,34 +1480,34 @@ def _automation_set_autochecks_v2(
         service_descriptions,
     )
 
-    if set_autochecks_input.discovered_host not in env.hosts_config.clusters:
-        set_autochecks_for_effective_host(
-            autochecks_owner=set_autochecks_input.discovered_host,
-            effective_host=set_autochecks_input.discovered_host,
-            new_services=set_autochecks_input.target_services.values(),
-            get_effective_host=get_effective_host_of_autocheck,
-            autochecks_dir=autochecks_dir,
-            debug=state.debug,
-        )
-    else:
-        desired_on_cluster = {s.id() for s in set_autochecks_input.target_services.values()}
-        for node, services in set_autochecks_input.nodes_services.items():
+    match host := resolve_host(env.hosts_config.clusters, set_autochecks_input.discovered_host):
+        case RealHost(name=host_name):
             set_autochecks_for_effective_host(
-                autochecks_owner=node,
-                effective_host=set_autochecks_input.discovered_host,
-                new_services=(s for s in services.values() if s.id() in desired_on_cluster),
+                autochecks_owner=host_name,
+                effective_host=host_name,
+                new_services=set_autochecks_input.target_services.values(),
                 get_effective_host=get_effective_host_of_autocheck,
                 autochecks_dir=autochecks_dir,
                 debug=state.debug,
             )
+        case Cluster(name=cluster_name):
+            desired_on_cluster = {s.id() for s in set_autochecks_input.target_services.values()}
+            for node, services in set_autochecks_input.nodes_services.items():
+                set_autochecks_for_effective_host(
+                    autochecks_owner=node,
+                    effective_host=cluster_name,
+                    new_services=(s for s in services.values() if s.id() in desired_on_cluster),
+                    get_effective_host=get_effective_host_of_autocheck,
+                    autochecks_dir=autochecks_dir,
+                    debug=state.debug,
+                )
 
     _trigger_discovery_check(
         env.config_cache,
-        env.hosts_config,
-        set_autochecks_input.discovered_host,
+        host,
         env.loaded_config.monitoring_core,
-        env.loaded_config.inventory_check_autotrigger,
         env.loaded_config.use_new_descriptions_for,
+        inventory_check_autotrigger=env.loaded_config.inventory_check_autotrigger,
         debug=state.debug,
     )
 
@@ -1527,11 +1530,10 @@ def _automation_update_host_labels(
     loading_result = state.loading_result
     _trigger_discovery_check(
         loading_result.config_cache,
-        loading_result.hosts_config,
-        hostname,
+        resolve_host(loading_result.hosts_config.clusters, hostname),
         loading_result.loaded_config.monitoring_core,
-        loading_result.loaded_config.inventory_check_autotrigger,
         loading_result.loaded_config.use_new_descriptions_for,
+        inventory_check_autotrigger=loading_result.loaded_config.inventory_check_autotrigger,
         debug=state.debug,
     )
     return UpdateHostLabelsResult()

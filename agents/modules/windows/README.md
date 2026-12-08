@@ -103,6 +103,36 @@ is hermetic via bazel modules:
   `manually_researched_licenses.json`, else
   `//omd/dependency_management:test_licenses` fails.
 
+### Native libraries and the CAB's own BOM
+
+`python_cab_libraries.bzl` declares the libraries python-build-standalone
+builds CPython with (OpenSSL, libffi, expat, xz, zstd, zlib-ng, bzip2,
+mpdecimal, HACL\*) with their version, license and CPE. The declaration is the
+source of truth, not an upstream document: python-build-standalone ships no
+inventory, and CPython's own SPDX document describes the upstream source
+release rather than this CAB -- it names packages the build strips (sqlite,
+Tcl/Tk), says `NOASSERTION` for every license, and lags behind the versions
+actually compiled in.
+
+`python_windows_standalone.BUILD.bazel` turns each entry into a
+`dependency_info` and hangs them, with the interpreter's own, on the
+interpreter filegroup; `pyyaml.BUILD.bazel` does the same for the PyYAML built
+here. The SBOM aspect finds them from any target containing the CAB, so they
+reach both the site's bill of materials and `:python_cab_bill_of_materials`,
+the BOM of the CAB alone, without a `manifest_srcs` entry.
+
+`:cab_contents_test` keeps the declaration honest. It fails when a declared
+library's files are not in the CAB, when the CAB ships a DLL nothing declares,
+when a version differs from the pinned `downloads.json` of `_PBS_RELEASE`, and
+when it differs from the version compiled into the binary (OpenSSL, expat).
+
+What the CAB's packages bring along is read from the built CAB instead, as it
+changes with every bump of pip or a wheel: `:python_cab_embedded` lists the
+packages pip vendors (`pip/_vendor/vendor.txt`) and the components of the
+wheels' PEP 770 SBOMs, e.g. the Rust crates of cryptography and the OpenSSL it
+links into `_rust.pyd`. Both BOMs take the list over. `:cab_contents_test`
+fails when a wheel links an OpenSSL its SBOM does not name.
+
 ## Bumping the Python version
 
 `PYTHON_VERSION_WINDOWS` tracks the CAB's Python independently of the site
@@ -128,6 +158,9 @@ For a **patch bump** (same `major.minor`, e.g. 3.13.14 → 3.13.15):
   bazel run //agents/modules/windows:windows_test_cab_requirements
   ```
 
+- update `python_cab_libraries.bzl` where the release changes a library
+  version; `:cab_contents_test` names every entry that disagrees with the
+  release's `downloads.json` or with the built CAB,
 - regenerate `MODULE.bazel.lock` with `bazel mod deps --lockfile_mode=update`;
   the extension's URLs and hashes are recorded there, so until it is refreshed
   every build fails with "MODULE.bazel.lock is no longer up-to-date",

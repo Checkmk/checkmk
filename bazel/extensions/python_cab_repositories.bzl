@@ -1,6 +1,6 @@
 """Module extension declaring the repositories of the Windows agent build."""
 
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
 load("//:bazel_variables.bzl", "UPSTREAM_MIRROR_URL")
 load("//:package_versions.bzl", "PYTHON_VERSION_WINDOWS")
 
@@ -10,6 +10,12 @@ load("//:package_versions.bzl", "PYTHON_VERSION_WINDOWS")
 # version bump touches these two lines and PYTHON_VERSION_WINDOWS.
 _PBS_RELEASE = "20261201"
 _PBS_SHA256 = "15514be1c882f7a00956f34343ff18a5ba02410fb3c610deff24a504fbe94be6"
+
+# sha256 of pythonbuild/downloads.json at the _PBS_RELEASE tag: the versions and
+# licenses of the libraries python-build-standalone builds CPython with. Read by
+# //agents/modules/windows:cab_contents_test, which checks the declaration in
+# python_cab_libraries.bzl against it.
+_PBS_DOWNLOADS_SHA256 = "6adca32f25bdab014b821141fc60dc398ea522e64b98e6daaf157dfcf59445c3"
 
 def _repos_impl(_mctx):
     http_archive(
@@ -52,6 +58,19 @@ def _repos_impl(_mctx):
                 release = _PBS_RELEASE,
             ),
             UPSTREAM_MIRROR_URL + archive,
+        ],
+    )
+
+    pbs_downloads = "python-build-standalone-{release}-downloads.json".format(release = _PBS_RELEASE)
+    http_file(
+        name = "python_cab_pbs_downloads",
+        downloaded_file_path = "downloads.json",
+        sha256 = _PBS_DOWNLOADS_SHA256,
+        urls = [
+            "https://raw.githubusercontent.com/astral-sh/python-build-standalone/{release}/pythonbuild/downloads.json".format(
+                release = _PBS_RELEASE,
+            ),
+            UPSTREAM_MIRROR_URL + pbs_downloads,
         ],
     )
 

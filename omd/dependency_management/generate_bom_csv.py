@@ -30,6 +30,7 @@ LINKS = {
     "Artistic-2.0": "http://www.perlfoundation.org/artistic_license_2_0",
     "BSD-2-Clause": "https://opensource.org/licenses/BSD-2-Clause",
     "BSD-3-Clause": "https://opensource.org/licenses/BSD-3-Clause",
+    "bzip2-1.0.6": "https://spdx.org/licenses/bzip2-1.0.6.html",
     "BSD-4-Clause-UC": "http://www.freebsd.org/copyright/license.html",
     "BSL-1.0": "https://opensource.org/licenses/BSL-1.0",
     "BlueOak-1.0.0": "https://blueoakcouncil.org/license/1.0.0",

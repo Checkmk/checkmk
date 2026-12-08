@@ -6,6 +6,10 @@ load("//bazel/rules:pkg.bzl", "pkg_tar")
 load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 load(":dependency_management.bzl", "bill_of_materials", "dependency_list")
 
+# //agents/modules/windows builds the BOM of the Windows agent's python-3.cab
+# with the same vulnerability analyses as the site's.
+exports_files(["vulnerability_info.yml"])
+
 py_binary(
     name = "list_dependencies_bin",
     srcs = [
@@ -15,7 +19,11 @@ py_binary(
     ],
     imports = ["."],
     main = "list_dependencies.py",
-    visibility = ["//omd:__subpackages__"],
+    visibility = [
+        # The Windows agent's python-3.cab builds its own BOM.
+        "//agents/modules/windows:__pkg__",
+        "//omd:__subpackages__",
+    ],
     deps = [
         requirement("pydantic"),
         requirement("pyyaml"),
@@ -35,7 +43,11 @@ py_binary(
     ],
     imports = ["."],
     main = "create_bom.py",
-    visibility = ["//omd:__subpackages__"],
+    visibility = [
+        # The Windows agent's python-3.cab builds its own BOM.
+        "//agents/modules/windows:__pkg__",
+        "//omd:__subpackages__",
+    ],
     deps = [
         requirement("pydantic"),
         requirement("pyyaml"),
@@ -163,6 +175,7 @@ dependency_list(
         "//:Cargo.lock",
         "//:pnpm-lock.yaml",
         "//:runtime-requirements.txt",
+        "//agents/modules/windows:python_cab_embedded",
         "//agents/modules/windows:windows-requirements.txt",
         "manual_dependency_manifest.yml",
     ],

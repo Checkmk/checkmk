@@ -329,7 +329,8 @@ def components_without_license(
 class Bom:
     """The main Bom object"""
 
-    def __init__(self) -> None:
+    def __init__(self, name: str = "Checkmk") -> None:
+        self.name = name
         self.serial = str(uuid.uuid4())
         self.creation_date = datetime.now(UTC)
         self.components: list[Component] = []
@@ -344,7 +345,7 @@ class Bom:
                 "timestamp": self.creation_date.isoformat(),
                 "component": {
                     "type": "application",
-                    "name": "Checkmk",
+                    "name": self.name,
                     "bom-ref": "root-checkmk",
                 },
             },

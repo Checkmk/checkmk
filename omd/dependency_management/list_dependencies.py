@@ -245,6 +245,35 @@ def read_custom_manifest(path: Path) -> list[Component]:
     return [entry.component(path) for entry in manifest.dependencies]
 
 
+class _PythonCabEmbeddedEntry(BaseModel):
+    """An entry of //agents/modules/windows:list_python_cab_embedded.py's output"""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    purl: str
+    license: str | None
+    cpe: str | None
+    paths: list[str]
+
+
+def read_python_cab_embedded(path: Path) -> list[Component]:
+    """Read the components python-3.cab brings along inside its packages
+
+    The paths are the files in the cab that name the component.
+    """
+    entries = [_PythonCabEmbeddedEntry.model_validate(e) for e in json.loads(path.read_text())]
+    return [
+        Component(
+            type_="library",
+            purl=PUrl.from_str(entry.purl),
+            files=frozenset(Path(p) for p in entry.paths),
+            license_info=LicenseInfo(SPDXId(entry.license), None) if entry.license else None,
+            cpe=entry.cpe,
+        )
+        for entry in entries
+    ]
+
+
 def read_cargo_lock(path: Path) -> list[Component]:
     """Read a Cargo.lock file and return a list of components"""
     with path.open() as cargofile_fh:
@@ -284,6 +313,8 @@ def read_manifests(paths: list[Path]) -> list[Component]:
                 components.extend(read_cargo_lock(path))
             case Path(name="manual_dependency_manifest.yml"):
                 components.extend(read_custom_manifest(path))
+            case Path(name="python_cab_embedded.json"):
+                components.extend(read_python_cab_embedded(path))
             case _:
                 raise NotImplementedError(f"Cannot handle manifest {path}")
     return components

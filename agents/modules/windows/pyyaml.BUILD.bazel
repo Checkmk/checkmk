@@ -1,3 +1,4 @@
+load("@@//bazel/rules:dependency_info.bzl", "dependency_info")
 load("@rules_python//python:defs.bzl", "py_library")
 
 # PyYAML's pure-Python packages, as its wheels lay them out: yaml, and the _yaml
@@ -8,7 +9,19 @@ py_library(
         "lib/_yaml/*.py",
         "lib/yaml/*.py",
     ]),
+    package_metadata = [":dependency_info"],
     visibility = ["//visibility:public"],
+)
+
+# PyPI has no win_amd64 wheel for the cab's Python, so //agents/modules/windows
+# builds one from these sources: the BOM needs the component declared here.
+dependency_info(
+    name = "dependency_info",
+    license_kind = "@package_metadata//licenses/spdx:MIT",
+    license_text = "LICENSE",
+    package_name = "pyyaml",
+    purl_type = "pypi",
+    version = "6.0.3",
 )
 
 exports_files(["LICENSE"])

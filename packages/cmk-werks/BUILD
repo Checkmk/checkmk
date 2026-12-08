@@ -28,7 +28,6 @@ py_library(
     name = "core",
     srcs = [
         "cmk/werks/tool/__init__.py",
-        "cmk/werks/tool/collect.py",
         "cmk/werks/tool/config.py",
         "cmk/werks/tool/constants.py",
         "cmk/werks/tool/convert.py",
@@ -48,7 +47,6 @@ py_library(
         "//tests:__subpackages__",
     ],
     deps = [
-        requirement("gitpython"),
         requirement("lxml"),
         requirement("markdown"),
         requirement("pydantic"),
@@ -102,6 +100,7 @@ py_library(
         "cmk/werks/tool/cli/stash.py",
         "cmk/werks/tool/cli/status.py",
         "cmk/werks/tool/cli/werk.py",
+        "cmk/werks/tool/collect.py",
         "cmk/werks/tool/flavor_registry.py",
         "cmk/werks/tool/utils/__init__.py",
         "cmk/werks/tool/utils/__main__.py",
@@ -119,6 +118,7 @@ py_library(
         ":flavor_cma_client",
         ":flavor_cmk",
         "//packages/cmk-ccc:log",
+        requirement("gitpython"),
         requirement("pydantic"),
         requirement("requests"),
         requirement("rich"),

@@ -5,29 +5,23 @@
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Protocol
-
-from git.objects.blob import Blob
-from git.objects.tree import Tree
+from typing import Protocol, Self
 
 from .config import BaseConfig
 
-type RepoFiles = Path | Tree
-"""The root of a working copy, or the tree of a git commit"""
 
+class MinimalPath(Protocol):
+    """The part of pathlib.Path a flavor reads files with
 
-def read_repo_file(repo: RepoFiles, path: str) -> bytes | None:
-    """The content of the file at path relative to the repository root, None if it is missing"""
-    if isinstance(repo, Path):
-        try:
-            return (repo / path).read_bytes()
-        except FileNotFoundError:
-            return None
-    try:
-        blob = repo[path]
-    except KeyError:
-        return None
-    return blob.data_stream.stream.read() if isinstance(blob, Blob) else None
+    It is a pathlib.Path everywhere except in collect, which reads werks from
+    git and passes the adapter collect._TreePath instead.
+    """
+
+    def __truediv__(self, key: str) -> Self: ...
+
+    def is_file(self) -> bool: ...
+
+    def read_bytes(self) -> bytes: ...
 
 
 class WerkLike(Protocol):
@@ -89,7 +83,7 @@ class Flavor(Protocol):
 
     def load_werk(self, *, file_content: str, file_name: str) -> WerkLike: ...
 
-    def read_current_version(self, repo: RepoFiles) -> str | None:
+    def read_current_version(self, werks_parent_dir: MinimalPath) -> str | None:
         """The version a werk without a version will be released with"""
         ...
 

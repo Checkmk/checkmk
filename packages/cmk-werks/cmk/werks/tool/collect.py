@@ -8,9 +8,11 @@ import re
 import sys
 from collections import defaultdict
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
+from git.objects.blob import Blob
 from git.objects.commit import Commit
 from git.objects.tree import Tree
 from git.repo import Repo
@@ -23,6 +25,33 @@ from .models import AllWerks, WebsiteWerkV2, WebsiteWerkV3
 from .parse import WerkV2ParseResult, WerkV3ParseResult
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class _TreePath:
+    """A path in the tree of a git commit, as a MinimalPath"""
+
+    tree: Tree
+    path: str = ""
+
+    def __truediv__(self, key: str) -> _TreePath:
+        return _TreePath(self.tree, f"{self.path}/{key}" if self.path else key)
+
+    def _blob(self) -> Blob | None:
+        try:
+            blob = self.tree[self.path]
+        except KeyError:
+            return None
+        return blob if isinstance(blob, Blob) else None
+
+    def is_file(self) -> bool:
+        return self._blob() is not None
+
+    def read_bytes(self) -> bytes:
+        if (blob := self._blob()) is None:
+            raise FileNotFoundError(self.path)
+        content: bytes = blob.data_stream.stream.read()
+        return content
 
 
 def branch_name_to_sort(branch_name: str) -> tuple[str | int, ...]:
@@ -136,7 +165,7 @@ def main(flavor: Flavor, repo_path: Path, branches: Mapping[str, str]) -> None:
                 continue
             tree = subtree
 
-        version = flavor.read_current_version(tree)
+        version = flavor.read_current_version(_TreePath(tree))
         if version is None:
             logger.warning(
                 "could not determine the next release version in branch %(branch)s",

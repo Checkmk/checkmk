@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from cmk.werks.tool.flavor import read_repo_file, RepoFiles
+from cmk.werks.tool.flavor import MinimalPath
 
 # releases: 2.5.0b1, 2.5.0p3, and from 3.0 on semantic versions: 3.0.0-beta.1, 3.0.0, 3.0.10
 VERSION_REGEX = r"^\d+\.\d+\.\d+([ipb]\d+|-beta\.[1-9]\d*)?$"
@@ -16,7 +16,7 @@ def version_from_defines_make(content: bytes) -> str | None:
     return None
 
 
-def read_current_version(repo: RepoFiles) -> str | None:
-    if (content := read_repo_file(repo, "defines.make")) is None:
+def read_current_version(werks_parent_dir: MinimalPath) -> str | None:
+    if not (defines_make := werks_parent_dir / "defines.make").is_file():
         return None
-    return version_from_defines_make(content)
+    return version_from_defines_make(defines_make.read_bytes())

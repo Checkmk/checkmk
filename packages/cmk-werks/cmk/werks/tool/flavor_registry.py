@@ -17,7 +17,7 @@ from cmk.werks.flavor.cmk.version import read_current_version as read_cmk_versio
 from cmk.werks.flavor.cmk.version import version_from_defines_make, VERSION_REGEX
 
 from .config import BaseConfig, read_config
-from .flavor import Flavor, read_repo_file, RepoFiles
+from .flavor import Flavor, MinimalPath
 
 
 @dataclass(frozen=True)
@@ -26,7 +26,7 @@ class _LegacyFlavor:
 
     name: str
     branch_regex: str
-    read_current_version: Callable[[RepoFiles], str | None]
+    read_current_version: Callable[[MinimalPath], str | None]
     tag_belongs_to_branch: Callable[[str, str], bool]
     version_regex: str = VERSION_REGEX
     config_model: type[BaseConfig] = CmkConfig
@@ -46,16 +46,16 @@ class _LegacyFlavor:
         return werk_string
 
 
-def _read_cma_version(repo: RepoFiles) -> str | None:
-    if (content := read_repo_file(repo, "cma-defines")) is None:
+def _read_cma_version(werks_parent_dir: MinimalPath) -> str | None:
+    if not (cma_defines := werks_parent_dir / "cma-defines").is_file():
         return None
-    return version_from_defines_make(content)
+    return version_from_defines_make(cma_defines.read_bytes())
 
 
-def _read_kube_version(repo: RepoFiles) -> str | None:
-    if (content := read_repo_file(repo, ".werks/config")) is None:
+def _read_kube_version(werks_parent_dir: MinimalPath) -> str | None:
+    if not (config := werks_parent_dir / ".werks/config").is_file():
         return None
-    first_line = content.decode("utf-8").split("\n", 1)[0]
+    first_line = config.read_bytes().decode("utf-8").split("\n", 1)[0]
     if not first_line.startswith('current_version = "'):
         return None
     return first_line.split("=", 1)[1].strip('" ')

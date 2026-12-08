@@ -27,7 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from cmk.werks.tool import parse_werk
 from cmk.werks.tool.config import BaseConfig
 from cmk.werks.tool.error import WerkError
-from cmk.werks.tool.flavor import read_repo_file, RepoFiles
+from cmk.werks.tool.flavor import MinimalPath
 from cmk.werks.tool.load import load_werk_model
 from cmk.werks.tool.models import Compatibility, ParsedLevel
 from cmk.werks.tool.parse import WerkV3ParseResult
@@ -65,11 +65,12 @@ class CmaClientWerk(BaseModel):
         return self.model_dump(by_alias=True, mode="json")
 
 
-def read_client_version(repo: RepoFiles) -> str | None:
-    """The version of the client, repo being the directory of the client"""
-    if (content := read_repo_file(repo, VERSION_FILE)) is None:
+def read_client_version(cma_client_dir: MinimalPath) -> str | None:
+    """The version of the client"""
+    if not (version_file := cma_client_dir / VERSION_FILE).is_file():
         return None
-    match = re.search(r'^__version__ = "([^"]+)"$', content.decode("utf-8"), re.MULTILINE)
+    content = version_file.read_bytes().decode("utf-8")
+    match = re.search(r'^__version__ = "([^"]+)"$', content, re.MULTILINE)
     return None if match is None else match.group(1)
 
 
@@ -88,8 +89,8 @@ class CmaClientFlavor:
             raise WerkError(f"{file_name}: werks of the {self.name} flavor have to be werk v3")
         return load_werk_model(CmaClientWerk, parsed)
 
-    def read_current_version(self, repo: RepoFiles) -> str | None:
-        return read_client_version(repo)
+    def read_current_version(self, werks_parent_dir: MinimalPath) -> str | None:
+        return read_client_version(werks_parent_dir)
 
     def tag_belongs_to_branch(self, tag_name: str, branch_name: str) -> bool:  # noqa: ARG002
         # The tags of the appliance repository are releases of the firmware,

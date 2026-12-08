@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from typing import Literal
 
 from cmk.werks.tool import parse_werk
-from cmk.werks.tool.flavor import RepoFiles
+from cmk.werks.tool.flavor import MinimalPath
 from cmk.werks.tool.load import load_werk_model
 from cmk.werks.tool.parse import WerkV2ParseResult
 
@@ -36,8 +36,8 @@ class CmkFlavor:
     def load_werk(self, *, file_content: str, file_name: str) -> WerkV3:
         return load_werk(file_content=file_content, file_name=file_name)
 
-    def read_current_version(self, repo: RepoFiles) -> str | None:
-        return version.read_current_version(repo)
+    def read_current_version(self, werks_parent_dir: MinimalPath) -> str | None:
+        return version.read_current_version(werks_parent_dir)
 
     def cleanup_branch_name(self, branch_name: str) -> str:
         return collect.cleanup_branch_name(branch_name)

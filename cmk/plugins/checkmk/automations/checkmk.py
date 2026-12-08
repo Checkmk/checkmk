@@ -3325,10 +3325,11 @@ class AutomationDiagHost:
                     return DiagHostResult(*self._execute_ping(ipaddress, ip_family))
 
                 if test == "agent":
+                    if host_name in env.hosts_config.clusters:
+                        return DiagHostResult(0, "")
                     return DiagHostResult(
                         *self._execute_agent(
                             state.app,
-                            env.hosts_config,
                             env.loaded_config,
                             env.config_cache,
                             env.host_tags,
@@ -3408,7 +3409,6 @@ class AutomationDiagHost:
     def _execute_agent(
         self,
         app: CheckmkBaseApp,
-        hosts_config: Hosts,
         loaded_config: BaseConfig,
         config_cache: config.ConfigCache,
         host_tags: HostTags,
@@ -3426,9 +3426,6 @@ class AutomationDiagHost:
         ip_address_of: ip_lookup.IPLookup,
         debug: bool,
     ) -> tuple[int, str]:
-        if host_name in hosts_config.clusters:
-            return 0, ""  # I think we never even call this for cluster hosts?
-
         ip_lookup_config = config_cache.ip_lookup_config()
         ip_family = ip_lookup_config.default_address_family(host_name)
         check_interval = config_cache.check_mk_check_interval(host_name)

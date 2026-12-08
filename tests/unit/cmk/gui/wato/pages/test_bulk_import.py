@@ -234,6 +234,47 @@ def test_bulk_import_csv_parsing(
     assert hosts[HostAddress("server03")].attributes["ipaddress"] == "192.168.1.103"
 
 
+@pytest.mark.usefixtures(
+    "request_context",
+    "with_admin_login",
+    "suppress_bake_agents_in_background",
+)
+def test_bulk_import_rejects_duplicate_attribute_assignment(
+    test_edition: Edition,
+    config: Config,
+    tree: FolderTree,
+) -> None:
+    csv_bulk_import = CSVBulkImport(handle=StringIO(CSV_NO_TITLE_LINE), has_title_line=False)
+    host_attributes = all_host_attributes(
+        config.wato_host_attrs, config.tags.get_tag_groups_by_topic()
+    )
+    mode_bulk_import = ModeBulkImport(
+        test_edition,
+        PageContext(
+            config=Config(),
+            request=request,
+            transactions=transactions,
+            session=session,
+            user_permissions=UserPermissions.from_config(Config(), all_permissions()),
+        ),
+    )
+    request.set_var("attribute_0", "host_name")
+    request.set_var("attribute_1", "host_name")
+
+    with pytest.raises(MKUserError):
+        mode_bulk_import._import(  # noqa: SLF001
+            tree,
+            csv_bulk_import,
+            host_attributes,
+            validation_config=Config(),
+            debug=False,
+            pprint_value=False,
+            pending_changes=_noop_pending_changes(),
+        )
+
+    assert not tree.root_folder().hosts()
+
+
 @pytest.mark.parametrize(
     "attributes",
     [
@@ -252,6 +293,7 @@ def test_prevent_reused_attr_names_with_reuses(attributes: Sequence[str]) -> Non
         ["hostname", "ipaddress"],
         ["hostname", "ipaddress", "-", "tag_agent"],
         ["hostname", "ipaddress", "-", "-", "-"],
+        ["hostname", "ipaddress", "", ""],
     ],
 )
 def test_prevent_reused_attr_names_no_reuses(attributes: Sequence[str]) -> None:

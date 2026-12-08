@@ -91,8 +91,7 @@ def register(mode_registry: ModeRegistry) -> None:
     mode_registry.register(ModeBulkImport)
 
 
-# astrein: disable=unused-private-name
-def _prevent_reused_attr_names(attr_names: Sequence[str | None]) -> None:
+def _prevent_reused_attr_names(attr_names: Sequence[str]) -> None:
     """
     A user might try to assign two different columns to be the same attribute
     e.g. "host name", which doesn't make sense. Prevent that here by checking
@@ -101,8 +100,8 @@ def _prevent_reused_attr_names(attr_names: Sequence[str | None]) -> None:
     """
     attrs_seen = set()
     for name in attr_names:
-        # "-" is the value set for "Don't import"
-        if name != "-" and name in attrs_seen:
+        # "-" is "Don't import", "" is "(please select)". Neither is imported.
+        if name not in ("-", "") and name in attrs_seen:
             raise MKUserError(
                 None,
                 _(
@@ -568,6 +567,7 @@ class ModeBulkImport(WatoMode):
             for index in range(csv_bulk_import.row_length)
             if (name := request.var(f"attribute_{index}")) is not None
         ]
+        _prevent_reused_attr_names(attr_names)
         raw_rows = csv_bulk_import.rows_as_dict(attr_names)
         host_attribute_tuples: typing.Iterator[ImportTuple] = _host_rows_to_bulk(
             raw_rows, host_attributes, validation_config

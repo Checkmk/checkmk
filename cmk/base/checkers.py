@@ -466,6 +466,7 @@ class CMKFetcher(FetcherFunction):
         host_name = host.name
         # we might be checking a cluster, but the relay id is always the same.
         relay_id = self.get_relay_id(host_name)
+        file_cache_max_age = self.max_cachefile_age or self.config_cache.max_cachefile_age(host)
 
         tls_config = TLSConfig(
             cas_dir=Path(cmk.utils.paths.agent_cas_dir),
@@ -487,9 +488,7 @@ class CMKFetcher(FetcherFunction):
                     force_snmp_cache_refresh=target.force_snmp_cache_refresh,
                     simulation_mode=self.simulation_mode,
                     file_cache_options=self.file_cache_options,
-                    file_cache_max_age=(
-                        self.max_cachefile_age or self.config_cache.max_cachefile_age(host_name)
-                    ),
+                    file_cache_max_age=file_cache_max_age,
                     snmp_backend=self.config_cache.get_snmp_backend(target.host_name),
                     file_cache_path_base=cmk.utils.paths.omd_root,
                     file_cache_path_relative=cmk.utils.paths.relative_data_source_cache_dir,

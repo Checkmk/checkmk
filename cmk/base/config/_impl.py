@@ -44,7 +44,7 @@ from cmk.base.configlib.servicename import PassiveServiceNameConfig
 from cmk.base.parent_scan import ScanConfig as ParentScanConfig
 from cmk.ccc import tty
 from cmk.ccc.exceptions import MKGeneralException
-from cmk.ccc.hostaddress import HostAddress, HostName, Hosts
+from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, Hosts, MonitoredHost
 from cmk.ccc.regex import regex
 from cmk.ccc.site import omd_site, SiteId
 from cmk.checkengine.checkerplugin import ConfiguredService
@@ -2295,12 +2295,12 @@ class ConfigCache:
         # 'for_relay' only passed into this function to ensure consistency between callsites
         return CheckmkCheckParameters(enabled=not self.is_ping_host(host_name) or for_relay)
 
-    def max_cachefile_age(self, hostname: HostName) -> MaxAge:
-        check_interval = self.check_mk_check_interval(hostname)
+    def max_cachefile_age(self, host: MonitoredHost) -> MaxAge:
+        check_interval = self.check_mk_check_interval(host.name)
         return MaxAge(
             checking=(
                 self._loaded_config.cluster_max_cachefile_age
-                if hostname in self._hosts_config.clusters
+                if isinstance(host, Cluster)
                 else self._loaded_config.check_max_cachefile_age
             ),
             discovery=1.5 * check_interval,

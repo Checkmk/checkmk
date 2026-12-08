@@ -7,7 +7,6 @@
 
 # mypy: disable-error-code="type-arg"
 
-import dataclasses
 import re
 import shutil
 import socket
@@ -36,7 +35,7 @@ from cmk.base.notify import make_notification_parameters_config
 from cmk.ccc import store
 from cmk.ccc.config_path import VersionedConfigPath
 from cmk.ccc.exceptions import MKGeneralException
-from cmk.ccc.hostaddress import HostAddress, HostName
+from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, RealHost
 from cmk.ccc.version import Edition
 from cmk.checkengine import agent_protocol
 from cmk.checkengine.checker_helper_config import make_packed_config_writer
@@ -45,7 +44,6 @@ from cmk.checkengine.discovery import (
     DiscoveryCheckParameters,
     RediscoveryParameters,
 )
-from cmk.checkengine.fetcher_abc import Mode
 from cmk.checkengine.helper_interface import SourceType
 from cmk.checkengine.plugins import (
     AutocheckEntry,
@@ -2495,50 +2493,16 @@ def test_config_cache_check_period_of_service(
     assert config_cache.check_period_of_passive_service(hostname, "CPU load", {}) == result
 
 
-def test_config_cache_max_cachefile_age_no_cluster() -> None:
-    xyz_host = HostName("xyz")
-    loaded_config = dataclasses.replace(EMPTY_CONFIG, all_hosts=(xyz_host,))
-    config_cache = config.ConfigCache(
-        loaded_config,
-        config.make_hosts_config(loaded_config),
-        config.make_host_tags(loaded_config, config.make_hosts_config(loaded_config)),
-        autochecks_dir=cmk.utils.paths.autochecks_dir,
-        discovered_host_labels_dir=cmk.utils.paths.discovered_host_labels_dir,
-        builtin_host_labels_file=cmk.utils.paths.builtin_host_labels_file,
-        debug=False,
-    )
-
-    assert xyz_host not in config.make_hosts_config(loaded_config).clusters
+def test_config_cache_max_cachefile_age_of_a_real_host() -> None:
     assert (
-        config_cache.max_cachefile_age(xyz_host).get(Mode.CHECKING)
+        _config_cache_of(EMPTY_CONFIG).max_cachefile_age(RealHost(HostName("xyz"))).checking
         == EMPTY_CONFIG.check_max_cachefile_age
     )
-    assert (
-        config_cache.max_cachefile_age(xyz_host).get(Mode.CHECKING)
-        != EMPTY_CONFIG.cluster_max_cachefile_age
-    )
 
 
-def test_config_cache_max_cachefile_age_cluster() -> None:
-    clu = HostName("clu")
-    loaded_config = dataclasses.replace(EMPTY_CONFIG, clusters={clu: []})
-    config_cache = config.ConfigCache(
-        loaded_config,
-        config.make_hosts_config(loaded_config),
-        config.make_host_tags(loaded_config, config.make_hosts_config(loaded_config)),
-        autochecks_dir=cmk.utils.paths.autochecks_dir,
-        discovered_host_labels_dir=cmk.utils.paths.discovered_host_labels_dir,
-        builtin_host_labels_file=cmk.utils.paths.builtin_host_labels_file,
-        debug=False,
-    )
-
-    assert clu in config.make_hosts_config(loaded_config).clusters
+def test_config_cache_max_cachefile_age_of_a_cluster() -> None:
     assert (
-        config_cache.max_cachefile_age(clu).get(Mode.CHECKING)
-        != EMPTY_CONFIG.check_max_cachefile_age
-    )
-    assert (
-        config_cache.max_cachefile_age(clu).get(Mode.CHECKING)
+        _config_cache_of(EMPTY_CONFIG).max_cachefile_age(Cluster(HostName("clu"), ())).checking
         == EMPTY_CONFIG.cluster_max_cachefile_age
     )
 

@@ -534,6 +534,78 @@ class UnitRecordingCloudwatchClient(FakeCloudwatchClient):
         return super().get_metric_data(queries, StartTime, EndTime)
 
 
+class ReversingCloudwatchClient(FakeCloudwatchClient):
+    """Answers the queries in reverse order and can leave out the result of one metric.
+
+    CloudWatch does not keep the order of the queries in its answer.
+    """
+
+    def __init__(self, left_out_metric: str | None) -> None:
+        self._left_out_metric = left_out_metric
+
+    @override
+    def get_metric_data(
+        self,
+        MetricDataQueries: Iterable[Mapping[str, object]],
+        StartTime: str = "START",
+        EndTime: str = "END",
+    ) -> Mapping[str, object]:
+        response = super().get_metric_data(MetricDataQueries, StartTime, EndTime)
+        results = [
+            result
+            for result in reversed(response["MetricDataResults"])
+            if not result["Id"].endswith(f"_{self._left_out_metric}")
+        ]
+        return {**response, "MetricDataResults": results}
+
+
+_LAMBDA_SUM_METRICS = {
+    "DeadLetterErrors",
+    "DestinationDeliveryFailures",
+    "Errors",
+    "Invocations",
+    "ProvisionedConcurrencyInvocations",
+    "ProvisionedConcurrencySpilloverInvocations",
+    "ProvisionedConcurrentExecutions",
+    "Throttles",
+}
+
+
+@pytest.mark.parametrize(
+    "left_out_metric",
+    [
+        pytest.param(None, id="results in reverse order -> each metric gets its own period"),
+        pytest.param(
+            "ConcurrentExecutions",
+            id="result of first metric left out -> each other metric gets its own period",
+        ),
+    ],
+)
+def test_agent_aws_lambda_adds_the_period_only_to_sum_metrics(
+    left_out_metric: str | None,
+) -> None:
+    _limits, summary, provisioned_concurrency, lambda_cloudwatch, _insights = (
+        _create_lamdba_sections(
+            as_client(FakeLambdaClient()),
+            as_client(ReversingCloudwatchClient(left_out_metric)),
+            as_client(FakeCloudwatchClientLogsClient()),
+            "region",
+            create_config(None, (None, None), TagsImportPatternOption.import_all),
+            ResultDistributor(),
+        )
+    )
+    summary.run()
+    provisioned_concurrency.run()
+
+    rows = [row for result in lambda_cloudwatch.run().results for row in result.content]
+
+    assert rows
+    for row in rows:
+        metric_name = row["Id"].split("_", 2)[2]
+        period = lambda_cloudwatch.period if metric_name in _LAMBDA_SUM_METRICS else None
+        assert row["Values"] == [(123.0, period)], f"{metric_name} must get the period {period}"
+
+
 def test_agent_aws_lambda_asks_for_the_durations_in_milliseconds() -> None:
     # CloudWatch filters by the unit: with another unit it returns no values.
     cloudwatch = UnitRecordingCloudwatchClient()

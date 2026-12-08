@@ -664,7 +664,7 @@ class AWSSectionCloudwatch(AWSSection):
                     known["Timestamps"].extend(result["Timestamps"])
                     known["Values"].extend(result["Values"])
                     known["StatusCode"] = result["StatusCode"]
-            # The periods are added by position, so keep the order of the queries.
+            # Keep the order of the queries, so that the section output is stable.
             raw_content.extend(
                 results_by_id[query["Id"]] for query in chunk if query["Id"] in results_by_id
             )
@@ -694,8 +694,18 @@ class AWSSectionCloudwatch(AWSSection):
         to compute a rate. For all other metrics, we add 'None', such that the metric values are
         always 2-tuples (value, period), where period is either an actual time period such as 600 s
         or None.
+
+        A result gets the period of the query with the same ID. CloudWatch does not keep the
+        order of the queries, and it can leave out the result of a query.
         """
-        for metric_specs, metric_contents in zip(metrics, raw_content):
-            metric_stat = metric_specs.get("MetricStat", {})
-            period = metric_stat["Period"] if metric_stat.get("Stat") == "Sum" else None
+        period_by_id: dict[str, int | None] = {}
+        for metric_specs in metrics:
+            metric_stat = metric_specs.get("MetricStat")
+            period_by_id[metric_specs["Id"]] = (
+                metric_stat["Period"]
+                if metric_stat is not None and metric_stat["Stat"] == "Sum"
+                else None
+            )
+        for metric_contents in raw_content:
+            period = period_by_id.get(metric_contents["Id"])
             metric_contents["Values"] = [(v, period) for v in metric_contents["Values"]]

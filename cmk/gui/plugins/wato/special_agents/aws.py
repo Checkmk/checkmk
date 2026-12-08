@@ -568,7 +568,7 @@ def _valuespec_special_agents_aws() -> Migrate:
 
     return Migrate(
         Dictionary(
-            title=_("Amazon Web Services (AWS)"),
+            title=_("Amazon Web Services (AWS) (deprecated)"),
             optional_keys=[
                 "overall_tags",
                 "proxy_details",
@@ -839,7 +839,7 @@ rulespec_registry.register(
     HostRulespec(
         group=RulespecGroupVMCloudContainer,
         name=RuleGroup.SpecialAgents("aws"),
-        title=lambda: _("Amazon Web Services (AWS)"),
+        title=lambda: _("Amazon Web Services (AWS) (deprecated)"),
         valuespec=_valuespec_special_agents_aws,
         doc_references={DocReference.AWS: _("Monitoring Amazon Web Services (AWS)")},
     )

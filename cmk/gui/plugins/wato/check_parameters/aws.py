@@ -411,7 +411,7 @@ def _parameter_form_spec_aws_glacier_vaults() -> Dictionary:
 
 rule_spec_aws_glacier_vault_archives = CheckParameters(
     name="aws_glacier_vault_archives",
-    title=Title("AWS/Glacier vault objects"),
+    title=Title("AWS/Glacier vault objects (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_glacier_vaults,
     condition=HostAndItemCondition(item_title=Title("Vault name")),
@@ -429,7 +429,7 @@ rule_spec_aws_v2_glacier_vault_archives = CheckParameters(
 
 rule_spec_aws_glacier_vaults = CheckParameters(
     name="aws_glacier_vaults",
-    title=Title("AWS/Glacier vaults"),
+    title=Title("AWS/Glacier vaults (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_glacier_vaults,
     condition=HostCondition(),
@@ -457,7 +457,7 @@ def _parameter_form_spec_aws_glacier_limits() -> Dictionary:
 
 rule_spec_aws_glacier_limits = CheckParameters(
     name="aws_glacier_limits",
-    title=Title("AWS/Glacier limits"),
+    title=Title("AWS/Glacier limits (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_glacier_limits,
     condition=HostAndItemCondition(
@@ -485,7 +485,7 @@ def _parameter_form_spec_aws_s3_buckets() -> Dictionary:
 
 rule_spec_aws_s3_buckets_objects = CheckParameters(
     name="aws_s3_buckets_objects",
-    title=Title("AWS/S3 bucket objects"),
+    title=Title("AWS/S3 bucket objects (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_s3_buckets,
     condition=HostAndItemCondition(item_title=Title("Bucket name")),
@@ -503,7 +503,7 @@ rule_spec_aws_v2_s3_buckets_objects = CheckParameters(
 
 rule_spec_aws_s3_buckets = CheckParameters(
     name="aws_s3_buckets",
-    title=Title("AWS/S3 buckets"),
+    title=Title("AWS/S3 buckets (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_s3_buckets,
     condition=HostCondition(),
@@ -745,7 +745,7 @@ def _parameter_form_spec_aws_s3_requests() -> Dictionary:
 
 rule_spec_aws_s3_requests = CheckParameters(
     name="aws_s3_requests",
-    title=Title("AWS/S3 bucket requests"),
+    title=Title("AWS/S3 bucket requests (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_s3_requests,
     condition=HostAndItemCondition(item_title=Title("Bucket name")),
@@ -780,7 +780,7 @@ def _parameter_form_spec_aws_s3_latency() -> Dictionary:
 
 rule_spec_aws_s3_latency = CheckParameters(
     name="aws_s3_latency",
-    title=Title("AWS/S3 latency"),
+    title=Title("AWS/S3 latency (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_s3_latency,
     condition=HostAndItemCondition(item_title=Title("Bucket name")),
@@ -810,7 +810,7 @@ def _parameter_form_spec_aws_s3_limits() -> Dictionary:
 
 rule_spec_aws_s3_limits = CheckParameters(
     name="aws_s3_limits",
-    title=Title("AWS/S3 limits"),
+    title=Title("AWS/S3 limits (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_s3_limits,
     condition=HostAndItemCondition(
@@ -839,7 +839,7 @@ def _parameter_form_spec_aws_s3_http_errors() -> Dictionary:
 
 rule_spec_aws_s3_http_errors = CheckParameters(
     name="aws_s3_http_errors",
-    title=Title("AWS/S3 HTTP errors"),
+    title=Title("AWS/S3 HTTP errors (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_s3_http_errors,
     condition=HostAndItemCondition(item_title=Title("Bucket name")),
@@ -871,7 +871,7 @@ def _parameter_form_spec_aws_ec2_cpu_credits() -> Dictionary:
 
 rule_spec_aws_ec2_cpu_credits = CheckParameters(
     name="aws_ec2_cpu_credits",
-    title=Title("AWS/EC2 CPU credits"),
+    title=Title("AWS/EC2 CPU credits (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_ec2_cpu_credits,
     condition=HostCondition(),
@@ -986,7 +986,7 @@ def _parameter_form_spec_aws_ec2_limits() -> Dictionary:
 
 rule_spec_aws_ec2_limits = CheckParameters(
     name="aws_ec2_limits",
-    title=Title("AWS/EC2 limits"),
+    title=Title("AWS/EC2 limits (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_ec2_limits,
     condition=HostAndItemCondition(
@@ -1034,7 +1034,7 @@ def _parameter_form_spec_aws_costs_and_usage() -> Dictionary:
 
 rule_spec_aws_costs_and_usage = CheckParameters(
     name="aws_costs_and_usage",
-    title=Title("AWS/CE costs and usage"),
+    title=Title("AWS/CE costs and usage (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_costs_and_usage,
     condition=HostAndItemCondition(item_title=Title("Service name")),
@@ -1068,7 +1068,7 @@ def _parameter_form_spec_aws_reservation_utilization() -> Dictionary:
 
 rule_spec_aws_reservation_utilization = CheckParameters(
     name="aws_reservation_utilization",
-    title=Title("AWS/CE total reservation utilization"),
+    title=Title("AWS/CE total reservation utilization (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_reservation_utilization,
     condition=HostCondition(),
@@ -1129,7 +1129,7 @@ def _parameter_form_spec_aws_elb_statistics() -> Dictionary:
 
 rule_spec_aws_elb_statistics = CheckParameters(
     name="aws_elb_statistics",
-    title=Title("AWS/ELB statistics"),
+    title=Title("AWS/ELB statistics (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elb_statistics,
     condition=HostCondition(),
@@ -1151,7 +1151,7 @@ def _parameter_form_spec_aws_elb_latency() -> Dictionary:
 
 rule_spec_aws_elb_latency = CheckParameters(
     name="aws_elb_latency",
-    title=Title("AWS/ELB latency"),
+    title=Title("AWS/ELB latency (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elb_latency,
     condition=HostCondition(),
@@ -1195,7 +1195,7 @@ def _parameter_form_spec_aws_elb_http() -> Dictionary:
 
 rule_spec_aws_elb_http = CheckParameters(
     name="aws_elb_http",
-    title=Title("AWS/ELB HTTP errors"),
+    title=Title("AWS/ELB HTTP errors (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elb_http,
     condition=HostCondition(),
@@ -1234,7 +1234,7 @@ def _parameter_form_spec_aws_elb_healthy_hosts() -> Dictionary:
 
 rule_spec_aws_elb_healthy_hosts = CheckParameters(
     name="aws_elb_healthy_hosts",
-    title=Title("AWS/ELB healthy hosts"),
+    title=Title("AWS/ELB healthy hosts (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elb_healthy_hosts,
     condition=HostCondition(),
@@ -1268,7 +1268,7 @@ def _parameter_form_spec_aws_elb_backend_connection_errors() -> Dictionary:
 
 rule_spec_aws_elb_backend_connection_errors = CheckParameters(
     name="aws_elb_backend_connection_errors",
-    title=Title("AWS/ELB backend connection errors"),
+    title=Title("AWS/ELB backend connection errors (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elb_backend_connection_errors,
     condition=HostCondition(),
@@ -1302,7 +1302,7 @@ def _parameter_form_spec_aws_elb_limits() -> Dictionary:
 
 rule_spec_aws_elb_limits = CheckParameters(
     name="aws_elb_limits",
-    title=Title("AWS/ELB limits"),
+    title=Title("AWS/ELB limits (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elb_limits,
     condition=HostAndItemCondition(
@@ -1370,7 +1370,7 @@ def _parameter_form_spec_aws_elbv2_limits() -> Dictionary:
 
 rule_spec_aws_elbv2_limits = CheckParameters(
     name="aws_elbv2_limits",
-    title=Title("AWS/ELBv2 Limits"),
+    title=Title("AWS/ELBv2 Limits (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elbv2_limits,
     condition=HostAndItemCondition(
@@ -1405,7 +1405,7 @@ def _parameter_form_spec_aws_elbv2_lcu() -> Dictionary:
 
 rule_spec_aws_elbv2_lcu = CheckParameters(
     name="aws_elbv2_lcu",
-    title=Title("AWS/ELBv2 LCU"),
+    title=Title("AWS/ELBv2 LCU (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elbv2_lcu,
     condition=HostCondition(),
@@ -1450,7 +1450,7 @@ def _parameter_form_spec_aws_elbv2_application_target_errors() -> Dictionary:
 
 rule_spec_aws_elbv2_target_errors = CheckParameters(
     name="aws_elbv2_target_errors",
-    title=Title("AWS/ELB application target errors"),
+    title=Title("AWS/ELB application target errors (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elbv2_application_target_errors,
     condition=HostAndItemCondition(item_title=Title("Target group name")),
@@ -1482,7 +1482,7 @@ def _parameter_form_spec_burst_balance() -> Dictionary:
 
 rule_spec_aws_ebs_burst_balance = CheckParameters(
     name="aws_ebs_burst_balance",
-    title=Title("AWS/EBS burst balance"),
+    title=Title("AWS/EBS burst balance (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_burst_balance,
     condition=HostAndItemCondition(item_title=Title("Block storage name")),
@@ -1565,7 +1565,7 @@ def _parameter_form_spec_aws_ebs_limits() -> Dictionary:
 
 rule_spec_aws_ebs_limits = CheckParameters(
     name="aws_ebs_limits",
-    title=Title("AWS/EBS limits"),
+    title=Title("AWS/EBS limits (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_ebs_limits,
     condition=HostAndItemCondition(
@@ -1607,7 +1607,7 @@ def _item_spec_aws_rds() -> String:
 
 rule_spec_aws_rds_cpu_credits = CheckParameters(
     name="aws_rds_cpu_credits",
-    title=Title("AWS/RDS CPU credits"),
+    title=Title("AWS/RDS CPU credits (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=lambda: Dictionary(
         elements={**_fs_cpu_credits_balance(), **_fs_burst_balance()}
@@ -1669,7 +1669,7 @@ def _parameter_form_spec_aws_rds_disk_usage() -> Dictionary:
 
 rule_spec_aws_rds_disk_usage = CheckParameters(
     name="aws_rds_disk_usage",
-    title=Title("AWS/RDS disk usage"),
+    title=Title("AWS/RDS disk usage (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_rds_disk_usage,
     condition=HostAndItemCondition(
@@ -1727,7 +1727,7 @@ def _parameter_form_spec_aws_rds_connections() -> Dictionary:
 
 rule_spec_aws_rds_connections = CheckParameters(
     name="aws_rds_connections",
-    title=Title("AWS/RDS connections"),
+    title=Title("AWS/RDS connections (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_rds_connections,
     condition=HostAndItemCondition(
@@ -1790,7 +1790,7 @@ def _parameter_form_spec_aws_rds_replica_lag() -> Dictionary:
 
 rule_spec_aws_rds_replica_lag = CheckParameters(
     name="aws_rds_replica_lag",
-    title=Title("AWS/RDS replica lag"),
+    title=Title("AWS/RDS replica lag (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_rds_replica_lag,
     condition=HostAndItemCondition(
@@ -2039,7 +2039,7 @@ def _parameter_form_spec_aws_rds_limits() -> Dictionary:
 
 rule_spec_aws_rds_limits = CheckParameters(
     name="aws_rds_limits",
-    title=Title("AWS/RDS limits"),
+    title=Title("AWS/RDS limits (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_rds_limits,
     condition=HostAndItemCondition(
@@ -2081,7 +2081,7 @@ def _parameter_form_spec_aws_cloudwatch_alarms_limits() -> Dictionary:
 
 rule_spec_aws_cloudwatch_alarms_limits = CheckParameters(
     name="aws_cloudwatch_alarms_limits",
-    title=Title("AWS/CloudWatch alarms limits"),
+    title=Title("AWS/CloudWatch alarms limits (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_cloudwatch_alarms_limits,
     condition=HostAndItemCondition(
@@ -2201,7 +2201,7 @@ def _parameter_form_spec_aws_dynamodb_capacity() -> Dictionary:
 
 rule_spec_aws_dynamodb_capacity = CheckParameters(
     name="aws_dynamodb_capacity",
-    title=Title("AWS/DynamoDB read/write capacity"),
+    title=Title("AWS/DynamoDB read/write capacity (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_dynamodb_capacity,
     condition=HostCondition(),
@@ -2241,7 +2241,7 @@ def _parameter_form_spec_aws_dynamodb_latency() -> Dictionary:
 
 rule_spec_aws_dynamodb_latency = CheckParameters(
     name="aws_dynamodb_latency",
-    title=Title("AWS/DynamoDB latency"),
+    title=Title("AWS/DynamoDB latency (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_dynamodb_latency,
     condition=HostCondition(),
@@ -2314,7 +2314,7 @@ def _parameter_form_spec_aws_wafv2_limits() -> Dictionary:
 
 rule_spec_aws_wafv2_limits = CheckParameters(
     name="aws_wafv2_limits",
-    title=Title("AWS/WAFV2 limits"),
+    title=Title("AWS/WAFV2 limits (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_wafv2_limits,
     condition=HostAndItemCondition(
@@ -2355,7 +2355,7 @@ def _parameter_form_spec_aws_wafv2_web_acl() -> Dictionary:
 
 rule_spec_aws_wafv2_web_acl = CheckParameters(
     name="aws_wafv2_web_acl",
-    title=Title("AWS/WAFV2 web ACL requests"),
+    title=Title("AWS/WAFV2 web ACL requests (deprecated)"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_wafv2_web_acl,
     condition=HostCondition(),

@@ -2423,16 +2423,23 @@ async def filter_otel_resources_reporting_metrics(
 
 async def get_otel_primary_aggregations_sections(
     api_client: BaseAsyncApiClient,
-    otel_resources: Sequence[AzureResource],
+    resources: Iterable[AzureResource],
+    otel_resource_types: Iterable[str],
     subscription_id: str,
     cache_id: str,
     debug: bool,
 ) -> list[AzureSection]:
     """Tell the check of each OTel resource the aggregation that Azure suggests for a metric
 
-    The definitions are the same for all resources of a type. They come from the cache that
-    filter_otel_resources_reporting_metrics fills, so Azure is asked at most once per day and type.
+    A resource gets OTel metrics if its type is an OTel type. This is also true for a resource
+    that the special agent monitors, so the resources of all OTel types get the section.
+
+    The definitions are the same for all resources of a type. They are in a cache, so Azure is
+    asked at most once per day and type. For the resources that only OTel monitors,
+    filter_otel_resources_reporting_metrics fills this cache.
     """
+    otel_types_lower = {t.lower() for t in otel_resource_types}
+    otel_resources = [r for r in resources if r.info["type"].lower() in otel_types_lower]
     if not otel_resources:
         return []
 
@@ -3182,7 +3189,12 @@ async def process_resources(
             otel_resources,
         ),
         get_otel_primary_aggregations_sections(
-            mgmt_client, otel_resources, subscription.id, args.cache_id, args.debug
+            mgmt_client,
+            [*otel_resources, *monitored_resources_by_id.values()],
+            args.otel_resource_types,
+            subscription.id,
+            args.cache_id,
+            args.debug,
         ),
     }
 

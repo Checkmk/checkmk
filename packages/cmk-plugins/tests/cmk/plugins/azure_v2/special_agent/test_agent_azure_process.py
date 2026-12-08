@@ -451,7 +451,7 @@ async def test_otel_primary_aggregations_need_no_extra_call() -> None:
     )
 
     sections = await get_otel_primary_aggregations_sections(
-        api_client, resources, "sub", "azure_host", debug=False
+        api_client, resources, ["t"], "sub", "azure_host", debug=False
     )
 
     # the definitions call of the filter and its getBatch call, nothing more
@@ -469,10 +469,45 @@ async def test_otel_primary_aggregations_without_definitions() -> None:
     api_client.request_async.side_effect = ApiError("denied")
 
     sections = await get_otel_primary_aggregations_sections(
-        api_client, _otel_resources("vm1"), "sub", "azure_host", debug=False
+        api_client, _otel_resources("vm1"), ["t"], "sub", "azure_host", debug=False
     )
 
     assert sections == []
+
+
+@pytest.mark.usefixtures("storage_path")
+@pytest.mark.asyncio
+async def test_otel_primary_aggregations_only_for_otel_types() -> None:
+    api_client = AsyncMock(spec=BaseAsyncApiClient)
+    api_client.request_async.return_value = [
+        {"name": {"value": "DocumentCount"}, "primaryAggregationType": "Total"}
+    ]
+
+    sections = await get_otel_primary_aggregations_sections(
+        api_client,
+        [
+            *_otel_resources("cosmos"),
+            AzureResource(
+                {
+                    "id": "/subscriptions/sub/resourceGroups/rg/providers/other/no_otel",
+                    "name": "no_otel",
+                    "type": "other",
+                    "location": "westeurope",
+                },
+                TagsImportPatternOption.import_all,
+                fake_azure_subscription(),
+                UniqueHostnamesConfig(),
+            ),
+        ],
+        ["T"],
+        "sub",
+        "azure_host",
+        debug=False,
+    )
+
+    assert [(s._piggytargets, s._cont) for s in sections] == [  # noqa: SLF001
+        (["cosmos"], ['{"DocumentCount": "Total"}\n']),
+    ]
 
 
 @pytest.mark.parametrize(

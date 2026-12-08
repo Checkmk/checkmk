@@ -99,8 +99,11 @@ void main() {
         }]
     }
 
+    /// The relay VM tests need the relay image of this run, see
+    /// trigger_relay_vm_tests().
+    def relay_image_built = false;
     stages["build-relay-image"] = {
-        smart_stage(
+        relay_image_built = smart_stage(
             name: "Trigger Relay Image Build",
             raiseOnError: true,
         ) {
@@ -112,7 +115,8 @@ void main() {
                 build_params_no_check: job_parameters_no_check,
                 download: false,
             );
-        }
+        }[0];
+        return relay_image_built;
     }
 
     stages["build-ai-router-image"] = {
@@ -137,6 +141,7 @@ void main() {
 
     trigger_relay_vm_tests(
         "ultimate" in editions_to_test,
+        relay_image_built,
         safe_branch_name,
         branch_base_folder,
         force_build,
@@ -144,15 +149,20 @@ void main() {
     );
 }
 
-void trigger_relay_vm_tests(ultimate_built, safe_branch_name, branch_base_folder, force_build, job_parameters_no_check) {
+void trigger_relay_vm_tests(ultimate_built, relay_image_built, safe_branch_name, branch_base_folder, force_build, job_parameters_no_check) {
     /// The relay VM tests pull the ultimate daily image and the relay daily
     /// image from Docker Hub, so they run after both were built and pushed. The
-    /// trigger stages in main() raise on errors, so this is only reached when they
-    /// passed. The relay is part of the ultimate edition, so the job lives in
-    /// its nightly folder and runs only when that edition was built (not in the
-    /// high noon run).
+    /// relay is part of the ultimate edition, so the job lives in its nightly
+    /// folder and runs only when that edition's chain ran (not in the high noon
+    /// run).
+    /// They do not depend on the overall result: a failed package test in any
+    /// edition's chain must not keep them from running. If the ultimate image is
+    /// missing, the job itself fails on pulling it.
+    /// This is reached even when a trigger stage in main() failed: smart_stage()
+    /// catches the error and only sets the build result to FAILURE, despite
+    /// raiseOnError: true.
     def relay_vm_tests_stepName = "Trigger relay VM tests";
-    def run_relay_vm_tests = ultimate_built && currentBuild.result != "FAILURE";
+    def run_relay_vm_tests = ultimate_built && relay_image_built;
     if (! run_relay_vm_tests) {
         Utils.markStageSkippedForConditional(relay_vm_tests_stepName);
     }

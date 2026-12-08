@@ -139,6 +139,9 @@ body.side.main {
   overflow: hidden;
   background: $bg-color;
   position: relative;
+
+  /* Keeps layers of the page (e.g. slide-ins) below the main menu popups. */
+  isolation: isolate;
   padding-left: 10px;
 
   // Embedded external pages (e.g. the NagVis wrapper page) fill the

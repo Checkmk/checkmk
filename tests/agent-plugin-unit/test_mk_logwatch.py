@@ -286,6 +286,50 @@ def test_read_config_logfiles(parsed_config):
 
 
 @pytest.mark.parametrize(
+    "line, expected_files",
+    [
+        (r"\\server\share\a.log", [r"\\server\share\a.log"]),
+        (r'"\\server\share\a.log"', [r"\\server\share\a.log"]),
+        (r"'\\server\share\a.log'", [r"\\server\share\a.log"]),
+        (r'"\\server\share\a log.log"', [r"\\server\share\a log.log"]),
+        (
+            r"c:\a.log \\server\share\b.log",
+            [r"c:\a.log", r"\\server\share\b.log"],
+        ),
+        (
+            r"\\server\share\a.log \\server\share\b.log",
+            [r"\\server\share\a.log", r"\\server\share\b.log"],
+        ),
+        (r"c:\logs\*.log", [r"c:\logs\*.log"]),
+        (r"c:/logs/a.log", [r"c:\logs\a.log"]),
+        (r'"c:\Program Files\a.log"', [r"c:\Program Files\a.log"]),
+        (r"c:\logs\..\a.log", [r"c:\a.log"]),
+    ],
+)
+def test_parse_windows_filenames(line, expected_files):
+    # type: (str, Sequence[str]) -> None
+    """A path survives quoting and any position on the line."""
+    assert lw._parse_windows_filenames(line) == expected_files
+
+
+@pytest.mark.parametrize(
+    "line, expected_tokens",
+    [
+        (
+            r'"c:\logs\*.log" encoding=utf-8 maxlines=100',
+            [r"c:\logs\*.log", "encoding=utf-8", "maxlines=100"],
+        ),
+        (r"c:\logs\*.log regex='\d+'", [r"c:\logs\*.log", r"regex=\d+"]),
+        (r"c:\logs\*.log regex=.*/foo", [r"c:\logs\*.log", "regex=.*/foo"]),
+    ],
+)
+def test_parse_windows_filenames_keeps_options(line, expected_tokens):
+    # type: (str, Sequence[str]) -> None
+    """An option is passed on unchanged, its value is no path."""
+    assert lw._parse_windows_filenames(line) == expected_tokens
+
+
+@pytest.mark.parametrize(
     "env_var, expected_status_filename",
     [
         ("192.168.2.1", os.path.join("/path/to/config", "logwatch.state.192.168.2.1")),

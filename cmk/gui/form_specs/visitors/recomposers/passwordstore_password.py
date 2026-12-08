@@ -24,7 +24,7 @@ def _password_disk_to_ui(value: object) -> str:
         case ("cmk_postprocessed", "stored_password", (str(pw_id), str())):
             return pw_id
         case _:
-            raise MKGeneralException("Could read stored password configuration")
+            raise MKGeneralException("Could not read stored password configuration")
 
 
 def _password_ui_to_disk(value: object) -> tuple[str, str, tuple[str, str]]:

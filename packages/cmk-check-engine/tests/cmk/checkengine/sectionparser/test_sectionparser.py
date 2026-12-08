@@ -6,9 +6,11 @@
 # mypy: disable-error-code="type-arg"
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from typing import NoReturn
 
 import pytest
 
+from cmk.ccc.exceptions import MKTimeout
 from cmk.ccc.hostaddress import HostName
 from cmk.checkengine.parser import AgentRawDataSection, AgentRawDataSectionElem, HostSections
 from cmk.checkengine.plugins import ParsedSectionName, SectionName
@@ -311,3 +313,11 @@ class TestSectionsParser:
         section_name = SectionName("one")
 
         assert sections_parser.parse(section_name, lambda *args, **kw: None) is None  # noqa: ARG005
+
+
+def test_sections_parser_lets_the_timeout_of_the_job_through() -> None:
+    def run_out_of_time(_string_table: object) -> NoReturn:
+        raise MKTimeout("the time of the job is up")
+
+    with pytest.raises(MKTimeout):
+        make_parser().parse(SectionName("one"), run_out_of_time)

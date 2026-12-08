@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final, NamedTuple, override, Self
 
+from cmk.ccc.exceptions import MKTimeout
 from cmk.ccc.hostaddress import HostName
 from cmk.checkengine.helper_interface import HostKey, SourceType
 from cmk.checkengine.parser import HostSections
@@ -114,6 +115,8 @@ class SectionsParser[TSeq: Sequence]:
 
         try:
             return parse_function(list(raw_data))
+        except MKTimeout:
+            raise  # The job ran out of time, the plug-in did not fail.
         except Exception:
             if self._debug:
                 raise

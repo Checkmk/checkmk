@@ -13,6 +13,7 @@ from functools import partial
 from typing import Final, override, Protocol
 
 import cmk.ccc.resulttype as result
+from cmk.ccc.exceptions import MKTimeout
 from cmk.ccc.hostaddress import HostName
 from cmk.checkengine.fetcher_abc import FetchResult
 from cmk.checkengine.helper_interface import AgentRawData, SourceInfo
@@ -114,5 +115,7 @@ def parse_raw_data(
 ]:
     try:
         return raw_data.map(partial(parser.parse, selection=selection))
+    except MKTimeout:
+        raise  # The job ran out of time, the data is not broken.
     except Exception as exc:
         return result.Error(exc)

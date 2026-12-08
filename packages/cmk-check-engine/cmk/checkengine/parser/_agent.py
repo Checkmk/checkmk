@@ -10,6 +10,7 @@ import time
 from collections.abc import Iterator, Mapping, MutableMapping, Sequence
 from typing import Final, final, NamedTuple, override
 
+from cmk.ccc.exceptions import MKTimeout
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.translations import TranslationOptions
 from cmk.checkengine.helper_interface import AgentRawData
@@ -271,6 +272,8 @@ class ParserState(abc.ABC):
                     else self.on_section_footer()
                 )
             return self.do_action(line)
+        except MKTimeout:
+            raise  # The job ran out of time, the line is not broken.
         except Exception:
             if self.debug:
                 raise

@@ -4,8 +4,9 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
+from typing import NoReturn, override
 
 import pytest
 
@@ -15,6 +16,7 @@ from cmk.base.errorhandling import (
     create_check_crash_dump,
     create_section_crash_dump,
 )
+from cmk.ccc.exceptions import MKTimeout
 from cmk.ccc.hostaddress import HostName
 from cmk.checkengine.helper_interface import AgentRawData
 from cmk.checkengine.plugins import SectionName
@@ -140,3 +142,66 @@ def test_section_crash_dump_without_agent_output_attaches_none_even_if_a_cache_f
         )
 
     assert pop_crash_report_file("section", "agent_output") is None
+
+
+def _run_out_of_time() -> NoReturn:
+    raise MKTimeout("the time of the job is up")
+
+
+class _TimeRunsOutAtTheFirstRead(list[str]):
+    def __init__(self) -> None:
+        super().__init__()
+        self._read = False
+
+    @override
+    def __iter__(self) -> Iterator[str]:
+        if not self._read:
+            self._read = True
+            _run_out_of_time()
+        return super().__iter__()
+
+
+@pytest.mark.usefixtures("patch_omd_site")
+def test_check_crash_dump_lets_the_timeout_of_the_job_through() -> None:
+    try:
+        raise Exception("DING")
+    except Exception:
+        with pytest.raises(MKTimeout):
+            create_check_crash_dump(
+                HostName("testhost"),
+                "Uptime",
+                plugin_name="uptime",
+                plugin_kwargs={},
+                is_cluster=False,
+                is_enforced=False,
+                snmp_backend=SNMPBackendEnum.CLASSIC,
+                get_agent_output=_run_out_of_time,
+            )
+
+
+@pytest.mark.parametrize(
+    "make_section_content, get_agent_output",
+    [
+        # Each run needs content whose time has not run out yet.
+        pytest.param(lambda: [_TimeRunsOutAtTheFirstRead()], lambda: None, id="section content"),
+        pytest.param(lambda: [["123"]], _run_out_of_time, id="agent output"),
+    ],
+)
+@pytest.mark.usefixtures("patch_omd_site")
+def test_section_crash_dump_lets_the_timeout_of_the_job_through(
+    make_section_content: Callable[[], list[object]],
+    get_agent_output: Callable[[], AgentRawData | None],
+) -> None:
+    section_content = make_section_content()
+
+    try:
+        raise Exception("DING")
+    except Exception:
+        with pytest.raises(MKTimeout):
+            create_section_crash_dump(
+                operation="parsing",
+                section_name=SectionName("uptime"),
+                section_content=section_content,
+                host_name=HostName("testhost"),
+                get_agent_output=get_agent_output,
+            )

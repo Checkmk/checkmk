@@ -180,6 +180,8 @@ def _discover_plugins_services(
 
     try:
         kwargs = get_section_kwargs(providers, host_key, plugin.sections)
+    except MKTimeout:
+        raise  # The job ran out of time, the data is not broken.
     except Exception:
         if debug or on_error is OnError.RAISE:
             raise

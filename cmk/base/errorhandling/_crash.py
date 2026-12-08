@@ -15,6 +15,7 @@ from typing import Literal, override, TypedDict
 
 import cmk.ccc.version_info as cmk_version_info
 import cmk.utils.paths
+from cmk.ccc.exceptions import MKTimeout
 from cmk.ccc.hostaddress import HostName
 from cmk.checkengine.helper_interface import AgentRawData
 from cmk.checkengine.plugins import CheckPluginName, SectionName
@@ -35,6 +36,8 @@ def _truncate_section_content(section_content: Sequence[object]) -> Sequence[obj
     try:
         if len(json.dumps(section_content).encode()) > _MAX_SECTION_CONTENT_BYTES:
             return [f"[dropped: section content exceeded {_MAX_SECTION_CONTENT_BYTES} bytes]"]
+    except MKTimeout:
+        raise  # The job ran out of time, the content is not broken.
     except Exception:
         pass
     return section_content
@@ -66,6 +69,8 @@ def create_section_crash_dump(
         )
         CrashReportStore().save(crash)
         return f"{text} - please submit a crash report! (Crash-ID: {crash.ident_to_text()})"
+    except MKTimeout:
+        raise  # The job ran out of time, the crash report did not fail.
     except Exception:
         return f"{text} - failed to create a crash report: {traceback.format_exc()}"
 
@@ -111,6 +116,8 @@ def create_check_crash_dump(
         CrashReportStore().save(crash)
         text += " (Crash-ID: %s)" % crash.ident_to_text()
         return text
+    except MKTimeout:
+        raise  # The job ran out of time, the crash report did not fail.
     except Exception:
         return f"{summary} - failed to create a crash report: {traceback.format_exc()}"
 

@@ -231,6 +231,7 @@ py_library(
         ":helper-interface",
         ":specs",
         "//cmk/piggyback:backend",
+        "//packages/cmk-ccc:exceptions",
         "//packages/cmk-ccc:hostaddress",
         "//packages/cmk-check-engine/cmk/checkengine/parser",
         "//packages/cmk-check-engine/cmk/checkengine/plugins",

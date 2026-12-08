@@ -7,13 +7,14 @@
 import copy
 import itertools
 import time
-from collections.abc import MutableMapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import override
+from typing import NoReturn, override
 
 import pytest
 
-from cmk.ccc.exceptions import MKGeneralException
+import cmk.ccc.resulttype as result
+from cmk.ccc.exceptions import MKGeneralException, MKTimeout
 from cmk.ccc.hostaddress import HostName
 from cmk.ccc.translations import TranslationOptions
 from cmk.checkengine.helper_interface import AgentRawData
@@ -21,6 +22,8 @@ from cmk.checkengine.parser import (
     AgentParser,
     AgentRawDataSectionElem,
     NO_SELECTION,
+    parse_raw_data,
+    Parser,
     SectionStore,
     SNMPParser,
 )
@@ -788,6 +791,16 @@ class ParserStateAdapter(ParserState):
         raise AssertionError("unexpected section footer")
 
 
+def test_parser_state_lets_the_timeout_of_the_job_through() -> None:
+    class OutOfTime(ParserStateAdapter):
+        @override
+        def do_action(self, line: bytes) -> ParserState:
+            raise MKTimeout("the time of the job is up")
+
+    with pytest.raises(MKTimeout):
+        OutOfTime()(b"a line of a section")
+
+
 class TestSectionMarker:
     @pytest.mark.parametrize(
         "line",
@@ -1305,3 +1318,16 @@ class TestMarkers:
                 return self
 
         ExpectPiggybackFooter()(b"<<<<>>>>")
+
+
+class _OutOfTimeParser(
+    Parser[AgentRawData, Mapping[SectionName, Sequence[AgentRawDataSectionElem]]]
+):
+    @override
+    def parse(self, raw_data: AgentRawData, *, selection: object) -> NoReturn:
+        raise MKTimeout("the time of the job is up")
+
+
+def test_parse_raw_data_lets_the_timeout_of_the_job_through() -> None:
+    with pytest.raises(MKTimeout):
+        parse_raw_data(_OutOfTimeParser(), result.OK(AgentRawData(b"")), selection=NO_SELECTION)

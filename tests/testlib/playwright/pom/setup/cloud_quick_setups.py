@@ -48,10 +48,15 @@ class BaseQuickSetupConfigurationList(CmkPage):
     def setup_entry(self) -> str:
         return self.page_title
 
+    # Deprecated Quick Setups are only listed after "show more" in the Setup menu.
+    setup_entry_show_more: bool = False
+
     @override
     def navigate(self) -> None:
         logger.info("Navigate to '%s' page", self.page_title)
-        self.main_menu.setup_menu(self.setup_entry, exact=True).click()
+        self.main_menu.setup_menu(
+            self.setup_entry, show_more=self.setup_entry_show_more, exact=True
+        ).click()
         _url_pattern: str = re.escape(
             "wato.py?mode=edit_configuration_bundles&varname=special_agents"
         )
@@ -266,26 +271,30 @@ class BaseQuickSetupAddNewConfiguration(QuickSetupPage):
 
 
 class AWSConfigurationList(BaseQuickSetupConfigurationList):
-    """Represent the page 'Amazon Web Services (AWS)', which lists the configuration setup.
+    """Represent the page 'Amazon Web Services (AWS) (deprecated)', which lists the
+    configuration setup.
 
     Accessible at,
-    Setup > Quick Setup > Amazon Web Services (AWS)
+    Setup > show more > Quick Setup > Amazon Web Services (AWS) (deprecated)
     """
 
     suffix = "aws"
-    page_title = "Amazon Web Services (AWS)"
-    setup_entry = "Amazon Web Services (AWS)"
+    page_title = "Amazon Web Services (AWS) (deprecated)"
+    setup_entry = "Amazon Web Services (AWS) (deprecated)"
+    setup_entry_show_more = True
 
 
 class AWSAddNewConfiguration(BaseQuickSetupAddNewConfiguration):
-    """Represent the page 'Add Amazon Web Services (AWS) configuration' to add an AWS configuration.
+    """Represent the page 'Add Amazon Web Services (AWS) (deprecated) configuration' to add an
+    AWS configuration.
 
     Accessible at,
-    Setup > Quick Setup > Amazon Web Services (AWS) > Add Amazon Web Services (AWS) configuration
+    Setup > show more > Quick Setup > Amazon Web Services (AWS) (deprecated)
+        > Add Amazon Web Services (AWS) (deprecated) configuration
     """
 
     suffix = "aws"
-    page_title = "Add Amazon Web Services (AWS) configuration"
+    page_title = "Add Amazon Web Services (AWS) (deprecated) configuration"
     _go_to_next_stage_buttons_text = {
         1: "Configure host and regions",
         2: "Configure services to monitor",

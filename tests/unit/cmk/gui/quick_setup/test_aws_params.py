@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-from cmk.gui.quick_setup.config_setups.aws.stages import aws_transform_to_disk
+from cmk.gui.quick_setup.config_setups.aws_deprecated.stages import aws_transform_to_disk
 from cmk.plugins.aws_deprecated.server_side_calls.aws_agent_call import special_agent_aws
 from cmk.server_side_calls.v1 import HostConfig, Secret
 

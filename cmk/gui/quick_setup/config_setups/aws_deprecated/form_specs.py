@@ -8,7 +8,7 @@
 from collections.abc import Callable, Iterable, Mapping, Sequence
 
 from cmk.gui.form_specs.unstable.validators import HostAddress
-from cmk.gui.quick_setup.config_setups.aws.ruleset_helper import formspec_aws_tags
+from cmk.gui.quick_setup.config_setups.aws_deprecated.ruleset_helper import formspec_aws_tags
 from cmk.plugins.aws_deprecated.lib import (  # astrein: disable=module-layers
     aws_region_to_monitor,
 )
@@ -333,7 +333,7 @@ def quick_setup_advanced() -> Mapping[str, DictElement]:
 
 def quick_setup_aws_form_spec() -> Dictionary:
     return Dictionary(
-        title=Title("Amazon Web Services (AWS)"),
+        title=Title("Amazon Web Services (AWS) (deprecated)"),
         elements={
             **quick_setup_stage_1(),
             **quick_setup_stage_2(),

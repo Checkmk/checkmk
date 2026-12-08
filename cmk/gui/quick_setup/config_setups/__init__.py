@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from ..v0_unstable._registry import QuickSetupRegistry
-from .aws.stages import quick_setup_aws
+from .aws_deprecated.stages import quick_setup_aws
 from .aws_v2.stages import quick_setup_aws_v2
 from .azure_deprecated.stages import quick_setup_azure as quick_setup_azure_deprecated
 from .azure_v2.stages import quick_setup_azure as quick_setup_azure_v2

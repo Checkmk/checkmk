@@ -10,8 +10,8 @@ from cmk.gui.htmllib.generator import HTMLWriter
 from cmk.gui.http import request
 from cmk.gui.i18n import _
 from cmk.gui.logged_in import user
-from cmk.gui.quick_setup.config_setups.aws import form_specs as aws
-from cmk.gui.quick_setup.config_setups.aws.form_specs import quick_setup_aws_form_spec
+from cmk.gui.quick_setup.config_setups.aws_deprecated import form_specs as aws
+from cmk.gui.quick_setup.config_setups.aws_deprecated.form_specs import quick_setup_aws_form_spec
 from cmk.gui.quick_setup.v0_unstable.definitions import QSSiteSelection
 from cmk.gui.quick_setup.v0_unstable.predefined import (
     collect_params_from_form_data,
@@ -447,7 +447,7 @@ def aws_transform_to_disk(params: Mapping[str, object]) -> Mapping[str, object]:
 
 
 quick_setup_aws = QuickSetup(
-    title=_("Amazon Web Services (AWS)"),
+    title=_("Amazon Web Services (AWS) (deprecated)"),
     id=QuickSetupId(RuleGroup.SpecialAgents("aws")),
     stages=[
         prepare_aws,

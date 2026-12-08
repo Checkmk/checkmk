@@ -5,7 +5,7 @@
 
 import pytest
 
-from cmk.gui.quick_setup.config_setups.aws.form_specs import (
+from cmk.gui.quick_setup.config_setups.aws_deprecated.form_specs import (
     _get_edition_specific_choices,
     _ServiceChoices,
     register_extended_aws_service_choices,

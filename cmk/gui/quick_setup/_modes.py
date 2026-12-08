@@ -566,6 +566,7 @@ class ABCMainModuleQuickSetup(ABCMainModule, ABC):
         return ["microsoft"]
 
 
+# Deprecated, will be removed in future releases
 class MainModuleQuickSetupAWS(ABCMainModuleQuickSetup):
     @property
     @override
@@ -580,7 +581,7 @@ class MainModuleQuickSetupAWS(ABCMainModuleQuickSetup):
     @property
     @override
     def title(self) -> str:
-        return _("Amazon Web Services (AWS)")
+        return _("Amazon Web Services (AWS) (deprecated)")
 
     @property
     @override
@@ -590,7 +591,7 @@ class MainModuleQuickSetupAWS(ABCMainModuleQuickSetup):
     @property
     @override
     def description(self) -> str:
-        return _("Configure Amazon Web Services (AWS) monitoring in Checkmk")
+        return _("Configure Amazon Web Services (AWS) (deprecated) monitoring in Checkmk")
 
     @property
     @override
@@ -601,6 +602,11 @@ class MainModuleQuickSetupAWS(ABCMainModuleQuickSetup):
     @override
     def main_menu_search_terms(cls) -> Sequence[str]:
         return ["aws"]
+
+    @property
+    @override
+    def is_show_more(self) -> bool:
+        return True
 
 
 class MainModuleQuickSetupAWSV2(ABCMainModuleQuickSetup):

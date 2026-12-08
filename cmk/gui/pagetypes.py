@@ -400,36 +400,8 @@ class OverridableInstances(Generic[_T]):
 
     @request_memoize(maxsize=4096)
     def find_page(self, name: str) -> _T | None:
-        """Find a page by name, implements shadowing and publishing und overriding by admins"""
-        mine = None
-        forced = None
-        builtin = None
-        foreign = None
-
-        for page in self.instances():
-            if page.name() != name:
-                continue
-
-            if page.is_mine_and_may_have_own():
-                mine = page
-
-            elif page.is_published_to_me() and page.may_see():
-                if page.is_public_forced():
-                    forced = page
-                else:
-                    foreign = page
-            elif page.is_builtin():
-                builtin = page
-
-        if mine:
-            return mine
-        if forced:
-            return forced
-        if builtin:
-            return builtin
-        if foreign:
-            return foreign
-        return None
+        """The page the user gets under *name*, the one :meth:`pages` lists"""
+        return self._shown_pages(name).get(name)
 
     def find_foreign_page(self, owner: UserId, name: str) -> _T | None:
         try:
@@ -439,29 +411,35 @@ class OverridableInstances(Generic[_T]):
 
     def pages(self) -> list[_T]:
         """Return all pages visible to the user, implements shadowing etc."""
-        pages = {}
+        return sorted(self._shown_pages(None).values(), key=lambda x: x.title())
 
-        # Built-in pages
-        for page in self.instances():
-            if page.is_published_to_me() and page.may_see() and page.is_builtin():
-                pages[page.name()] = page
+    def _shown_pages(self, name: str | None) -> dict[str, _T]:
+        """The page the user gets under each name, or under *name* only.
 
-        # Public pages by normal other users
+        Their own page comes first, then one published by a user who may modify
+        built-in pages, then the built-in page, then one another user published.
+        As with views, a page published without that permission shadows no
+        built-in page for others.
+        """
+        own: dict[str, _T] = {}
+        forced: dict[str, _T] = {}
+        builtin: dict[str, _T] = {}
+        foreign: dict[str, _T] = {}
         for page in self.instances():
-            if page.is_published_to_me() and page.may_see():
-                pages[page.name()] = page
-
-        # Public pages by admin users, forcing their versions over others
-        for page in self.instances():
-            if page.is_published_to_me() and page.may_see() and page.is_public_forced():
-                pages[page.name()] = page
-
-        # My own pages
-        for page in self.instances():
+            if name is not None and page.name() != name:
+                continue
             if page.is_mine_and_may_have_own():
-                pages[page.name()] = page
-
-        return sorted(pages.values(), key=lambda x: x.title())
+                own[page.name()] = page
+            elif not page.may_see():
+                continue
+            elif page.is_builtin():
+                builtin[page.name()] = page
+            elif page.is_published_to_me():
+                if page.is_public_forced():
+                    forced[page.name()] = page
+                else:
+                    foreign[page.name()] = page
+        return foreign | builtin | forced | own
 
     def page_choices(self) -> list[tuple[str, str]]:
         return [(page.name(), page.title()) for page in self.pages()]

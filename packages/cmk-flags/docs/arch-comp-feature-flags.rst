@@ -10,9 +10,12 @@ Design
 ======
 
 The flags are persisted as JSON in ``$OMD_ROOT/etc/check_mk/feature_flags.json``.
-The file always holds every declared flag, so any reader can take the values as they are, without knowing the defaults:
+The file always holds every declared flag:
 a new site gets it from the sample config, and on every update the ``feature_flags`` update action (``cmk/update_config/plugins/actions/feature_flags.py``) adds newly declared flags with their defaults and drops undeclared ones.
-The one exception: an existing site keeps its deprecated features, so the update action stores the newly declared flag of a ``DeprecatedFeature`` as on.
+Readers don't rely on that, as ``read()`` takes a missing key or a missing file as off.
+The update action does: the one exception is that an existing site keeps its deprecated features, so the update action stores the newly declared flag of a ``DeprecatedFeature`` as on.
+It tells the two cases apart by whether the site stores the flag already.
+A site created after the deprecation stores it as off from the sample config, even if its flags were never saved, and keeps that value; without the sample config, it would get the deprecated feature on its first update.
 A dedicated update action may switch it off again on sites that demonstrably don't use the feature (see `Moving a feature on`_).
 ``cmk.flags.config`` (``packages/cmk-flags/cmk/flags/config.py``) declares them and reads and writes their state.
 It imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so that ``sitecustomize.py`` can read the flags in every site Python process (see :doc:`arch-import-filter`).

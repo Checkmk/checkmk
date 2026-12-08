@@ -166,10 +166,11 @@ class ConfigDomainFeatureFlags(ABCConfigDomain):
     def update_declared_flags(self, flag_features: Mapping[str, Feature]) -> None:
         """Make the flag files hold exactly the declared flags.
 
-        Other readers of the active file take its values as they are, without knowing
-        the defaults, so it always holds every declared flag: newly declared flags are
-        added as off, undeclared ones are dropped. The staged file is only rewritten
-        if it exists, as its existence means that there are pending changes.
+        Newly declared flags are added as off, undeclared ones are dropped. Readers
+        don't rely on this, as a missing flag is off, but the next update does: it
+        keeps a deprecated feature on only if the site doesn't store its flag yet.
+        The staged file is only rewritten if it exists, as its existence means that
+        there are pending changes.
 
         On update, the site keeps its deprecated features: the flag of a newly
         deprecated feature in ``flag_features`` is stored as on (see
@@ -228,7 +229,12 @@ def _keep_deprecated_features(
 
 
 class ConfigGeneratorFeatureFlags(SampleConfigGenerator):
-    """Stores the declared flags with their defaults in a new site."""
+    """Stores the declared flags with their defaults in a new site.
+
+    So a new site stores the flags of deprecated features as off, and the next
+    update doesn't take it for a site that had them (see
+    :meth:`ConfigDomainFeatureFlags.update_declared_flags`).
+    """
 
     @classmethod
     @override

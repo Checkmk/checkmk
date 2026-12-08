@@ -53,6 +53,7 @@ KnownTSFunction = typing.Literal[
     "render_qr_code",
     "render_stats_table",
     "insert_before",
+    "sync_box_column_header_offsets",
     "lock_and_redirect",
     "fix_simplebar_scroll_to_id_in_chrome",
     "confirm_on_form_leave",

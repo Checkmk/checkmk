@@ -4,20 +4,24 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { confirm_on_form_leave } from '@/modules/forms'
-import { insert_before } from '@/modules/layout'
+import { insert_before, sync_box_column_header_offsets } from '@/modules/layout'
 import { render_qr_code } from '@/modules/qrcode_rendering'
 import { lock_and_redirect } from '@/modules/sites'
 import { render_stats_table } from '@/modules/tracking_display'
 import { fix_simplebar_scroll_to_id_in_chrome } from '@/modules/utils'
 
 type CallableFunctionArguments = { [key: string]: string }
-type CallableFunction = (node: HTMLElement, options: CallableFunctionArguments) => Promise<void>
+type CallableFunction = (
+  node: HTMLElement,
+  options: CallableFunctionArguments
+) => void | Promise<void>
 // See cmk.gui.htmllib.generator:KnownTSFunction
 // The type on the Python side and the available keys in this dictionary MUST MATCH.
 const callable_functions: { [name: string]: CallableFunction } = {
   render_stats_table: render_stats_table,
   render_qr_code: render_qr_code,
   insert_before: insert_before,
+  sync_box_column_header_offsets: sync_box_column_header_offsets,
   lock_and_redirect: lock_and_redirect,
   fix_simplebar_scroll_to_id_in_chrome: fix_simplebar_scroll_to_id_in_chrome,
   confirm_on_form_leave: confirm_on_form_leave

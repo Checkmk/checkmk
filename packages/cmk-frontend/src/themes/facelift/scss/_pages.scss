@@ -606,6 +606,9 @@ table.groupheader {
 
 table.data {
   --group-header-height: 24px;
+  // Only the default: the functions keeping the column headers below the group headers set the
+  // actual top on the elements holding the column headers, once the group headers are rendered.
+  --column-header-top: var(--group-header-height);
   td.groupheader {
     position: sticky;
     top: 0;
@@ -622,12 +625,12 @@ table.data {
      sticky header would otherwise be pushed down over the first data row. */
   &:has(tr.groupheader) > tbody > tr > th,
   tr.groupheader ~ tr > th {
-    top: var(--group-header-height);
+    top: var(--column-header-top);
   }
 
   /* When preceded by a separate group header table, adjust table header position */
   table.groupheader + & > tbody > tr > th {
-    top: var(--group-header-height);
+    top: var(--column-header-top);
   }
 
   tr.groupheader:not(:first-child) {

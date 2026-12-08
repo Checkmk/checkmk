@@ -177,7 +177,16 @@ class GroupedBoxesLayout(Layout):
             classes.append(box_class)
 
         # render table
-        html.open_table(class_=classes)
+        if group_cells:
+            # The group headers may take several lines (e.g. host labels), so the column headers
+            # below each of them need to know its actual height to stick right below it.
+            html.open_ts_container(
+                container="table",
+                function_name="sync_box_column_header_offsets",
+                class_=classes,
+            )
+        else:
+            html.open_table(class_=classes)
         html.open_tr()
         for column in columns:
             html.open_td(class_="boxcolumn")

@@ -987,23 +987,6 @@ class TestSNMPSectionMeta:
         assert SNMPSectionMeta.deserialize(meta.serialize()) == meta
 
 
-class _MockSock:
-    def __init__(self, data: bytes) -> None:
-        self.data = data
-        self._used = 0
-
-    def recv(self, count: int, *_flags: int) -> bytes:
-        use = self.data[self._used : self._used + count]
-        self._used += len(use)
-        return use
-
-    def __enter__(self, *_args: object) -> _MockSock:
-        return self
-
-    def __exit__(self, *_args: object) -> None:
-        pass
-
-
 class TestTCPFetcher:
     @pytest.fixture
     def fetcher(self, tmp_path: Path) -> TCPFetcher:

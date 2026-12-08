@@ -109,6 +109,13 @@ function hasValue(variables: Record<string, string>): boolean {
   return Object.values(variables).some((value) => value !== '')
 }
 
+/** How many filters of the context have a value, besides the given ones. */
+export function countContextFilters(context: VisualContext, filterIds: string[]): number {
+  return Object.entries(context).filter(
+    ([filterId, variables]) => !filterIds.includes(filterId) && hasValue(variables)
+  ).length
+}
+
 function describedEntry(
   link: ResolvedLink,
   properties: Record<string, FilterResult>,
@@ -122,9 +129,7 @@ function describedEntry(
       : []
   )
   const contextFilterCount = link.include_context
-    ? Object.entries(effectiveContext).filter(
-        ([filterId, variables]) => !filterIds.includes(filterId) && hasValue(variables)
-      ).length
+    ? countContextFilters(effectiveContext, filterIds)
     : 0
   return {
     title: link.title,

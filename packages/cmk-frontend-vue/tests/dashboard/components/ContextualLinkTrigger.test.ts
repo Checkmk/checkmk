@@ -191,7 +191,7 @@ describe('ContextualLinkTrigger', () => {
 
     await userEvent.click(screen.getByText('Down'))
 
-    expect(await screen.findByText('Redirects to')).toBeInTheDocument()
+    expect(await screen.findByText('Open')).toBeInTheDocument()
   })
 
   it('says in the menu which filters each link passes on from the element', async () => {
@@ -367,7 +367,7 @@ describe('ContextualLinkTrigger', () => {
       await user.tab()
       await pastMenuDelay()
 
-      expect(screen.getByRole('dialog', { name: 'Redirects to' })).toHaveTextContent('All hosts')
+      expect(screen.getByRole('dialog', { name: 'Open' })).toHaveTextContent('All hosts')
     })
 
     it('closes a menu opened by keyboard focus once focus moves on', async () => {

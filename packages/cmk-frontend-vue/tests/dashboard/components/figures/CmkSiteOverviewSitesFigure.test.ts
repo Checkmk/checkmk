@@ -120,7 +120,7 @@ describe('CmkSiteOverviewSitesFigure', () => {
 
     await openSiteMenu()
 
-    const menu = screen.getByRole('dialog', { name: 'Redirects to' })
+    const menu = screen.getByRole('dialog', { name: 'Open' })
     expect(menu).toHaveTextContent('hosts in total')
     expect(within(menu).getByRole('link', { name: /^Hosts/ })).toHaveAttribute(
       'href',

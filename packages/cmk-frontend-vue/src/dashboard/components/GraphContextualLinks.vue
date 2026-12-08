@@ -131,7 +131,7 @@ const menuLabel = _t('Contextual links')
     v-else-if="offer.type === 'menu'"
     :items="offer.items"
     :label="menuLabel"
-    :links-heading="_t('Redirects to')"
+    :links-heading="_t('Open')"
   />
   <ContextualLinkChooser v-else-if="offer.type === 'links'" :entries="offer.entries">
     <CmkButton size="small" :title="menuLabel" :aria-label="menuLabel">

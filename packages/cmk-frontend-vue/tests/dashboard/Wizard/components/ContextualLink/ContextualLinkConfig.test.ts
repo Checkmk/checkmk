@@ -4,7 +4,7 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import userEvent from '@testing-library/user-event'
-import { render, screen, waitFor } from '@testing-library/vue'
+import { render, screen, waitFor, within } from '@testing-library/vue'
 import {
   type FilterDefinition,
   type FilterDefinitions,
@@ -21,6 +21,7 @@ import ContextualLinkConfig from '@/dashboard/components/Wizard/components/Conte
 import type { ContextualLinkOptions } from '@/dashboard/components/Wizard/components/ContextualLink/contextualLink'
 import { useContextualLink } from '@/dashboard/components/Wizard/components/ContextualLink/useContextualLink'
 import type { HostStateContent, HostStatisticsContent } from '@/dashboard/components/Wizard/types'
+import type { VisualContext } from '@/dashboard/types/widget'
 
 import {
   dashboardMetadata,
@@ -56,6 +57,7 @@ function renderConfig(
     defaultTarget?: TranslatedString
     defaultCarries?: TranslatedString
     unavailable?: TranslatedString
+    context?: VisualContext
   } = {},
   stored?: HostStatisticsContent['contextual_link']
 ) {
@@ -223,7 +225,64 @@ describe('ContextualLinkConfig', () => {
     renderConfig(HOST_STATISTICS_OPTIONS, { defaultTarget: untranslated('All hosts') })
 
     expect(screen.getByText('Target page')).toBeInTheDocument()
-    expect(screen.getByText('All hosts')).toBeInTheDocument()
+    expect(screen.getByText('(set by Checkmk)').parentElement).toHaveTextContent('All hosts')
+  })
+
+  it('previews the built-in target in the menu users see', () => {
+    renderConfig(HOST_STATISTICS_OPTIONS, { defaultTarget: untranslated('All hosts') })
+
+    expect(
+      within(screen.getByRole('group', { name: 'Menu users see' })).getByText('All hosts')
+    ).toBeInTheDocument()
+  })
+
+  it('previews the target pages without linking to them', () => {
+    renderConfig(HOST_STATISTICS_OPTIONS, { defaultTarget: untranslated('All hosts') })
+
+    expect(
+      within(screen.getByRole('group', { name: 'Menu users see' })).queryByRole('link')
+    ).not.toBeInTheDocument()
+  })
+
+  it('previews how many dashboard and widget filters with a value an inherited link passes on', async () => {
+    renderConfig(HOST_STATISTICS_OPTIONS, {
+      context: { host: { host: 'heute' }, site: { site: '' } }
+    })
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Toggle Inherited' }))
+
+    expect(
+      within(screen.getByRole('group', { name: 'Menu users see' })).getByText(
+        '1 dashboard & widget filter'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('previews the filters a custom link takes from the clicked item', async () => {
+    const handler = renderCustomConfig(HOST_STATE_OPTIONS, FILTER_DEFINITIONS)
+
+    handler.addFilter(handler.customLinks.value[0]!, 'host_labels')
+
+    expect(
+      await within(screen.getByRole('group', { name: 'Menu users see' })).findByText(
+        'With filters from this item: Host labels'
+      )
+    ).toBeInTheDocument()
+  })
+
+  it('previews only the target pages once the filters and time range are not shown', async () => {
+    const handler = renderCustomConfig(HOST_STATE_OPTIONS, FILTER_DEFINITIONS)
+    handler.addFilter(handler.customLinks.value[0]!, 'host_labels')
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole('checkbox', { name: 'Show filters and time range' }))
+
+    expect(
+      within(screen.getByRole('group', { name: 'Menu users see' })).queryByText(
+        'With filters from this item: Host labels'
+      )
+    ).not.toBeInTheDocument()
   })
 
   it('names no target page for a widget without a single built-in target', () => {

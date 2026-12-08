@@ -45,7 +45,7 @@ useSinglePopup(open, () => (open.value = false))
       <DropdownMenuPortal>
         <DropdownMenuContent class="cmk-vue-app db-contextual-link-menu" :side-offset="4">
           <DropdownMenuLabel class="db-contextual-link-menu__heading">
-            {{ _t('Redirects to') }}
+            {{ _t('Open') }}
           </DropdownMenuLabel>
           <DropdownMenuItem v-for="(entry, index) in entries" :key="index" as-child>
             <a :href="entry.href" class="db-contextual-link-menu__item">

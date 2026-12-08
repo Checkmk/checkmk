@@ -285,7 +285,7 @@ test('says on hover where its linked value leads', async () => {
   await user.hover(container.querySelector('a')!)
   await pastMenuDelay()
 
-  expect(screen.getByRole('dialog', { name: 'Redirects to' })).toHaveTextContent('Service')
+  expect(screen.getByRole('dialog', { name: 'Open' })).toHaveTextContent('Service')
 })
 
 test('shows no state badge by default', () => {

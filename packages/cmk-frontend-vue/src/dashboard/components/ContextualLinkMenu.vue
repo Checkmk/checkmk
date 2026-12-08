@@ -212,7 +212,7 @@ function moveFocus(event: KeyboardEvent): void {
           side="bottom"
           align="start"
           :side-offset="4"
-          :aria-label="_t('Redirects to')"
+          :aria-label="_t('Open')"
           @pointerenter="cancel"
           @pointerleave="leave"
           @interact-outside="interactOutside"
@@ -224,9 +224,7 @@ function moveFocus(event: KeyboardEvent): void {
             <div class="db-contextual-link-menu__header"><slot name="header" /></div>
             <hr class="db-contextual-link-menu__divider" />
           </template>
-          <span ref="heading" class="db-contextual-link-menu__heading">{{
-            _t('Redirects to')
-          }}</span>
+          <span ref="heading" class="db-contextual-link-menu__heading">{{ _t('Open') }}</span>
           <a
             v-for="(entry, index) in entries"
             :key="index"

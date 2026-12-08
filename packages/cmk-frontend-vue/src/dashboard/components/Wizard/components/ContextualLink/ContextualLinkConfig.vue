@@ -5,12 +5,12 @@ conditions defined in the file COPYING, which is part of this source code packag
 -->
 <script setup lang="ts" generic="C extends LinkedContent">
 import type { Autocompleter } from 'cmk-shared-typing/typescript/vue_formspec_components'
+import CmkButton from 'cmk-ui-library/components/CmkButton'
 import CmkCollapsible, { CmkCollapsibleTitle } from 'cmk-ui-library/components/CmkCollapsible'
 import CmkDropdown from 'cmk-ui-library/components/CmkDropdown'
 import CmkHelpText from 'cmk-ui-library/components/CmkHelpText.vue'
 import CmkIcon from 'cmk-ui-library/components/CmkIcon'
 import CmkMultitoneIcon from 'cmk-ui-library/components/CmkIcon/CmkMultitoneIcon.vue'
-import CmkIconButton from 'cmk-ui-library/components/CmkIconButton.vue'
 import CmkIndent from 'cmk-ui-library/components/CmkIndent.vue'
 import CmkLink from 'cmk-ui-library/components/CmkLink.vue'
 import CmkMenu, { type CmkMenuCategory, type CmkMenuItem } from 'cmk-ui-library/components/CmkMenu'
@@ -29,6 +29,15 @@ import usei18n, { untranslated } from 'cmk-ui-library/lib/i18n'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 import { computed, ref, watch } from 'vue'
 
+import ContextualLinkEntryRow from '@/dashboard/components/ContextualLinkEntryRow.vue'
+import {
+  type ContextualLinkEntry,
+  countContextFilters,
+  plainLinkEntry
+} from '@/dashboard/lib/contextualLinkUrl'
+import type { VisualContext } from '@/dashboard/types/widget'
+import { useTimeRangeVariables } from '@/graphing/GlobalTimePicker/timeRangeUrl'
+
 import ContextualLinkTargetPicker from './ContextualLinkTargetPicker.vue'
 import DeleteContextualLinkPopup from './DeleteContextualLinkPopup.vue'
 import type {
@@ -43,11 +52,12 @@ import { linkTargetTitle, useLinkTargets } from './useLinkTargets'
 const { _t } = usei18n()
 
 const handler = defineModel<UseContextualLink<C>>('handler', { required: true })
-const { defaultTarget, defaultCarries, unavailable } = defineProps<{
+const { defaultTarget, defaultCarries, unavailable, context } = defineProps<{
   // The title of the page the widget's built-in link leads to, if it has a single one.
   defaultTarget?: TranslatedString | undefined
   defaultCarries?: TranslatedString | undefined
   unavailable?: TranslatedString | undefined
+  context?: VisualContext | undefined
 }>()
 
 const filterDefinitions = useFilterDefinitions()
@@ -188,6 +198,58 @@ function toggleLink(id: number) {
   }
 }
 
+const timeRange = useTimeRangeVariables()
+
+function previewEntry(
+  link: {
+    target: VisualLocation | null
+    description?: string
+    includeContext: boolean
+    includeTimeRange: boolean
+  },
+  filterIds: string[]
+): ContextualLinkEntry {
+  return {
+    title:
+      link.target === null ? _t('No target page yet') : linkTargetTitle(targets.value, link.target),
+    description: link.description,
+    href: '',
+    filterIds,
+    contextFilterCount: link.includeContext ? countContextFilters(context ?? {}, filterIds) : 0,
+    timeRange: link.includeTimeRange ? timeRange.value : null,
+    showsFiltersAndTimeRange: handler.value.showFiltersAndTimeRange.value
+  }
+}
+
+const previewEntries = computed<ContextualLinkEntry[]>(() => {
+  switch (selectedChoice.value) {
+    case 'default':
+      return defaultTarget ? [plainLinkEntry(defaultTarget, '')] : []
+    case 'inherited':
+      return [
+        previewEntry(
+          {
+            target: handler.value.inheritedTarget.value,
+            includeContext: handler.value.inheritedIncludeContext.value,
+            includeTimeRange: handler.value.inheritedIncludeTimeRange.value
+          },
+          []
+        )
+      ]
+    case 'custom':
+      return handler.value.customLinks.value.map((link) =>
+        previewEntry(
+          link,
+          link.includeClickedElement
+            ? [...new Set(link.filters.map(({ filterId }) => filterId))]
+            : []
+        )
+      )
+    default:
+      return []
+  }
+})
+
 const pendingDelete = ref<number | null>(null)
 
 function confirmDelete() {
@@ -282,13 +344,15 @@ function confirmDelete() {
             @toggle-open="toggleLink(link.id)"
           />
           <span class="db-contextual-link-config__link-actions">
-            <CmkIconButton
-              name="clone"
+            <CmkButton
+              size="iconOnly"
+              :icon="{ name: 'clone' }"
               :title="_t('Duplicate link')"
               @click="handler.duplicateCustomLink(index)"
             />
-            <CmkIconButton
-              name="delete"
+            <CmkButton
+              size="iconOnly"
+              :icon="{ name: 'delete' }"
               :title="
                 handler.customLinks.value.length === 1
                   ? _t('At least one link is needed')
@@ -403,13 +467,24 @@ function confirmDelete() {
       />
     </div>
 
-    <CmkCheckbox
-      v-if="selectedChoice === 'inherited' || selectedChoice === 'custom'"
-      v-model="handler.showFiltersAndTimeRange.value"
-      class="db-contextual-link-config__mode"
-      :label="_t('Show filters and time range')"
-      :help="_t('In the link menu, each target page also lists what it passes on.')"
-    />
+    <div v-if="previewEntries.length > 0" class="db-contextual-link-config__preview">
+      <p class="db-contextual-link-config__preview-heading">{{ _t('Menu users see') }}</p>
+      <CmkCheckbox
+        v-if="selectedChoice !== 'default'"
+        v-model="handler.showFiltersAndTimeRange.value"
+        :label="_t('Show filters and time range')"
+        :help="_t('In the link menu, each target page also lists what it passes on.')"
+      />
+      <div class="db-contextual-link-config__menu" role="group" :aria-label="_t('Menu users see')">
+        <span class="db-contextual-link-config__menu-heading">{{ _t('Open') }}</span>
+        <ContextualLinkEntryRow
+          v-for="(entry, index) in previewEntries"
+          :key="index"
+          class="db-contextual-link-config__menu-item"
+          :entry="entry"
+        />
+      </div>
+    </div>
 
     <CmkInlineValidation
       v-if="!unavailable && handler.validationErrors.value.length > 0"
@@ -525,6 +600,42 @@ function confirmDelete() {
   &:hover {
     text-decoration: underline;
   }
+}
+
+.db-contextual-link-config__preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--dimension-5);
+  margin-top: var(--dimension-7);
+  padding-top: var(--dimension-6);
+  border-top: 1px solid var(--border-color-subtle);
+}
+
+.db-contextual-link-config__preview-heading {
+  margin: 0;
+  font-weight: var(--font-weight-bold);
+}
+
+.db-contextual-link-config__menu {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--ux-theme-5);
+  border: 1px solid var(--border-color-subtle);
+  border-radius: var(--border-radius);
+}
+
+.db-contextual-link-config__menu-heading,
+.db-contextual-link-config__menu-item {
+  padding: var(--dimension-4) var(--dimension-5);
+}
+
+.db-contextual-link-config__menu-heading {
+  color: var(--font-color-dimmed);
+}
+
+.db-contextual-link-config__menu-item:hover {
+  background-color: var(--background-row-hover);
 }
 
 .db-contextual-link-config__copy {

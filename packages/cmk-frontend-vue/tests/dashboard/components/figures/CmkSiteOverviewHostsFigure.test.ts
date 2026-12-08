@@ -245,7 +245,7 @@ describe('CmkSiteOverviewHostsFigure', () => {
     await user.hover(screen.getByRole('link', { name: /^alpha,/ }))
     await pastMenuDelay()
 
-    const menu = screen.getByRole('dialog', { name: 'Redirects to' })
+    const menu = screen.getByRole('dialog', { name: 'Open' })
     expect(menu).toHaveTextContent('Host is up')
     expect(within(menu).getByRole('link', { name: /^Host/ })).toHaveAttribute(
       'href',
@@ -270,7 +270,7 @@ describe('CmkSiteOverviewHostsFigure', () => {
     await pastMenuDelay()
 
     expect(screen.queryByText('Host is up')).toBeNull()
-    expect(screen.getByRole('dialog')).toHaveTextContent('Redirects to')
+    expect(screen.getByRole('dialog')).toHaveTextContent('Open')
   })
 
   it('names the hosts by their state in its accessible name', () => {

@@ -10,6 +10,8 @@ import CmkInput from 'cmk-ui-library/components/user-input/CmkInput.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
 
+import type { VisualContext } from '@/dashboard/types/widget'
+
 import ContextualLinkConfig from '../ContextualLink/ContextualLinkConfig.vue'
 import type { LinkedContent } from '../ContextualLink/contextualLink'
 import type { UseContextualLink } from '../ContextualLink/useContextualLink.ts'
@@ -39,12 +41,17 @@ const contextualLink = defineModel<UseContextualLink<C> | undefined>('contextual
   default: undefined
 })
 
-const { contextualLinkDefaultTarget, contextualLinkDefaultCarries, contextualLinkUnavailable } =
-  defineProps<{
-    contextualLinkDefaultTarget?: TranslatedString
-    contextualLinkDefaultCarries?: TranslatedString | undefined
-    contextualLinkUnavailable?: TranslatedString | undefined
-  }>()
+const {
+  contextualLinkDefaultTarget,
+  contextualLinkDefaultCarries,
+  contextualLinkUnavailable,
+  contextualLinkContext
+} = defineProps<{
+  contextualLinkDefaultTarget?: TranslatedString
+  contextualLinkDefaultCarries?: TranslatedString | undefined
+  contextualLinkUnavailable?: TranslatedString | undefined
+  contextualLinkContext?: VisualContext | undefined
+}>()
 </script>
 
 <template>
@@ -103,6 +110,7 @@ const { contextualLinkDefaultTarget, contextualLinkDefaultCarries, contextualLin
           :default-target="contextualLinkDefaultTarget"
           :default-carries="contextualLinkDefaultCarries"
           :unavailable="contextualLinkUnavailable"
+          :context="contextualLinkContext"
         />
       </FieldComponent>
     </TableFormRow>

@@ -44,6 +44,7 @@ function validate(): boolean {
       v-model:title-url-enabled="handler.titleUrlEnabled.value"
       v-model:title-url-validation-errors="handler.titleUrlValidationErrors.value"
       v-model:contextual-link="handler.contextualLink"
+      :contextual-link-context="handler.widgetProps.value?.effective_filter_context.filters"
       :contextual-link-default-target="_t('Inventory of host')"
       :contextual-link-default-carries="defaultLinkPassesNothing()"
     />

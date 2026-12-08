@@ -4,6 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
+import json
 from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import NoReturn, override
@@ -17,7 +18,7 @@ from cmk.base.errorhandling import (
     create_section_crash_dump,
 )
 from cmk.ccc.exceptions import MKTimeout
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import Cluster, HostName, RealHost
 from cmk.checkengine.helper_interface import AgentRawData
 from cmk.checkengine.plugins import SectionName
 from cmk.checkengine.snmplib import SNMPBackendEnum
@@ -95,17 +96,36 @@ def test_check_crash_dump_contains_the_given_agent_output() -> None:
         raise Exception("DING")
     except Exception:
         create_check_crash_dump(
-            HostName("testhost"),
+            RealHost(HostName("testhost")),
             "Uptime",
             plugin_name="uptime",
             plugin_kwargs={},
-            is_cluster=False,
             is_enforced=False,
             snmp_backend=SNMPBackendEnum.CLASSIC,
             get_agent_output=lambda: AgentRawData(b"<<<uptime>>>\n123\n"),
         )
 
     assert pop_crash_report_file("check", "agent_output") == b"<<<uptime>>>\n123\n"
+
+
+@pytest.mark.usefixtures("patch_omd_site")
+def test_check_crash_dump_of_a_cluster_is_marked_as_cluster() -> None:
+    try:
+        raise Exception("DING")
+    except Exception:
+        create_check_crash_dump(
+            Cluster(HostName("cluster"), (HostName("node"),)),
+            "Uptime",
+            plugin_name="uptime",
+            plugin_kwargs={},
+            is_enforced=False,
+            snmp_backend=SNMPBackendEnum.CLASSIC,
+            get_agent_output=lambda: None,
+        )
+
+    crash_info = pop_crash_report_file("check", "crash.info")
+    assert crash_info is not None
+    assert json.loads(crash_info)["details"]["is_cluster"] is True
 
 
 @pytest.mark.usefixtures("patch_omd_site")
@@ -168,11 +188,10 @@ def test_check_crash_dump_lets_the_timeout_of_the_job_through() -> None:
     except Exception:
         with pytest.raises(MKTimeout):
             create_check_crash_dump(
-                HostName("testhost"),
+                RealHost(HostName("testhost")),
                 "Uptime",
                 plugin_name="uptime",
                 plugin_kwargs={},
-                is_cluster=False,
                 is_enforced=False,
                 snmp_backend=SNMPBackendEnum.CLASSIC,
                 get_agent_output=_run_out_of_time,

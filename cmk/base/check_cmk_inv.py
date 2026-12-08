@@ -213,10 +213,9 @@ def _inventory_error_handler(
 ) -> CheckResultErrorHandler:
     return CheckResultErrorHandler(
         exit_spec=config_cache.exit_code_spec(host.name),
-        host_name=host.name,
+        host=host,
         service_name="Check_MK HW/SW Inventory",
         plugin_name=HelperMode.INVENTORY.crash_plugin_name,
-        is_cluster=isinstance(host, Cluster),
         snmp_backend=config_cache.get_snmp_backend(host.name),
         keepalive=False,
         get_agent_output=get_agent_output,

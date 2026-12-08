@@ -7,7 +7,7 @@ import pytest
 
 from cmk.base.errorhandling import CheckResultErrorHandler
 from cmk.ccc.exceptions import MKGeneralException, MKTimeout
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import HostName, RealHost
 from cmk.checkengine.fetcher_abc import FetcherError
 from cmk.checkengine.helper_interface import AgentRawData
 from cmk.checkengine.snmplib import SNMPBackendEnum
@@ -21,10 +21,9 @@ from tests.testlib.unit.fake_site import pop_crash_report_file
 def _handler() -> CheckResultErrorHandler:
     return CheckResultErrorHandler(
         ExitSpec(),
-        host_name=HostName("hello"),
+        host=RealHost(HostName("hello")),
         service_name="service_name",
         plugin_name="plugin_name",
-        is_cluster=False,
         snmp_backend=SNMPBackendEnum.CLASSIC,
         keepalive=False,
         get_agent_output=lambda: AgentRawData(b"<<<uptime>>>\n123\n"),

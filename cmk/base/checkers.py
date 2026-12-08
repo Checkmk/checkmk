@@ -1052,11 +1052,10 @@ def _report_parse_failures(
             raise failure.exception
         except Exception:
             crash_text = create_check_crash_dump(
-                host.name,
+                host,
                 service.description,
                 plugin_name=service.check_plugin_name,
                 plugin_kwargs=plugin_kwargs,
-                is_cluster=isinstance(host, Cluster),
                 is_enforced=service.is_enforced,
                 snmp_backend=snmp_backend,
                 get_agent_output=get_agent_output,
@@ -1150,11 +1149,10 @@ def get_aggregated_result(  # type: ignore[explicit-any]
         check_result = SubmittableServiceCheckResult(
             3,
             create_check_crash_dump(
-                host.name,
+                host,
                 service.description,
                 plugin_name=service.check_plugin_name,
                 plugin_kwargs={**item_kw, **params_kw, **section_kws},
-                is_cluster=isinstance(host, Cluster),
                 is_enforced=service.is_enforced,
                 snmp_backend=snmp_backend,
                 get_agent_output=get_agent_output,

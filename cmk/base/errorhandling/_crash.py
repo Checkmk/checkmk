@@ -16,7 +16,7 @@ from typing import Literal, override, TypedDict
 import cmk.ccc.version_info as cmk_version_info
 import cmk.utils.paths
 from cmk.ccc.exceptions import MKTimeout
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import Cluster, HostName, MonitoredHost
 from cmk.checkengine.helper_interface import AgentRawData
 from cmk.checkengine.plugins import CheckPluginName, SectionName
 from cmk.checkengine.snmplib import SNMPBackendEnum
@@ -76,12 +76,11 @@ def create_section_crash_dump(
 
 
 def create_check_crash_dump(
-    host_name: HostName,
+    host: MonitoredHost,
     service_name: ServiceName,
     *,
     plugin_name: str | CheckPluginName,
     plugin_kwargs: Mapping[str, object],
-    is_cluster: bool,
     is_enforced: bool,
     snmp_backend: SNMPBackendEnum,
     get_agent_output: Callable[[], AgentRawData | None],
@@ -101,8 +100,8 @@ def create_check_crash_dump(
                 cmk_version_info.get_general_version_infos(cmk.utils.paths.omd_root),
                 CheckDetails(
                     check_output=text,
-                    host=host_name,
-                    is_cluster=is_cluster,
+                    host=host.name,
+                    is_cluster=isinstance(host, Cluster),
                     description=service_name,
                     check_type=str(plugin_name),
                     inline_snmp=snmp_backend is SNMPBackendEnum.INLINE,

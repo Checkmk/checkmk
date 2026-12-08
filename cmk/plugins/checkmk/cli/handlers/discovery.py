@@ -223,10 +223,9 @@ def _check_discovery(
         recording_fetcher = RecordingFetcher(fetcher)
         error_handler = CheckResultErrorHandler(
             exit_spec=config_cache.exit_code_spec(hostname),
-            host_name=hostname,
+            host=host,
             service_name="Check_MK Discovery",
             plugin_name="discover",
-            is_cluster=hostname in hosts_config.clusters,
             snmp_backend=config_cache.get_snmp_backend(hostname),
             keepalive=False,
             get_agent_output=lambda: recording_fetcher.serialized(hostname),

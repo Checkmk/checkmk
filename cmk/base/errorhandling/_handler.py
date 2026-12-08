@@ -12,7 +12,7 @@ from cmk.ccc.exceptions import (
     MKIPAddressLookupError,
     MKTimeout,
 )
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import MonitoredHost
 from cmk.checkengine.fetcher_abc import FetcherError
 from cmk.checkengine.helper_interface import AgentRawData
 from cmk.checkengine.snmplib import SNMPBackendEnum
@@ -28,20 +28,18 @@ class CheckResultErrorHandler:
         self,
         exit_spec: ExitSpec,
         *,
-        host_name: HostName,
+        host: MonitoredHost,
         service_name: ServiceName,
         plugin_name: str,
-        is_cluster: bool,
         snmp_backend: SNMPBackendEnum,
         keepalive: bool,
         get_agent_output: Callable[[], AgentRawData | None],
         debug: bool,
     ) -> None:
         self.exit_spec: Final = exit_spec
-        self.host_name: Final = host_name
+        self.host: Final = host
         self.service_name: Final = service_name
         self.plugin_name: Final = plugin_name
-        self.is_cluster: Final = is_cluster
         self.snmp_backend: Final = snmp_backend
         self.keepalive: Final = keepalive
         self.get_agent_output: Final = get_agent_output
@@ -63,10 +61,9 @@ class CheckResultErrorHandler:
         state, summary = _handle_failure(
             value,
             self.exit_spec,
-            host_name=self.host_name,
+            host=self.host,
             service_name=self.service_name,
             plugin_name=self.plugin_name,
-            is_cluster=self.is_cluster,
             snmp_backend=self.snmp_backend,
             keepalive=self.keepalive,
             get_agent_output=self.get_agent_output,
@@ -80,10 +77,9 @@ def _handle_failure(
     exc: Exception,
     exit_spec: ExitSpec,
     *,
-    host_name: HostName,
+    host: MonitoredHost,
     service_name: ServiceName,
     plugin_name: str,
-    is_cluster: bool,
     snmp_backend: SNMPBackendEnum,
     keepalive: bool,
     get_agent_output: Callable[[], AgentRawData | None],
@@ -109,11 +105,10 @@ def _handle_failure(
     return (
         exit_spec.get("exception", 3),
         create_check_crash_dump(
-            host_name,
+            host,
             service_name,
             plugin_name=plugin_name,
             plugin_kwargs={},
-            is_cluster=is_cluster,
             is_enforced=False,
             snmp_backend=snmp_backend,
             get_agent_output=get_agent_output,

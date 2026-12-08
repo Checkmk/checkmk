@@ -20,7 +20,7 @@ import * as forms from '@/modules/forms'
 import * as graph_integration from '@/modules/graph_integration'
 import * as host_diagnose from '@/modules/host_diagnose'
 import * as hover from '@/modules/hover'
-import { insert_before } from '@/modules/layout'
+import { insert_before, sync_box_column_header_offsets } from '@/modules/layout'
 import * as license_usage_timeseries_graph from '@/modules/license_usage/license_usage_timeseries_graph'
 import * as nodevis from '@/modules/nodevis/main'
 import * as nodevis_utils from '@/modules/nodevis/utils'
@@ -78,6 +78,7 @@ const callable_functions: Record<Exclude<KnownTSFunction, `mobile_${string}`>, C
   render_stats_table: render_stats_table,
   render_qr_code: render_qr_code,
   insert_before: insert_before,
+  sync_box_column_header_offsets: sync_box_column_header_offsets,
   lock_and_redirect: sites.lock_and_redirect,
   confirm_on_form_leave: (node, options) => forms.confirm_on_form_leave(node, options),
 

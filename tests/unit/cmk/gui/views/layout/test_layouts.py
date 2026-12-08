@@ -29,7 +29,7 @@ from cmk.gui.views.layout.layouts import (
 )
 from cmk.gui.views.store import multisite_builtin_views
 from tests.testlib.unit.gui.web_test_app import SetConfig
-from tests.unit.cmk.gui.compare_html import click_handling
+from tests.unit.cmk.gui.compare_html import click_handling, count_matches, ts_function_call
 from tests.unit.cmk.gui.helpers.painter_context_test_helper import make_painter_context
 
 
@@ -287,6 +287,44 @@ def test_boxes_spread_the_groups_over_the_columns(layout: Layout, box_class: str
 
     assert f'class="{box_class}"' in rendered
     assert rendered.count('class="boxcolumn"') == 2
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        pytest.param(LayoutBalancedBoxes(), id="balanced boxes"),
+        pytest.param(LayoutBalancedGraphBoxes(), id="graph boxes"),
+    ],
+)
+@pytest.mark.usefixtures("request_context", "with_admin_login")
+def test_boxes_let_the_column_headers_follow_the_height_of_the_group_headers(
+    layout: Layout,
+) -> None:
+    rendered = _render(
+        layout,
+        ROWS,
+        group_cells=_cells("host"),
+        cells=_cells("service", "state"),
+    )
+
+    # The call reads the height of each group header and passes it on to the table that directly
+    # follows it, i.e. the one holding the column headers.
+    assert ts_function_call(rendered, "table.boxlayout") == ("sync_box_column_header_offsets", {})
+    assert count_matches(rendered, "table.boxlayout table.groupheader + table.data") == 2
+
+
+@pytest.mark.parametrize(
+    "layout",
+    [
+        pytest.param(LayoutBalancedBoxes(), id="balanced boxes"),
+        pytest.param(LayoutBalancedGraphBoxes(), id="graph boxes"),
+    ],
+)
+@pytest.mark.usefixtures("request_context", "with_admin_login")
+def test_boxes_without_group_headers_have_no_column_headers_to_sync(layout: Layout) -> None:
+    rendered = _render(layout, ROWS, cells=_cells("service", "state"))
+
+    assert ts_function_call(rendered, "table.boxlayout") == (None, None)
 
 
 @pytest.mark.usefixtures("request_context", "with_admin_login", "patch_theme")

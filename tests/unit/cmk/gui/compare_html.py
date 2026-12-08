@@ -134,6 +134,11 @@ def ts_function_call(html_text: HTML | str, selector: str) -> tuple[object, obje
     )
 
 
+def count_matches(html_text: HTML | str, selector: str) -> int:
+    """The number of elements matching a CSS selector"""
+    return len(BeautifulSoup(str(html_text), "lxml").select(selector))
+
+
 def enter_submit_button(html_text: HTML | str, selector: str) -> object:
     """The ID of the button an input field clicks when Enter is pressed in it"""
     return _select_one(html_text, selector).get("data-cmk_enter_submit")

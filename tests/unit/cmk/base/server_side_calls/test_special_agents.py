@@ -4,8 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-from collections.abc import Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple, Never
 
@@ -75,17 +74,6 @@ HOST_CONFIG_WITH_MACROS = HostConfig(
 class SpecialAgentLegacyConfiguration(NamedTuple):
     args: Sequence[str]
     stdin: str | None
-
-
-@contextmanager
-def _with_file(path: Path) -> Iterator[None]:
-    present = path.exists()
-    path.touch()
-    try:
-        yield
-    finally:
-        if not present:
-            path.unlink(missing_ok=True)
 
 
 def argument_function_with_exception(*args: object, **kwargs: object) -> Never:  # noqa: ARG001

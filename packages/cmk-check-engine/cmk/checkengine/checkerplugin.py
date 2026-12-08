@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import MonitoredHost
 from cmk.checkengine.helper_interface import HostKey
 from cmk.checkengine.plugins import CheckPluginName, ParsedSectionName, ServiceID
 from cmk.checkengine.sectionparser import Provider
@@ -54,7 +54,7 @@ class AggregatedResult:
 class _CheckerFunction(Protocol):
     def __call__(
         self,
-        host_name: HostName,
+        host: MonitoredHost,
         service: ConfiguredService,
         *,
         providers: Mapping[HostKey, Provider],

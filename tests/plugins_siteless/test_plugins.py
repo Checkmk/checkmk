@@ -20,7 +20,7 @@ from cmk.base.checkers import (
     SectionPluginMapper,
 )
 from cmk.ccc.cpu_tracking import Snapshot
-from cmk.ccc.hostaddress import HostName, Hosts
+from cmk.ccc.hostaddress import HostName, Hosts, RealHost
 from cmk.checkengine import value_store
 from cmk.checkengine.checking import execute_checkmk_checks
 from cmk.checkengine.fetcher_abc import FetchResult
@@ -162,14 +162,12 @@ def test_checks_executor(agent_data_filename: str, request: pytest.FixtureReques
                 only_from=config_cache.only_from,
                 effective_service_level=config_cache.service_level_config.effective,
                 get_clustered_service_configuration=config_cache.clustering.get_clustered_service_configuration,
-                nodes=lambda hn: hosts_config.clusters.get(hn, ()),
                 effective_host=config_cache.clustering.effective_host,
                 get_snmp_backend=config_cache.get_snmp_backend,
                 timeperiods_active={},
             ),
             agent_based_plugins.check_plugins,
             value_store_manager,
-            clusters=(),
             get_agent_output=lambda: None,
             omd_root=Path(""),
             debug=False,
@@ -178,7 +176,7 @@ def test_checks_executor(agent_data_filename: str, request: pytest.FixtureReques
 
         LOGGER.debug("check_plugins found: %s\n\n", list(check_plugins))
         _ = execute_checkmk_checks(
-            hostname=HOSTNAME,
+            host=RealHost(HOSTNAME),
             omd_root=Path(""),
             fetched=[
                 FetchResult(

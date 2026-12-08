@@ -43,7 +43,7 @@ from cmk.base.errorhandling import (
 )
 from cmk.ccc.cpu_tracking import CPUTracker
 from cmk.ccc.exceptions import OnError
-from cmk.ccc.hostaddress import HostAddress, HostName, Hosts
+from cmk.ccc.hostaddress import HostAddress, HostName, Hosts, resolve_host
 from cmk.checkengine.checking import (
     execute_checkmk_checks,
     make_timing_results,
@@ -232,7 +232,6 @@ def run_checking(
             only_from=only_from,
             effective_service_level=service_level_config.effective,
             get_clustered_service_configuration=clustering.get_clustered_service_configuration,
-            nodes=lambda hn: hosts_config.clusters.get(hn, ()),
             effective_host=clustering.effective_host,
             get_snmp_backend=config_cache.get_snmp_backend,
             timeperiods_active=timeperiod.TimeperiodActiveCoreLookup(
@@ -244,6 +243,7 @@ def run_checking(
             config_cache.summary_config,
             override_non_ok_state=None,
         )
+        host = resolve_host(hosts_config.clusters, hostname)
         recording_fetcher = RecordingFetcher(fetcher)
         error_handler = CheckResultErrorHandler(
             exit_code_spec(hostname),
@@ -274,14 +274,13 @@ def run_checking(
                 checker_config,
                 plugins.check_plugins,
                 value_store_manager,
-                clusters=hosts_config.clusters,
                 get_agent_output=lambda: serialize_fetched((f.source, f.raw_data) for f in fetched),
                 omd_root=cmk.utils.paths.omd_root,
                 debug=debug,
             )
             with CPUTracker(console.debug) as tracker:
                 checks_result = execute_checkmk_checks(
-                    hostname=hostname,
+                    host=host,
                     omd_root=cmk.utils.paths.omd_root,
                     fetched=fetched,
                     parser=parser,

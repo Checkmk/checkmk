@@ -29,7 +29,7 @@ from cmk.base.checkers import CMKFetcher
 from cmk.base.configlib.servicename import make_final_service_name_config
 from cmk.ccc import resulttype as result
 from cmk.ccc.exceptions import MKTimeout, OnError
-from cmk.ccc.hostaddress import HostAddress, HostName
+from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, MonitoredHost, RealHost
 from cmk.checkengine.checkerplugin import AggregatedResult, ConfiguredService
 from cmk.checkengine.fetcher_abc import Mode
 from cmk.checkengine.fetcher_utils.secrets import AdHocSecrets, StoredSecrets
@@ -313,14 +313,12 @@ def test_aggregate_result(
     )
 
 
-def test_config_cache_get_clustered_service_node_keys_no_cluster() -> None:
-    # empty, we have no cluster:
+def test_config_cache_get_clustered_service_node_keys_cluster_without_nodes() -> None:
     assert (
         checkers._get_clustered_service_node_keys(  # noqa: SLF001
-            HostName("cluster.test"),
+            Cluster(HostName("cluster.test"), ()),
             SourceType.HOST,
             make_service("Test Service"),
-            cluster_nodes=(),
             get_effective_host=lambda hn, *args, **kw: hn,  # noqa: ARG005
         )
         == []
@@ -330,27 +328,14 @@ def test_config_cache_get_clustered_service_node_keys_no_cluster() -> None:
 def test_config_cache_get_clustered_service_node_keys_cluster_no_service() -> None:
     cluster_test = HostName("cluster.test")
 
-    # empty for a node:
-    assert (
-        checkers._get_clustered_service_node_keys(  # noqa: SLF001
-            HostName("node1.test"),
-            SourceType.HOST,
-            make_service("Test Service"),
-            cluster_nodes=(),
-            get_effective_host=lambda hn, *args, **kw: hn,  # noqa: ARG005
-        )
-        == []
-    )
-
     # empty for cluster (we have not clustered the service)
     assert [
         HostKey(hostname=HostName("node1.test"), source_type=SourceType.HOST),
         HostKey(hostname=HostName("node2.test"), source_type=SourceType.HOST),
     ] == checkers._get_clustered_service_node_keys(  # noqa: SLF001
-        cluster_test,
+        Cluster(cluster_test, (HostName("node1.test"), HostName("node2.test"))),
         SourceType.HOST,
         make_service("Test Service"),
-        cluster_nodes=[HostName("node1.test"), HostName("node2.test")],
         get_effective_host=lambda hn, *args, **kw: hn,  # noqa: ARG005
     )
 
@@ -361,10 +346,9 @@ def test_config_cache_get_clustered_service_node_keys_clustered() -> None:
     cluster = HostName("cluster.test")
 
     assert checkers._get_clustered_service_node_keys(  # noqa: SLF001
-        cluster,
+        Cluster(cluster, (node1, node2)),
         SourceType.HOST,
         make_service("Test Service"),
-        cluster_nodes=[node1, node2],
         get_effective_host=lambda hn, *args, **kw: hn,  # noqa: ARG005
     ) == [
         HostKey(node1, SourceType.HOST),
@@ -374,10 +358,9 @@ def test_config_cache_get_clustered_service_node_keys_clustered() -> None:
         HostKey(hostname=HostName("node1.test"), source_type=SourceType.HOST),
         HostKey(hostname=HostName("node2.test"), source_type=SourceType.HOST),
     ] == checkers._get_clustered_service_node_keys(  # noqa: SLF001
-        cluster,
+        Cluster(cluster, (node1, node2)),
         SourceType.HOST,
         make_service("Test Unclustered"),
-        cluster_nodes=[node1, node2],
         get_effective_host=lambda hn, *args, **kw: hn,  # noqa: ARG005
     )
 
@@ -670,9 +653,7 @@ def _aggregated_result_of(
         section_plugins={section_name: SectionPlugin.trivial(section_name)},
     )
     return checkers.get_aggregated_result(
-        host_name,
-        False,
-        cluster_nodes=(),
+        RealHost(host_name),
         providers={HostKey(host_name, SourceType.HOST): provider},
         service=make_service("Uptime"),
         plugin=CheckPlugin(
@@ -735,9 +716,7 @@ def _get_aggregated_result(
     check_function: _CheckFunction,
 ) -> AggregatedResult:
     return checkers.get_aggregated_result(
-        host_name,
-        False,
-        cluster_nodes=(),
+        RealHost(host_name),
         providers=_make_providers(host_name),
         service=service,
         plugin=_make_check_plugin(),
@@ -915,11 +894,10 @@ def _sensors_providers(sections: Mapping[HostName, _SensorsSection]) -> Mapping[
 
 
 def _checked_sensor(
-    host_name: HostName,
+    host: MonitoredHost,
     sections: Mapping[HostName, _SensorsSection],
     tmp_path: Path,
     cluster_mode: Literal["native", "failover", "worst", "best"] = "native",
-    nodes: Sequence[HostName] = (),
     debug: bool = False,
 ) -> ServiceCheckResult:
     checker = checkers.CheckerPluginMapper(
@@ -927,20 +905,18 @@ def _checked_sensor(
             only_from=lambda _host_name: None,
             effective_service_level=lambda *_args: 0,
             get_clustered_service_configuration=lambda *_args: (cluster_mode, {}),
-            nodes=lambda _host_name: nodes,
-            effective_host=lambda *_args: host_name,
+            effective_host=lambda *_args: host.name,
             get_snmp_backend=lambda _host_name: SNMPBackendEnum.CLASSIC,
             timeperiods_active={},
         ),
         {_SENSORS_PLUGIN: _sensors_plugin()},
-        ValueStoreManager(host_name, AllValueStoresStore(tmp_path / "value_store")),
-        clusters=(host_name,) if nodes else (),
+        ValueStoreManager(host.name, AllValueStoresStore(tmp_path / "value_store")),
         get_agent_output=lambda: None,
         omd_root=tmp_path,
         debug=debug,
     )[_SENSORS_PLUGIN]
     return checker.function(
-        host_name,
+        host,
         _SENSOR_SERVICE,
         providers=_sensors_providers(sections),
         is_preview=False,
@@ -955,7 +931,7 @@ def _crash_info() -> Mapping[str, object]:
 
 
 def _checked_host(section: _SensorsSection, tmp_path: Path) -> ServiceCheckResult:
-    return _checked_sensor(HostName("host"), {HostName("host"): section}, tmp_path)
+    return _checked_sensor(RealHost(HostName("host")), {HostName("host"): section}, tmp_path)
 
 
 @pytest.mark.usefixtures("patch_omd_site")
@@ -1032,7 +1008,7 @@ def test_a_failure_reported_again_has_the_same_traceback(tmp_path: Path) -> None
 def test_an_unparsable_value_is_raised_in_debug_mode(tmp_path: Path) -> None:
     with pytest.raises(ExceptionGroup) as excinfo:
         _checked_sensor(
-            HostName("host"),
+            RealHost(HostName("host")),
             {HostName("host"): _section_with_unparsable_reading()},
             tmp_path,
             debug=True,
@@ -1047,11 +1023,10 @@ def _checked_cluster(
     tmp_path: Path,
 ) -> ServiceCheckResult:
     return _checked_sensor(
-        HostName("cluster"),
+        Cluster(HostName("cluster"), (HostName("node1"), HostName("node2"))),
         sections,
         tmp_path,
         cluster_mode,
-        nodes=(HostName("node1"), HostName("node2")),
     )
 
 

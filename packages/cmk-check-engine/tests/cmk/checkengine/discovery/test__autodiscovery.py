@@ -17,7 +17,8 @@ import time_machine
 
 import cmk.ccc.resulttype as result
 from cmk.ccc.exceptions import OnError
-from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, RealHost
+from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, MonitoredHost, RealHost
+from cmk.checkengine.checkerplugin import AggregatedResult, CheckerPlugin, ConfiguredService
 from cmk.checkengine.discovery import (
     AutocheckServiceWithNodes,
     AutochecksStore,
@@ -26,7 +27,9 @@ from cmk.checkengine.discovery import (
     DiscoveryReport,
     DiscoverySettingFlags,
     DiscoverySettings,
+    get_check_preview,
     get_host_services_by_host_name,
+    HostLabelPlugin,
     RediscoveryParameters,
 )
 from cmk.checkengine.discovery._autodiscovery import (
@@ -38,7 +41,7 @@ from cmk.checkengine.discovery._autodiscovery import (
 )
 from cmk.checkengine.discovery.types import DiscoveredItem
 from cmk.checkengine.fetcher_abc import FetcherFunction, FetchResult
-from cmk.checkengine.helper_interface import FetcherType, SourceInfo, SourceType
+from cmk.checkengine.helper_interface import FetcherType, HostKey, SourceInfo, SourceType
 from cmk.checkengine.parser import AgentRawDataSection, HostSections, ParserFunction
 from cmk.checkengine.plugins import (
     AutocheckEntry,
@@ -47,7 +50,9 @@ from cmk.checkengine.plugins import (
     ParsedSectionName,
     SectionName,
 )
-from cmk.checkengine.sectionparser import SectionPlugin
+from cmk.checkengine.sectionparser import Provider, SectionPlugin
+from cmk.checkengine.specs.checkresults import SubmittableServiceCheckResult
+from cmk.checkengine.specs.parameters import TimespecificParameters
 
 NODE_1 = HostAddress("node1")
 NODE_2 = HostAddress("node2")
@@ -1289,3 +1294,61 @@ def test_cluster_discovery_diff_lists_a_vanished_clustered_service_only_when_it_
     report = _discover_cluster(tmp_path, agent_rows={NODE_1: [], NODE_2: []}, settings=settings)
 
     assert report.diff_text == expected
+
+
+def _checker_reporting_its_host() -> CheckerPlugin:
+    def check(
+        host: MonitoredHost,
+        service: ConfiguredService,
+        *,
+        providers: Mapping[HostKey, Provider],  # noqa: ARG001
+        is_preview: bool,  # noqa: ARG001
+    ) -> AggregatedResult:
+        return AggregatedResult(
+            service=service,
+            data_received=True,
+            result=SubmittableServiceCheckResult(0, repr(host)),
+            cache_info=None,
+        )
+
+    return CheckerPlugin(
+        sections=[ParsedSectionName(str(_ITEMS_SECTION))],
+        function=check,
+        default_parameters=None,
+        ruleset_name=None,
+        discovery_ruleset_name=None,
+    )
+
+
+def test_cluster_preview_checks_the_services_of_a_node_on_the_node(tmp_path: Path) -> None:
+    cluster = Cluster(CLUSTER, (NODE_1, NODE_2))
+    preview = get_check_preview(
+        cluster,
+        None,
+        omd_root=tmp_path,
+        parser=_agent_output({NODE_1: [["cluster/Alpha"], ["Beta"]], NODE_2: [["Gamma"]]}),
+        fetcher=_NoFetcher(),
+        summarizer=lambda host_sections: (),  # noqa: ARG005
+        section_plugins=_SECTION_PLUGINS,
+        section_error_handling=lambda section_name, raw_data: "",  # noqa: ARG005
+        host_label_plugins={_ITEMS_SECTION: HostLabelPlugin.trivial()},
+        discovery_plugins=_DISCOVERY_PLUGINS,
+        check_plugins={_ITEMS_PLUGIN: _checker_reporting_its_host()},
+        autochecks_config=_AutochecksConfigByItemPrefix(),
+        compute_check_parameters=lambda host_name, entry: TimespecificParameters(),  # noqa: ARG005
+        enforced_services={},
+        on_error=OnError.RAISE,
+        timeperiods_active={},
+        autochecks_dir=_autochecks_dir(tmp_path),
+        discovered_host_labels_dir=tmp_path / "discovered_host_labels",
+        inventorized_host_labels_dir=tmp_path / "inventorized_host_labels",
+        debug=True,
+    )
+
+    assert {
+        host_name: {e.output for e in entries} for host_name, entries in preview.table.items()
+    } == {
+        CLUSTER: {repr(cluster)},
+        NODE_1: {repr(RealHost(NODE_1))},
+        NODE_2: {repr(RealHost(NODE_2))},
+    }

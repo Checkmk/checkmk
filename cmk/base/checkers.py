@@ -12,7 +12,7 @@ import logging
 import socket
 import sys
 import time
-from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal, override
@@ -34,7 +34,7 @@ from cmk.base.config import ConfigCache
 from cmk.base.errorhandling import create_check_crash_dump
 from cmk.ccc.cpu_tracking import CPUTracker
 from cmk.ccc.exceptions import MKTimeout
-from cmk.ccc.hostaddress import HostAddress, HostName
+from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, MonitoredHost, RealHost
 from cmk.checkengine.checkerplugin import (
     AggregatedResult,
     CheckerPlugin,
@@ -72,6 +72,7 @@ from cmk.checkengine.plugins import (
     AutocheckEntry,
     CheckPluginName,
     DiscoveryPlugin,
+    FinalCheckFunction,
     FinalCheckResult,
     ParsedSectionName,
     ReportedParseFailure,
@@ -144,7 +145,6 @@ class CheckerConfig:
         [HostName, ServiceName, _Labels],
         tuple[cluster_mode.ClusterMode, Mapping[str, object]],
     ]
-    nodes: Callable[[HostName], Sequence[HostName]]
     effective_host: Callable[[HostName, ServiceName, _Labels], HostName]
     get_snmp_backend: Callable[[HostName], SNMPBackendEnum]
     timeperiods_active: Mapping[str, bool]
@@ -607,14 +607,12 @@ class CheckerPluginMapper(Mapping[CheckPluginName, CheckerPlugin]):
         check_plugins: Mapping[CheckPluginName, CheckPluginAPI],
         value_store_manager: ValueStoreManager,
         *,
-        clusters: Container[HostName],
         get_agent_output: Callable[[], AgentRawData | None],
         omd_root: Path,
         debug: bool,
     ):
         self.config: Final = config
         self.value_store_manager: Final = value_store_manager
-        self.clusters: Final = clusters
         self.get_agent_output: Final = get_agent_output
         self.check_plugins: Final = check_plugins
         self.omd_root: Final = omd_root
@@ -627,26 +625,24 @@ class CheckerPluginMapper(Mapping[CheckPluginName, CheckerPlugin]):
             raise KeyError(__key)
 
         def check_function(
-            host_name: HostName,
+            host: MonitoredHost,
             service: ConfiguredService,
             *,
             providers: Mapping[HostKey, Provider],
             is_preview: bool,
         ) -> AggregatedResult:
+            host_name = host.name
             check_function = _get_check_function(
                 plugin,
                 lambda: self.config.get_clustered_service_configuration(
                     host_name, service.description, service.labels
                 ),
-                host_name,
+                host,
                 service,
                 self.value_store_manager,
-                clusters=self.clusters,
             )
             return get_aggregated_result(
-                host_name,
-                host_name in self.clusters,
-                cluster_nodes=self.config.nodes(host_name),
+                host,
                 providers=providers,
                 service=service,
                 plugin=plugin,
@@ -797,27 +793,39 @@ def _compute_final_check_parameters(
     return Parameters({k: postprocess_configuration(v, config) for k, v in params.items()})
 
 
+def _plugin_check_function(
+    plugin: CheckPluginAPI,
+    get_clustered_service_configuration: Callable[
+        [], tuple[cluster_mode.ClusterMode, Mapping[str, object]]
+    ],
+    host: MonitoredHost,
+    service: ConfiguredService,
+    value_store_manager: ValueStoreManager,
+) -> FinalCheckFunction:
+    match host:
+        case Cluster():
+            return cluster_mode.get_cluster_check_function(
+                *get_clustered_service_configuration(),
+                plugin=plugin,
+                service_id=service.id(),
+                value_store_manager=value_store_manager,
+            )
+        case RealHost():
+            return plugin.check_function
+
+
 def _get_check_function(  # type: ignore[explicit-any]
     plugin: CheckPluginAPI,
     get_clustered_service_configuration: Callable[
         [], tuple[cluster_mode.ClusterMode, Mapping[str, object]]
     ],
-    host_name: HostName,
+    host: MonitoredHost,
     service: ConfiguredService,
     value_store_manager: ValueStoreManager,
-    *,
-    clusters: Container[HostName],
 ) -> Callable[..., _Subresults]:
     assert plugin.name == service.check_plugin_name
-    check_function = (
-        cluster_mode.get_cluster_check_function(
-            *get_clustered_service_configuration(),
-            plugin=plugin,
-            service_id=service.id(),
-            value_store_manager=value_store_manager,
-        )
-        if host_name in clusters
-        else plugin.check_function
+    check_function = _plugin_check_function(
+        plugin, get_clustered_service_configuration, host, service, value_store_manager
     )
 
     @functools.wraps(check_function)
@@ -938,14 +946,12 @@ def _consume_check_results(subresults: FinalCheckResult) -> _Subresults:
 
 
 def _get_monitoring_data_kwargs(
-    host_name: HostName,
-    is_cluster: bool,
+    host: MonitoredHost,
     providers: Mapping[HostKey, Provider],
     service: ConfiguredService,
     sections: Sequence[ParsedSectionName],
     source_type: SourceType | None = None,
     *,
-    cluster_nodes: Sequence[HostName],
     get_effective_host: Callable[[HostName, ServiceName, _Labels], HostName],
 ) -> tuple[Mapping[str, object], UnsubmittableServiceCheckResult]:
     # Mapping[str, object] stands for either
@@ -958,62 +964,57 @@ def _get_monitoring_data_kwargs(
             else SourceType.HOST
         )
 
-    if is_cluster:
-        nodes = _get_clustered_service_node_keys(
-            host_name,
-            source_type,
-            service,
-            cluster_nodes=cluster_nodes,
-            get_effective_host=get_effective_host,
-        )
-        return (
-            get_section_cluster_kwargs(
-                providers,
-                nodes,
-                sections,
-            ),
-            UnsubmittableServiceCheckResult.cluster_received_no_data([nk.hostname for nk in nodes]),
-        )
-
-    return (
-        get_section_kwargs(
-            providers,
-            HostKey(host_name, source_type),
-            sections,
-        ),
-        UnsubmittableServiceCheckResult.received_no_data(),
-    )
+    match host:
+        case Cluster():
+            nodes = _get_clustered_service_node_keys(
+                host,
+                source_type,
+                service,
+                get_effective_host=get_effective_host,
+            )
+            return (
+                get_section_cluster_kwargs(
+                    providers,
+                    nodes,
+                    sections,
+                ),
+                UnsubmittableServiceCheckResult.cluster_received_no_data(
+                    [nk.hostname for nk in nodes]
+                ),
+            )
+        case RealHost(name=host_name):
+            return (
+                get_section_kwargs(
+                    providers,
+                    HostKey(host_name, source_type),
+                    sections,
+                ),
+                UnsubmittableServiceCheckResult.received_no_data(),
+            )
 
 
 def _get_clustered_service_node_keys(
-    cluster_name: HostName,
+    cluster: Cluster,
     source_type: SourceType,
     service: ConfiguredService,
     *,
-    cluster_nodes: Sequence[HostName],
     get_effective_host: Callable[[HostName, ServiceName, _Labels], HostName],
 ) -> Sequence[HostKey]:
-    """Returns the node keys if a service is clustered, otherwise an empty sequence"""
-    used_nodes = (
-        [
-            nn
-            for nn in cluster_nodes
-            if cluster_name == get_effective_host(nn, service.description, service.labels)
-        ]
-        or cluster_nodes  # IMHO: this can never happen, but if it does, using nodes is wrong.
-        or ()
-    )
+    used_nodes = [
+        nn
+        for nn in cluster.nodes
+        if cluster.name == get_effective_host(nn, service.description, service.labels)
+    ] or cluster.nodes
 
     return [HostKey(nodename, source_type) for nodename in used_nodes]
 
 
 def _report_parse_failures(
     parse_failures: Sequence[ParseFailure],
-    host_name: HostName,
+    host: MonitoredHost,
     service: ConfiguredService,
     *,
     plugin_kwargs: Mapping[str, object],
-    is_cluster: bool,
     snmp_backend: SNMPBackendEnum,
     get_agent_output: Callable[[], AgentRawData | None],
     debug: bool,
@@ -1038,11 +1039,11 @@ def _report_parse_failures(
             raise failure.exception
         except Exception:
             crash_text = create_check_crash_dump(
-                host_name,
+                host.name,
                 service.description,
                 plugin_name=service.check_plugin_name,
                 plugin_kwargs=plugin_kwargs,
-                is_cluster=is_cluster,
+                is_cluster=isinstance(host, Cluster),
                 is_enforced=service.is_enforced,
                 snmp_backend=snmp_backend,
                 get_agent_output=get_agent_output,
@@ -1055,9 +1056,7 @@ def _report_parse_failures(
 
 
 def get_aggregated_result(  # type: ignore[explicit-any]
-    host_name: HostName,
-    is_cluster: bool,
-    cluster_nodes: Sequence[HostName],
+    host: MonitoredHost,
     providers: Mapping[HostKey, Provider],
     service: ConfiguredService,
     plugin: CheckPluginAPI,
@@ -1108,12 +1107,10 @@ def get_aggregated_result(  # type: ignore[explicit-any]
     # isn't much better, I couldn't find an easy solution on my own.
     #
     section_kws, error_result = _get_monitoring_data_kwargs(
-        host_name,
-        is_cluster,
+        host,
         providers,
         service,
         plugin.sections,
-        cluster_nodes=cluster_nodes,
         get_effective_host=get_effective_host,
     )
     if not section_kws:  # no data found
@@ -1140,11 +1137,11 @@ def get_aggregated_result(  # type: ignore[explicit-any]
         check_result = SubmittableServiceCheckResult(
             3,
             create_check_crash_dump(
-                host_name,
+                host.name,
                 service.description,
                 plugin_name=service.check_plugin_name,
                 plugin_kwargs={**item_kw, **params_kw, **section_kws},
-                is_cluster=is_cluster,
+                is_cluster=isinstance(host, Cluster),
                 is_enforced=service.is_enforced,
                 snmp_backend=snmp_backend,
                 get_agent_output=get_agent_output,
@@ -1155,10 +1152,9 @@ def get_aggregated_result(  # type: ignore[explicit-any]
             subresults,
             _report_parse_failures(
                 subresults.parse_failures,
-                host_name,
+                host,
                 service,
                 plugin_kwargs={**item_kw, **params_kw, **section_kws},
-                is_cluster=is_cluster,
                 snmp_backend=snmp_backend,
                 get_agent_output=get_agent_output,
                 debug=debug,

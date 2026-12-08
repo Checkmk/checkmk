@@ -225,7 +225,7 @@ def get_check_preview(
     passive_rows_by_host = {
         h: [
             _check_preview_table_row(
-                h,
+                host if h == host_name else RealHost(h),
                 check_plugins=check_plugins,
                 service=ConfiguredService(
                     check_plugin_name=entry.newer.check_plugin_name,
@@ -250,7 +250,7 @@ def get_check_preview(
         ]
         + [
             _check_preview_table_row(
-                h,
+                host if h == host_name else RealHost(h),
                 service=service,
                 new_service_labels={},
                 new_discovered_parameters={},
@@ -274,7 +274,7 @@ def get_check_preview(
 
 
 def _check_preview_table_row(
-    host_name: HostName,
+    host: MonitoredHost,
     *,
     service: ConfiguredService,
     new_discovered_parameters: Mapping[str, object],
@@ -297,7 +297,7 @@ def _check_preview_table_row(
     )
 
     result = (
-        check_plugin.function(host_name, service, providers=providers, is_preview=True).result
+        check_plugin.function(host, service, providers=providers, is_preview=True).result
         if check_plugin is not None
         else SubmittableServiceCheckResult.check_not_implemented()
     )

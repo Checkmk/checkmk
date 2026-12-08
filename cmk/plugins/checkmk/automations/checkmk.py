@@ -919,7 +919,6 @@ def _execute_discovery(
         only_from=config_cache.only_from,
         effective_service_level=config_cache.service_level_config.effective,
         get_clustered_service_configuration=config_cache.clustering.get_clustered_service_configuration,
-        nodes=lambda host_name: hosts_config.clusters.get(host_name, ()),
         effective_host=config_cache.clustering.effective_host,
         get_snmp_backend=config_cache.get_snmp_backend,
         timeperiods_active=cmk.utils.timeperiod.TimeperiodActiveCoreLookup(
@@ -952,7 +951,6 @@ def _execute_discovery(
             checker_config,
             plugins.check_plugins,
             value_store_manager,
-            clusters=hosts_config.clusters,
             get_agent_output=lambda: recording_fetcher.serialized(host_name),
             omd_root=cmk.utils.paths.omd_root,
             debug=debug,

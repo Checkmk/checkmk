@@ -11,7 +11,7 @@ from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import NamedTuple
 
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import HostName, MonitoredHost
 from cmk.ccc.regex import regex
 from cmk.checkengine.checkerplugin import AggregatedResult, CheckerPlugin, ConfiguredService
 from cmk.checkengine.fetcher_abc import FetchResult
@@ -63,7 +63,7 @@ class ABCCheckingConfig(ABC):
 
 def execute_checkmk_checks(
     *,
-    hostname: HostName,
+    host: MonitoredHost,
     omd_root: Path,
     fetched: Iterable[FetchResult],
     parser: ParserFunction,
@@ -95,7 +95,7 @@ def execute_checkmk_checks(
     )
     service_results = list(
         check_host_services(
-            hostname,
+            host,
             providers=providers,
             services=services,
             check_plugins=check_plugins,
@@ -110,7 +110,7 @@ def execute_checkmk_checks(
 
     if run_plugin_names is EVERYTHING:
         _do_inventory_actions_during_checking_for(
-            hostname,
+            host.name,
             omd_root=omd_root,
             inventory_parameters=inventory_parameters,
             inventory_plugins=inventory_plugins,
@@ -202,7 +202,7 @@ def check_plugins_missing_data(
 
 
 def check_host_services(
-    host_name: HostName,
+    host: MonitoredHost,
     *,
     providers: Mapping[HostKey, Provider],
     services: Sequence[ConfiguredService],
@@ -229,7 +229,7 @@ def check_host_services(
             )
         else:
             plugin = check_plugins[service.check_plugin_name]
-            yield plugin.function(host_name, service, providers=providers, is_preview=False)
+            yield plugin.function(host, service, providers=providers, is_preview=False)
 
 
 def _service_inside_check_period(

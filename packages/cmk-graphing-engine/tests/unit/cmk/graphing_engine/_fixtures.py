@@ -96,7 +96,7 @@ HALF_HOUR_A_WEEK_AGO = TimeRange(
 
 
 @dataclass
-class _FakeRRDWithOneArchive:
+class FakeRRDWithOneArchive:
     archive_step: int
     asked_ranges: list[TimeRange] = field(default_factory=list)
 

@@ -22,8 +22,8 @@ from cmk.graphing_engine import (
 
 from .._fixtures import (
     _DAY,
-    _FakeRRDWithOneArchive,
     _NOW,
+    FakeRRDWithOneArchive,
     FIVE_MINUTES,
     HALF_HOUR_A_WEEK_AGO,
 )
@@ -52,7 +52,7 @@ _METRIC = RRDMetric(
 )
 
 
-def _fetched_with_edge_neighbours(rrd: _FakeRRDWithOneArchive) -> TimeSeries:
+def _fetched_with_edge_neighbours(rrd: FakeRRDWithOneArchive) -> TimeSeries:
     return TimeSeriesWithEdgeNeighbours(rrd, now=_NOW)(
         [_METRIC],
         consolidation_function=ConsolidationFunction.MAX,
@@ -69,7 +69,7 @@ def _fetched_with_edge_neighbours(rrd: _FakeRRDWithOneArchive) -> TimeSeries:
     ],
 )
 def test_old_data_comes_with_a_sample_before_the_window(archive_step: int) -> None:
-    fetched = _fetched_with_edge_neighbours(_FakeRRDWithOneArchive(archive_step=archive_step))
+    fetched = _fetched_with_edge_neighbours(FakeRRDWithOneArchive(archive_step=archive_step))
     assert timestamps(fetched.time_range)[0] < HALF_HOUR_A_WEEK_AGO.start
 
 
@@ -81,7 +81,7 @@ def test_old_data_comes_with_a_sample_before_the_window(archive_step: int) -> No
     ],
 )
 def test_old_data_comes_with_a_sample_after_the_window(archive_step: int) -> None:
-    fetched = _fetched_with_edge_neighbours(_FakeRRDWithOneArchive(archive_step=archive_step))
+    fetched = _fetched_with_edge_neighbours(FakeRRDWithOneArchive(archive_step=archive_step))
     assert timestamps(fetched.time_range)[-1] > HALF_HOUR_A_WEEK_AGO.end
 
 
@@ -93,18 +93,18 @@ def test_old_data_comes_with_a_sample_after_the_window(archive_step: int) -> Non
     ],
 )
 def test_an_archive_no_coarser_than_expected_is_queried_once(archive_step: int) -> None:
-    rrd = _FakeRRDWithOneArchive(archive_step=archive_step)
+    rrd = FakeRRDWithOneArchive(archive_step=archive_step)
     _fetched_with_edge_neighbours(rrd)
     assert len(rrd.asked_ranges) == 1
 
 
 def test_an_archive_coarser_than_expected_is_queried_again() -> None:
-    rrd = _FakeRRDWithOneArchive(archive_step=_DAY)
+    rrd = FakeRRDWithOneArchive(archive_step=_DAY)
     _fetched_with_edge_neighbours(rrd)
     assert len(rrd.asked_ranges) == 2
 
 
 def test_the_widened_query_keeps_the_requested_resolution() -> None:
-    rrd = _FakeRRDWithOneArchive(archive_step=FIVE_MINUTES)
+    rrd = FakeRRDWithOneArchive(archive_step=FIVE_MINUTES)
     _fetched_with_edge_neighbours(rrd)
     assert [asked.step for asked in rrd.asked_ranges] == [HALF_HOUR_A_WEEK_AGO.step]

@@ -57,3 +57,26 @@ export function sync_box_column_header_offsets(box_layout: HTMLElement) {
     }))
   )
 }
+
+// Keeps the column headers of every group of a table sticking right below the group header
+// preceding them. The table is expected to hold a row with the sticky group header cell
+// (`tr.groupheader`) per group, each directly followed by the row of the column headers. The
+// offset is set on that row, as every group has its own.
+export function sync_column_header_offsets(table: HTMLElement) {
+  if (!(table instanceof HTMLTableElement)) {
+    return
+  }
+  const groups: StickyGroup[] = []
+  for (const row of Array.from(table.rows)) {
+    const header = row.classList.contains('groupheader') ? row.cells[0] : undefined
+    const column_headers = row.nextElementSibling
+    if (
+      header &&
+      column_headers instanceof HTMLElement &&
+      column_headers.querySelector(':scope > th')
+    ) {
+      groups.push({ header, column_headers })
+    }
+  }
+  keep_column_headers_below(groups)
+}

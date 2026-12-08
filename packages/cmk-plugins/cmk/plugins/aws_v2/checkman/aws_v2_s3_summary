@@ -1,4 +1,4 @@
-title: AWS S3: Summary (v2)
+title: AWS S3: Summary
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -8,10 +8,10 @@ description:
  and the size of the largest bucket.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS) v2}.
+ special agent {Amazon Web Services (AWS)}.
 
  There are no default levels. Upper levels for the combined
- bucket size are configurable via the rule "AWS v2/S3 Buckets".
+ bucket size are configurable via the rule "AWS/S3 buckets".
 
 discovery:
  One service is created.

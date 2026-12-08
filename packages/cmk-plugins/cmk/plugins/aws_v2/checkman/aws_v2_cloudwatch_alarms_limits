@@ -1,4 +1,4 @@
-title: AWS CloudWatch: Alarm Limits (v2)
+title: AWS CloudWatch: Alarm Limits
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -8,7 +8,7 @@ description:
  number of allowed alarms withing a region.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS) v2}.
+ special agent {Amazon Web Services (AWS)}.
 
  You can configure upper levels for {WARN}/{CRIT} in percent (default: 80, 90).
  and the maximum value (default: 5000).

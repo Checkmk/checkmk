@@ -1,4 +1,4 @@
-title: AWS DynamoDB: Summary (v2)
+title: AWS DynamoDB: Summary
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -10,7 +10,7 @@ description:
  size and status.
 
  To make this check work, you have to configure the related special
- agent {Amazon Web Services (AWS) v2}.
+ agent {Amazon Web Services (AWS)}.
 
 discovery:
  One service is created.

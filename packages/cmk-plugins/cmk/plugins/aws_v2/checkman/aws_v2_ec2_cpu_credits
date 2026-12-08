@@ -1,4 +1,4 @@
-title: AWS EC2: Instance CPU Credit Usage (v2)
+title: AWS EC2: Instance CPU Credit Usage
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -10,7 +10,7 @@ description:
  correspond to time intervals of 5 minutes.
 
  To make this check work you have to configure the related special agent {Amazon
- Web Services (AWS) v2}.
+ Web Services (AWS)}.
 
  You can configure lower levels for {WARN}/{CRIT} (default: 10, 5). The service goes
  {WARN}/{CRIT} if the credit usage drops below these levels.

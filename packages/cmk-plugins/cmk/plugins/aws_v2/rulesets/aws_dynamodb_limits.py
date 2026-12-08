@@ -93,7 +93,7 @@ def _fs_aws_limits(
 
 def _formspec_aws_dynamodb_limits() -> Dictionary:
     return Dictionary(
-        title=Title("AWS v2/DynamoDB limits"),
+        title=Title("AWS/DynamoDB limits"),
         elements={
             "number_of_tables": DictElement(
                 parameter_form=_fs_aws_limits(
@@ -125,6 +125,6 @@ rule_spec_aws_v2_dynamodb_limits = CheckParameters(
     name="aws_v2_dynamodb_limits",
     topic=Topic.APPLICATIONS,
     parameter_form=_formspec_aws_dynamodb_limits,
-    title=Title("AWS v2/DynamoDB limits"),
+    title=Title("AWS/DynamoDB limits"),
     condition=HostAndItemCondition(item_title=Title("Instance name")),
 )

@@ -19,7 +19,7 @@ description:
  policy denies are shown as information. They do not change the state.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS) v2}.
+ special agent {Amazon Web Services (AWS)}.
 
 discovery:
  One service is created on the host of the special agent rule.

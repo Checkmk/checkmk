@@ -1,4 +1,4 @@
-title: AWS WAF: Summary (v2)
+title: AWS WAF: Summary
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -10,7 +10,7 @@ description:
  attached rules and rule groups.
 
  To make this check work, you have to configure the related special
- agent {Amazon Web Services (AWS) v2}. Note that when configuring the agent,
+ agent {Amazon Web Services (AWS)}. Note that when configuring the agent,
  there is the option to include Web ACLs in front of CloudFront resources
  in the monitoring.
 

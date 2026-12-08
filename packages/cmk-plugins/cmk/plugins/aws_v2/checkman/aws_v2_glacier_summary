@@ -1,4 +1,4 @@
-title: AWS Glacier: Summary (v2)
+title: AWS Glacier: Summary
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -8,7 +8,7 @@ description:
  a summary of their states.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS) v2}.
+ special agent {Amazon Web Services (AWS)}.
 
  There are no default levels set for the total vault size.
  Upper levels are configurable.

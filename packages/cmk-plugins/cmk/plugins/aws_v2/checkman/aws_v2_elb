@@ -1,4 +1,4 @@
-title: AWS ELB: Statistics (v2)
+title: AWS ELB: Statistics
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -13,7 +13,7 @@ description:
  of AWS/ELB services.
 
  To make this check work you have to configure the related
- special agent {{Amazon Web Services (AWS) v2}}.
+ special agent {{Amazon Web Services (AWS)}}.
 
  When the surge queue length reaches the maximum of 1,024 queued
  request, the spillover is incremented and new requests are dropped.

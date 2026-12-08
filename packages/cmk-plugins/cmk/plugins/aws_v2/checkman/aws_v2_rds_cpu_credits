@@ -1,4 +1,4 @@
-title: AWS RDS: CPU Credits (v2)
+title: AWS RDS: CPU Credits
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -16,10 +16,10 @@ description:
  correspond to intervals of 5 minutes.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS) v2}.
+ special agent {Amazon Web Services (AWS)}.
 
  No default levels are set. Lower levels for the CPU credit usage
- and the burst balance can be set via the rule "AWS v2/RDS CPU Credits".
+ and the burst balance can be set via the rule "AWS/RDS CPU credits".
 
 discovery:
  Each instance is a piggyback host with the name {<instance ID>_<region>}.

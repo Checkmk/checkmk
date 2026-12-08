@@ -1,4 +1,4 @@
-title: AWS DynamoDB: Latency (v2)
+title: AWS DynamoDB: Latency
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -10,10 +10,10 @@ description:
  Query, GetItem and PutItem.
 
  There no default levels for this check. Upper levels can be configured
- via the WATO rule "AWS v2/DynamoDB Latency".
+ via the WATO rule "AWS/DynamoDB latency".
 
  To make this check work, you have to configure the related special
- agent {Amazon Web Services (AWS) v2}.
+ agent {Amazon Web Services (AWS)}.
 
 discovery:
  One service is created.

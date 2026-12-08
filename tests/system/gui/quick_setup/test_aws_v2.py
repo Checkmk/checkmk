@@ -143,7 +143,7 @@ def test_minimal_configuration(
 
     logger.info("Validate AWS v2 rule is setup.")
     list_aws_rules_page = Ruleset(
-        list_hosts_page.page, "Amazon Web Services (AWS) v2", "special_agents:aws_v2"
+        list_hosts_page.page, "Amazon Web Services (AWS)", "special_agents:aws_v2"
     )
     expect(
         list_aws_rules_page.rule_source(rule_id=0),

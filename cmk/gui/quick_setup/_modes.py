@@ -625,7 +625,7 @@ class MainModuleQuickSetupAWSV2(ABCMainModuleQuickSetup):
     @property
     @override
     def title(self) -> str:
-        return _("Amazon Web Services (AWS) v2")
+        return _("Amazon Web Services (AWS)")
 
     @property
     @override

@@ -1,4 +1,4 @@
-title: AWS Network Load Balancer: Target Groups (v2)
+title: AWS Network Load Balancer: Target Groups
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -8,7 +8,7 @@ description:
  summary across all target groups.
 
  To make this check work you have to configure the related special agent
- {Amazon Web Services (AWS) v2}.
+ {Amazon Web Services (AWS)}.
 
  The service goes
 

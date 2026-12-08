@@ -1,4 +1,4 @@
-title: AWS Application Load Balancer: Connections (v2)
+title: AWS Application Load Balancer: Connections
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -17,7 +17,7 @@ description:
  for AWS/ApplicationELB services.
 
  To make this check work you have to configure the related
- special agent {{Amazon Web Services (AWS) v2}}.
+ special agent {{Amazon Web Services (AWS)}}.
 
 discovery:
  One service is created for each connection.

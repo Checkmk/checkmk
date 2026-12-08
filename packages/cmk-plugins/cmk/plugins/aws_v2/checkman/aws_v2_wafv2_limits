@@ -1,4 +1,4 @@
-title: AWS WAF: Limits (v2)
+title: AWS WAF: Limits
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -11,7 +11,7 @@ description:
  units (WCUs) per Web ACL.
 
  To make this check work, you have to configure the related special
- agent {Amazon Web Services (AWS) v2}. Note that when configuring the agent,
+ agent {Amazon Web Services (AWS)}. Note that when configuring the agent,
  there is the option to include Web ACLs in front of CloudFront resources
  in the monitoring.
 
@@ -28,7 +28,7 @@ description:
 
  - WCUs per Web ACL: 1,500
 
- These levels are configurable using the WATO rule "AWS v2/WAFV2 Limits".
+ These levels are configurable using the WATO rule "AWS/WAFV2 limits".
 
  Note that if limits are enabled, all Web ACLs are fetched, regardless
  of possibly configured restrictions to names or tags.

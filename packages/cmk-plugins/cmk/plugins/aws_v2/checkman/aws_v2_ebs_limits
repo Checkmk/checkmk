@@ -1,4 +1,4 @@
-title: AWS EBS: Limits (v2)
+title: AWS EBS: Limits
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -7,7 +7,7 @@ description:
  This check monitors the AWS/EBS limits.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS) v2}.
+ special agent {Amazon Web Services (AWS)}.
 
  We get the following default limits:
 

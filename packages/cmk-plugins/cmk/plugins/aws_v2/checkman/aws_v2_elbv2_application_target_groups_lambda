@@ -1,4 +1,4 @@
-title: AWS Application Load Balancer: Lambda Target Groups (v2)
+title: AWS Application Load Balancer: Lambda Target Groups
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -8,10 +8,10 @@ description:
  groups of type "lambda" during the selected time period (sum).
 
  To make this check work you have to configure the related
- special agent {{Amazon Web Services (AWS) v2}}.
+ special agent {{Amazon Web Services (AWS)}}.
 
  No default levels are set, but upper levels can be configured using the
- WATO rule "AWS v2/ELBApplication target errors".
+ WATO rule "AWS/ELB application target errors".
 
 item:
  Name of the target group.

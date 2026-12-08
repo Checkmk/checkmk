@@ -1,4 +1,4 @@
-title: AWS WAF: Web ACL Requests (v2)
+title: AWS WAF: Web ACL Requests
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -13,10 +13,10 @@ description:
  to the total number of requests.
 
  There are no default levels for this check. Upper levels on the percentages
- can be configured using the rule "AWS v2/WAFV2 Web ACL Requests".
+ can be configured using the rule "AWS/WAFV2 web ACL requests".
 
  To make this check work, you have to configure the related special
- agent {Amazon Web Services (AWS) v2}. Note that when configuring the agent,
+ agent {Amazon Web Services (AWS)}. Note that when configuring the agent,
  there is the option to include Web ACLs in front of CloudFront resources
  in the monitoring.
 

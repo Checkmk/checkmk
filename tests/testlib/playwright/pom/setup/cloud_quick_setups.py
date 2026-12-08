@@ -371,27 +371,27 @@ class AWSAddNewConfiguration(BaseQuickSetupAddNewConfiguration):
 
 
 class AWSv2ConfigurationList(BaseQuickSetupConfigurationList):
-    """Represent the page 'Amazon Web Services (AWS) v2', which lists the configuration setup.
+    """Represent the page 'Amazon Web Services (AWS)', which lists the configuration setup.
 
     Accessible at,
-    Setup > Quick Setup > Amazon Web Services (AWS) v2
+    Setup > Quick Setup > Amazon Web Services (AWS)
     """
 
     suffix = "aws_v2"
-    page_title = "Amazon Web Services (AWS) v2"
+    page_title = "Amazon Web Services (AWS)"
 
 
 class AWSv2AddNewConfiguration(BaseQuickSetupAddNewConfiguration):
-    """Represent the page 'Add Amazon Web Services (AWS) v2 configuration' to add a configuration
+    """Represent the page 'Add Amazon Web Services (AWS) configuration' to add a configuration
     of the new AWS integration.
 
     Accessible at,
-    Setup > Quick Setup > Amazon Web Services (AWS) v2
-        > Add Amazon Web Services (AWS) v2 configuration
+    Setup > Quick Setup > Amazon Web Services (AWS)
+        > Add Amazon Web Services (AWS) configuration
     """
 
     suffix = "aws_v2"
-    page_title = "Add Amazon Web Services (AWS) v2 configuration"
+    page_title = "Add Amazon Web Services (AWS) configuration"
     _go_to_next_stage_buttons_text = {
         1: "Configure host and regions",
         2: "Configure services to monitor",

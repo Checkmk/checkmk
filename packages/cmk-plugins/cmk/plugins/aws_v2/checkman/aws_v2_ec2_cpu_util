@@ -1,4 +1,4 @@
-title: AWS EC2: Instance CPU Utilization (v2)
+title: AWS EC2: Instance CPU Utilization
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -8,7 +8,7 @@ description:
  currently in use on the AWS EC2 instance.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS) v2}.
+ special agent {Amazon Web Services (AWS)}.
 
  You can configure upper levels for {WARN}/{CRIT} (default: 90.0, 95.0).
 

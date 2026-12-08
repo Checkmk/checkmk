@@ -1,4 +1,4 @@
-title: AWS DynamoDB: Write Capacity (v2)
+title: AWS DynamoDB: Write Capacity
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -14,11 +14,11 @@ description:
  otherwise, the average usage will not be computed.
 
  Upper and lower levels for this check can be configured using the
- rule "AWS v2/DynamoDB Read/Write Capacity". By default, there are upper
+ rule "AWS/DynamoDB read/write capacity". By default, there are upper
  levels on the average usage at 80/90%.
 
  To make this check work, you have to configure the related special
- agent {Amazon Web Services (AWS) v2}.
+ agent {Amazon Web Services (AWS)}.
 
 discovery:
  One service is created.

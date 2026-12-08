@@ -375,7 +375,7 @@ def _collect_params_for_connection_test(
 
 
 quick_setup_aws_v2 = QuickSetup(
-    title=_("Amazon Web Services (AWS) v2"),
+    title=_("Amazon Web Services (AWS)"),
     id=QuickSetupId(RULESET_NAME),
     stages=[
         prepare_aws,

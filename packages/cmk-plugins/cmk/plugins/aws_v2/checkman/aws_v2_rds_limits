@@ -1,4 +1,4 @@
-title: AWS RDS: Limits (v2)
+title: AWS RDS: Limits
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -7,7 +7,7 @@ description:
  This check monitors the AWS/RDS limits.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS) v2}.
+ special agent {Amazon Web Services (AWS)}.
 
  From the AWS API method {{describe_account_attributes}}
  we get the following default limits:
@@ -49,7 +49,7 @@ description:
 
  Default levels are set to 80, 90 percent for each type.
  For each limit type, the limit and usage levels are configurable
- via the rule "AWS v2/RDS Limits".
+ via the rule "AWS/RDS limits".
 
  If limits are enabled account attributes of RDS resource are
  additionally fetched.

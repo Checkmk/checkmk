@@ -1,4 +1,4 @@
-title: AWS Application Load Balancer: Load Balancer HTTP Errors (v2)
+title: AWS Application Load Balancer: Load Balancer HTTP Errors
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -9,7 +9,7 @@ description:
  time period (sum).
 
  To make this check work you have to configure the related
- special agent {{Amazon Web Services (AWS) v2}}.
+ special agent {{Amazon Web Services (AWS)}}.
 
  No default levels are set, but upper levels can be configured.
 

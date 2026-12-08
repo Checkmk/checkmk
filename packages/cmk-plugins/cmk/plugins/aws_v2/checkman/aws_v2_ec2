@@ -1,4 +1,4 @@
-title: AWS EC2: Instance Status (v2)
+title: AWS EC2: Instance Status
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -7,7 +7,7 @@ description:
  This check monitors the instance and system status.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS) v2}.
+ special agent {Amazon Web Services (AWS)}.
 
  If both tests (system and instance) have passed the check is {OK} otherwise {CRIT}.
  AWS runs both status checks once per minute. The check reports a test

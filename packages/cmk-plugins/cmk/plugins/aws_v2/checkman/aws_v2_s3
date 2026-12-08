@@ -1,4 +1,4 @@
-title: AWS S3: Objects (v2)
+title: AWS S3: Objects
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -13,10 +13,10 @@ description:
  - the location and the tags of the bucket
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS) v2}.
+ special agent {Amazon Web Services (AWS)}.
 
  There are no default levels. Upper levels on the bucket size
- are configurable via the rule "AWS v2/S3 bucket objects".
+ are configurable via the rule "AWS/S3 bucket objects".
 
 discovery:
  Each bucket is a piggyback host with the name {<bucket name>}.

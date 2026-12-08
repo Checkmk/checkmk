@@ -927,7 +927,7 @@ def formspec() -> Dictionary:
 
 rule_spec_aws_v2 = SpecialAgent(
     name="aws_v2",
-    title=Title("Amazon Web Services (AWS) v2"),  # TODO: Change this once we deprecate the old one
+    title=Title("Amazon Web Services (AWS)"),
     topic=Topic.CLOUD,
     parameter_form=formspec,
 )

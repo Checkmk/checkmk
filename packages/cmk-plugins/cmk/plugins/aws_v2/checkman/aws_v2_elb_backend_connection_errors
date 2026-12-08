@@ -1,4 +1,4 @@
-title: AWS ELB: Backend Connection Errors (v2)
+title: AWS ELB: Backend Connection Errors
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -8,7 +8,7 @@ description:
  and the registered instances.
 
  To make this check work you have to configure the related
- special agent {{Amazon Web Services (AWS) v2}}.
+ special agent {{Amazon Web Services (AWS)}}.
 
  No default levels for {WARN}/{CRIT} are set. These are
  configurable.

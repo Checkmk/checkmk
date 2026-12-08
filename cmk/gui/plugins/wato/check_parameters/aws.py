@@ -420,7 +420,7 @@ rule_spec_aws_glacier_vault_archives = CheckParameters(
 
 rule_spec_aws_v2_glacier_vault_archives = CheckParameters(
     name="aws_v2_glacier_vault_archives",
-    title=Title("AWS v2/Glacier vault objects"),
+    title=Title("AWS/Glacier vault objects"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_glacier_vaults,
     condition=HostCondition(),
@@ -438,7 +438,7 @@ rule_spec_aws_glacier_vaults = CheckParameters(
 
 rule_spec_aws_v2_glacier_vaults = CheckParameters(
     name="aws_v2_glacier_vaults",
-    title=Title("AWS v2/Glacier vaults"),
+    title=Title("AWS/Glacier vaults"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_glacier_vaults,
     condition=HostCondition(),
@@ -468,7 +468,7 @@ rule_spec_aws_glacier_limits = CheckParameters(
 
 rule_spec_aws_v2_glacier_limits = CheckParameters(
     name="aws_v2_glacier_limits",
-    title=Title("AWS v2/Glacier limits"),
+    title=Title("AWS/Glacier limits"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_glacier_limits,
     condition=HostAndItemCondition(
@@ -494,7 +494,7 @@ rule_spec_aws_s3_buckets_objects = CheckParameters(
 
 rule_spec_aws_v2_s3_buckets_objects = CheckParameters(
     name="aws_v2_s3_buckets_objects",
-    title=Title("AWS v2/S3 bucket objects"),
+    title=Title("AWS/S3 bucket objects"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_s3_buckets,
     condition=HostCondition(),
@@ -512,7 +512,7 @@ rule_spec_aws_s3_buckets = CheckParameters(
 
 rule_spec_aws_v2_s3_buckets = CheckParameters(
     name="aws_v2_s3_buckets",
-    title=Title("AWS v2/S3 buckets"),
+    title=Title("AWS/S3 buckets"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_s3_buckets,
     condition=HostCondition(),
@@ -754,7 +754,7 @@ rule_spec_aws_s3_requests = CheckParameters(
 
 rule_spec_aws_v2_s3_requests = CheckParameters(
     name="aws_v2_s3_requests",
-    title=Title("AWS v2/S3 bucket requests"),
+    title=Title("AWS/S3 bucket requests"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_s3_requests,
     condition=HostCondition(),
@@ -789,7 +789,7 @@ rule_spec_aws_s3_latency = CheckParameters(
 
 rule_spec_aws_v2_s3_latency = CheckParameters(
     name="aws_v2_s3_latency",
-    title=Title("AWS v2/S3 latency"),
+    title=Title("AWS/S3 latency"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_s3_latency,
     condition=HostCondition(),
@@ -821,7 +821,7 @@ rule_spec_aws_s3_limits = CheckParameters(
 
 rule_spec_aws_v2_s3_limits = CheckParameters(
     name="aws_v2_s3_limits",
-    title=Title("AWS v2/S3 limits"),
+    title=Title("AWS/S3 limits"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_s3_limits,
     condition=HostAndItemCondition(
@@ -848,7 +848,7 @@ rule_spec_aws_s3_http_errors = CheckParameters(
 
 rule_spec_aws_v2_s3_http_errors = CheckParameters(
     name="aws_v2_s3_http_errors",
-    title=Title("AWS v2/S3 HTTP errors"),
+    title=Title("AWS/S3 HTTP errors"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_s3_http_errors,
     condition=HostCondition(),
@@ -880,7 +880,7 @@ rule_spec_aws_ec2_cpu_credits = CheckParameters(
 
 rule_spec_aws_v2_ec2_cpu_credits = CheckParameters(
     name="aws_v2_ec2_cpu_credits",
-    title=Title("AWS v2/EC2 CPU credits"),
+    title=Title("AWS/EC2 CPU credits"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_ec2_cpu_credits,
     condition=HostCondition(),
@@ -997,7 +997,7 @@ rule_spec_aws_ec2_limits = CheckParameters(
 
 rule_spec_aws_v2_ec2_limits = CheckParameters(
     name="aws_v2_ec2_limits",
-    title=Title("AWS v2/EC2 limits"),
+    title=Title("AWS/EC2 limits"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_ec2_limits,
     condition=HostAndItemCondition(
@@ -1043,7 +1043,7 @@ rule_spec_aws_costs_and_usage = CheckParameters(
 
 rule_spec_aws_v2_costs_and_usage = CheckParameters(
     name="aws_v2_costs_and_usage",
-    title=Title("AWS v2/CE costs and usage"),
+    title=Title("AWS/CE costs and usage"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_costs_and_usage,
     condition=HostAndItemCondition(item_title=Title("Service name")),
@@ -1077,7 +1077,7 @@ rule_spec_aws_reservation_utilization = CheckParameters(
 
 rule_spec_aws_v2_reservation_utilization = CheckParameters(
     name="aws_v2_reservation_utilization",
-    title=Title("AWS v2/CE total reservation utilization"),
+    title=Title("AWS/CE total reservation utilization"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_reservation_utilization,
     condition=HostCondition(),
@@ -1138,7 +1138,7 @@ rule_spec_aws_elb_statistics = CheckParameters(
 
 rule_spec_aws_v2_elb_statistics = CheckParameters(
     name="aws_v2_elb_statistics",
-    title=Title("AWS v2/ELB statistics"),
+    title=Title("AWS/ELB statistics"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elb_statistics,
     condition=HostCondition(),
@@ -1160,7 +1160,7 @@ rule_spec_aws_elb_latency = CheckParameters(
 
 rule_spec_aws_v2_elb_latency = CheckParameters(
     name="aws_v2_elb_latency",
-    title=Title("AWS v2/ELB latency"),
+    title=Title("AWS/ELB latency"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elb_latency,
     condition=HostCondition(),
@@ -1204,7 +1204,7 @@ rule_spec_aws_elb_http = CheckParameters(
 
 rule_spec_aws_v2_elb_http = CheckParameters(
     name="aws_v2_elb_http",
-    title=Title("AWS v2/ELB HTTP errors"),
+    title=Title("AWS/ELB HTTP errors"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elb_http,
     condition=HostCondition(),
@@ -1243,7 +1243,7 @@ rule_spec_aws_elb_healthy_hosts = CheckParameters(
 
 rule_spec_aws_v2_elb_healthy_hosts = CheckParameters(
     name="aws_v2_elb_healthy_hosts",
-    title=Title("AWS v2/ELB healthy hosts"),
+    title=Title("AWS/ELB healthy hosts"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elb_healthy_hosts,
     condition=HostCondition(),
@@ -1277,7 +1277,7 @@ rule_spec_aws_elb_backend_connection_errors = CheckParameters(
 
 rule_spec_aws_v2_elb_backend_connection_errors = CheckParameters(
     name="aws_v2_elb_backend_connection_errors",
-    title=Title("AWS v2/ELB backend connection errors"),
+    title=Title("AWS/ELB backend connection errors"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elb_backend_connection_errors,
     condition=HostCondition(),
@@ -1313,7 +1313,7 @@ rule_spec_aws_elb_limits = CheckParameters(
 
 rule_spec_aws_v2_elb_limits = CheckParameters(
     name="aws_v2_elb_limits",
-    title=Title("AWS v2/ELB limits"),
+    title=Title("AWS/ELB limits"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elb_limits,
     condition=HostAndItemCondition(
@@ -1381,7 +1381,7 @@ rule_spec_aws_elbv2_limits = CheckParameters(
 
 rule_spec_aws_v2_elbv2_limits = CheckParameters(
     name="aws_v2_elbv2_limits",
-    title=Title("AWS v2/ELBv2 Limits"),
+    title=Title("AWS/ELBv2 Limits"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elbv2_limits,
     condition=HostAndItemCondition(
@@ -1414,7 +1414,7 @@ rule_spec_aws_elbv2_lcu = CheckParameters(
 
 rule_spec_aws_v2_elbv2_lcu = CheckParameters(
     name="aws_v2_elbv2_lcu",
-    title=Title("AWS v2/ELBv2 LCU"),
+    title=Title("AWS/ELBv2 LCU"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elbv2_lcu,
     condition=HostCondition(),
@@ -1459,7 +1459,7 @@ rule_spec_aws_elbv2_target_errors = CheckParameters(
 
 rule_spec_aws_v2_elbv2_target_errors = CheckParameters(
     name="aws_v2_elbv2_target_errors",
-    title=Title("AWS v2/ELB application target errors"),
+    title=Title("AWS/ELB application target errors"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_elbv2_application_target_errors,
     condition=HostAndItemCondition(item_title=Title("Target group name")),
@@ -1491,7 +1491,7 @@ rule_spec_aws_ebs_burst_balance = CheckParameters(
 
 rule_spec_aws_v2_ebs_burst_balance = CheckParameters(
     name="aws_v2_ebs_burst_balance",
-    title=Title("AWS v2/EBS burst balance"),
+    title=Title("AWS/EBS burst balance"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_burst_balance,
     condition=HostAndItemCondition(item_title=Title("Block storage name")),
@@ -1576,7 +1576,7 @@ rule_spec_aws_ebs_limits = CheckParameters(
 
 rule_spec_aws_v2_ebs_limits = CheckParameters(
     name="aws_v2_ebs_limits",
-    title=Title("AWS v2/EBS limits"),
+    title=Title("AWS/EBS limits"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_ebs_limits,
     condition=HostAndItemCondition(
@@ -1620,7 +1620,7 @@ rule_spec_aws_rds_cpu_credits = CheckParameters(
 
 rule_spec_aws_v2_rds_cpu_credits = CheckParameters(
     name="aws_v2_rds_cpu_credits",
-    title=Title("AWS v2/RDS CPU credits"),
+    title=Title("AWS/RDS CPU credits"),
     topic=Topic.APPLICATIONS,
     parameter_form=lambda: Dictionary(
         elements={**_fs_cpu_credits_balance(), **_fs_burst_balance()}
@@ -1680,7 +1680,7 @@ rule_spec_aws_rds_disk_usage = CheckParameters(
 
 rule_spec_aws_v2_rds_disk_usage = CheckParameters(
     name="aws_v2_rds_disk_usage",
-    title=Title("AWS v2/RDS disk usage"),
+    title=Title("AWS/RDS disk usage"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_rds_disk_usage,
     condition=HostCondition(),
@@ -1738,7 +1738,7 @@ rule_spec_aws_rds_connections = CheckParameters(
 
 rule_spec_aws_v2_rds_connections = CheckParameters(
     name="aws_v2_rds_connections",
-    title=Title("AWS v2/RDS connections"),
+    title=Title("AWS/RDS connections"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_rds_connections,
     condition=HostCondition(),
@@ -1801,7 +1801,7 @@ rule_spec_aws_rds_replica_lag = CheckParameters(
 
 rule_spec_aws_v2_rds_replica_lag = CheckParameters(
     name="aws_v2_rds_replica_lag",
-    title=Title("AWS v2/RDS replica lag"),
+    title=Title("AWS/RDS replica lag"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_rds_replica_lag,
     condition=HostCondition(),
@@ -1850,7 +1850,7 @@ def _parameter_form_spec_aws_v2_rds_cpu_utilization() -> Dictionary:
 
 rule_spec_aws_v2_rds_cpu_utilization = CheckParameters(
     name="aws_v2_rds_cpu_utilization",
-    title=Title("AWS v2/RDS CPU utilization"),
+    title=Title("AWS/RDS CPU utilization"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_v2_rds_cpu_utilization,
     condition=HostCondition(),
@@ -1964,7 +1964,7 @@ def _parameter_form_spec_aws_v2_rds_disk_io() -> Dictionary:
 
 rule_spec_aws_v2_rds_disk_io = CheckParameters(
     name="aws_v2_rds_disk_io",
-    title=Title("AWS v2/RDS disk IO"),
+    title=Title("AWS/RDS disk IO"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_v2_rds_disk_io,
     condition=HostCondition(),
@@ -1977,7 +1977,7 @@ rulespec_registry.register(
         group=RulespecGroupCheckParametersApplications,
         match_type="dict",
         parameter_valuespec=_parameter_valuespec_if,
-        title=lambda: _("AWS v2/RDS network IO"),
+        title=lambda: _("AWS/RDS network IO"),
     )
 )
 
@@ -2050,7 +2050,7 @@ rule_spec_aws_rds_limits = CheckParameters(
 
 rule_spec_aws_v2_rds_limits = CheckParameters(
     name="aws_v2_rds_limits",
-    title=Title("AWS v2/RDS limits"),
+    title=Title("AWS/RDS limits"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_rds_limits,
     condition=HostAndItemCondition(
@@ -2092,7 +2092,7 @@ rule_spec_aws_cloudwatch_alarms_limits = CheckParameters(
 
 rule_spec_aws_v2_cloudwatch_alarms_limits = CheckParameters(
     name="aws_v2_cloudwatch_alarms_limits",
-    title=Title("AWS v2/CloudWatch alarms limits"),
+    title=Title("AWS/CloudWatch alarms limits"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_cloudwatch_alarms_limits,
     condition=HostAndItemCondition(
@@ -2210,7 +2210,7 @@ rule_spec_aws_dynamodb_capacity = CheckParameters(
 
 rule_spec_aws_v2_dynamodb_capacity = CheckParameters(
     name="aws_v2_dynamodb_capacity",
-    title=Title("AWS v2/DynamoDB read/write capacity"),
+    title=Title("AWS/DynamoDB read/write capacity"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_dynamodb_capacity,
     condition=HostCondition(),
@@ -2250,7 +2250,7 @@ rule_spec_aws_dynamodb_latency = CheckParameters(
 
 rule_spec_aws_v2_dynamodb_latency = CheckParameters(
     name="aws_v2_dynamodb_latency",
-    title=Title("AWS v2/DynamoDB latency"),
+    title=Title("AWS/DynamoDB latency"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_dynamodb_latency,
     condition=HostCondition(),
@@ -2325,7 +2325,7 @@ rule_spec_aws_wafv2_limits = CheckParameters(
 
 rule_spec_aws_v2_wafv2_limits = CheckParameters(
     name="aws_v2_wafv2_limits",
-    title=Title("AWS v2/WAFV2 limits"),
+    title=Title("AWS/WAFV2 limits"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_wafv2_limits,
     condition=HostAndItemCondition(
@@ -2364,7 +2364,7 @@ rule_spec_aws_wafv2_web_acl = CheckParameters(
 
 rule_spec_aws_v2_wafv2_web_acl = CheckParameters(
     name="aws_v2_wafv2_web_acl",
-    title=Title("AWS v2/WAFV2 web ACL requests"),
+    title=Title("AWS/WAFV2 web ACL requests"),
     topic=Topic.APPLICATIONS,
     parameter_form=_parameter_form_spec_aws_wafv2_web_acl,
     condition=HostCondition(),

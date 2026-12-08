@@ -1,4 +1,4 @@
-title: AWS S3: Request Latency (v2)
+title: AWS S3: Request Latency
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -13,7 +13,7 @@ description:
    bucket to when the response starts to be returned.
 
  To make this check work, you have to configure the related
- special agent {Amazon Web Services (AWS) v2}. Furthermore, you
+ special agent {Amazon Web Services (AWS)}. Furthermore, you
  have to enable request metrics in the AWS/S3 console. This is
  a paid feature. Note that the filter name has to be set to
  `EntireBucket`, as is recommended in the AWS documentation for
@@ -22,7 +22,7 @@ description:
  API.
 
  No default levels are set. Upper levels on the first latency
- are configurable via the rule "AWS v2/S3 Latency".
+ are configurable via the rule "AWS/S3 latency".
 
 discovery:
  Each bucket is a piggyback host with the name {<bucket name>}.

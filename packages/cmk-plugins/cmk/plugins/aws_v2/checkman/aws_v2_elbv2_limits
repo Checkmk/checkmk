@@ -1,4 +1,4 @@
-title: AWS ELB: Application and Network Load Balancer Limits (v2)
+title: AWS ELB: Application and Network Load Balancer Limits
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -7,7 +7,7 @@ description:
  This check monitors the AWS/ELBv2 limits.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS) v2}.
+ special agent {Amazon Web Services (AWS)}.
 
  Default levels are set to 80, 90 percent and the default max.
  value is fetched from the API, ie.

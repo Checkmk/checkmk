@@ -1,4 +1,4 @@
-title: AWS S3: Limits (v2)
+title: AWS S3: Limits
 agents: aws_v2
 catalog: cloud/aws
 license: GPLv2
@@ -8,11 +8,11 @@ description:
  Note that there is no per-region limit, only an account-wide limit.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS) v2}.
+ special agent {Amazon Web Services (AWS)}.
 
  Default levels are set to 80, 90 percent and the default max.
  value is set 100, which is the default limit imposed by AWS.
- These levels are configurable using the rule "AWS v2/S3 Limits".
+ These levels are configurable using the rule "AWS/S3 limits".
 
  Since there are no per-region limits, the regions selected when
  configuring the AWS special agent do not apply here. Instead, this

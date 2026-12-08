@@ -12,7 +12,16 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Final, Self
 
-__all__ = ["HostAddress", "Hosts", "HostName", "HostNameValidationError"]
+__all__ = [
+    "Cluster",
+    "HostAddress",
+    "Hosts",
+    "HostName",
+    "HostNameValidationError",
+    "MonitoredHost",
+    "RealHost",
+    "resolve_host",
+]
 
 
 class HostNameValidationError(ValueError):
@@ -103,3 +112,33 @@ class HostAddress(str):
 # Let us be honest here, we do not actually make a difference
 # between HostAddress and HostName in our code.
 HostName = HostAddress
+
+
+@dataclass(frozen=True)
+class RealHost:
+    name: HostName
+
+    @property
+    def data_hosts(self) -> Sequence[HostName]:
+        return (self.name,)
+
+
+@dataclass(frozen=True)
+class Cluster:
+    name: HostName
+    nodes: tuple[HostName, ...]
+
+    @property
+    def data_hosts(self) -> Sequence[HostName]:
+        return self.nodes
+
+
+type MonitoredHost = RealHost | Cluster
+
+
+def resolve_host(
+    clusters: Mapping[HostName, Sequence[HostName]], host_name: HostName
+) -> MonitoredHost:
+    if host_name in clusters:
+        return Cluster(host_name, tuple(clusters[host_name]))
+    return RealHost(host_name)

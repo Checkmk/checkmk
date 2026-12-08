@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 from cmk.ccc.exceptions import OnError
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import Cluster, HostName, MonitoredHost, RealHost
 from cmk.checkengine.auto_queue import AutoQueue
 from cmk.checkengine.discovery._autochecks import (
     AutochecksConfig,
@@ -45,6 +45,7 @@ from cmk.checkengine.plugins import (
 )
 from cmk.checkengine.sectionparser import (
     make_providers,
+    Provider,
     SectionPlugin,
     store_piggybacked_sections,
 )
@@ -89,13 +90,52 @@ def _discovered_by_plugins(labels: Sequence[HostLabel]) -> Sequence[HostLabel]:
     return [label for label in labels if not is_inventorized(label)]
 
 
+def _analyse_host_labels(
+    host: MonitoredHost,
+    host_label_plugins: Mapping[SectionName, HostLabelPlugin],
+    *,
+    providers: Mapping[HostKey, Provider],
+    read_discovered_host_labels: Callable[[HostName], Sequence[HostLabel]],
+) -> QualifiedDiscovery[HostLabel]:
+    match host:
+        case Cluster(name=cluster_name, nodes=nodes):
+            host_labels, _kept_labels = analyse_cluster_labels(
+                cluster_name,
+                nodes,
+                discovered_host_labels={
+                    node_name: discover_host_labels(
+                        node_name,
+                        host_label_plugins,
+                        providers=providers,
+                        on_error=OnError.RAISE,
+                        inventorized_host_labels={},
+                    )
+                    for node_name in nodes
+                },
+                existing_host_labels={
+                    node_name: _discovered_by_plugins(read_discovered_host_labels(node_name))
+                    for node_name in nodes
+                },
+            )
+            return host_labels
+        case RealHost(name=host_name):
+            return QualifiedDiscovery[HostLabel](
+                preexisting=_discovered_by_plugins(read_discovered_host_labels(host_name)),
+                current=discover_host_labels(
+                    host_name,
+                    host_label_plugins,
+                    providers=providers,
+                    on_error=OnError.RAISE,
+                    inventorized_host_labels={},
+                ),
+            )
+
+
 def execute_check_discovery(
-    host_name: HostName,
+    host: MonitoredHost,
     *,
     omd_root: Path,
     autodiscovery_dir: Path,
-    is_cluster: bool,
-    cluster_nodes: Sequence[HostName],
     params: DiscoveryCheckParameters,
     fetched: Iterable[FetchResult],
     parser: ParserFunction,
@@ -130,61 +170,29 @@ def execute_check_discovery(
         debug=debug,
     )
 
-    if is_cluster:
-        host_labels, _kept_labels = analyse_cluster_labels(
-            host_name,
-            cluster_nodes,
-            discovered_host_labels={
-                node_name: discover_host_labels(
-                    node_name,
-                    host_label_plugins,
-                    providers=providers,
-                    on_error=OnError.RAISE,
-                    inventorized_host_labels={},
-                )
-                for node_name in cluster_nodes
-            },
-            existing_host_labels={
-                node_name: _discovered_by_plugins(read_discovered_host_labels(node_name))
-                for node_name in cluster_nodes
-            },
-        )
-
-    else:
-        host_labels = QualifiedDiscovery[HostLabel](
-            preexisting=_discovered_by_plugins(read_discovered_host_labels(host_name)),
-            current=discover_host_labels(
-                host_name,
-                host_label_plugins,
-                providers=providers,
-                on_error=OnError.RAISE,
-                inventorized_host_labels={},
-            ),
-        )
-
+    host_labels = _analyse_host_labels(
+        host,
+        host_label_plugins,
+        providers=providers,
+        read_discovered_host_labels=read_discovered_host_labels,
+    )
     services_by_host = get_host_services_by_host_name(
-        host_name,
-        existing_services=(
-            {n: read_autochecks(n) for n in cluster_nodes}
-            if is_cluster
-            else {host_name: read_autochecks(host_name)}
-        ),
+        host,
+        existing_services={n: read_autochecks(n) for n in host.data_hosts},
         discovered_services=discovery_by_host(
-            cluster_nodes if is_cluster else (host_name,),
+            host.data_hosts,
             providers,
             plugins,
             OnError.RAISE,
             debug=debug,
         ),
-        is_cluster=is_cluster,
-        cluster_nodes=cluster_nodes,
         autochecks_config=autochecks_config,
         enforced_services=enforced_services,
     )
 
     services_result, services_need_rediscovery = _check_service_lists(
-        host_name=host_name,
-        services_by_transition=services_by_host[host_name],
+        host_name=host.name,
+        services_by_transition=services_by_host[host.name],
         params=params,
         service_filters=ServiceFilters.from_settings(params.rediscovery),
         discovery_mode=discovery_mode,
@@ -210,10 +218,8 @@ def execute_check_discovery(
             parsing_errors_results,
             [
                 _schedule_rediscovery(
-                    host_name,
+                    host,
                     autodiscovery_dir=autodiscovery_dir,
-                    is_cluster=is_cluster,
-                    cluster_nodes=cluster_nodes,
                     sources_failed=bool(failed_sources),
                     need_rediscovery=(services_need_rediscovery or host_labels_need_rediscovery)
                     and all(r.state == 0 for r in parsing_errors_results),
@@ -398,11 +404,9 @@ def _make_labels_result(
 
 
 def _schedule_rediscovery(
-    host_name: HostName,
+    host: MonitoredHost,
     *,
     autodiscovery_dir: Path,
-    is_cluster: bool,
-    cluster_nodes: Iterable[HostName],
     sources_failed: bool,
     need_rediscovery: bool,
 ) -> ActiveCheckResult:
@@ -417,10 +421,7 @@ def _schedule_rediscovery(
         return ActiveCheckResult(state=1, summary=error_message)
 
     autodiscovery_queue = AutoQueue(autodiscovery_dir)
-    if is_cluster:
-        for nodename in cluster_nodes:
-            autodiscovery_queue.add(nodename)
-    else:
-        autodiscovery_queue.add(host_name)
+    for data_host in host.data_hosts:
+        autodiscovery_queue.add(data_host)
 
     return ActiveCheckResult(state=0, summary="Rediscovery scheduled")

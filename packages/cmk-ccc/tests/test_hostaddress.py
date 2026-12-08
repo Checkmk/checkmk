@@ -7,7 +7,15 @@ import re
 
 import pytest
 
-from cmk.ccc.hostaddress import HostAddress, HostName, HostNameValidationError, Hosts
+from cmk.ccc.hostaddress import (
+    Cluster,
+    HostAddress,
+    HostName,
+    HostNameValidationError,
+    Hosts,
+    RealHost,
+    resolve_host,
+)
 
 
 def test_all_configured_hosts() -> None:
@@ -34,6 +42,32 @@ def test_duplicate_hosts() -> None:
     )
     hosts_config = Hosts(hosts=hostnames, clusters={}, shadow_hosts=(), host_paths={})
     assert list(hosts_config.duplicates(lambda _hn: True)) == ["deux", "trois"]
+
+
+def test_resolve_host_not_in_clusters_is_real_host() -> None:
+    clusters = {HostName("cluster"): (HostName("node"),)}
+    assert resolve_host(clusters, HostName("node")) == RealHost(HostName("node"))
+
+
+def test_resolve_host_in_clusters_is_cluster() -> None:
+    clusters = {HostName("cluster"): (HostName("node"),)}
+    assert resolve_host(clusters, HostName("cluster")) == Cluster(
+        HostName("cluster"), (HostName("node"),)
+    )
+
+
+def test_resolve_host_in_clusters_without_nodes_is_cluster() -> None:
+    clusters: dict[HostName, tuple[HostName, ...]] = {HostName("cluster"): ()}
+    assert resolve_host(clusters, HostName("cluster")) == Cluster(HostName("cluster"), ())
+
+
+def test_real_host_is_its_only_data_host() -> None:
+    assert RealHost(HostName("host")).data_hosts == (HostName("host"),)
+
+
+def test_cluster_data_hosts_are_its_nodes() -> None:
+    nodes = (HostName("node1"), HostName("node2"))
+    assert Cluster(HostName("cluster"), nodes).data_hosts == nodes
 
 
 @pytest.mark.parametrize(

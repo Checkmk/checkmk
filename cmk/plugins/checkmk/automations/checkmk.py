@@ -125,7 +125,14 @@ from cmk.ccc.exceptions import (
     MKTimeout,
     OnError,
 )
-from cmk.ccc.hostaddress import HostAddress, HostName, HostNameValidationError, Hosts
+from cmk.ccc.hostaddress import (
+    HostAddress,
+    HostName,
+    HostNameValidationError,
+    Hosts,
+    RealHost,
+    resolve_host,
+)
 from cmk.ccc.i18n import _
 from cmk.ccc.timeout import Timeout
 from cmk.ccc.version import edition_supports_nagvis
@@ -427,7 +434,11 @@ def _automation_service_discovery(
     )
     recording_fetcher = RecordingFetcher(fetcher)
     # sort clusters last, to have them operate with the new nodes host labels.
-    for is_cluster, hostname in sorted((h in hosts_config.clusters, h) for h in hostnames):
+    for host in (
+        resolve_host(hosts_config.clusters, h)
+        for h in sorted(hostnames, key=lambda h: (h in hosts_config.clusters, h))
+    ):
+        hostname = host.name
 
         def section_error_handling(
             section_name: SectionName,
@@ -443,10 +454,8 @@ def _automation_service_discovery(
             )
 
         results[hostname] = _automation_discovery(
-            hostname,
+            host,
             omd_root=cmk.utils.paths.omd_root,
-            is_cluster=is_cluster,
-            cluster_nodes=hosts_config.clusters.get(hostname, ()),
             active_hosts={
                 hn
                 for hn in itertools.chain(hosts_config.hosts, hosts_config.clusters)
@@ -938,7 +947,6 @@ def _execute_discovery(
             store_changes=False,
         ) as value_store_manager,
     ):
-        is_cluster = host_name in hosts_config.clusters
         recording_fetcher = RecordingFetcher(fetcher)
         check_plugins = CheckerPluginMapper(
             checker_config,
@@ -950,11 +958,9 @@ def _execute_discovery(
             debug=debug,
         )
         passive_check_preview = get_check_preview(
-            host_name,
+            resolve_host(hosts_config.clusters, host_name),
             ip_address,
             omd_root=cmk.utils.paths.omd_root,
-            is_cluster=is_cluster,
-            cluster_nodes=hosts_config.clusters.get(host_name, ()),
             parser=parser,
             fetcher=recording_fetcher,
             summarizer=CMKSummarizer(
@@ -1276,9 +1282,8 @@ def _execute_autodiscovery(
                     logger.warning("Autodiscovery failed: discovery check is disabled")
                 else:
                     autodiscovery_result = autodiscovery(
-                        host_name,
+                        RealHost(host_name),
                         omd_root=cmk.utils.paths.omd_root,
-                        cluster_nodes=hosts_config.clusters.get(host_name, ()),
                         active_hosts={
                             hn
                             for hn in itertools.chain(hosts_config.hosts, hosts_config.clusters)

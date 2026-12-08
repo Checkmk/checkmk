@@ -12,7 +12,7 @@ from typing import Literal
 
 from cmk import trace
 from cmk.ccc.exceptions import OnError
-from cmk.ccc.hostaddress import HostAddress, HostName
+from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, MonitoredHost, RealHost
 from cmk.checkengine.checkerplugin import CheckerPlugin, ConfiguredService
 from cmk.checkengine.discovery._autochecks import AutochecksConfig, AutochecksStore
 from cmk.checkengine.discovery._autodiscovery import (
@@ -94,13 +94,63 @@ class CheckPreview:
     kept_labels: Mapping[HostName, Sequence[HostLabel]]
 
 
+def _analyse_host_labels(
+    host: MonitoredHost,
+    host_label_plugins: Mapping[SectionName, HostLabelPlugin],
+    *,
+    providers: Mapping[HostKey, Provider],
+    on_error: OnError,
+    discovered_host_labels_dir: Path,
+    inventorized_host_labels_dir: Path,
+    debug: bool,
+) -> tuple[QualifiedDiscovery[HostLabel], Mapping[HostName, Sequence[HostLabel]]]:
+    match host:
+        case Cluster(name=cluster_name, nodes=nodes):
+            return analyse_cluster_labels(
+                cluster_name,
+                nodes,
+                discovered_host_labels={
+                    node_name: discover_host_labels(
+                        node_name,
+                        host_label_plugins,
+                        providers=providers,
+                        on_error=on_error,
+                        inventorized_host_labels=InventorizedHostLabelsStore(
+                            node_name, inventorized_host_labels_dir
+                        ).load(),
+                    )
+                    for node_name in nodes
+                },
+                existing_host_labels={
+                    node_name: DiscoveredHostLabelsStore(
+                        node_name, discovered_host_labels_dir
+                    ).load(debug=debug)
+                    for node_name in nodes
+                },
+            )
+        case RealHost(name=host_name):
+            host_labels = QualifiedDiscovery[HostLabel](
+                preexisting=DiscoveredHostLabelsStore(host_name, discovered_host_labels_dir).load(
+                    debug=debug
+                ),
+                current=discover_host_labels(
+                    host_name,
+                    host_label_plugins,
+                    providers=providers,
+                    on_error=on_error,
+                    inventorized_host_labels=InventorizedHostLabelsStore(
+                        host_name, inventorized_host_labels_dir
+                    ).load(),
+                ),
+            )
+            return host_labels, {host_name: host_labels.present}
+
+
 def get_check_preview(
-    host_name: HostName,
+    host: MonitoredHost,
     ip_address: HostAddress | None,
     *,
     omd_root: Path,
-    is_cluster: bool,
-    cluster_nodes: Sequence[HostName],
     parser: ParserFunction,
     fetcher: FetcherFunction,
     summarizer: SummarizerFunction,
@@ -122,7 +172,7 @@ def get_check_preview(
     """Get the list of service of a host or cluster and guess the current state of
     all services if possible. Those are for example (only?) displayed in the UI discovery page
     """
-
+    host_name = host.name
     with tracer.span("preview.fetch", attributes={"cmk.host_name": host_name}):
         fetched = fetcher(host_name, ip_address=ip_address)
     with tracer.span("preview.parse", attributes={"cmk.host_name": host_name}):
@@ -138,45 +188,15 @@ def get_check_preview(
         debug=debug,
     )
 
-    if is_cluster:
-        host_labels, kept_labels = analyse_cluster_labels(
-            host_name,
-            cluster_nodes,
-            discovered_host_labels={
-                node_name: discover_host_labels(
-                    node_name,
-                    host_label_plugins,
-                    providers=providers,
-                    on_error=on_error,
-                    inventorized_host_labels=InventorizedHostLabelsStore(
-                        node_name, inventorized_host_labels_dir
-                    ).load(),
-                )
-                for node_name in cluster_nodes
-            },
-            existing_host_labels={
-                node_name: DiscoveredHostLabelsStore(node_name, discovered_host_labels_dir).load(
-                    debug=debug
-                )
-                for node_name in cluster_nodes
-            },
-        )
-    else:
-        host_labels = QualifiedDiscovery[HostLabel](
-            preexisting=DiscoveredHostLabelsStore(host_name, discovered_host_labels_dir).load(
-                debug=debug
-            ),
-            current=discover_host_labels(
-                host_name,
-                host_label_plugins,
-                providers=providers,
-                on_error=on_error,
-                inventorized_host_labels=InventorizedHostLabelsStore(
-                    host_name, inventorized_host_labels_dir
-                ).load(),
-            ),
-        )
-        kept_labels = {host_name: host_labels.present}
+    host_labels, kept_labels = _analyse_host_labels(
+        host,
+        host_label_plugins,
+        providers=providers,
+        on_error=on_error,
+        discovered_host_labels_dir=discovered_host_labels_dir,
+        inventorized_host_labels_dir=inventorized_host_labels_dir,
+        debug=debug,
+    )
 
     for result in itertools.chain.from_iterable(
         resolver.parsing_errors() for resolver in providers.values()
@@ -186,22 +206,18 @@ def get_check_preview(
 
     with tracer.span("preview.discover_services", attributes={"cmk.host_name": host_name}):
         discovered_services = discovery_by_host(
-            cluster_nodes if is_cluster else (host_name,),
+            host.data_hosts,
             providers,
             discovery_plugins,
             on_error,
             debug=debug,
         )
     grouped_services_by_host = get_host_services_by_host_name(
-        host_name,
-        existing_services=(
-            {n: AutochecksStore(n, autochecks_dir).read(debug=debug) for n in cluster_nodes}
-            if is_cluster
-            else {host_name: AutochecksStore(host_name, autochecks_dir).read(debug=debug)}
-        ),
+        host,
+        existing_services={
+            n: AutochecksStore(n, autochecks_dir).read(debug=debug) for n in host.data_hosts
+        },
         discovered_services=discovered_services,
-        is_cluster=is_cluster,
-        cluster_nodes=cluster_nodes,
         autochecks_config=autochecks_config,
         enforced_services=enforced_services,
     )

@@ -38,7 +38,7 @@ from cmk.base.config import ConfigCache
 from cmk.base.configlib.checkengine import DiscoveryConfig
 from cmk.base.configlib.servicename import make_final_service_name_config
 from cmk.ccc.exceptions import MKIPAddressLookupError, OnError
-from cmk.ccc.hostaddress import HostAddress, HostName, Hosts
+from cmk.ccc.hostaddress import HostAddress, HostName, Hosts, RealHost
 from cmk.checkengine.discovery import (
     ABCDiscoveryConfig,
     analyse_cluster_labels,
@@ -1994,11 +1994,9 @@ def test_commandline_discovery_discovers_inventorized_host_labels(tmp_path: Path
 
 def test_execute_check_discovery_ignores_inventorized_host_labels(tmp_path: Path) -> None:
     check_results = execute_check_discovery(
-        HostName("test-host"),
+        RealHost(HostName("test-host")),
         omd_root=tmp_path,
         autodiscovery_dir=tmp_path / "autodiscovery",
-        is_cluster=False,
-        cluster_nodes=(),
         params=_get_params({}),
         fetched=(),
         parser=lambda fetched: [],  # noqa: ARG005

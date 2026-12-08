@@ -13,7 +13,7 @@ import cmk.ccc.cleanup
 import cmk.utils.paths
 from cmk.ccc import tty
 from cmk.ccc.exceptions import MKGeneralException, OnError
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import HostName, RealHost
 from cmk.checkengine.discovery._autochecks import AutochecksConfig, AutochecksStore
 from cmk.checkengine.discovery._autodiscovery import (
     DiscoveryReport,
@@ -229,11 +229,9 @@ def _commandline_discovery_on_host(
     # (werk 22108).  '-I' (only_new) only adds new services and keeps everything else, '-II'
     # additionally drops vanished services and adopts changed parameters/labels.
     services_by_transition = get_host_services_by_host_name(
-        real_host_name,
+        RealHost(real_host_name),
         existing_services={real_host_name: autocheck_store.read(debug=debug)},
         discovered_services={real_host_name: discovered_services},
-        is_cluster=False,
-        cluster_nodes=(),
         autochecks_config=autochecks_config,
         enforced_services=enforced_services,
         run_plugin_names=run_plugin_names,

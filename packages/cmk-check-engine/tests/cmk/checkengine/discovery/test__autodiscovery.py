@@ -17,7 +17,7 @@ import time_machine
 
 import cmk.ccc.resulttype as result
 from cmk.ccc.exceptions import OnError
-from cmk.ccc.hostaddress import HostAddress, HostName
+from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, RealHost
 from cmk.checkengine.discovery import (
     AutocheckServiceWithNodes,
     AutochecksStore,
@@ -144,11 +144,9 @@ class _AutochecksConfigIgnoreOn(_AutochecksConfigDummy):
 
 def test_get_host_services_by_host_name_vanished_on_node() -> None:
     assert get_host_services_by_host_name(
-        NODE_1,
+        RealHost(NODE_1),
         existing_services={NODE_1: [AUTOCHECK_1A]},
         discovered_services={NODE_1: []},
-        is_cluster=False,
-        cluster_nodes=(),
         autochecks_config=_AutochecksConfigDummy(effective_host=NODE_1),
         enforced_services={},
     ) == {
@@ -168,11 +166,9 @@ def test_vanished_service_matching_disabled_rule_is_discovered_as_vanished() -> 
     disabled-services rule matches it.  Previously the ignore rule won and the service was
     hidden as 'ignored', masking the fact that it had disappeared from the host."""
     assert get_host_services_by_host_name(
-        NODE_1,
+        RealHost(NODE_1),
         existing_services={NODE_1: [AUTOCHECK_1A]},
         discovered_services={NODE_1: []},
-        is_cluster=False,
-        cluster_nodes=(),
         autochecks_config=_AutochecksConfigIgnoreAll(effective_host=NODE_1),
         enforced_services={},
     ) == {
@@ -189,11 +185,9 @@ def test_vanished_service_matching_disabled_rule_is_discovered_as_vanished() -> 
 
 def test_get_host_services_by_host_name_unchanged_on_node() -> None:
     assert get_host_services_by_host_name(
-        NODE_1,
+        RealHost(NODE_1),
         existing_services={NODE_1: [AUTOCHECK_1A]},
         discovered_services={NODE_1: [AUTOCHECK_1A]},
-        is_cluster=False,
-        cluster_nodes=(),
         autochecks_config=_AutochecksConfigDummy(effective_host=NODE_1),
         enforced_services={},
     ) == {
@@ -210,11 +204,9 @@ def test_get_host_services_by_host_name_unchanged_on_node() -> None:
 
 def test_get_host_services_by_host_name_changed_on_node() -> None:
     assert get_host_services_by_host_name(
-        NODE_1,
+        RealHost(NODE_1),
         existing_services={NODE_1: [AUTOCHECK_1A]},
         discovered_services={NODE_1: [AUTOCHECK_1B]},
-        is_cluster=False,
-        cluster_nodes=(),
         autochecks_config=_AutochecksConfigDummy(effective_host=NODE_1),
         enforced_services={},
     ) == {
@@ -231,11 +223,9 @@ def test_get_host_services_by_host_name_changed_on_node() -> None:
 
 def test_get_host_services_by_host_name_new_on_node() -> None:
     assert get_host_services_by_host_name(
-        NODE_1,
+        RealHost(NODE_1),
         existing_services={NODE_1: []},
         discovered_services={NODE_1: [AUTOCHECK_1B]},
-        is_cluster=False,
-        cluster_nodes=(),
         autochecks_config=_AutochecksConfigDummy(effective_host=NODE_1),
         enforced_services={},
     ) == {
@@ -254,7 +244,7 @@ def test_vanished_cluster_service_matching_disabled_rule_is_discovered_as_vanish
     """A cluster service absent from all nodes must be classified as 'vanished' even
     when a disabled-services rule matches it on the cluster."""
     assert get_host_services_by_host_name(
-        CLUSTER,
+        Cluster(CLUSTER, (NODE_1, NODE_2)),
         existing_services={
             NODE_1: [AUTOCHECK_1A],
             NODE_2: [],
@@ -263,8 +253,6 @@ def test_vanished_cluster_service_matching_disabled_rule_is_discovered_as_vanish
             NODE_1: [],
             NODE_2: [],
         },
-        is_cluster=True,
-        cluster_nodes=(NODE_1, NODE_2),
         autochecks_config=_AutochecksConfigIgnoreAll(effective_host=CLUSTER),
         enforced_services={},
     )[CLUSTER] == {
@@ -279,7 +267,7 @@ def test_vanished_cluster_service_matching_disabled_rule_is_discovered_as_vanish
 
 def test_get_host_services_by_host_name_vanished_on_cluster() -> None:
     assert get_host_services_by_host_name(
-        CLUSTER,
+        Cluster(CLUSTER, (NODE_1, NODE_2)),
         existing_services={
             NODE_1: [AUTOCHECK_1A],
             NODE_2: [],
@@ -288,8 +276,6 @@ def test_get_host_services_by_host_name_vanished_on_cluster() -> None:
             NODE_1: [],
             NODE_2: [],
         },
-        is_cluster=True,
-        cluster_nodes=(NODE_1, NODE_2),
         autochecks_config=_AutochecksConfigDummy(effective_host=CLUSTER),
         enforced_services={},
     )[CLUSTER] == {
@@ -304,7 +290,7 @@ def test_get_host_services_by_host_name_vanished_on_cluster() -> None:
 
 def test_get_host_services_by_host_name_unchanged_on_cluster() -> None:
     assert get_host_services_by_host_name(
-        CLUSTER,
+        Cluster(CLUSTER, (NODE_1, NODE_2)),
         existing_services={
             NODE_1: [AUTOCHECK_1A],
             NODE_2: [AUTOCHECK_1A],
@@ -313,8 +299,6 @@ def test_get_host_services_by_host_name_unchanged_on_cluster() -> None:
             NODE_1: [AUTOCHECK_1A],
             NODE_2: [],
         },
-        is_cluster=True,
-        cluster_nodes=(NODE_1, NODE_2),
         autochecks_config=_AutochecksConfigDummy(effective_host=CLUSTER),
         enforced_services={},
     )[CLUSTER] == {
@@ -329,7 +313,7 @@ def test_get_host_services_by_host_name_unchanged_on_cluster() -> None:
 
 def test_get_host_services_by_host_name_changed_on_cluster() -> None:
     assert get_host_services_by_host_name(
-        CLUSTER,
+        Cluster(CLUSTER, (NODE_1, NODE_2)),
         existing_services={
             NODE_1: [AUTOCHECK_1A],
             NODE_2: [AUTOCHECK_1A],
@@ -338,8 +322,6 @@ def test_get_host_services_by_host_name_changed_on_cluster() -> None:
             NODE_1: [AUTOCHECK_1A],
             NODE_2: [AUTOCHECK_1B],
         },
-        is_cluster=True,
-        cluster_nodes=(NODE_1, NODE_2),
         autochecks_config=_AutochecksConfigDummy(effective_host=CLUSTER),
         enforced_services={},
     )[CLUSTER] == {
@@ -354,7 +336,7 @@ def test_get_host_services_by_host_name_changed_on_cluster() -> None:
 
 def test_get_host_services_by_host_name_new_on_cluster() -> None:
     assert get_host_services_by_host_name(
-        CLUSTER,
+        Cluster(CLUSTER, (NODE_1, NODE_2)),
         existing_services={
             NODE_1: [],
             NODE_2: [],
@@ -363,8 +345,6 @@ def test_get_host_services_by_host_name_new_on_cluster() -> None:
             NODE_1: [AUTOCHECK_1A],
             NODE_2: [],
         },
-        is_cluster=True,
-        cluster_nodes=(NODE_1, NODE_2),
         autochecks_config=_AutochecksConfigDummy(effective_host=CLUSTER),
         enforced_services={},
     )[CLUSTER] == {
@@ -379,7 +359,7 @@ def test_get_host_services_by_host_name_new_on_cluster() -> None:
 
 def test_get_host_services_by_host_name_swaps_on_cluster() -> None:
     assert get_host_services_by_host_name(
-        CLUSTER,
+        Cluster(CLUSTER, (NODE_1, NODE_2)),
         existing_services={
             NODE_1: [AUTOCHECK_1A],
             NODE_2: [],
@@ -388,8 +368,6 @@ def test_get_host_services_by_host_name_swaps_on_cluster() -> None:
             NODE_1: [],
             NODE_2: [AUTOCHECK_1A],
         },
-        is_cluster=True,
-        cluster_nodes=(NODE_1, NODE_2),
         autochecks_config=_AutochecksConfigDummy(effective_host=CLUSTER),
         enforced_services={},
     )[CLUSTER] == {
@@ -404,7 +382,7 @@ def test_get_host_services_by_host_name_swaps_on_cluster() -> None:
 
 def test_get_host_services_by_host_name_params_prio_on_active_nodes() -> None:
     assert get_host_services_by_host_name(
-        CLUSTER,
+        Cluster(CLUSTER, (NODE_1, NODE_2)),
         existing_services={
             NODE_1: [AUTOCHECK_3A],
             NODE_2: [AUTOCHECK_3B],
@@ -413,8 +391,6 @@ def test_get_host_services_by_host_name_params_prio_on_active_nodes() -> None:
             NODE_1: [],
             NODE_2: [AUTOCHECK_3B],
         },
-        is_cluster=True,
-        cluster_nodes=(NODE_1, NODE_2),
         autochecks_config=_AutochecksConfigDummy(effective_host=CLUSTER),
         enforced_services={},
     )[CLUSTER] == {
@@ -436,7 +412,7 @@ def test_get_host_services_by_host_name_params_prio_on_active_nodes() -> None:
 
 def test_get_host_services_by_host_name_params_prio_on_active_nodes_multiple_nodes() -> None:
     assert get_host_services_by_host_name(
-        CLUSTER,
+        Cluster(CLUSTER, (NODE_1, NODE_2, NODE_3)),
         existing_services={
             NODE_1: [AUTOCHECK_3A, AUTOCHECK_1A],
             NODE_2: [AUTOCHECK_3B],
@@ -447,8 +423,6 @@ def test_get_host_services_by_host_name_params_prio_on_active_nodes_multiple_nod
             NODE_2: [AUTOCHECK_3B],
             NODE_3: [],
         },
-        is_cluster=True,
-        cluster_nodes=(NODE_1, NODE_2, NODE_3),
         autochecks_config=_AutochecksConfigDummy(effective_host=CLUSTER),
         enforced_services={},
     )[CLUSTER] == {
@@ -469,7 +443,7 @@ def test_get_host_services_by_host_name_params_prio_on_active_nodes_multiple_nod
 
 def test_get_host_services_by_host_name_move_mutiple_nodes_and_autochecks() -> None:
     assert get_host_services_by_host_name(
-        CLUSTER,
+        Cluster(CLUSTER, (NODE_1, NODE_2, NODE_3)),
         existing_services={
             NODE_1: [AUTOCHECK_1A, AUTOCHECK_2],
             NODE_2: [],
@@ -480,8 +454,6 @@ def test_get_host_services_by_host_name_move_mutiple_nodes_and_autochecks() -> N
             NODE_2: [AUTOCHECK_1A],
             NODE_3: [AUTOCHECK_2],
         },
-        is_cluster=True,
-        cluster_nodes=(NODE_1, NODE_2, NODE_3),
         autochecks_config=_AutochecksConfigDummy(effective_host=CLUSTER),
         enforced_services={},
     )[CLUSTER] == {
@@ -511,11 +483,9 @@ def test_clustered_service_on_the_node_is_disabled_by_the_clusters_rule(
 ) -> None:
     assert set(
         get_host_services_by_host_name(
-            NODE_1,
+            RealHost(NODE_1),
             existing_services={NODE_1: [AUTOCHECK_1A]},
             discovered_services={NODE_1: [AUTOCHECK_1A]},
-            is_cluster=False,
-            cluster_nodes=(),
             autochecks_config=_AutochecksConfigIgnoreOn(
                 effective_host=CLUSTER, ignored_on=ignored_on
             ),
@@ -537,11 +507,9 @@ def test_clustered_service_on_the_cluster_is_disabled_by_the_clusters_rule(
 ) -> None:
     assert set(
         get_host_services_by_host_name(
-            CLUSTER,
+            Cluster(CLUSTER, (NODE_1,)),
             existing_services={NODE_1: [AUTOCHECK_1A]},
             discovered_services={NODE_1: [AUTOCHECK_1A]},
-            is_cluster=True,
-            cluster_nodes=(NODE_1,),
             autochecks_config=_AutochecksConfigIgnoreOn(
                 effective_host=CLUSTER, ignored_on=ignored_on
             ),
@@ -863,10 +831,8 @@ def _discover_cluster(
     autochecks_config: _AutochecksConfigDummy | None = None,
 ) -> DiscoveryReport:
     return automation_discovery(
-        CLUSTER,
+        Cluster(CLUSTER, (NODE_1, NODE_2)),
         omd_root=tmp_path,
-        is_cluster=True,
-        cluster_nodes=(NODE_1, NODE_2),
         active_hosts={CLUSTER, NODE_1, NODE_2},
         clear_ruleset_matcher_caches=lambda: None,
         parser=_agent_output(agent_rows),
@@ -1068,10 +1034,8 @@ def _discover_node(
 ) -> DiscoveryReport:
     """Discover node1 on its own, as a bulk or periodic service discovery does"""
     return automation_discovery(
-        NODE_1,
+        RealHost(NODE_1),
         omd_root=tmp_path,
-        is_cluster=False,
-        cluster_nodes=(),
         active_hosts={NODE_1},
         clear_ruleset_matcher_caches=lambda: None,
         parser=_agent_output({NODE_1: agent_rows}),
@@ -1103,9 +1067,8 @@ def _discover_node_periodically(
 ) -> AutodiscoveryResult:
     """Run the periodic service discovery of node1, with activation of changes switched on"""
     return autodiscovery(
-        NODE_1,
+        RealHost(NODE_1),
         omd_root=tmp_path,
-        cluster_nodes=(),
         active_hosts={NODE_1},
         clear_ruleset_matcher_caches=lambda: None,
         fetcher=_NoFetcher(),

@@ -6,7 +6,7 @@
 import contextlib
 import itertools
 import sys
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,7 +41,7 @@ from cmk.base.errorhandling import (
 from cmk.ccc.config_path import VersionedConfigPath
 from cmk.ccc.cpu_tracking import CPUTracker
 from cmk.ccc.exceptions import MKGeneralException, OnError
-from cmk.ccc.hostaddress import HostAddress, HostName, Hosts
+from cmk.ccc.hostaddress import HostAddress, HostName, Hosts, resolve_host
 from cmk.checkengine.checking import make_timing_results
 from cmk.checkengine.discovery import (
     AutochecksStore,
@@ -238,11 +238,9 @@ def _check_discovery(
             fetched = recording_fetcher(hostname, ip_address=None)
             with CPUTracker(console.debug) as tracker:
                 check_results = execute_check_discovery(
-                    hostname,
+                    resolve_host(hosts_config.clusters, hostname),
                     omd_root=cmk.utils.paths.omd_root,
                     autodiscovery_dir=cmk.utils.paths.autodiscovery_dir,
-                    is_cluster=hostname in hosts_config.clusters,
-                    cluster_nodes=hosts_config.clusters.get(hostname, ()),
                     params=config_cache.discovery_check_parameters(hostname),
                     fetched=fetched,
                     parser=parser,
@@ -310,8 +308,6 @@ class _CheckDiscoveryCommand:
 
 def _preprocess_hostnames(
     arg_host_names: frozenset[HostName],
-    is_cluster: Callable[[HostName], bool],
-    resolve_nodes: Callable[[HostName], Iterable[HostName]],
     hosts_config: Hosts,
     config_cache: ConfigCache,
     only_host_labels: bool,
@@ -328,7 +324,7 @@ def _preprocess_hostnames(
     node_names = {
         node_name
         for host_name in arg_host_names
-        for node_name in (resolve_nodes(host_name) if is_cluster(host_name) else (host_name,))
+        for node_name in resolve_host(hosts_config.clusters, host_name).data_hosts
     }
     console.verbose(f"Discovering {svc}host labels on: {', '.join(sorted(node_names))}")
     return node_names
@@ -487,8 +483,6 @@ def _discover(request: DiscoverRequest, *, omd_root: Path, debug: bool) -> bool:
         for hostname in sorted(
             _preprocess_hostnames(
                 frozenset(hostnames),
-                is_cluster=lambda hn: hn in hosts_config.clusters,
-                resolve_nodes=lambda hn: hosts_config.clusters.get(hn, ()),
                 hosts_config=hosts_config,
                 config_cache=config_cache,
                 only_host_labels=request.only_host_labels,

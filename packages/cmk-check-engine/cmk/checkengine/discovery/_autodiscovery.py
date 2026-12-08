@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import assert_never, Literal
 
 from cmk.ccc.exceptions import MKGeneralException, MKTimeout, OnError
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import Cluster, HostName, MonitoredHost, RealHost
 from cmk.checkengine.fetcher_abc import FetcherFunction
 from cmk.checkengine.helper_interface import HostKey
 from cmk.checkengine.parser import group_by_host, ParserFunction
@@ -122,17 +122,31 @@ type ServicesTable[L: str] = dict[ServiceID, ServicesTableEntry[L]]
 ServicesByTransition = dict[Transition, list[AutocheckServiceWithNodes]]
 
 
+def _stored_host_labels(
+    host: MonitoredHost, discovered_host_labels_dir: Path, *, debug: bool
+) -> Sequence[HostLabel]:
+    match host:
+        case RealHost(name=host_name):
+            return DiscoveredHostLabelsStore(host_name, discovered_host_labels_dir).load(
+                debug=debug
+            )
+        case Cluster(nodes=nodes):
+            return merge_cluster_labels(
+                [
+                    DiscoveredHostLabelsStore(node, discovered_host_labels_dir).load(debug=debug)
+                    for node in nodes
+                ]
+            )
+
+
 # determine changed services on host.
 # param servic_filter: if a filter is set, it controls whether items are touched by the discovery.
 #                       if it returns False for a new item it will not be added, if it returns
 #                       False for a vanished item, that item is kept
 def automation_discovery(
-    host_name: HostName,
+    host: MonitoredHost,
     *,
     omd_root: Path,
-    # in the bulk discovery case, we might be dealing with a cluster
-    is_cluster: bool,
-    cluster_nodes: Sequence[HostName],
     active_hosts: Container[HostName],
     clear_ruleset_matcher_caches: Callable[[], object],
     parser: ParserFunction,
@@ -155,6 +169,7 @@ def automation_discovery(
 ) -> DiscoveryReport:
     logger.debug("Doing discovery with '%(settings)s'", {"settings": settings})
     result = DiscoveryReport()
+    host_name = host.name
     if host_name not in active_hosts:
         result.error_text = ""
         return result
@@ -183,46 +198,36 @@ def automation_discovery(
             debug=debug,
         )
 
-        if settings.update_host_labels and not is_cluster:
-            host_labels = QualifiedDiscovery[HostLabel](
-                preexisting=DiscoveredHostLabelsStore(host_name, discovered_host_labels_dir).load(
-                    debug=debug
-                ),
-                current=discover_host_labels(
-                    host_name,
-                    host_label_plugins,
-                    providers=providers,
-                    on_error=on_error,
-                    inventorized_host_labels=InventorizedHostLabelsStore(
-                        host_name, inventorized_host_labels_dir
-                    ).load(),
-                ),
-            )
-            DiscoveredHostLabelsStore(host_name, discovered_host_labels_dir).save(
-                host_labels.present
-            )
-            if not service_changes_requested:
-                result.diff_text = _make_diff(host_labels.vanished, host_labels.new, (), ())
-                return result
-        else:
-            unchanged_labels = (
-                merge_cluster_labels(
-                    [
-                        DiscoveredHostLabelsStore(node, discovered_host_labels_dir).load(
-                            debug=debug
-                        )
-                        for node in cluster_nodes
-                    ]
+        match host:
+            case RealHost() if settings.update_host_labels:
+                host_labels = QualifiedDiscovery[HostLabel](
+                    preexisting=DiscoveredHostLabelsStore(
+                        host_name, discovered_host_labels_dir
+                    ).load(debug=debug),
+                    current=discover_host_labels(
+                        host_name,
+                        host_label_plugins,
+                        providers=providers,
+                        on_error=on_error,
+                        inventorized_host_labels=InventorizedHostLabelsStore(
+                            host_name, inventorized_host_labels_dir
+                        ).load(),
+                    ),
                 )
-                if is_cluster
-                else DiscoveredHostLabelsStore(host_name, discovered_host_labels_dir).load(
-                    debug=debug
+                DiscoveredHostLabelsStore(host_name, discovered_host_labels_dir).save(
+                    host_labels.present
                 )
-            )
-            host_labels = QualifiedDiscovery(
-                preexisting=unchanged_labels,
-                current=unchanged_labels,
-            )
+                if not service_changes_requested:
+                    result.diff_text = _make_diff(host_labels.vanished, host_labels.new, (), ())
+                    return result
+            case _:
+                unchanged_labels = _stored_host_labels(
+                    host, discovered_host_labels_dir, debug=debug
+                )
+                host_labels = QualifiedDiscovery(
+                    preexisting=unchanged_labels,
+                    current=unchanged_labels,
+                )
 
         if host_labels.new or host_labels.vanished or host_labels.changed:
             # Rulesets for service discovery can match based on the hosts labels.
@@ -230,21 +235,17 @@ def automation_discovery(
 
         # Compute current state of new and existing checks
         services_by_host_name = get_host_services_by_host_name(
-            host_name,
-            existing_services=(
-                {n: AutochecksStore(n, autochecks_dir).read(debug=debug) for n in cluster_nodes}
-                if is_cluster
-                else {host_name: AutochecksStore(host_name, autochecks_dir).read(debug=debug)}
-            ),
+            host,
+            existing_services={
+                n: AutochecksStore(n, autochecks_dir).read(debug=debug) for n in host.data_hosts
+            },
             discovered_services=discovery_by_host(
-                cluster_nodes if is_cluster else (host_name,),
+                host.data_hosts,
                 providers,
                 plugins,
                 on_error,
                 debug=debug,
             ),
-            is_cluster=is_cluster,
-            cluster_nodes=cluster_nodes,
             autochecks_config=autochecks_config,
             enforced_services=enforced_services,
         )
@@ -261,29 +262,30 @@ def automation_discovery(
             settings,
             keep_clustered_vanished_services,
         )
-        if is_cluster:
-            set_autochecks_of_cluster(
-                cluster_nodes,
-                host_name,
-                {
-                    node: _node_services_following_cluster(
-                        node,
-                        host_name,
-                        node_services=services_by_host_name[node],
-                        kept_on_cluster=final_services,
-                        effective_host=autochecks_config.effective_host,
-                        settings=settings,
-                    )
-                    for node in cluster_nodes
-                },
-                autochecks_config.effective_host,
-                autochecks_dir,
-                debug=debug,
-            )
-        else:
-            set_autochecks_of_real_hosts(
-                host_name, list(final_services.values()), autochecks_dir, debug=debug
-            )
+        match host:
+            case Cluster(nodes=nodes):
+                set_autochecks_of_cluster(
+                    nodes,
+                    host_name,
+                    {
+                        node: _node_services_following_cluster(
+                            node,
+                            host_name,
+                            node_services=services_by_host_name[node],
+                            kept_on_cluster=final_services,
+                            effective_host=autochecks_config.effective_host,
+                            settings=settings,
+                        )
+                        for node in nodes
+                    },
+                    autochecks_config.effective_host,
+                    autochecks_dir,
+                    debug=debug,
+                )
+            case RealHost():
+                set_autochecks_of_real_hosts(
+                    host_name, list(final_services.values()), autochecks_dir, debug=debug
+                )
 
         result.host_labels = TransitionCounter(
             new=len(host_labels.new),
@@ -545,10 +547,9 @@ class AutodiscoveryResult:
 
 
 def autodiscovery(
-    host_name: HostName,
+    host: RealHost,
     *,
     omd_root: Path,
-    cluster_nodes: Sequence[HostName],
     active_hosts: Container[HostName],
     clear_ruleset_matcher_caches: Callable[[], object],
     fetcher: FetcherFunction,
@@ -572,7 +573,7 @@ def autodiscovery(
     debug: bool,
 ) -> AutodiscoveryResult:
     if not _may_rediscover(
-        host_name=host_name,
+        host_name=host.name,
         rediscovery_parameters=rediscovery_parameters,
         reference_time=reference_time,
         oldest_queued=oldest_queued,
@@ -580,10 +581,8 @@ def autodiscovery(
         return AutodiscoveryResult(discovery_result=None, activate=False, skipped=True, error=False)
 
     result = automation_discovery(
-        host_name,
+        host,
         omd_root=omd_root,
-        is_cluster=False,
-        cluster_nodes=cluster_nodes,
         active_hosts=active_hosts,
         clear_ruleset_matcher_caches=clear_ruleset_matcher_caches,
         parser=parser,
@@ -611,7 +610,7 @@ def autodiscovery(
         # compatible with the automation code
         logger.warning(
             "Autodiscovery on host %(host_name)s failed: %(reason)s",
-            {"host_name": host_name, "reason": result.error_text or "host is offline"},
+            {"host_name": host.name, "reason": result.error_text or "host is offline"},
         )
         return AutodiscoveryResult(discovery_result=None, activate=False, skipped=False, error=True)
 
@@ -623,7 +622,7 @@ def autodiscovery(
     )
 
     if not something_changed:
-        logger.debug("Nothing changed for host %(host_name)s", {"host_name": host_name})
+        logger.debug("Nothing changed for host %(host_name)s", {"host_name": host.name})
         activation_required = False
     else:
         logger.info(
@@ -656,7 +655,7 @@ def autodiscovery(
         invalidate_host_config()
 
         # Now ensure that the discovery service is updated right after the changes
-        schedule_discovery_check(host_name)
+        schedule_discovery_check(host.name)
 
     if something_changed:
         return AutodiscoveryResult(
@@ -738,12 +737,10 @@ def _may_rediscover(
 #    "clustered_old" : Old service found on a node that belongs to a cluster
 # This function is cluster-aware
 def get_host_services_by_host_name(
-    host_name: HostName,
+    host: MonitoredHost,
     *,
     existing_services: Mapping[HostName, Sequence[AutocheckEntry]],
     discovered_services: Mapping[HostName, Sequence[AutocheckEntry]],
-    is_cluster: bool,
-    cluster_nodes: Iterable[HostName],
     autochecks_config: AutochecksConfig,
     enforced_services: Container[ServiceID],
     run_plugin_names: Container[CheckPluginName] = EVERYTHING,
@@ -754,22 +751,19 @@ def get_host_services_by_host_name(
     # commandline entrypoint to honour `cmk -II --plugins ...` without dropping services of the
     # plugins that were not selected.  The other callers discover every plugin and rely on the
     # `EVERYTHING` default.
-    services_by_host_name: dict[HostName, ServicesTable[Transition]]
-    if is_cluster:
-        services_by_host_name = {
-            **_get_cluster_services(
-                host_name,
+    services_by_host_name: Mapping[HostName, ServicesTable[Transition]]
+    match host:
+        case Cluster():
+            services_by_host_name = _get_cluster_services(
+                host,
                 existing_services=existing_services,
                 discovered_services=discovered_services,
-                cluster_nodes=cluster_nodes,
                 autochecks_config=autochecks_config,
                 run_plugin_names=run_plugin_names,
             )
-        }
-    else:
-        services_by_host_name = {
-            host_name: {
-                **make_table(
+        case RealHost(name=host_name):
+            services_by_host_name = {
+                host_name: make_table(
                     host_name,
                     analyse_services(
                         existing_services=existing_services[host_name],
@@ -781,7 +775,6 @@ def get_host_services_by_host_name(
                     autochecks_config,
                 )
             }
-        }
 
     # remove the ones shadowed by enforced services
     return {
@@ -909,9 +902,8 @@ def _group_by_transition(
 
 
 def _get_cluster_services(
-    host_name: HostName,
+    cluster: Cluster,
     *,
-    cluster_nodes: Iterable[HostName],
     existing_services: Mapping[HostName, Sequence[AutocheckEntry]],
     discovered_services: Mapping[HostName, Sequence[AutocheckEntry]],
     autochecks_config: AutochecksConfig,
@@ -926,7 +918,7 @@ def _get_cluster_services(
     # No ignore filter here: a clustered service is disabled by the rules of the
     # cluster, and those are applied when the cluster's table is made.
     def appears_on_cluster(node_name: HostName, entry: AutocheckEntry) -> bool:
-        return autochecks_config.effective_host(node_name, entry) == host_name
+        return autochecks_config.effective_host(node_name, entry) == cluster.name
 
     nodes_discovery_results = {
         node: analyse_services(
@@ -936,7 +928,7 @@ def _get_cluster_services(
             forget_existing=False,
             keep_vanished=False,
         )
-        for node in cluster_nodes
+        for node in cluster.nodes
     }
     node_tables = {
         hn: make_table(hn, entries, autochecks_config)
@@ -954,10 +946,10 @@ def _get_cluster_services(
     )
 
     return {
-        host_name: _make_cluster_table(
+        cluster.name: _make_cluster_table(
             clusters_discovery_result,
             node_tables,
-            is_ignored_on_cluster=lambda entry: is_ignored(host_name, entry),
+            is_ignored_on_cluster=lambda entry: is_ignored(cluster.name, entry),
         ),
         **node_tables,
     }

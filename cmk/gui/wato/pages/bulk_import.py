@@ -187,11 +187,10 @@ def _host_rows_to_bulk(
     """
     hostname_valuespec = Hostname()
 
-    for row_num, entry in enumerate(iterator):
+    for row_num, entry in enumerate(iterator, start=1):
         entry = entry.copy()  # Don't operate on the original
         _host_name: HostName | None = None
-        # keys are ordered in insert-first order, so we can derive col_num from the ordering
-        for col_num, (attr_name, attr_value) in enumerate(list(entry.items())):  # iterate on copy
+        for attr_name, attr_value in list(entry.items()):  # iterate on copy
             if attr_name == "host_name":
                 hostname_valuespec.validate_value(attr_value, "host")
                 # Remove host_name from attributes
@@ -219,11 +218,8 @@ def _host_rows_to_bulk(
                 except MKUserError as exc:
                     raise MKUserError(
                         None,
-                        _(
-                            "Invalid value in column %(col_num)d (%(attr_name)s) of row %(row_num)d: %(exc)s"
-                        )
+                        _('Invalid value for attribute "%(attr_name)s" in row %(row_num)d: %(exc)s')
                         % {
-                            "col_num": col_num,
                             "attr_name": attr_name,
                             "row_num": row_num,
                             "exc": exc,
@@ -637,7 +633,7 @@ class ModeBulkImport(WatoMode):
         failed_hosts: list[HostName] = []
         batch: tuple[ImportTuple, ...]
 
-        index = 0
+        rows_done = 0
         fail_messages = []
         for batch in itertools.batched(host_attribute_tuples, batch_size):
             try:
@@ -650,12 +646,11 @@ class ModeBulkImport(WatoMode):
                     pending_changes=pending_changes,
                     acting_user=user,
                 )
-                index += len(batch)
                 # First column is host_name. Add all of them.
                 imported_hosts.extend(map(operator.itemgetter(0), batch))
             except MKAuthException, MKUserError, MKGeneralException:
                 # We fall back to individual imports to determine the precise location of the error
-                for entry in batch:
+                for row_num, entry in enumerate(batch, start=rows_done + 1):
                     try:
                         folder.create_hosts(
                             [entry],
@@ -663,14 +658,14 @@ class ModeBulkImport(WatoMode):
                             pending_changes=pending_changes,
                             acting_user=user,
                         )
-                        index += 1
                         imported_hosts.append(entry[0])
                     except (MKAuthException, MKUserError, MKGeneralException) as exc:
                         failed_hosts.append(entry[0])
                         fail_messages.append(
-                            _("Failed to create a host from line %(index)d: %(exc)s")
-                            % {"index": index, "exc": exc}
+                            _("Failed to create a host from row %(row_num)d: %(exc)s")
+                            % {"row_num": row_num, "exc": exc}
                         )
+            rows_done += len(batch)
 
         return imported_hosts, failed_hosts, fail_messages
 

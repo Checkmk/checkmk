@@ -12,12 +12,13 @@ import pytest
 
 from livestatus import SiteConfigurations
 
-from cmk.ccc.hostaddress import HostAddress
+from cmk.ccc.hostaddress import HostAddress, HostName
 from cmk.ccc.site import SiteId
 from cmk.ccc.version import Edition
 from cmk.gui.config import active_config, Config
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.http import request
+from cmk.gui.logged_in import user
 from cmk.gui.pages import PageContext
 from cmk.gui.permissions import all_permissions
 from cmk.gui.type_defs import CustomHostAttrSpec
@@ -34,7 +35,7 @@ from cmk.gui.wato.pages.bulk_import import (
     ImportTuple,
     ModeBulkImport,
 )
-from cmk.gui.watolib.host_attributes import all_host_attributes
+from cmk.gui.watolib.host_attributes import all_host_attributes, HostAttributes
 from cmk.gui.watolib.hosts_and_folders import FolderTree
 from cmk.gui.watolib.pending_changes import NoopPendingChangesStore, PendingChanges
 from cmk.ruleset_matcher.tags import TagGroup
@@ -275,6 +276,48 @@ def test_bulk_import_rejects_duplicate_attribute_assignment(
     assert not tree.root_folder().hosts()
 
 
+@pytest.mark.usefixtures(
+    "request_context",
+    "with_admin_login",
+    "suppress_bake_agents_in_background",
+)
+def test_import_hosts_batched_reports_failing_rows(test_edition: Edition, tree: FolderTree) -> None:
+    folder = tree.root_folder()
+    existing: list[ImportTuple] = [
+        (HostName(name), HostAttributes(), None) for name in ("server01", "server02", "server04")
+    ]
+    folder.create_hosts(
+        existing, pprint_value=False, pending_changes=_noop_pending_changes(), acting_user=user
+    )
+    mode_bulk_import = ModeBulkImport(
+        test_edition,
+        PageContext(
+            config=Config(),
+            request=request,
+            transactions=transactions,
+            session=session,
+            user_permissions=UserPermissions.from_config(Config(), all_permissions()),
+        ),
+    )
+    to_import: list[ImportTuple] = [
+        (HostName(f"server0{n}"), HostAttributes(), None) for n in range(1, 6)
+    ]
+
+    _imported, _failed, fail_messages = mode_bulk_import._import_hosts_batched(  # noqa: SLF001
+        iter(to_import),
+        folder=folder,
+        batch_size=2,
+        pprint_value=False,
+        pending_changes=_noop_pending_changes(),
+    )
+
+    assert [msg.split(":")[0] for msg in fail_messages] == [
+        "Failed to create a host from row 1",
+        "Failed to create a host from row 2",
+        "Failed to create a host from row 4",
+    ]
+
+
 @pytest.mark.parametrize(
     "attributes",
     [
@@ -404,7 +447,7 @@ def test_host_rows_to_bulk(
         pytest.param(
             CSV_WITH_IP_VALIDATION_ERROR,
             ["host_name", "ipaddress"],
-            "Invalid host address",
+            'Invalid value for attribute "ipaddress" in row 2: Invalid host address',
             id="field does not pass validation",
         ),
         pytest.param(

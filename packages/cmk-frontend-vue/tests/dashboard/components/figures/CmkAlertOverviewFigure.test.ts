@@ -46,9 +46,9 @@ const VALUE: AlertOverview = {
   ]
 }
 
-function renderFigure() {
+function renderFigure(value: AlertOverview = VALUE) {
   return render(CmkAlertOverviewFigure, {
-    props: { value: VALUE, width: 400, height: 200, filters: {} }
+    props: { value, width: 400, height: 200, filters: {} }
   })
 }
 
@@ -80,8 +80,14 @@ describe('CmkAlertOverviewFigure', () => {
     )
   })
 
-  it('shows the alert counts of the hovered object in a tooltip', async () => {
-    renderFigure()
+  it('shows the alert counts of a hovered object without links in a tooltip', async () => {
+    renderFigure({
+      elements: VALUE.elements.map((entry) => ({
+        ...entry,
+        links: [],
+        link_properties: { links: [] }
+      }))
+    })
 
     await hover(52, 61)
 

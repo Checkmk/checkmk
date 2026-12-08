@@ -164,7 +164,6 @@ describe('CmkSiteOverviewHostsFigure', () => {
     await userEvent.keyboard('{Escape}')
 
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(await screen.findByText('Host is up')).toBeInTheDocument()
   })
 
   it('shows the tooltip of the host keyboard focus is on', async () => {
@@ -225,16 +224,13 @@ describe('CmkSiteOverviewHostsFigure', () => {
     expect(screen.getByRole('link', { name: /^alpha, Host is up/ })).toBeInTheDocument()
   })
 
-  it('marks the tooltip of a host with several links with the menu arrow', async () => {
-    renderFigure(TWO_LINKS)
+  it('shows no tooltip for a hovered host with a link menu', async () => {
+    renderFigure()
 
     await hoverFirstHost()
 
-    expect(
-      (await screen.findByText('Host is up'))
-        .closest('.cmk-pointer-tooltip')!
-        .querySelector('.db-contextual-link-anchor__arrow')
-    ).not.toBeNull()
+    expect(highlights()).toHaveLength(1)
+    expect(screen.queryByText('Host is up')).toBeNull()
   })
 
   it('shows the data and the links of a hovered host in one menu', async () => {
@@ -290,8 +286,8 @@ describe('CmkSiteOverviewHostsFigure', () => {
     )
   })
 
-  it('shows the hovered host in a tooltip', async () => {
-    renderFigure()
+  it('shows a hovered host without links in a tooltip', async () => {
+    renderFigure({ ...HOSTS, links: [] })
 
     await hoverFirstHost()
 

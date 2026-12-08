@@ -88,8 +88,8 @@ function tooltip(index: number): FigureTooltipContent {
     :max-box-width="HEXAGON_MAX_BOX_WIDTH.default"
     :filters="filters"
   >
-    <template #tooltip="{ index, several }">
-      <FigureTooltip v-bind="tooltip(index)" :several="several" />
+    <template #tooltip="{ index }">
+      <FigureTooltip v-bind="tooltip(index)" />
     </template>
   </HexagonGridFigure>
 </template>

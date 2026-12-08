@@ -97,12 +97,20 @@ describe('CmkSiteOverviewSitesFigure', () => {
     expect(screen.getByText('Remote site')).toBeInTheDocument()
   })
 
-  it('shows the host counts of a hovered site in a tooltip', async () => {
+  it('shows the host counts of a hovered site without links in a tooltip', async () => {
+    renderFigure({ ...SITES, links: [] })
+
+    await fireEvent.pointerMove(screen.getByLabelText(/^Local site,/))
+
+    expect(await screen.findByText('hosts in total')).toBeInTheDocument()
+  })
+
+  it('shows no tooltip for a hovered site with a link menu', async () => {
     renderFigure()
 
     await fireEvent.pointerMove(screen.getByRole('link'))
 
-    expect(await screen.findByText('hosts in total')).toBeInTheDocument()
+    expect(screen.queryByText('hosts in total')).toBeNull()
   })
 
   it('keeps the tooltip and the menu of a site after the pointer leaves', async () => {

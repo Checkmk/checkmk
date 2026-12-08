@@ -52,7 +52,7 @@ const props = defineProps<{
   filters: VisualContext
 }>()
 
-defineSlots<{ tooltip(props: { index: number; several: boolean }): unknown }>()
+defineSlots<{ tooltip(props: { index: number }): unknown }>()
 
 const { _t } = usei18n()
 useWidgetKeys(_t('Hexagon grid'), [
@@ -145,8 +145,7 @@ function linkCount(cell: HexagonCell): number {
   return contextualLinkCount(cell.links, cell.linkProperties)
 }
 
-/** Whether the current host offers several links, which its tooltip then marks. */
-const several = computed(() => currentBox.value !== null && linkCount(currentBox.value.cell) > 1)
+const hasMenu = computed(() => currentBox.value !== null && linkCount(currentBox.value.cell) > 0)
 
 // A host's link menu shows its data above the links, in place of its tooltip.
 const menuOpen = ref(false)
@@ -326,19 +325,18 @@ async function navigate(event: KeyboardEvent): Promise<void> {
             fill="transparent"
           />
           <template #header>
-            <slot name="tooltip" :index="currentBox.index" :several="false" />
+            <slot name="tooltip" :index="currentBox.index" />
           </template>
         </ContextualLinkTrigger>
         <path class="db-hexagon-grid-figure__focus" :d="currentBox.focus" pointer-events="none" />
       </g>
     </g>
   </svg>
-  <CmkPointerTooltip :pointer="menuOpen ? null : tooltipPointer" @dismiss="leave">
+  <CmkPointerTooltip :pointer="hasMenu ? null : tooltipPointer" @dismiss="leave">
     <slot
-      v-if="currentBox && tooltipPointer && !menuOpen"
+      v-if="currentBox && tooltipPointer && !hasMenu"
       name="tooltip"
       :index="currentBox.index"
-      :several="several"
     />
   </CmkPointerTooltip>
 </template>

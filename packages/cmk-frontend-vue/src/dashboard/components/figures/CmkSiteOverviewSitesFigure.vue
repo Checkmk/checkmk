@@ -145,7 +145,7 @@ watch(menuOpenFor, (site) => {
 })
 
 function hover(site: SiteElement, event: PointerEvent): void {
-  if (menuOpenFor.value === null) {
+  if (menuOpenFor.value === null && !hasMenu(site)) {
     hovered.value = { site, pointer: { clientX: event.clientX, clientY: event.clientY } }
   }
 }
@@ -159,6 +159,7 @@ function leave(): void {
 function focusSite(site: SiteElement, event: FocusEvent): void {
   if (
     menuOpenFor.value !== null ||
+    hasMenu(site) ||
     !byKeyboard(event) ||
     !(event.currentTarget instanceof Element)
   ) {
@@ -186,7 +187,9 @@ function linkCount(site: SiteElement | undefined): number {
     : 0
 }
 
-const several = computed(() => linkCount(hovered.value?.site) > 1)
+function hasMenu(site: SiteElement): boolean {
+  return linkCount(site) > 0
+}
 
 useSinglePopup(
   () => hovered.value !== null,
@@ -314,7 +317,7 @@ function siteName(site: SiteElement): string {
     :pointer="menuOpenFor === null ? (hovered?.pointer ?? null) : null"
     @dismiss="leave"
   >
-    <FigureTooltip v-if="tooltip" v-bind="tooltip" :several="several" />
+    <FigureTooltip v-if="tooltip" v-bind="tooltip" />
   </CmkPointerTooltip>
 </template>
 

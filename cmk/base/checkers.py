@@ -369,7 +369,9 @@ class CMKFetcher(FetcherFunction):
         ip_address_of: IPLookup,
         # Strict lookup for the host's own address, raising if it fails.  Discovery
         # deliberately omits it: a failed lookup must not abort the discovery of the
-        # sources that need no address at all.  Checking and inventory pass it.
+        # sources that need no address at all.  The inventory of marked hosts omits it,
+        # too, so that one host cannot end the run.  Checking and the other inventories
+        # pass it.
         ip_address_of_mandatory: IPLookup | None = None,
         ip_address_of_mgmt: IPLookupOptional,
         mode: Mode,

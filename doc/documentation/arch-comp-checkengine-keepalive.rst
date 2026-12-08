@@ -7,7 +7,8 @@ Introduction and goals
 
 The keepalive module implements the long-running helper process pattern used by the Checkmk Microcore (CMC).
 Instead of spawning a new Python process for every check execution (which would be prohibitively expensive), the CMC starts helper processes once and keeps them alive.
-The core sends commands over stdin / a file descriptor, and the helper processes return check results on the same channel.
+The core sends commands over a socket that is the helper's stdin and stdout, and the helpers return their results on the same socket.
+For that, ``get_file_descriptor()`` keeps a duplicate of stdout and points stdout at stderr, the log of the core.
 
 As shown in :doc:`arch-comp-omd`, the microcore spawns several helper child processes, including:
 
@@ -38,6 +39,7 @@ Interfaces
 
 * A line ``*`` triggers a **config reload** of the latest config.
 * Otherwise the line is a **command** (hostname, parameters) parsed by the specific executor, followed by a **timeout** on the next line.
+  Then follows the **payload** of the size that the command names: a fetcher entry for the checker, a package of agent data for the real-time checks.
 
 **Outbound (to CMC via file descriptor):**
 
@@ -68,10 +70,10 @@ The ``do_keepalive()`` main loop
 Components that depend on keepalive
 ====================================
 
-``cmk/base/nonfree/cmc_helpers.py``
-   Primary consumer.
-   Defines the CLI modes ``--checker`` and ``--real-time-checks``.
-   Calls ``do_keepalive()`` with ``CheckerExecutor`` or ``RTCExecutor`` respectively and constructs the ``KeepaliveConfig`` from the packed config.
+``cmk.plugins.checkmk.cli.handlers.cmc_helpers`` and ``cmk.plugins.rtc.cli.handlers.real_time_checks``
+   Primary consumers, in ``non-free/packages/cmk-plugins-nonfree/`` and ``non-free/packages/cmk-check-engine-nonfree/``.
+   They implement the CLI modes ``--checker`` and ``--real-time-checks``.
+   They call ``do_keepalive()`` with ``CheckerExecutor`` or ``RTCExecutor`` respectively, and with ``make_loader()``, which constructs the ``KeepaliveConfig`` from the packed config.
 
 CMC C++ core (``non-free/packages/cmc/src/CheckHelperPool.cc``)
    The C++ microcore spawns and manages the keepalive helper processes.
@@ -85,13 +87,10 @@ Key internal dependencies
 =========================
 
 ``cmk.checkengine``
-   Check execution, parsing, plugin resolution, value store, submitters.
+   Check execution, parsing, plugin resolution, value store, submitters, decryption of real-time agent data.
 
 ``cmk.base.config`` / ``cmk.base.checkers``
    ``ConfigCache``, ``CheckerConfig``, ``CheckerPluginMapper``, parsers, summarizers.
-
-``cmk.fetchers``
-   Decryption of real-time agent data.
 
 ``cmk.ccc``
    Exception handling, timeouts, cleanup, host-address types.

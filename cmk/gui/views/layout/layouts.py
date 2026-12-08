@@ -206,6 +206,10 @@ class GroupedBoxesLayout(Layout):
         show_checkboxes: bool,
         user_permissions: UserPermissions,
     ) -> None:
+        # A sticky element is released at the end of its parent, so the box releases the group
+        # header at the end of its group.
+        html.open_div(class_="boxgroup")
+
         if group_cells:
             self._show_group_header_table(group_cells, rows_with_ids[0][1], user_permissions)
 
@@ -270,6 +274,7 @@ class GroupedBoxesLayout(Layout):
             html.close_tr()
 
         html.close_table()
+        html.close_div()
         # Don't make rows selectable when no commands can be fired
         # Ignore "C" display option here. Otherwise the rows will not be selectable
         # after view reload.

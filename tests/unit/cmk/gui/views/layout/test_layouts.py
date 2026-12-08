@@ -327,6 +327,27 @@ def test_boxes_without_group_headers_have_no_column_headers_to_sync(layout: Layo
     assert ts_function_call(rendered, "table.boxlayout") == (None, None)
 
 
+@pytest.mark.parametrize(
+    "layout",
+    [
+        pytest.param(LayoutBalancedBoxes(), id="balanced boxes"),
+        pytest.param(LayoutBalancedGraphBoxes(), id="graph boxes"),
+    ],
+)
+@pytest.mark.usefixtures("request_context", "with_admin_login")
+def test_boxes_keep_the_group_header_in_a_box_with_the_table_of_its_group(layout: Layout) -> None:
+    rendered = _render(
+        layout,
+        ROWS,
+        group_cells=_cells("host"),
+        cells=_cells("service", "state"),
+    )
+
+    # Both groups are in the same column, but each in a box of its own
+    assert count_matches(rendered, "td.boxcolumn > div.boxgroup") == 2
+    assert count_matches(rendered, "div.boxgroup > table.groupheader + table.data") == 2
+
+
 @pytest.mark.usefixtures("request_context", "with_admin_login", "patch_theme")
 def test_boxes_fold_ok_services_of_a_configured_group(set_config: SetConfig) -> None:
     rows = [_service("alpha", f"Interface {i}", 0) for i in range(3)]

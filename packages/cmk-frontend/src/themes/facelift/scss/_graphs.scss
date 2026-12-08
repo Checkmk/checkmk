@@ -83,7 +83,7 @@
     line-height: $graph-page-content-padding;
   }
 
-  table.boxlayout.graph td.boxcolumn {
+  table.boxlayout.graph td.boxcolumn > div.boxgroup {
     > table.groupheader {
       top: -$graph-page-content-padding;
       padding-bottom: 0;
@@ -92,7 +92,7 @@
       background-color: $bg-color;
     }
 
-    > table.data + table.groupheader {
+    + div.boxgroup > table.groupheader {
       margin-top: $spacing-double;
     }
 

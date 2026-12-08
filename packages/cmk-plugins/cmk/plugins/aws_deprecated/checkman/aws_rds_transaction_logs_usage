@@ -1,17 +1,23 @@
-title: AWS RDS: Transaction Logs
+title: AWS RDS: Transaction Logs (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors the transaction logs disk usage of
  AWS/RDS (PostgreSQL databases only).
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS)}.
+ special agent {Amazon Web Services (AWS) (deprecated)}.
 
  No default levels are set. Upper levels are configurable via the
- rule "AWS/RDS Disk Usage".
+ rule "AWS/RDS disk usage (deprecated)".
 
 item:
  Name of the instance and region name (to avoid duplicate services

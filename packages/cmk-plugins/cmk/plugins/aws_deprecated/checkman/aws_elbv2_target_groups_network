@@ -1,14 +1,20 @@
-title: AWS Network Load Balancer: Target Groups
+title: AWS Network Load Balancer: Target Groups (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors target groups of AWS Network ELB and reports a
  summary across all target groups.
 
  To make this check work you have to configure the related special agent
- {Amazon Web Services (AWS)}.
+ {Amazon Web Services (AWS) (deprecated)}.
 
  The service goes
 

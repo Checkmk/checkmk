@@ -1,17 +1,23 @@
-title: AWS S3: Summary
+title: AWS S3: Summary (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors the combined size of all AWS S3 buckets
  and the size of the largest bucket.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS)}.
+ special agent {Amazon Web Services (AWS) (deprecated)}.
 
  There are no default levels. Upper levels for the combined
- bucket size are configurable via the rule "AWS/S3 Buckets".
+ bucket size are configurable via the rule "AWS/S3 buckets (deprecated)".
 
 discovery:
  One service is created.

@@ -1,9 +1,15 @@
-title: AWS DynamoDB: Read Capacity
+title: AWS DynamoDB: Read Capacity (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors the read capacity of DynamoDB tables based on the
  Cloudwatch metric "ConsumedReadCapacityUnits". It reports both the
  average consumption as well as the minimum and maximum consumption of
@@ -14,11 +20,11 @@ description:
  otherwise, the average usage will not be computed.
 
  Upper and lower levels for this check can be configured using the
- rule "AWS/DynamoDB Read/Write Capacity". By default, there are upper
+ rule "AWS/DynamoDB read/write capacity (deprecated)". By default, there are upper
  levels on the average usage at 80/90%.
 
  To make this check work, you have to configure the related special
- agent {Amazon Web Services (AWS)}.
+ agent {Amazon Web Services (AWS) (deprecated)}.
 
 discovery:
  One service is created.

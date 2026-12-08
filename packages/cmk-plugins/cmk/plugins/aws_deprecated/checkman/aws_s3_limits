@@ -1,18 +1,24 @@
-title: AWS S3: Limits
+title: AWS S3: Limits (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors the account-wide number of AWS/S3 buckets.
  Note that there is no per-region limit, only an account-wide limit.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS)}.
+ special agent {Amazon Web Services (AWS) (deprecated)}.
 
  Default levels are set to 80, 90 percent and the default max.
  value is set 100, which is the default limit imposed by AWS.
- These levels are configurable using the rule "AWS/S3 Limits".
+ These levels are configurable using the rule "AWS/S3 limits (deprecated)".
 
  Since there are no per-region limits, the regions selected when
  configuring the AWS special agent do not apply here. Instead, this

@@ -1,20 +1,26 @@
-title: AWS RDS: Replica Lag
+title: AWS RDS: Replica Lag (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors the time a read replica DB instance lags
  behind the source DB instance. For PostgreSQL databases, the check
  also monitors the lagging size of the replica lagging the most in
  terms of write-ahead log (WAL) data received (OldestReplicationSlotLag).
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS)}.
+ special agent {Amazon Web Services (AWS) (deprecated)}.
 
  No default levels are set. Upper levels are configurable for
  the replica lag age and oldest replication slot lag size via
- the rule "AWS/RDS Replica lag".
+ the rule "AWS/RDS replica lag (deprecated)".
 
 item:
  Name of the instance and region name (to avoid duplicate services

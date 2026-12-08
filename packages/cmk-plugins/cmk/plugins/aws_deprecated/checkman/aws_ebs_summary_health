@@ -1,13 +1,19 @@
-title: AWS EBS: Health
+title: AWS EBS: Health (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors health of AWS elastic block storages.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS)}.
+ special agent {Amazon Web Services (AWS) (deprecated)}.
 
  If the EBS status is OK the check returns {OK} otherwise {CRIT}.
 

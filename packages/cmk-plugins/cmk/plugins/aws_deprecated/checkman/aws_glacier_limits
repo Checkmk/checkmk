@@ -1,14 +1,20 @@
-title: AWS Glacier: Limits
+title: AWS Glacier: Limits (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors the AWS/Glacier limits, i.e. the number of
  allowed vaults withing a region.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS)}.
+ special agent {Amazon Web Services (AWS) (deprecated)}.
 
  Default levels are set to 80, 90 percent and the default max.
  value of 1000.

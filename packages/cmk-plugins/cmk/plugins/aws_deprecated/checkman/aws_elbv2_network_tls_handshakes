@@ -1,9 +1,15 @@
-title: AWS Network Load Balancer: TLS Handshakes
+title: AWS Network Load Balancer: TLS Handshakes (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors
 
  - the rate of TLS handshakes that failed during negotiation
@@ -15,7 +21,7 @@ description:
  for AWS/NetworkELB services.
 
  To make this check work you have to configure the related
- special agent {{Amazon Web Services (AWS)}}.
+ special agent {{Amazon Web Services (AWS) (deprecated)}}.
 
 discovery:
  One service is created if all required metrics (ClientTLSNegotiationErrorCount,

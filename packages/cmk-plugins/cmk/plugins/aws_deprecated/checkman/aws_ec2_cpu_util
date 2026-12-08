@@ -1,14 +1,20 @@
-title: AWS EC2: Instance CPU Utilization
+title: AWS EC2: Instance CPU Utilization (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors the percentage of allocated EC2 compute units that are
  currently in use on the AWS EC2 instance.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS)}.
+ special agent {Amazon Web Services (AWS) (deprecated)}.
 
  You can configure upper levels for {WARN}/{CRIT} (default: 90.0, 95.0).
 

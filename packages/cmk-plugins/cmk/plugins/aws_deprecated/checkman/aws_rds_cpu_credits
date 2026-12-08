@@ -1,9 +1,15 @@
-title: AWS RDS: CPU Credits
+title: AWS RDS: CPU Credits (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors the
 
  - CPU Credit Usage
@@ -16,10 +22,10 @@ description:
  correspond to intervals of 5 minutes.
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS)}.
+ special agent {Amazon Web Services (AWS) (deprecated)}.
 
  No default levels are set. Lower levels for the CPU credit usage
- and the burst balance can be set via the rule "AWS/RDS CPU Credits".
+ and the burst balance can be set via the rule "AWS/RDS CPU credits (deprecated)".
 
 item:
  Name of the instance and region name (to avoid duplicate services

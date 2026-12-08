@@ -1,13 +1,19 @@
-title: AWS ELB: Health
+title: AWS ELB: Health (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors all AWS ELB and reports a summary of their states.
 
  To make this check work you have to configure the related special agent
- {Amazon Web Services (AWS)}.
+ {Amazon Web Services (AWS) (deprecated)}.
 
  The service state is
 

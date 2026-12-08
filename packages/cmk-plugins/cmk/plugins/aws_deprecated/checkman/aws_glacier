@@ -1,9 +1,15 @@
-title: AWS Glacier: Vault
+title: AWS Glacier: Vault (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors the archives of AWS/Glacier vaults and reports
 
  - the number of archives
@@ -11,7 +17,7 @@ description:
  - size of the vault
 
  To make this check work you have to configure the related
- special agent {Amazon Web Services (AWS)}.
+ special agent {Amazon Web Services (AWS) (deprecated)}.
 
  There are no default levels set for the vault size.
  Upper levels are configurable.

@@ -1,9 +1,15 @@
-title: AWS S3: Requests
+title: AWS S3: Requests (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors the total number of requests and the
  number of get, put, delete, head post, select and list
  requests made for objects in an AWS S3 bucket. Values are
@@ -11,7 +17,7 @@ description:
  total number of requests.
 
  To make this check work, you have to configure the related
- special agent {Amazon Web Services (AWS)}. Furthermore, you
+ special agent {Amazon Web Services (AWS) (deprecated)}. Furthermore, you
  have to enable request metrics in the AWS/S3 console. This is
  a paid feature. Note that the filter name has to be set to
  `EntireBucket`, as is recommended in the AWS documentation for

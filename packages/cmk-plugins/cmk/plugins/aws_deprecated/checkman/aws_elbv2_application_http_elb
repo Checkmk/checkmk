@@ -1,15 +1,21 @@
-title: AWS Application Load Balancer: Load Balancer HTTP Errors
+title: AWS Application Load Balancer: Load Balancer HTTP Errors (deprecated)
 agents: aws
 catalog: cloud/aws
 license: GPLv2
 distribution: check_mk
 description:
+ This check and the associated special agent (agent_aws) are deprecated
+ and will be removed in a future version.
+
+ Please configure the new special agent using the
+ "Amazon Web Services (AWS)" ruleset.
+
  This check monitors the number of HTTP 3XX, 4XX, 5XX, 500, 502, 503 and
  504 server errors returned by the AWS/ELB instance during the selected
  time period (sum).
 
  To make this check work you have to configure the related
- special agent {{Amazon Web Services (AWS)}}.
+ special agent {{Amazon Web Services (AWS) (deprecated)}}.
 
  No default levels are set, but upper levels can be configured.
 

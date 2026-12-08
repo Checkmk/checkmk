@@ -13,6 +13,7 @@ The flags are persisted as JSON in ``$OMD_ROOT/etc/check_mk/feature_flags.json``
 The file always holds every declared flag, so any reader can take the values as they are, without knowing the defaults:
 a new site gets it from the sample config, and on every update the ``feature_flags`` update action (``cmk/update_config/plugins/actions/feature_flags.py``) adds newly declared flags with their defaults and drops undeclared ones.
 The one exception: an existing site keeps its deprecated features, so the update action stores the newly declared flag of a ``DeprecatedFeature`` as on.
+A dedicated update action may switch it off again on sites that demonstrably don't use the feature (see `Moving a feature on`_).
 ``cmk.flags.config`` (``packages/cmk-flags/cmk/flags/config.py``) declares them and reads and writes their state.
 It imports no pydantic, only modules that ``sitecustomize.py`` loads anyway, so that ``sitecustomize.py`` can read the flags in every site Python process (see :doc:`arch-import-filter`).
 
@@ -83,7 +84,7 @@ The stage decides who sees a toggle there:
   It is a new flag; the feature's own flag becomes its negation (see `Moving a feature on`_).
 * ``DeprecatedFeature(ticket, title, help)`` -- kept for existing sites until it is removed.
   Every user sees the toggle.
-  It is a new flag, off by default like every flag, so new sites don't get the feature; the update action switches it on for existing sites.
+  It is a new flag, off by default like every flag, so new sites don't get the feature; the update action switches it on for existing sites, unless they demonstrably don't use the feature.
 
 Unfinished features are internal; the other stages are customer-facing.
 Code reads only the value of a flag, never the stage of its feature: the stage decides who can switch the flag, not how the feature behaves.
@@ -256,6 +257,14 @@ Moving a feature on
 * **Deprecation:** a feature that is part of the standard gets a new flag ``deprecated_<feature>``, described as ``DeprecatedFeature``.
   Gate the feature by it like any other.
   The update action switches the flag on for existing sites, while new sites store it as off from the sample config.
+  If the configuration of a site can show whether it uses the feature, add a dedicated update action that switches the flag off on sites that demonstrably don't use it.
+  When in doubt, it leaves the flag on: switching off a feature that is in use breaks the site.
+  It must sort after the ``feature_flags`` action (``sort_index`` 15), as only that one stores the new flag.
+  Like every writer of the flag files, it goes through ``ConfigDomainFeatureFlags``: it rewrites the active file, and the staged file only if that exists.
+  It runs on every update and doesn't ask who switched the flag on: a deprecated feature that isn't used has no reason to be on.
+  An admin who switches it on again without using the feature gets it switched off by the next update.
+  "Not used" includes pending changes: an admin who switches the flag on to configure the feature may not have activated that configuration yet.
+  The action is removed together with the flag.
 
 Removing a flag
 ---------------

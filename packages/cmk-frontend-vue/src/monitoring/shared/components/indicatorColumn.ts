@@ -4,9 +4,8 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import type { ColumnDef } from '@tanstack/vue-table'
-import CmkIcon from 'cmk-ui-library/components/CmkIcon/CmkIcon.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
-import { type ComputedRef, computed, h, ref, watchEffect } from 'vue'
+import { type ComputedRef, computed, ref, watchEffect } from 'vue'
 
 import type { CustomIcon, FilterField } from '@/monitoring/shared/api/types'
 import { columnId } from '@/monitoring/shared/tableState/schema'
@@ -62,13 +61,11 @@ export function indicatorColumn<Row extends RowWithModes, Field extends FilterFi
     // The column filter bridge keys filters by accessorKey. Rows have no such field: the cells
     // read the modes themselves.
     accessorKey: INDICATOR_COLUMN_ID,
-    header: () => h(CmkIcon, { name: 'icons', size: 'medium', title: label }),
+    header: label,
     enableSorting: false,
     meta: {
       justify: 'left',
       filter,
-      headerTitle: label,
-      pickerLabel: label,
       hidden: !showIndicators
     }
   }

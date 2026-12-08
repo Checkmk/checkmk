@@ -431,6 +431,15 @@ describe('with the rows laid out, without slide-ins', () => {
 
     expect(columnIdsUnderHeaders(Object.keys(COLUMN_UNDER_HEADER))).toEqual(COLUMN_UNDER_HEADER)
   })
+
+  test('labels the Indicator column header with text, not an icon', async () => {
+    window.history.replaceState(null, '', '/monitor_all_hosts.py?cols=indicator')
+    mockHosts([makeHost()])
+    renderApp('community')
+    await screen.findByRole('button', { name: 'web-1' })
+
+    expect(screen.getByRole('columnheader', { name: 'Indicator' })).toHaveTextContent(/^Indicator$/)
+  })
 })
 
 /*

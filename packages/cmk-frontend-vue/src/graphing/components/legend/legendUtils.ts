@@ -55,6 +55,20 @@ export function metricStats(
   }
 }
 
+/** The metric's value at `index`, in the unit and resolution of its other stats. */
+export function sampleValue(
+  metric: Metric,
+  index: number,
+  valueResolution: number | null,
+  axisUnit: UnitFormat | null
+): string {
+  const value = metric.data_points[index]
+  if (value === null || value === undefined || !isFinite(value)) {
+    return 'n/a'
+  }
+  return valueRenderer(axisUnit ?? metric.metadata.unit, valueResolution)(value)
+}
+
 export function horizontalLineValue(
   line: HorizontalLine,
   valueResolution: number | null = null,

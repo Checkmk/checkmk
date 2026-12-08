@@ -23,6 +23,8 @@ import type {
 import { binStart } from '@/graphing/utils/bins'
 import { continuousTimeAxis } from '@/graphing/utils/timeRange'
 
+import { localUnixSeconds } from '../utils/localTimeCases'
+
 vi.mock('@/graphing/api/burgerMenu.ts', () => ({ loadMenu: vi.fn() }))
 
 // Mock renders received metric titles and view props as text so tests can assert on
@@ -115,7 +117,8 @@ vi.mock('@/graphing/components/GraphBrush/GraphBrush.vue', () => ({
       'minSpan',
       'width',
       'plotLeft',
-      'plotWidth'
+      'plotWidth',
+      'pinTime'
     ],
     emits: ['update:requestedTimeRange'],
     data: () => ({ metricsChanges: 0 }),
@@ -129,6 +132,7 @@ vi.mock('@/graphing/components/GraphBrush/GraphBrush.vue', () => ({
       <span data-testid="brush-window">{{ window.start }}-{{ window.end }}</span>
       <span data-testid="brush-domain">{{ domain.start }}-{{ domain.end }}</span>
       <span data-testid="brush-min-span">{{ minSpan }}</span>
+      <span data-testid="brush-pin-time">{{ pinTime }}</span>
       <span
         data-testid="emit-brush-move"
         @click="$emit('update:requestedTimeRange', { start: 300, end: 400 }, 'translated_timerange')"
@@ -1543,5 +1547,97 @@ describe('a panel of bar metrics', () => {
 
     expect(screen.getByTestId('at-min-time-zoom')).toHaveTextContent(String(atFloor))
     expect(screen.getByTestId('min-time-range')).toHaveTextContent(String(floor))
+  })
+})
+
+describe('the pin column of the legend', () => {
+  const STEP = 300
+  const WINDOW_START = localUnixSeconds(2026, 11, 30, 16, 0)
+  const WINDOW: TimeRange = { start: WINDOW_START, end: WINDOW_START + 6 * STEP, step: STEP }
+  const AT_16_15 = WINDOW_START + 3 * STEP
+  const SERIES: Metric = { ...makeMetric('cpu', 'CPU'), data_points: [10, 20, 30, 40, 50, 60] }
+
+  function renderPinnablePanel(
+    interaction: Partial<GraphPanelProps['interaction']> = { pin: 'enabled' }
+  ) {
+    const requested = { start: WINDOW.start, end: WINDOW.end }
+    return render(GraphPanel, {
+      props: {
+        metrics: [SERIES],
+        answer: answerLongAfter(requested, WINDOW),
+        requestedTimeRange: requested,
+        panelKey: 0,
+        figureWidth: FIGURE_WIDTH,
+        interaction: { ...INTERACTION_NONE, ...interaction },
+        showLegend: true,
+        brushSnapshot: {
+          drawnDomain: { start: WINDOW.start - 3 * 3_600, end: WINDOW.end },
+          window: requested,
+          data: { metrics: [SERIES], dataTimeRange: WINDOW }
+        }
+      }
+    })
+  }
+
+  function pinColumnHeader(): HTMLElement | null {
+    return screen.queryByRole('columnheader', { name: /^Pinned:/ })
+  }
+
+  function lastCellOf(metricTitle: string): string {
+    return [...legendRowFor(metricTitle).querySelectorAll('td')].at(-1)!.textContent!.trim()
+  }
+
+  test('the pin column holds the sample that covers the pin time', () => {
+    useGlobalPin().setPin(AT_16_15)
+    renderPinnablePanel()
+
+    expect(lastCellOf('CPU')).toBe('30')
+  })
+
+  test('a pin outside the window adds no column', () => {
+    useGlobalPin().setPin(WINDOW.end + STEP)
+    renderPinnablePanel()
+
+    expect(pinColumnHeader()).not.toBeInTheDocument()
+  })
+
+  test('a graph without the pin adds no column for a pin in its window', () => {
+    useGlobalPin().setPin(AT_16_15)
+    renderPinnablePanel({ pin: 'disabled' })
+
+    expect(pinColumnHeader()).not.toBeInTheDocument()
+  })
+
+  test('removing the pin in the legend drops the column', async () => {
+    useGlobalPin().setPin(AT_16_15)
+    renderPinnablePanel()
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove pin' }))
+
+    expect(pinColumnHeader()).not.toBeInTheDocument()
+  })
+
+  test.each([
+    { name: 'a pin in the window', pinTime: AT_16_15, shown: String(AT_16_15) },
+    { name: 'a pin outside the window', pinTime: WINDOW.end + STEP, shown: '' }
+  ])('the brush dates $name only while it is in view', ({ pinTime, shown }) => {
+    useGlobalPin().setPin(pinTime)
+    renderPinnablePanel({ pin: 'enabled', brush: 'enabled' })
+
+    expect(screen.getByTestId('brush-pin-time').textContent).toBe(shown)
+  })
+
+  test('with a brush, the legend leaves the pinned date to the brush', () => {
+    useGlobalPin().setPin(AT_16_15)
+    renderPinnablePanel({ pin: 'enabled', brush: 'enabled' })
+
+    expect(screen.queryByText(/^Pinned date:/)).not.toBeInTheDocument()
+  })
+
+  test('without a brush, the legend shows the pinned date above the table', () => {
+    useGlobalPin().setPin(AT_16_15)
+    renderPinnablePanel()
+
+    expect(screen.getByText('Pinned date: 2026-11-30')).toBeInTheDocument()
   })
 })

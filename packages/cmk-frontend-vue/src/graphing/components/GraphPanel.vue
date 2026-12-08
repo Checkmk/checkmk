@@ -17,6 +17,7 @@ import { useGraphVisibility } from '../composables/useGraphVisibility'
 import type {
   GraphPanelEmits,
   GraphPanelProps,
+  PinnedSample,
   RequestedTimeRange,
   SampleIndexRange,
   TimeRange,
@@ -26,6 +27,7 @@ import {
   binnedTimeAxis,
   committedTimeRange,
   continuousTimeAxis,
+  pinnedSampleIn,
   sameRequestedTimeRange
 } from '../utils/timeRange'
 import GraphBrush from './GraphBrush/GraphBrush.vue'
@@ -76,6 +78,8 @@ const drawnSamples = computed<SampleIndexRange | null>(() =>
 )
 watch(drawnSamples, (samples) => emit('update:drawnSamples', samples), { immediate: true })
 
+const pinEnabled = computed(() => props.interaction.pin === 'enabled')
+
 const {
   viewValueRange,
   pendingTimeRange,
@@ -91,12 +95,23 @@ const {
   clearPin
 } = useGraphInteraction(
   () => baselineTimeRange.value, // getBaseline
-  () => props.interaction.pin === 'enabled', // getShowPin
+  () => pinEnabled.value, // getShowPin
   () => props.requestedTimeRange, // getRequestedTimeRange
   updateTimeRange, // onTimeRangeCommit
   () => props.answer?.request, // getAnsweredTimeRange
   () => props.failedTimeRange // getFailedTimeRange
 )
+
+const pinnedSample = computed<PinnedSample | null>(() =>
+  props.answer
+    ? pinnedSampleIn(
+        pinEnabled.value ? pinTime.value : null,
+        baselineTimeRange.value,
+        props.answer.dataTimeRange
+      )
+    : null
+)
+watch(pinnedSample, (sample) => emit('update:pinnedSample', sample), { immediate: true })
 
 watch(
   () => props.rangeChange,
@@ -282,7 +297,7 @@ const legendAlignedWithPlot = computed(() =>
             :inspecting="inspectionActive"
             :pan-enabled="interaction.panning === 'enabled'"
             :zoom-enabled="interaction.zoom === 'enabled'"
-            :pin-enabled="interaction.pin === 'enabled'"
+            :pin-enabled="pinEnabled"
             :options="{
               header: { title: title ?? null, show_graph_time: false },
               name: title ?? '',
@@ -322,6 +337,7 @@ const legendAlignedWithPlot = computed(() =>
           :width="figureWidth"
           :plot-left="plotLeft"
           :plot-width="brushPlotWidth"
+          :pin-time="pinnedSample?.time ?? null"
           @update:requested-time-range="onBrushIntent"
         />
       </div>
@@ -340,9 +356,12 @@ const legendAlignedWithPlot = computed(() =>
         :value-resolution="valueResolution"
         :axis-unit="effectiveYAxis?.unit ?? null"
         :drawn-samples="drawnSamples"
+        :pinned-sample="pinnedSample"
+        :pinned-date-row="pinEnabled && interaction.brush !== 'enabled'"
         @update:hidden-metric-names="hiddenMetricNames = $event"
         @update:hidden-line-names="hiddenLineNames = $event"
         @hover-metrics="highlightedMetricNames = $event"
+        @remove-pin="clearPin"
       />
     </div>
   </div>

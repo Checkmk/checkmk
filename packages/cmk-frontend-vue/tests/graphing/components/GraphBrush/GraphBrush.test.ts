@@ -4,10 +4,12 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import { fireEvent, render } from '@testing-library/vue'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import GraphBrush from '@/graphing/components/GraphBrush/GraphBrush.vue'
 import type { Metric } from '@/graphing/components/TimeSeriesGraph'
+
+import { localUnixSeconds } from '../../utils/localTimeCases'
 
 const DOMAIN = { start: 1000, end: 2000, step: 10 }
 
@@ -72,6 +74,7 @@ function renderBrush(overrides: Record<string, unknown> = {}) {
       plotLeft: PLOT_LEFT,
       plotWidth: PLOT_WIDTH,
       binUnit: null,
+      pinTime: null,
       ...overrides
     }
   })
@@ -175,4 +178,36 @@ test('draws a bar metric as bars in the bins of its unit', () => {
 
   expect(paintOps).toContain('fillRect')
   expect(paintOps).not.toContain('stroke')
+})
+
+describe('the pinned date', () => {
+  const AT_16_15 = localUnixSeconds(2026, 11, 30, 16, 15)
+
+  test('stands at the right end of the track, on the row of the range label', () => {
+    const { container, getByText } = renderBrush({ pinTime: AT_16_15 })
+
+    const label = getByText('Pinned date: 2026-11-30')
+    const rangeLabel = container.querySelector('.graphing-graph-brush__range')!
+    expect(label).toHaveAttribute('text-anchor', 'end')
+    expect(label).toHaveAttribute('x', String(PLOT_LEFT + PLOT_WIDTH - 2))
+    expect(label.getAttribute('y')).toBe(rangeLabel.getAttribute('y'))
+  })
+
+  test('is absent without a pin', () => {
+    const { queryByText } = renderBrush()
+
+    expect(queryByText(/^Pinned date:/)).toBeNull()
+  })
+
+  test('leaves the row to the drag preview while the window is dragged', async () => {
+    const { container, queryByText } = renderBrush({ pinTime: AT_16_15 })
+
+    const svg = container.querySelector('svg')!
+    await fireEvent.mouseDown(svg, { button: 0, clientX: 150, clientY: 30 })
+    await fireEvent.mouseMove(window, { clientX: 100, clientY: 30 })
+
+    expect(queryByText(/^Pinned date:/)).toBeNull()
+
+    await fireEvent.mouseUp(window)
+  })
 })

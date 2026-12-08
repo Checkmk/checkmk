@@ -23,6 +23,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import { useWhenNearView } from '../../composables/useNearView'
 import { drawnBinEdges } from '../../utils/bins'
+import { pinInView } from '../../utils/timeRange'
 import { type ConsolidationFn, DEFAULT_CONSOLIDATION_FN } from '../consolidation'
 import {
   CANVAS_MARGIN_LEFT,
@@ -133,22 +134,16 @@ const plotWidth = computed(() => figureWidth.value - marginLeft.value - PLOT_INS
 const plotTop = PLOT_INSET_Y
 const plotHeight = computed(() => figureHeight.value - plotTop - marginBottom.value)
 
-const pinVisible = computed(
-  () =>
-    props.pinEnabled === true &&
-    typeof props.pinTime === 'number' &&
-    props.pinTime >= props.view_time_range.start &&
-    props.pinTime <= props.view_time_range.end
-)
 const pinX = computed<number | null>(() => {
-  if (!pinVisible.value || typeof props.pinTime !== 'number') {
+  const pinTime = props.pinTime ?? null
+  if (props.pinEnabled !== true || !pinInView(pinTime, props.view_time_range)) {
     return null
   }
   const span = props.view_time_range.end - props.view_time_range.start
   if (span <= 0) {
     return null
   }
-  return ((props.pinTime - props.view_time_range.start) / span) * plotWidth.value
+  return ((pinTime - props.view_time_range.start) / span) * plotWidth.value
 })
 const pinHandleX = computed<number | null>(() =>
   pinX.value === null ? null : pinLineCentreX(pinX.value)

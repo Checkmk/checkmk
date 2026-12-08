@@ -43,6 +43,12 @@ export interface SampleIndexRange {
   lastIndex: number
 }
 
+/** The pin a legend shows a column for: its time and the index of the sample that covers it. */
+export interface PinnedSample {
+  time: number
+  index: number
+}
+
 // Whether a committed range was translated (same span, shifted in time) or changed its
 // span. The brush snapshot keeps the overview strip fixed under translation and
 // re-derives it (multiplier × span) once the span changed.
@@ -157,5 +163,6 @@ export type GraphPanelEmits = {
   /** The smallest gap between the value-axis labels the graph currently draws. */
   'update:valueResolution': [value: number | null]
   'update:drawnSamples': [value: SampleIndexRange | null]
+  'update:pinnedSample': [value: PinnedSample | null]
   inspect: []
 }

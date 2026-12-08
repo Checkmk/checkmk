@@ -3,17 +3,10 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import { fromAbsolute, getLocalTimeZone } from '@internationalized/date'
+import { getLocalTimeZone } from '@internationalized/date'
 import { renderDate } from 'cmk-ui-library/lib/renderTime'
 
-import { pad2 } from '@/graphing/utils/timeFormat'
-
-const zonedTime = (unixSeconds: number, timeZone: string) =>
-  fromAbsolute(unixSeconds * 1000, timeZone)
-const fmtTime = (unixSeconds: number, timeZone: string) => {
-  const zoned = zonedTime(unixSeconds, timeZone)
-  return `${pad2(zoned.hour)}:${pad2(zoned.minute)}`
-}
+import { hourMinute } from '@/graphing/utils/timeFormat'
 
 export function formatOverviewExtent(
   domain: { start: number; end: number },
@@ -36,6 +29,6 @@ export function formatWindowPreview(
   const endDate = renderDate(window.end, timeZone)
   return {
     date: startDate === endDate ? startDate : `${startDate} — ${endDate}`,
-    time: `${fmtTime(window.start, timeZone)}–${fmtTime(window.end, timeZone)}`
+    time: `${hourMinute(window.start, timeZone)}–${hourMinute(window.end, timeZone)}`
   }
 }

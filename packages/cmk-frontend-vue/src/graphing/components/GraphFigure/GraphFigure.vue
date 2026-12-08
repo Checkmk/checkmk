@@ -18,11 +18,17 @@ import { fetchGraphDataByDefinition, useGraphData } from '../../composables/useG
 import { useGraphInteraction } from '../../composables/useGraphInteraction'
 import { hasPlottableData, useGraphNotice, useNoDataNotice } from '../../composables/useGraphNotice'
 import { useGraphVisibility } from '../../composables/useGraphVisibility'
-import type { RequestedTimeRange, SampleIndexRange, TimeRangeCommitKind } from '../../types.ts'
+import type {
+  PinnedSample,
+  RequestedTimeRange,
+  SampleIndexRange,
+  TimeRangeCommitKind
+} from '../../types.ts'
 import {
   binnedTimeAxis,
   committedTimeRange,
   continuousTimeAxis,
+  pinnedSampleIn,
   sameRequestedTimeRange
 } from '../../utils/timeRange'
 import GraphBurgerMenu from '../GraphBurgerMenu.vue'
@@ -235,6 +241,14 @@ const {
   () => graph.value?.answer.request,
   () => load.value?.failedTimeRange
 )
+
+const pinnedSample = computed<PinnedSample | null>(() => {
+  const held = graph.value
+  const drawn = baselineTimeRange.value
+  return held && drawn
+    ? pinnedSampleIn(props.showPin ? pinTime.value : null, drawn, held.answer.dataTimeRange)
+    : null
+})
 
 // The widget owns its displayed window and draws at the fixed consolidation, so it builds the
 // burger menu itself rather than being handed pre-loaded groups.
@@ -465,9 +479,12 @@ onBeforeUnmount(() => {
         :value-resolution="valueResolution"
         :axis-unit="graphOptions.y_axis?.unit ?? null"
         :drawn-samples="drawnSamples"
+        :pinned-sample="pinnedSample"
+        :pinned-date-row="showPin"
         @update:hidden-metric-names="hiddenMetricNames = $event"
         @update:hidden-line-names="hiddenLineNames = $event"
         @hover-metrics="highlightedMetricNames = $event"
+        @remove-pin="clearPin"
       />
     </template>
   </div>

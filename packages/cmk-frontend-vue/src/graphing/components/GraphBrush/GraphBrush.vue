@@ -6,6 +6,8 @@ conditions defined in the file COPYING, which is part of this source code packag
 
 <script setup lang="ts">
 import { getLocalTimeZone } from '@internationalized/date'
+import usei18n from 'cmk-ui-library/lib/i18n'
+import { renderDate } from 'cmk-ui-library/lib/renderTime'
 import { scaleLinear, scaleTime } from 'd3-scale'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
@@ -42,6 +44,7 @@ const props = defineProps<{
   plotLeft: number // track left inset (= renderer MARGIN.left)
   plotWidth: number // track width (= plot width)
   binUnit: BinUnit | null
+  pinTime: number | null
 }>()
 
 const emit = defineEmits<{
@@ -170,6 +173,13 @@ const edgeHandles = computed(() =>
 )
 
 const rangeLabel = computed(() => formatOverviewExtent(props.domain))
+
+const { _t } = usei18n()
+const pinnedDate = computed(() =>
+  props.pinTime === null
+    ? null
+    : _t('Pinned date: %{date}', { date: renderDate(props.pinTime, getLocalTimeZone()) })
+)
 
 const windowScrims = computed(() => {
   const trackRight = props.plotLeft + props.plotWidth
@@ -392,6 +402,15 @@ onBeforeUnmount(() => {
       <text v-if="!dragging" class="graphing-graph-brush__range" :x="plotLeft + 2" :y="LABEL_Y">
         {{ rangeLabel }}
       </text>
+      <text
+        v-if="!dragging && pinnedDate !== null"
+        class="graphing-graph-brush__pinned-date"
+        text-anchor="end"
+        :x="plotLeft + plotWidth - 2"
+        :y="LABEL_Y"
+      >
+        {{ pinnedDate }}
+      </text>
     </svg>
 
     <div
@@ -528,6 +547,13 @@ onBeforeUnmount(() => {
 .graphing-graph-brush__range {
   fill: var(--font-color-strong);
   font-size: var(--font-size-normal);
+  pointer-events: none;
+}
+
+.graphing-graph-brush__pinned-date {
+  fill: var(--font-color-secondary);
+  font-size: var(--font-size-normal);
+  font-weight: var(--font-weight-default);
   pointer-events: none;
 }
 </style>

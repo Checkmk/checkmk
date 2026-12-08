@@ -573,6 +573,56 @@ test('shows the extended legend with the series statistics when requested', asyn
   expect(screen.getByRole('columnheader', { name: 'Average' })).toBeInTheDocument()
 })
 
+function renderPinnableExtendedFigure(showPin: boolean) {
+  return renderFigure({
+    legend: 'extended',
+    showPin,
+    requestedTimeRange: { start: 1_000, end: 2_000 }
+  })
+}
+
+test('the extended legend adds a column for a pin in the drawn window', async () => {
+  useGlobalPin().setPin(1_120)
+  renderPinnableExtendedFigure(true)
+
+  await screen.findByRole('columnheader', { name: 'Pinned: 1970-01-01 00:18' })
+  const cells = screen.getByRole('row', { name: /CPU utilization/ }).querySelectorAll('td')
+  expect([...cells].at(-1)).toHaveTextContent('2')
+})
+
+test('the extended legend of a pinnable figure shows the pinned date above its table', async () => {
+  useGlobalPin().setPin(1_120)
+  renderPinnableExtendedFigure(true)
+
+  expect(await screen.findByText('Pinned date: 1970-01-01')).toBeInTheDocument()
+})
+
+test('the extended legend of a figure without the pin adds no column for a pin in its window', async () => {
+  useGlobalPin().setPin(1_120)
+  renderPinnableExtendedFigure(false)
+
+  await screen.findByRole('columnheader', { name: 'Average' })
+  expect(screen.queryByRole('columnheader', { name: /^Pinned:/ })).not.toBeInTheDocument()
+})
+
+test('the extended legend of a figure without the pin reserves no pinned date row', async () => {
+  useGlobalPin().setPin(1_120)
+  const { container } = renderPinnableExtendedFigure(false)
+
+  await screen.findByRole('columnheader', { name: 'Average' })
+  expect(container.querySelector('.graphing-graph-legend__pinned-date')).toBeNull()
+})
+
+test('removing the pin in the extended legend clears it', async () => {
+  useGlobalPin().setPin(1_120)
+  renderPinnableExtendedFigure(true)
+
+  await fireEvent.click(await screen.findByRole('button', { name: 'Remove pin' }))
+
+  expect(useGlobalPin().clearPin).toHaveBeenCalled()
+  expect(screen.queryByRole('columnheader', { name: /^Pinned:/ })).not.toBeInTheDocument()
+})
+
 test('draws no legend by default', async () => {
   renderFigure()
   await screen.findByTestId('time-series-graph')

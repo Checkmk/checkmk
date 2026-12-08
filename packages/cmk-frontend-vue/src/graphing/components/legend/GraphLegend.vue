@@ -4,13 +4,17 @@ This file is part of Checkmk (https://checkmk.com). It is subject to the terms a
 conditions defined in the file COPYING, which is part of this source code package.
 -->
 <script setup lang="ts">
+import { getLocalTimeZone } from '@internationalized/date'
+import CmkIconButton from 'cmk-ui-library/components/CmkIconButton.vue'
 import CmkScrollContainer from 'cmk-ui-library/components/CmkScrollContainer.vue'
 import ArrowDown from 'cmk-ui-library/components/graphics/ArrowDown.vue'
 import usei18n from 'cmk-ui-library/lib/i18n'
+import { renderDate } from 'cmk-ui-library/lib/renderTime'
 import useId from 'cmk-ui-library/lib/useId'
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 
-import type { SampleIndexRange } from '../../types'
+import type { PinnedSample, SampleIndexRange } from '../../types'
+import { hourMinute } from '../../utils/timeFormat'
 import MetricAttributesTable from '../MetricAttributesTable.vue'
 import type { HorizontalLine, Metric, ShadedRegion, UnitFormat } from '../TimeSeriesGraph'
 import {
@@ -26,6 +30,7 @@ import {
   type MetricStats,
   metricStats as computeMetricStats,
   horizontalLineValue,
+  sampleValue,
   withNameToggled
 } from './legendUtils'
 
@@ -48,6 +53,9 @@ const props = withDefaults(
     /** The unit the graph labels its value axis in; null leaves each metric in its own unit. */
     axisUnit?: UnitFormat | null
     drawnSamples?: SampleIndexRange | null
+    pinnedSample?: PinnedSample | null
+    /** Whether the legend reserves a row above the table for the pinned date. */
+    pinnedDateRow?: boolean
   }>(),
   {
     horizontalLines: () => [],
@@ -58,7 +66,9 @@ const props = withDefaults(
     fillHeight: false,
     valueResolution: null,
     axisUnit: null,
-    drawnSamples: null
+    drawnSamples: null,
+    pinnedSample: null,
+    pinnedDateRow: false
   }
 )
 
@@ -66,6 +76,7 @@ const emit = defineEmits<{
   'update:hiddenMetricNames': [value: string[]]
   'update:hiddenLineNames': [value: string[]]
   hoverMetrics: [names: string[]]
+  removePin: []
 }>()
 
 const visibleCount = computed(() => props.metrics.length - props.hiddenMetricNames.length)
@@ -127,6 +138,27 @@ const metricStats = computed((): Map<string, MetricStats> => {
   return map
 })
 
+const pinLabels = computed(() => {
+  if (props.pinnedSample === null) {
+    return null
+  }
+  const timeZone = getLocalTimeZone()
+  const date = renderDate(props.pinnedSample.time, timeZone)
+  const time = hourMinute(props.pinnedSample.time, timeZone)
+  return {
+    time,
+    title: _t('Pinned: %{date} %{time}', { date, time }),
+    date: _t('Pinned date: %{date}', { date })
+  }
+})
+
+const metricCountButton = useTemplateRef<HTMLButtonElement>('metricCountButton')
+
+function removePin(): void {
+  emit('removePin')
+  metricCountButton.value?.focus()
+}
+
 const expandedMetricNames = ref<string[]>([])
 
 function toggleAttributes(name: string) {
@@ -160,13 +192,17 @@ function toggleLine(name: string) {
 <template>
   <div
     class="graphing-graph-legend"
-    :class="{ 'graphing-graph-legend--fill': fillHeight }"
+    :class="{
+      'graphing-graph-legend--fill': fillHeight,
+      'graphing-graph-legend--pinned-date-row': pinnedDateRow
+    }"
     :style="{
       '--legend-row-height': rowHeight,
       '--legend-header-height': headerRowHeight,
       '--legend-divider-gap': dividerGap
     }"
   >
+    <div v-if="pinnedDateRow" class="graphing-graph-legend__pinned-date">{{ pinLabels?.date }}</div>
     <CmkScrollContainer
       class="graphing-graph-legend__scroll"
       :max-height="scrollMaxHeight"
@@ -185,6 +221,7 @@ function toggleLine(name: string) {
             <th>
               <div class="graphing-graph-legend__header-meta">
                 <button
+                  ref="metricCountButton"
                   class="graphing-graph-legend__metric-count-btn"
                   :title="anyMetricHidden ? _t('Show all metrics') : _t('Hide all metrics')"
                   @click="toggleAll"
@@ -202,6 +239,24 @@ function toggleLine(name: string) {
             </th>
             <th class="graphing-graph-legend__header--stat">
               {{ _t('Last') }}
+            </th>
+            <th
+              v-if="pinLabels !== null"
+              class="graphing-graph-legend__header--stat"
+              :title="pinLabels.title"
+              :aria-label="pinLabels.title"
+            >
+              <span class="graphing-graph-legend__pin-header">
+                {{ pinLabels.time }}
+                <CmkIconButton
+                  class="graphing-graph-legend__remove-pin"
+                  name="cancel"
+                  primary-color="font"
+                  size="xsmall"
+                  :title="_t('Remove pin')"
+                  @click="removePin"
+                />
+              </span>
             </th>
           </tr>
         </thead>
@@ -264,9 +319,16 @@ function toggleLine(name: string) {
               <td class="graphing-graph-legend__stat">
                 {{ metricStats.get(m.metadata.name)?.last }}
               </td>
+              <td v-if="pinnedSample !== null" class="graphing-graph-legend__stat">
+                {{ sampleValue(m, pinnedSample.index, valueResolution, axisUnit) }}
+              </td>
             </tr>
             <tr v-if="showsAttributes(m)">
-              <td :id="attributesId(index)" colspan="6" class="graphing-graph-legend__attributes">
+              <td
+                :id="attributesId(index)"
+                :colspan="pinnedSample === null ? 6 : 7"
+                class="graphing-graph-legend__attributes"
+              >
                 <MetricAttributesTable :attributes="attributesOf(m)" />
               </td>
             </tr>
@@ -302,6 +364,7 @@ function toggleLine(name: string) {
             <td class="graphing-graph-legend__stat">
               {{ horizontalLineValue(line, valueResolution, axisUnit) }}
             </td>
+            <td v-if="pinnedSample !== null"></td>
           </tr>
           <tr
             v-for="region in shadedRegions"
@@ -321,6 +384,7 @@ function toggleLine(name: string) {
             <td></td>
             <td></td>
             <td></td>
+            <td v-if="pinnedSample !== null"></td>
           </tr>
         </tfoot>
       </table>
@@ -512,6 +576,38 @@ function toggleLine(name: string) {
 
 .graphing-graph-legend td.graphing-graph-legend__stat {
   font-variant-numeric: tabular-nums;
+}
+
+.graphing-graph-legend--pinned-date-row {
+  padding-top: 0;
+}
+
+.graphing-graph-legend__pinned-date {
+  box-sizing: content-box;
+  height: 1lh;
+  padding-top: var(--dimension-3);
+  text-align: right;
+  font-weight: var(--font-weight-default);
+  color: var(--font-color-secondary);
+  white-space: nowrap;
+}
+
+.graphing-graph-legend__pin-header {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--dimension-3);
+  color: var(--interactive-accent-strong);
+}
+
+.graphing-graph-legend__remove-pin {
+  padding: var(--dimension-3) 0 var(--dimension-3) var(--dimension-3);
+  margin: calc(-1 * var(--dimension-3)) 0 calc(-1 * var(--dimension-3))
+    calc(-1 * var(--dimension-3));
+  opacity: 0.6;
+
+  &:hover {
+    opacity: 1;
+  }
 }
 
 /* Unqualified, so the hidden row's colour still wins. */

@@ -13,6 +13,8 @@ import {
 } from '@/graphing/components/TimeSeriesGraph/render/stacked'
 import GraphLegend from '@/graphing/components/legend/GraphLegend.vue'
 
+import { localUnixSeconds } from '../../utils/localTimeCases'
+
 // A single-sample bucket so every consolidation (min/max/avg) resolves to the same value,
 // matching the fixture already used in TimeSeriesGraph/render/stacked.test.ts.
 const LINE_UNIT: HorizontalLine['unit'] = {
@@ -518,4 +520,100 @@ test('a horizontal line renders in the axis unit the graph names', () => {
   })
 
   expect(screen.getByText('Warning').closest('tr')!).toHaveTextContent('32 MiB')
+})
+
+const PIN_AT_SECOND_SAMPLE = { time: localUnixSeconds(2026, 11, 30, 16, 15), index: 1 }
+
+describe('the pin column', () => {
+  function cellsOf(title: string): string[] {
+    const row = screen.getByText(title).closest('tr')!
+    return [...row.querySelectorAll('td')].map((cell) => cell.textContent!.trim())
+  }
+
+  test('is headed by the pin time, with the date and time in its title', () => {
+    render(GraphLegend, { props: { metrics: [CPU], pinnedSample: PIN_AT_SECOND_SAMPLE } })
+
+    const header = screen.getByRole('columnheader', { name: 'Pinned: 2026-11-30 16:15' })
+    expect(header.textContent!.trim()).toBe('16:15')
+    expect(header).toHaveAttribute('title', 'Pinned: 2026-11-30 16:15')
+  })
+
+  test('shows each metric at the pinned sample, after the last value', () => {
+    render(GraphLegend, { props: { metrics: [CPU, MEM], pinnedSample: PIN_AT_SECOND_SAMPLE } })
+
+    expect(cellsOf('CPU').slice(-2)).toEqual(['30', '20'])
+    expect(cellsOf('Memory').slice(-2)).toEqual(['300', '200'])
+  })
+
+  test('shows n/a where the pinned sample holds no value', () => {
+    const gap = makeMetric('gap', 'Gap', [10, null, 30])
+    render(GraphLegend, { props: { metrics: [gap], pinnedSample: PIN_AT_SECOND_SAMPLE } })
+
+    expect(cellsOf('Gap').at(-1)).toBe('n/a')
+  })
+
+  test('keeps the threshold value under the last value and leaves the pin cell empty', () => {
+    render(GraphLegend, {
+      props: { metrics: [CPU], horizontalLines: [WARN_LINE], pinnedSample: PIN_AT_SECOND_SAMPLE }
+    })
+
+    const [lastCell, pinCell] = cellsOf('Warning').slice(-2)
+    expect(lastCell).toMatch(/80\s*%/)
+    expect(pinCell).toBe('')
+  })
+
+  test('is absent without a pinned sample', () => {
+    render(GraphLegend, { props: { metrics: [CPU] } })
+
+    expect(screen.queryByRole('columnheader', { name: /^Pinned:/ })).toBeNull()
+    expect(cellsOf('CPU')).toHaveLength(6)
+  })
+
+  test('its remove button asks to remove the pin', async () => {
+    const { emitted } = render(GraphLegend, {
+      props: { metrics: [CPU], pinnedSample: PIN_AT_SECOND_SAMPLE }
+    })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove pin' }))
+
+    expect(emitted()['removePin']).toEqual([[]])
+  })
+
+  // The remove button goes away with its column, which would drop the focus to the page.
+  test('removing the pin moves the focus to the metric count', async () => {
+    render(GraphLegend, { props: { metrics: [CPU], pinnedSample: PIN_AT_SECOND_SAMPLE } })
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove pin' }))
+
+    expect(screen.getByRole('button', { name: /1 metric is visible/ })).toHaveFocus()
+  })
+})
+
+describe('the pinned date row', () => {
+  function pinnedDateRow(container: Element): Element | null {
+    return container.querySelector('.graphing-graph-legend__pinned-date')
+  }
+
+  test('shows the date of the pin above the table', () => {
+    render(GraphLegend, {
+      props: { metrics: [CPU], pinnedDateRow: true, pinnedSample: PIN_AT_SECOND_SAMPLE }
+    })
+
+    expect(screen.getByText('Pinned date: 2026-11-30')).toBeInTheDocument()
+  })
+
+  test('keeps its room without a pin, so the table does not move when a pin is set', () => {
+    const { container } = render(GraphLegend, { props: { metrics: [CPU], pinnedDateRow: true } })
+
+    expect(pinnedDateRow(container)).toBeInTheDocument()
+    expect(pinnedDateRow(container)).toBeEmptyDOMElement()
+  })
+
+  test('is left to the host unless asked for', () => {
+    const { container } = render(GraphLegend, {
+      props: { metrics: [CPU], pinnedSample: PIN_AT_SECOND_SAMPLE }
+    })
+
+    expect(pinnedDateRow(container)).toBeNull()
+  })
 })

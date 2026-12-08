@@ -7,6 +7,7 @@ import type { TimeRange } from '../components/TimeSeriesGraph'
 import { indexOfValueCovering } from '../components/TimeSeriesGraph/axes/timeAxis'
 import { MIN_ZOOM_SAMPLES, MIN_ZOOM_TIME_RANGE_SECONDS } from '../components/constants'
 import type {
+  PinnedSample,
   RequestedTimeRange,
   SampleIndexRange,
   TimeInterval,
@@ -72,6 +73,23 @@ function samplesCovering(drawn: TimeInterval, served: TimeRange): SampleIndexRan
     firstIndex: Math.max(0, indexOfValueCovering(served, drawn.start)),
     lastIndex: indexOfValueCovering(served, drawn.end)
   }
+}
+
+/** Whether a pin at `pinTime` stands on the drawn window, edges included. */
+export function pinInView(pinTime: number | null, drawn: TimeInterval): pinTime is number {
+  return pinTime !== null && pinTime >= drawn.start && pinTime <= drawn.end
+}
+
+/** The sample a pin reads, or null while the pin is off the drawn window. */
+export function pinnedSampleIn(
+  pinTime: number | null,
+  drawn: TimeInterval,
+  served: TimeRange
+): PinnedSample | null {
+  if (!pinInView(pinTime, drawn) || !hasUsableStep(served)) {
+    return null
+  }
+  return { time: pinTime, index: indexOfValueCovering(served, pinTime) }
 }
 
 // A fetch is answered at its RRA's resolution, coarser the further back it reaches; fewer than

@@ -28,6 +28,7 @@ import { deriveYAxis } from '../../components/TimeSeriesGraph/yAxis'
 import type { ConsolidationFn } from '../../components/consolidation'
 import GraphLegend from '../../components/legend/GraphLegend.vue'
 import { useBrushSnapshot } from '../../composables/useBrushSnapshot'
+import { useGlobalPin } from '../../composables/useGlobalPin'
 import {
   type GraphNoticeDescriptor,
   hasPlottableData,
@@ -38,6 +39,7 @@ import { useLocalTimeRange } from '../../composables/useLocalTimeRange'
 import { useRequestedTimeRange } from '../../composables/useRequestedTimeRange'
 import type {
   PanelKey,
+  PinnedSample,
   RequestedTimeRange,
   SampleIndexRange,
   TimeRange,
@@ -149,6 +151,8 @@ const hiddenLineNames = ref<string[]>([])
 const highlightedMetricNames = ref<string[]>([])
 const valueResolution = ref<number | null>(null)
 const drawnSamples = ref<SampleIndexRange | null>(null)
+const pinnedSample = ref<PinnedSample | null>(null)
+const { clearPin } = useGlobalPin()
 
 const graphContainer = ref<HTMLElement | null>(null)
 const figureWidth = ref(DEFAULT_FIGURE_WIDTH)
@@ -389,6 +393,7 @@ const addTo = computed<AddTo | null>(() =>
         @update:requested-time-range="onPanelTimeRange"
         @update:value-resolution="valueResolution = $event"
         @update:drawn-samples="drawnSamples = $event"
+        @update:pinned-sample="pinnedSample = $event"
         @inspect="pauseRefresh"
       >
         <template #notice>
@@ -416,7 +421,9 @@ const addTo = computed<AddTo | null>(() =>
         :value-resolution="valueResolution"
         :axis-unit="axisUnit"
         :drawn-samples="drawnSamples"
+        :pinned-sample="pinnedSample"
         @hover-metrics="highlightedMetricNames = $event"
+        @remove-pin="clearPin"
       />
 
       <template v-else>

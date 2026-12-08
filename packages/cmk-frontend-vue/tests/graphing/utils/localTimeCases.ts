@@ -3,8 +3,25 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
+import { CalendarDateTime, getLocalTimeZone, toZoned } from '@internationalized/date'
+
 import type { TimeRange } from '@/graphing/components/TimeSeriesGraph'
 import type { BinUnit, GridStep } from '@/graphing/utils/bins'
+
+/** A wall-clock time in the local zone, so the labels a test expects hold in every zone. */
+export function localUnixSeconds(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number
+): number {
+  return (
+    toZoned(new CalendarDateTime(year, month, day, hour, minute), getLocalTimeZone())
+      .toDate()
+      .getTime() / 1000
+  )
+}
 
 export const MINUTE = 60
 export const HOUR = 3600

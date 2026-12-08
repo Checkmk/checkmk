@@ -8,7 +8,12 @@ import { describe, expect, test } from 'vitest'
 import { timestampAt } from '@/graphing/components/TimeSeriesGraph/axes/timeAxis'
 import { MIN_ZOOM_SAMPLES, MIN_ZOOM_TIME_RANGE_SECONDS } from '@/graphing/components/constants'
 import { drawnBinEdges, foldIntoBins } from '@/graphing/utils/bins'
-import { binnedTimeAxis, continuousTimeAxis, drawnTimeRange } from '@/graphing/utils/timeRange'
+import {
+  binnedTimeAxis,
+  continuousTimeAxis,
+  drawnTimeRange,
+  pinnedSampleIn
+} from '@/graphing/utils/timeRange'
 
 import { HOUR, SIX_HOUR_GRID, type ServedGrid, ones, servedGrid } from './localTimeCases'
 
@@ -160,6 +165,50 @@ describe('the samples a continuous time axis draws', () => {
     const samples = continuousTimeAxis().drawnSamples({ start: 500, end: 900 }, servedWithoutStep)
 
     expect(samples).toBeNull()
+  })
+})
+
+describe('the sample a pin reads', () => {
+  const STEP = 60
+  const SERVED = { start: 1_000_020, end: 1_000_740, step: STEP }
+  const DRAWN = { start: 1_000_080, end: 1_000_680 }
+
+  test('is the one whose interval holds the pin time', () => {
+    const pinBetweenSamples = 1_000_150
+
+    const sample = pinnedSampleIn(pinBetweenSamples, DRAWN, SERVED)
+
+    const end = timestampAt(SERVED, sample!.index)
+    expect(pinBetweenSamples).toBeGreaterThan(end - STEP)
+    expect(pinBetweenSamples).toBeLessThanOrEqual(end)
+    expect(sample!.time).toBe(pinBetweenSamples)
+  })
+
+  test('is the sample that ends at a pin placed on a sample time', () => {
+    const sample = pinnedSampleIn(timestampAt(SERVED, 4), DRAWN, SERVED)
+
+    expect(sample!.index).toBe(4)
+  })
+
+  test.each([
+    ['the start', DRAWN.start],
+    ['the end', DRAWN.end]
+  ])('is read for a pin on %s of the drawn window', (_edge, pinTime) => {
+    expect(pinnedSampleIn(pinTime, DRAWN, SERVED)).not.toBeNull()
+  })
+
+  test.each([
+    ['no pin', null],
+    ['a pin before the drawn window', DRAWN.start - 1],
+    ['a pin after the drawn window', DRAWN.end + 1]
+  ])('is not read for %s', (_case, pinTime) => {
+    expect(pinnedSampleIn(pinTime, DRAWN, SERVED)).toBeNull()
+  })
+
+  test('is not read without a usable step', () => {
+    const servedWithoutStep = { ...SERVED, step: 0 }
+
+    expect(pinnedSampleIn(1_000_150, DRAWN, servedWithoutStep)).toBeNull()
   })
 })
 

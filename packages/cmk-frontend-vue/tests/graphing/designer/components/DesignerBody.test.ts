@@ -14,6 +14,7 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 
 import { useGlobalTimeRange } from '@/graphing/GlobalTimePicker/globalTimeState'
 import type { UnitFormat } from '@/graphing/components/TimeSeriesGraph'
+import { useGlobalPin } from '@/graphing/composables/useGlobalPin'
 import type { CustomGraphObject } from '@/graphing/designer/api'
 import type { CalculationPlacement } from '@/graphing/designer/calculation'
 import DesignerBody from '@/graphing/designer/components/DesignerBody.vue'
@@ -224,6 +225,8 @@ function fetchDataResponse(
 
 beforeEach(() => {
   useGlobalTimeRange().setActiveTimeRange(null, 'time_picker')
+  // The pin is a module-level singleton, so it has to be cleared between tests.
+  useGlobalPin().clearPin()
   vi.spyOn(client, 'POST').mockResolvedValue(fetchDataResponse())
 })
 
@@ -351,6 +354,34 @@ test('the detached view-mode legend prints values at the resolution the preview 
   await fireEvent.click(screen.getByTestId('report-value-resolution'))
 
   await waitFor(() => expect(statsOfRow('CPU')).not.toEqual(statsOfRow('Memory')))
+})
+
+test('the detached view-mode legend shows the values at a pin in the preview window', async () => {
+  useGlobalTimeRange().setActiveTimeRange(PAST_WINDOW, 'time_picker')
+  const postSpy = echoingPostSpy()
+  renderBody('view')
+  await waitFor(() => expect(drawnTitles()).toBe('CPU,Memory'))
+
+  const served = requestedRangeOf(postSpy.mock.calls[0]!)
+  useGlobalPin().setPin(served.start + 2 * served.step)
+
+  expect(await screen.findByRole('columnheader', { name: /^Pinned:/ })).toBeInTheDocument()
+  const cells = screen.getByText('CPU').closest('tr')!.querySelectorAll('td')
+  expect([...cells].at(-1)).toHaveTextContent('2')
+})
+
+test('removing the pin in the detached view-mode legend clears it', async () => {
+  useGlobalTimeRange().setActiveTimeRange(PAST_WINDOW, 'time_picker')
+  const postSpy = echoingPostSpy()
+  renderBody('view')
+  await waitFor(() => expect(drawnTitles()).toBe('CPU,Memory'))
+  const served = requestedRangeOf(postSpy.mock.calls[0]!)
+  useGlobalPin().setPin(served.start + 2 * served.step)
+
+  await fireEvent.click(await screen.findByRole('button', { name: 'Remove pin' }))
+
+  expect(useGlobalPin().pinTime.value).toBeNull()
+  expect(screen.queryByRole('columnheader', { name: /^Pinned:/ })).not.toBeInTheDocument()
 })
 
 test('the appearance table prints values at the resolution the preview reports', async () => {

@@ -64,6 +64,7 @@ from cmk.utils import paths
         Edition.PRO,
         Edition.ULTIMATE,
         Edition.ULTIMATEMT,
+        Edition.CLOUD,
     },
 )
 def get_graph(params: Mapping[str, Any]) -> Response:

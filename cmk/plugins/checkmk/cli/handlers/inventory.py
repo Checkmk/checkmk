@@ -32,7 +32,7 @@ from cmk.base.inventory import (
 )
 from cmk.ccc.config_path import VersionedConfigPath
 from cmk.ccc.exceptions import MKGeneralException, MKTimeout, OnError
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import HostName, RealHost
 from cmk.ccc.timeout import Timeout
 from cmk.checkengine import inventory
 from cmk.checkengine.auto_queue import AutoQueue
@@ -154,7 +154,6 @@ def _inventorize(request: InventoryRequest, *, omd_root: Path, debug: bool) -> N
                 ),
             ),
             plugins=plugins,
-            clusters=hosts_config.clusters,
             default_address_family=ip_lookup_config.default_address_family,
             file_cache_options=file_cache_options,
             force_snmp_cache_refresh=False,
@@ -240,7 +239,7 @@ def _inventorize(request: InventoryRequest, *, omd_root: Path, debug: bool) -> N
                     check_results = inventory.inventorize_host(
                         hostname,
                         omd_root=cmk.utils.paths.omd_root,
-                        fetched=recording_fetcher(hostname, ip_address=None),
+                        fetched=recording_fetcher(RealHost(hostname), ip_address=None),
                         parser=parser,
                         summarizer=summarizer,
                         inventory_parameters=config_cache.inventory_config.plugin_parameters,
@@ -360,7 +359,6 @@ def _inventorize_marked_hosts(request: FetchRequest, *, omd_root: Path, debug: b
             ),
         ),
         plugins=plugins,
-        clusters=hosts_config.clusters,
         default_address_family=ip_lookup_config.default_address_family,
         file_cache_options=file_cache_options,
         force_snmp_cache_refresh=False,
@@ -442,7 +440,7 @@ def _inventorize_marked_hosts(request: FetchRequest, *, omd_root: Path, debug: b
                 execute_active_check_inventory(
                     host_name,
                     omd_root=omd_root,
-                    fetched=fetcher(host_name, ip_address=None),
+                    fetched=fetcher(RealHost(host_name), ip_address=None),
                     parser=parser,
                     summarizer=summarizer(host_name),
                     section_plugins=section_plugins,

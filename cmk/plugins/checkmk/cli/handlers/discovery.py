@@ -176,7 +176,6 @@ def _check_discovery(
                 ),
             ),
             plugins=plugins,
-            clusters=hosts_config.clusters,
             default_address_family=ip_lookup_config.default_address_family,
             file_cache_options=file_cache_options,
             force_snmp_cache_refresh=False,
@@ -220,6 +219,7 @@ def _check_discovery(
             config_cache.summary_config,
             override_non_ok_state=None,
         )
+        host = resolve_host(hosts_config.clusters, hostname)
         recording_fetcher = RecordingFetcher(fetcher)
         error_handler = CheckResultErrorHandler(
             exit_spec=config_cache.exit_code_spec(hostname),
@@ -235,10 +235,10 @@ def _check_discovery(
 
         check_results: Sequence[ActiveCheckResult] = []
         with error_handler:
-            fetched = recording_fetcher(hostname, ip_address=None)
+            fetched = recording_fetcher(host, ip_address=None)
             with CPUTracker(console.debug) as tracker:
                 check_results = execute_check_discovery(
-                    resolve_host(hosts_config.clusters, hostname),
+                    host,
                     omd_root=cmk.utils.paths.omd_root,
                     autodiscovery_dir=cmk.utils.paths.autodiscovery_dir,
                     params=config_cache.discovery_check_parameters(hostname),
@@ -448,7 +448,6 @@ def _discover(request: DiscoverRequest, *, omd_root: Path, debug: bool) -> bool:
                 ),
             ),
             plugins=plugins,
-            clusters=hosts_config.clusters,
             default_address_family=ip_lookup_config.default_address_family,
             file_cache_options=file_cache_options,
             force_snmp_cache_refresh=False,

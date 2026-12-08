@@ -174,7 +174,7 @@ def get_check_preview(
     """
     host_name = host.name
     with tracer.span("preview.fetch", attributes={"cmk.host_name": host_name}):
-        fetched = fetcher(host_name, ip_address=ip_address)
+        fetched = fetcher(host, ip_address=ip_address)
     with tracer.span("preview.parse", attributes={"cmk.host_name": host_name}):
         host_sections = parser(fetched)
     host_sections_by_host = group_by_host(

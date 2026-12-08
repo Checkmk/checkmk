@@ -16,7 +16,7 @@ from typing import Any, final, Literal, Self
 import cmk.ccc.resulttype as result
 from cmk.ccc.cpu_tracking import Snapshot
 from cmk.ccc.exceptions import MKTimeout
-from cmk.ccc.hostaddress import HostAddress, HostName
+from cmk.ccc.hostaddress import HostAddress, MonitoredHost
 from cmk.checkengine.helper_interface import AgentRawData, JsonSerializable, SourceInfo
 from cmk.checkengine.snmplib import SNMPPluginStore, SNMPRawData
 
@@ -51,7 +51,7 @@ class FetchResult:
 class FetcherFunction(ABC):
     @abstractmethod
     def __call__(
-        self, host_name: HostName, *, ip_address: HostAddress | None
+        self, host: MonitoredHost, *, ip_address: HostAddress | None
     ) -> Sequence[FetchResult]:
         raise NotImplementedError
 

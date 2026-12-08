@@ -82,7 +82,7 @@ def commandline_discovery(
     section.section_begin(host_name)
     failed_sources: list[str] = []
     try:
-        fetched = fetcher(host_name, ip_address=None)
+        fetched = fetcher(RealHost(host_name), ip_address=None)
         host_sections = parser(fetched)
         for source, host_section in host_sections:
             if host_section.is_error():

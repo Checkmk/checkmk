@@ -752,7 +752,7 @@ class _AutochecksConfigClusteringSharedRole(_AutochecksConfigDummy):
 class _NoFetcher(FetcherFunction):
     @override
     def __call__(
-        self, host_name: HostName, *, ip_address: HostAddress | None
+        self, host: MonitoredHost, *, ip_address: HostAddress | None
     ) -> Sequence[FetchResult]:
         return ()
 

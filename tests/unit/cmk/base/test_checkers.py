@@ -26,6 +26,7 @@ from cmk.agent_based.v3_unstable import DiscoveryResult, parse_as, ParseFailure
 from cmk.agent_based.v3_unstable import Metric as MetricV3Unstable
 from cmk.base import checkers
 from cmk.base.checkers import CMKFetcher
+from cmk.base.config import LoadingResult
 from cmk.base.configlib.servicename import make_final_service_name_config
 from cmk.ccc import resulttype as result
 from cmk.ccc.exceptions import MKTimeout, OnError
@@ -558,21 +559,7 @@ def test_consume_check_results_clamps_inf_lower_levels() -> None:
     assert perfdata[0].crit_lower == -sys.float_info.max
 
 
-@pytest.mark.usefixtures("patch_omd_site")
-def test_cmk_fetcher_reports_missing_ip_instead_of_the_fallback_address(
-    monkeypatch: MonkeyPatch,
-) -> None:
-    """A failed address lookup must not be papered over with a fallback address.
-
-    A tolerant IP lookup answers with ``0.0.0.0`` when it could not resolve the
-    host.  Handing that on to the fetchers points them at the local system, so
-    the fetcher turns it into "no address": the sources that need one report
-    `MISSING_IP`, the sources that do not are unaffected.  See SUP-30417.
-    """
-    testhost = HostName("nodns-host")
-    ts = Scenario()
-    ts.add_host(testhost)  # no explicit address, name does not resolve
-    loading_result = ts.apply(monkeypatch)
+def _discovery_fetcher(loading_result: LoadingResult) -> CMKFetcher:
     config_cache = loading_result.config_cache
     service_name_config = config_cache.make_passive_service_name_config(
         make_final_service_name_config(loading_result.loaded_config, config_cache.ruleset_matcher)
@@ -581,7 +568,7 @@ def test_cmk_fetcher_reports_missing_ip_instead_of_the_fallback_address(
         agent_sections={}, snmp_sections={}, check_plugins={}, inventory_plugins={}, errors=()
     )
 
-    fetcher = CMKFetcher(
+    return CMKFetcher(
         config_cache,
         loading_result.host_tags,
         get_relay_id=lambda hn: None,  # noqa: ARG005
@@ -605,12 +592,10 @@ def test_cmk_fetcher_reports_missing_ip_instead_of_the_fallback_address(
             ),
         ),
         plugins=plugins,
-        clusters=loading_result.hosts_config.clusters,
         default_address_family=lambda *a: socket.AddressFamily.AF_INET,  # noqa: ARG005
         file_cache_options=FileCacheOptions(),
         force_snmp_cache_refresh=False,
         get_ip_stack_config=lambda *a: IPStackConfig.IPv4,  # noqa: ARG005
-        # what a tolerant lookup answers when DNS resolution failed
         ip_address_of=lambda *a: HostAddress("0.0.0.0"),  # noqa: ARG005
         ip_address_of_mgmt=lambda *a: None,  # noqa: ARG005
         mode=Mode.DISCOVERY,
@@ -620,7 +605,25 @@ def test_cmk_fetcher_reports_missing_ip_instead_of_the_fallback_address(
         debug=True,
     )
 
-    fetched = fetcher(testhost, ip_address=None)
+
+@pytest.mark.usefixtures("patch_omd_site")
+def test_cmk_fetcher_reports_missing_ip_instead_of_the_fallback_address(
+    monkeypatch: MonkeyPatch,
+) -> None:
+    """A failed address lookup must not be papered over with a fallback address.
+
+    A tolerant IP lookup answers with ``0.0.0.0`` when it could not resolve the
+    host.  Handing that on to the fetchers points them at the local system, so
+    the fetcher turns it into "no address": the sources that need one report
+    `MISSING_IP`, the sources that do not are unaffected.  See SUP-30417.
+    """
+    testhost = HostName("nodns-host")
+    ts = Scenario()
+    ts.add_host(testhost)  # no explicit address, name does not resolve
+    loading_result = ts.apply(monkeypatch)
+    fetcher = _discovery_fetcher(loading_result)
+
+    fetched = fetcher(RealHost(testhost), ip_address=None)
 
     agent_sources = [(f.source, f.raw_data) for f in fetched if f.source.ident == "agent"]
     assert len(agent_sources) == 1
@@ -628,6 +631,20 @@ def test_cmk_fetcher_reports_missing_ip_instead_of_the_fallback_address(
     assert source.ipaddress is None
     assert source.fetcher_type is FetcherType.NONE
     assert res.is_error()
+
+
+@pytest.mark.usefixtures("patch_omd_site")
+def test_cmk_fetcher_fetches_the_nodes_of_the_given_cluster(monkeypatch: MonkeyPatch) -> None:
+    nodes = (HostName("node1"), HostName("node2"))
+    ts = Scenario()
+    for node in nodes:
+        ts.add_host(node)
+    ts.add_cluster(HostName("cluster"), nodes=nodes)
+    fetcher = _discovery_fetcher(ts.apply(monkeypatch))
+
+    fetched = fetcher(Cluster(HostName("cluster"), (HostName("node1"),)), ip_address=None)
+
+    assert {f.source.hostname for f in fetched} == {HostName("node1")}
 
 
 _OK_SUBRESULTS = checkers._Subresults((), (), [Result(state=State.OK, summary="OK")], ())  # noqa: SLF001

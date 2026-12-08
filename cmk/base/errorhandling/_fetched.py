@@ -11,7 +11,7 @@ from typing import override
 
 import cmk.ccc.resulttype as result
 import cmk.utils.paths
-from cmk.ccc.hostaddress import HostAddress, HostName
+from cmk.ccc.hostaddress import HostAddress, HostName, MonitoredHost
 from cmk.checkengine.fetcher_abc import FetcherFunction, FetchResult
 from cmk.checkengine.helper_interface import AgentRawData, FetcherType, SourceInfo
 from cmk.checkengine.snmplib import serialize_snmp_raw_data, SNMPRawData
@@ -71,10 +71,10 @@ class RecordingFetcher(FetcherFunction):
         self._last: tuple[HostName, _Fetched] | None = None
 
     @override
-    def __call__(self, host_name: HostName, *, ip_address: HostAddress | None) -> _Fetched:
+    def __call__(self, host: MonitoredHost, *, ip_address: HostAddress | None) -> _Fetched:
         self._last = None
-        fetched = self._fetcher(host_name, ip_address=ip_address)
-        self._last = (host_name, fetched)
+        fetched = self._fetcher(host, ip_address=ip_address)
+        self._last = (host.name, fetched)
         return fetched
 
     def serialized(self, host_name: HostName) -> AgentRawData | None:

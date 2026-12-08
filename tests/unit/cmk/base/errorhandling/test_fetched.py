@@ -13,7 +13,7 @@ import cmk.ccc.resulttype as result
 import cmk.utils.paths
 from cmk.base.errorhandling import RecordingFetcher, serialize_fetched
 from cmk.ccc.cpu_tracking import Snapshot
-from cmk.ccc.hostaddress import HostAddress, HostName
+from cmk.ccc.hostaddress import HostAddress, HostName, MonitoredHost, RealHost
 from cmk.checkengine.fetcher_abc import FetcherFunction, FetchResult
 from cmk.checkengine.helper_interface import AgentRawData, FetcherType, SourceInfo, SourceType
 from cmk.checkengine.snmplib import SNMPRawData, SNMPSectionMarker
@@ -126,10 +126,10 @@ def test_nothing_fetched_serializes_to_none() -> None:
 class _AgentFetcher(FetcherFunction):
     @override
     def __call__(
-        self, host_name: HostName, *, ip_address: HostAddress | None
+        self, host: MonitoredHost, *, ip_address: HostAddress | None
     ) -> Sequence[FetchResult]:
         source = SourceInfo(
-            hostname=host_name,
+            hostname=host.name,
             ipaddress=ip_address,
             ident="agent",
             fetcher_type=FetcherType.TCP,
@@ -140,14 +140,14 @@ class _AgentFetcher(FetcherFunction):
 
 def test_recording_fetcher_serializes_the_data_fetched_for_the_host() -> None:
     fetcher = RecordingFetcher(_AgentFetcher())
-    fetcher(HostName("myhost"), ip_address=None)
+    fetcher(RealHost(HostName("myhost")), ip_address=None)
 
     assert fetcher.serialized(HostName("myhost")) == b"===== myhost agent (TCP) =====\n<<<a>>>\n"
 
 
 def test_recording_fetcher_has_nothing_for_another_host() -> None:
     fetcher = RecordingFetcher(_AgentFetcher())
-    fetcher(HostName("myhost"), ip_address=None)
+    fetcher(RealHost(HostName("myhost")), ip_address=None)
 
     assert fetcher.serialized(HostName("otherhost")) is None
 
@@ -158,19 +158,19 @@ class _FailsOnSecondCall(_AgentFetcher):
 
     @override
     def __call__(
-        self, host_name: HostName, *, ip_address: HostAddress | None
+        self, host: MonitoredHost, *, ip_address: HostAddress | None
     ) -> Sequence[FetchResult]:
         if self._called:
             raise RuntimeError("fetching failed")
         self._called = True
-        return super().__call__(host_name, ip_address=ip_address)
+        return super().__call__(host, ip_address=ip_address)
 
 
 def test_recording_fetcher_has_nothing_after_a_failed_fetch() -> None:
     fetcher = RecordingFetcher(_FailsOnSecondCall())
-    fetcher(HostName("myhost"), ip_address=None)
+    fetcher(RealHost(HostName("myhost")), ip_address=None)
 
     with pytest.raises(RuntimeError):
-        fetcher(HostName("myhost"), ip_address=None)
+        fetcher(RealHost(HostName("myhost")), ip_address=None)
 
     assert fetcher.serialized(HostName("myhost")) is None

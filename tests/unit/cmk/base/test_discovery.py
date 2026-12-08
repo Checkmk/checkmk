@@ -38,7 +38,7 @@ from cmk.base.config import ConfigCache
 from cmk.base.configlib.checkengine import DiscoveryConfig
 from cmk.base.configlib.servicename import make_final_service_name_config
 from cmk.ccc.exceptions import MKIPAddressLookupError, OnError
-from cmk.ccc.hostaddress import HostAddress, HostName, Hosts, RealHost
+from cmk.ccc.hostaddress import HostAddress, HostName, Hosts, MonitoredHost, RealHost
 from cmk.checkengine.discovery import (
     ABCDiscoveryConfig,
     analyse_cluster_labels,
@@ -1710,7 +1710,6 @@ def test_commandline_discovery(monkeypatch: MonkeyPatch) -> None:
             ),
         ),
         plugins=plugins,
-        clusters=loading_result.hosts_config.clusters,
         default_address_family=lambda *a: socket.AddressFamily.AF_INET,  # noqa: ARG005
         file_cache_options=file_cache_options,
         force_snmp_cache_refresh=False,
@@ -1770,8 +1769,8 @@ def test_commandline_discovery(monkeypatch: MonkeyPatch) -> None:
 
 class _FailingFetcher(FetcherFunction):
     @override
-    def __call__(self, host_name: HostName, *, ip_address: HostAddress | None) -> Never:
-        raise MKIPAddressLookupError(f"Failed to lookup IPv4 address of {host_name} via DNS")
+    def __call__(self, host: MonitoredHost, *, ip_address: HostAddress | None) -> Never:
+        raise MKIPAddressLookupError(f"Failed to lookup IPv4 address of {host.name} via DNS")
 
 
 def test_commandline_discovery_reports_failure(tmp_path: Path) -> None:
@@ -1808,7 +1807,7 @@ class _EmptyFetcher(FetcherFunction):
     """Fetches nothing; the parser fake supplies the source result."""
 
     @override
-    def __call__(self, host_name: HostName, *, ip_address: HostAddress | None) -> Sequence[Never]:
+    def __call__(self, host: MonitoredHost, *, ip_address: HostAddress | None) -> Sequence[Never]:
         return ()
 
 

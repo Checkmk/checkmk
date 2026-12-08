@@ -325,10 +325,10 @@ class SpecialAgentFetcher(FetcherFunction):
 
     @override
     def __call__(
-        self, host_name: HostName, *, ip_address: HostAddress | None
+        self, host: MonitoredHost, *, ip_address: HostAddress | None
     ) -> Sequence[FetchResult]:
         source_info = SourceInfo(
-            hostname=host_name,
+            hostname=host.name,
             ipaddress=ip_address,
             ident=f"special_{self.agent_name}",
             fetcher_type=FetcherType.SPECIAL_AGENT,
@@ -348,6 +348,15 @@ class SpecialAgentFetcher(FetcherFunction):
         ]
 
 
+@dataclass(frozen=True, kw_only=True)
+class _FetchTarget:
+    host_name: HostName
+    ip_family: Literal[socket.AddressFamily.AF_INET, socket.AddressFamily.AF_INET6]
+    ip_stack_config: IPStackConfig
+    ip_address: HostAddress | None
+    force_snmp_cache_refresh: bool
+
+
 class CMKFetcher(FetcherFunction):
     def __init__(
         self,
@@ -358,7 +367,6 @@ class CMKFetcher(FetcherFunction):
         source_config: SourceConfig,
         plugins: AgentBasedPlugins,
         *,
-        clusters: Mapping[HostName, Sequence[HostName]],
         # alphabetically sorted
         default_address_family: Callable[
             [HostName], Literal[socket.AddressFamily.AF_INET, socket.AddressFamily.AF_INET6]
@@ -386,7 +394,6 @@ class CMKFetcher(FetcherFunction):
         self.host_tags: Final = host_tags
         self.get_relay_id: Final = get_relay_id
         self.make_trigger: Final = make_trigger
-        self.clusters: Final = clusters
         self.default_address_family: Final = default_address_family
         self.source_config: Final = source_config
         self.plugins: Final = plugins
@@ -419,36 +426,46 @@ class CMKFetcher(FetcherFunction):
             return self.ip_address_of_mandatory(host_name, self.default_address_family(host_name))
         return self.ip_address_of(host_name, self.default_address_family(host_name))
 
+    def _fetch_target(
+        self,
+        host_name: HostName,
+        ip_address: HostAddress | None,
+        *,
+        force_snmp_cache_refresh: bool,
+    ) -> _FetchTarget:
+        ip_stack_config = self.get_ip_stack_config(host_name)
+        return _FetchTarget(
+            host_name=host_name,
+            ip_family=self.default_address_family(host_name),
+            ip_stack_config=ip_stack_config,
+            ip_address=ip_address or self._lookup_ip_address(host_name, ip_stack_config),
+            force_snmp_cache_refresh=force_snmp_cache_refresh,
+        )
+
+    def _fetch_targets(
+        self, host: MonitoredHost, ip_address: HostAddress | None
+    ) -> Sequence[_FetchTarget]:
+        match host:
+            case RealHost(name=host_name):
+                return [
+                    self._fetch_target(
+                        host_name,
+                        ip_address,
+                        force_snmp_cache_refresh=self.force_snmp_cache_refresh,
+                    )
+                ]
+            case Cluster(nodes=nodes):
+                return [
+                    self._fetch_target(node, None, force_snmp_cache_refresh=False) for node in nodes
+                ]
+
     @override
     def __call__(
-        self, host_name: HostName, *, ip_address: HostAddress | None
+        self, host: MonitoredHost, *, ip_address: HostAddress | None
     ) -> Sequence[FetchResult]:
+        host_name = host.name
         # we might be checking a cluster, but the relay id is always the same.
         relay_id = self.get_relay_id(host_name)
-
-        is_cluster = host_name in self.clusters
-        if not is_cluster:
-            # In case of keepalive we always have an ipaddress (can be 0.0.0.0 or :: when
-            # address is unknown). When called as non keepalive ipaddress may be None or
-            # is already an address (2nd argument)
-            hosts = [
-                (
-                    host_name,
-                    self.default_address_family(host_name),
-                    (ip_stack_config := self.get_ip_stack_config(host_name)),
-                    ip_address or self._lookup_ip_address(host_name, ip_stack_config),
-                )
-            ]
-        else:
-            hosts = [
-                (
-                    node,
-                    self.default_address_family(node),
-                    (ip_stack_config := self.get_ip_stack_config(node)),
-                    self._lookup_ip_address(node, ip_stack_config),
-                )
-                for node in self.clusters[host_name]
-            ]
 
         tls_config = TLSConfig(
             cas_dir=Path(cmk.utils.paths.agent_cas_dir),
@@ -462,35 +479,31 @@ class CMKFetcher(FetcherFunction):
                 self.make_trigger(relay_id),
                 SourceBuilder(
                     self.plugins,
-                    current_host_name,
-                    current_ip_family,
-                    current_ip_address,
-                    current_ip_stack_config,
+                    target.host_name,
+                    target.ip_family,
+                    target.ip_address,
+                    target.ip_stack_config,
                     source_config=self.source_config,
-                    force_snmp_cache_refresh=(
-                        self.force_snmp_cache_refresh if not is_cluster else False
-                    ),
+                    force_snmp_cache_refresh=target.force_snmp_cache_refresh,
                     simulation_mode=self.simulation_mode,
                     file_cache_options=self.file_cache_options,
                     file_cache_max_age=(
                         self.max_cachefile_age or self.config_cache.max_cachefile_age(host_name)
                     ),
-                    snmp_backend=self.config_cache.get_snmp_backend(current_host_name),
+                    snmp_backend=self.config_cache.get_snmp_backend(target.host_name),
                     file_cache_path_base=cmk.utils.paths.omd_root,
                     file_cache_path_relative=cmk.utils.paths.relative_data_source_cache_dir,
                     tcp_cache_path_relative=cmk.utils.paths.relative_tcp_cache_dir,
                     tls_config=tls_config,
-                    computed_datasources=self.config_cache.computed_datasources(current_host_name),
-                    datasource_programs=self.config_cache.datasource_programs(current_host_name),
-                    tag_list=self.host_tags.tag_list(current_host_name),
-                    management_ip=self.ip_address_of_mgmt(
-                        current_host_name, self.default_address_family(current_host_name)
-                    ),
-                    management_protocol=self.config_cache.management_protocol(current_host_name),
+                    computed_datasources=self.config_cache.computed_datasources(target.host_name),
+                    datasource_programs=self.config_cache.datasource_programs(target.host_name),
+                    tag_list=self.host_tags.tag_list(target.host_name),
+                    management_ip=self.ip_address_of_mgmt(target.host_name, target.ip_family),
+                    management_protocol=self.config_cache.management_protocol(target.host_name),
                     special_agent_command_lines=self.config_cache.special_agent_command_lines(
-                        current_host_name,
-                        current_ip_family,
-                        current_ip_address,
+                        target.host_name,
+                        target.ip_family,
+                        target.ip_address,
                         secrets_config=secrets_config,
                         ip_address_of=self.ip_address_of,
                         executable_finder=ExecutableFinder(
@@ -503,11 +516,11 @@ class CMKFetcher(FetcherFunction):
                         ),
                         for_relay=relay_id is not None,
                     ),
-                    is_pull_host=self.config_cache.is_pull_host(current_host_name),
+                    is_pull_host=self.config_cache.is_pull_host(target.host_name),
                     check_mk_check_interval=self.config_cache.check_mk_check_interval(
-                        current_host_name
+                        target.host_name
                     ),
-                    metrics_association=self.config_cache.metrics_association(current_host_name),
+                    metrics_association=self.config_cache.metrics_association(target.host_name),
                     omd_root=cmk.utils.paths.omd_root,
                 ).sources,
                 file_cache_options=self.file_cache_options,
@@ -516,7 +529,7 @@ class CMKFetcher(FetcherFunction):
                 simulation=self.simulation_mode,
                 debug=self.debug,
             )
-            for current_host_name, current_ip_family, current_ip_stack_config, current_ip_address in hosts
+            for target in self._fetch_targets(host, ip_address)
         ]
 
 

@@ -197,7 +197,6 @@ def run_checking(
                 ),
             ),
             plugins=plugins,
-            clusters=hosts_config.clusters,
             default_address_family=ip_lookup_config.default_address_family,
             file_cache_options=file_cache_options,
             force_snmp_cache_refresh=False,
@@ -269,7 +268,7 @@ def run_checking(
             ) as value_store_manager,
         ):
             console.debug(f"Checkmk version {cmk_version.__version__}")
-            fetched = recording_fetcher(hostname, ip_address=ipaddress)
+            fetched = recording_fetcher(host, ip_address=ipaddress)
             check_plugins = CheckerPluginMapper(
                 checker_config,
                 plugins.check_plugins,

@@ -32,7 +32,7 @@ from cmk.base.inventory import (
 from cmk.ccc.config_path import VersionedConfigPath
 from cmk.ccc.cpu_tracking import CPUTracker
 from cmk.ccc.exceptions import OnError
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import HostName, RealHost
 from cmk.checkengine.checking import make_timing_results
 from cmk.checkengine.discovery import DiscoverySettings
 from cmk.checkengine.fetcher_abc import Mode as FetchMode
@@ -240,7 +240,6 @@ def _inventory_as_check(
                 ),
             ),
             plugins=plugins,
-            clusters=hosts_config.clusters,
             default_address_family=ip_lookup_config.default_address_family,
             file_cache_options=file_cache_options,
             force_snmp_cache_refresh=False,
@@ -299,7 +298,7 @@ def _inventory_as_check(
         )
         check_results: Sequence[ActiveCheckResult] = []
         with error_handler:
-            fetched = () if is_cluster else recording_fetcher(hostname, ip_address=None)
+            fetched = () if is_cluster else recording_fetcher(RealHost(hostname), ip_address=None)
             with CPUTracker(logger.debug) as tracker:
                 check_results = (
                     execute_active_check_inventory_of_cluster(

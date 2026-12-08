@@ -651,7 +651,16 @@ class LayoutTable(Layout):
         show_checkboxes: bool,
         user_permissions: UserPermissions,
     ) -> None:
-        html.open_table(class_="data table")
+        if group_cells:
+            # The group headers may take several lines (e.g. host labels), so the column headers
+            # following each of them need to know its actual height to stick right below it.
+            html.open_ts_container(
+                container="table",
+                function_name="sync_column_header_offsets",
+                class_="data table",
+            )
+        else:
+            html.open_table(class_="data table")
         last_group = None
         odd = "odd"
         column = 1

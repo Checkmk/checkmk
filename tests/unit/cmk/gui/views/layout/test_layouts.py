@@ -249,6 +249,28 @@ def test_a_table_with_checkboxes_makes_its_rows_selectable() -> None:
     assert rendered.count('type="checkbox"') == len(ROWS)
 
 
+@pytest.mark.usefixtures("request_context")
+def test_a_grouped_table_lets_the_column_headers_follow_the_height_of_the_group_header() -> None:
+    rendered = _render(
+        LayoutTable(),
+        ROWS,
+        group_cells=_cells("host"),
+        cells=_cells("service", "state"),
+    )
+
+    # The call reads the height of the group header cells and passes it on to the row holding the
+    # column headers, which has to directly follow each of them.
+    assert ts_function_call(rendered, "table.data") == ("sync_column_header_offsets", {})
+    assert count_matches(rendered, "tr.groupheader + tr:has(> th)") == 2
+
+
+@pytest.mark.usefixtures("request_context")
+def test_an_ungrouped_table_has_no_column_headers_to_sync() -> None:
+    rendered = _render(LayoutTable(), ROWS, cells=_cells("service", "state"))
+
+    assert ts_function_call(rendered, "table.data") == (None, None)
+
+
 @pytest.mark.usefixtures("request_context", "with_admin_login", "patch_theme")
 def test_a_table_folds_ok_services_of_a_configured_group(set_config: SetConfig) -> None:
     rows = [_service("alpha", f"Interface {i}", 0) for i in range(3)] + [

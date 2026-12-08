@@ -17,6 +17,7 @@
         "render_stats_table",
         "insert_before",
         "sync_box_column_header_offsets",
+        "sync_column_header_offsets",
         "lock_and_redirect",
         "confirm_on_form_leave",
         "set_focus_by_name",

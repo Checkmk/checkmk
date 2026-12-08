@@ -7,7 +7,8 @@ participant Observer
 loop Check cycle
    CMC -> loop : command line
    CMC -> loop : timeout
-   loop -> Executor : from_cmdline() + __call__()
+   CMC -> loop : payload
+   loop -> Executor : from_cmdline() + __call__(payload)
    Executor --> loop : status + output
    loop -> CMC : formatted result
    loop -> Observer : check_resources()

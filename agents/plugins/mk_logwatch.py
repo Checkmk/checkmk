@@ -34,6 +34,7 @@ import io
 import itertools
 import locale
 import logging
+import ntpath
 import os
 import platform
 import re
@@ -258,14 +259,28 @@ def is_indented(line):
 def parse_filenames(line):
     # type: (str) -> list[str]
     if platform.system() == "Windows":
-        # we can't use pathlib: Python 2.5 has no pathlib
-        # to garantie that backslash is escaped
-        _processed_line = line.replace("\\", "/")
-        _processed_line = os.path.normpath(_processed_line)
-        _processed_line = _processed_line.replace("\\", "\\\\")
-        return shlex.split(_processed_line)
+        return _parse_windows_filenames(line)
 
     return shlex.split(line)
+
+
+def _parse_windows_filenames(line):
+    # type: (str) -> list[str]
+    """Split a Windows configuration line into normalized paths and options."""
+    # Take the backslash literally, and normalize every path on its own.
+    #
+    # shlex consumes the backslash of an escape sequence everywhere but inside
+    # single quotes, which destroys Windows paths. ntpath.normpath() keeps the
+    # two leading separators of a UNC path only at the start of the string it
+    # gets, so normalizing the whole line would break every UNC path but the
+    # first. A token with a "=" is an option, not a path, and normalizing it
+    # would rewrite the separators of its value: PatternConfigBlock tells the
+    # two apart by the same "=".
+    lexer = shlex.shlex(line, posix=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    lexer.escape = ""
+    return [token if "=" in token else ntpath.normpath(token) for token in lexer]
 
 
 def get_config_files(directory, config_file_arg=None):

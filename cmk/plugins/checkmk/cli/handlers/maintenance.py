@@ -16,7 +16,7 @@ from cmk.base import config
 from cmk.base.configlib.servicename import make_final_service_name_config
 from cmk.ccc import tty
 from cmk.ccc.exceptions import MKGeneralException
-from cmk.ccc.hostaddress import HostAddress
+from cmk.ccc.hostaddress import HostAddress, resolve_host
 from cmk.checkengine.discovery import remove_autochecks_of_host
 from cmk.cli.internal import Context as CLIContext
 from cmk.cli.internal import ExitCode as CLIExitCode
@@ -189,7 +189,7 @@ def _flush(hosts: Sequence[HostAddress], *, debug: bool) -> None:
                 cmk.utils.paths.autochecks_dir,
                 debug=debug,
             )
-            for node in (hosts_config.clusters.get(host) or [host])
+            for node in resolve_host(hosts_config.clusters, host).data_hosts
         )
         # config_cache.remove_autochecks(host)
         if count:

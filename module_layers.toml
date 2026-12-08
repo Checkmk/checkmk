@@ -428,6 +428,8 @@ allows = [
 allows = [
   # The scheduler rule validates the CA certificate of the OTLP export.
   "cmk.crypto",
+  # PasswordStorePassword for the basic authentication of the OTLP export
+  "cmk.gui.form_specs.unstable",
   "cmk.robotmk",
 ]
 

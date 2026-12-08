@@ -1934,12 +1934,28 @@ class ServiceSearchContext:
     """Parameter bundle for :meth:`AutomationAnalyseServices._search_service`."""
 
     env: AutomationEnvironment
-    host_name: HostName
+    host: MonitoredHost
     host_ip_stack_config: ip_lookup.IPStackConfig
     host_ip_family: Literal[socket.AddressFamily.AF_INET, socket.AddressFamily.AF_INET6]
     ip_address_of: ip_lookup.IPLookup
     timeperiod_active: Callable[[cmk.utils.timeperiod.TimeperiodName], bool | None]
     for_relay: bool
+
+
+def _discovered_services(
+    host: MonitoredHost,
+    config_cache: config.ConfigCache,
+    service_configurer: ServiceConfigurer,
+) -> Sequence[ConfiguredService]:
+    return [
+        service
+        for data_host in host.data_hosts
+        for service in service_configurer.configure_autochecks(
+            data_host, config_cache.autochecks_memoizer.read(data_host)
+        )
+        if host.name
+        == config_cache.clustering.effective_host(data_host, service.description, service.labels)
+    ]
 
 
 class AutomationAnalyseServices:
@@ -1955,7 +1971,7 @@ class AutomationAnalyseServices:
         with env.ruleset_matcher.ruleset_optimizer.processed_hosts({host_name}):
             sctx = ServiceSearchContext(
                 env=env,
-                host_name=host_name,
+                host=resolve_host(env.hosts_config.clusters, host_name),
                 host_ip_stack_config=env.ip_lookup_config.ip_stack_config(host_name),
                 host_ip_family=env.ip_lookup_config.default_address_family(host_name),
                 ip_address_of=env.ip_address_of(on_failure=IPLookupFailureMode.HANDLE),
@@ -1980,7 +1996,7 @@ class AutomationAnalyseServices:
                         found.discovered_labels,
                     ),
                 )
-                if (found := self._search_service(sctx, env.hosts_config, servicedesc))
+                if (found := self._search_service(sctx, servicedesc))
                 else AnalyseServiceResult(
                     service_info={},
                     labels={},
@@ -1991,36 +2007,34 @@ class AutomationAnalyseServices:
     def _search_service(
         self,
         sctx: ServiceSearchContext,
-        hosts_config: Hosts,
         servicedesc: str,
     ) -> _FoundService | None:
         config_cache = sctx.env.config_cache
         return next(
             chain(
                 # special case. cheap to check, so check this first:
-                self._search_checkmk_discovery_service(config_cache, sctx.host_name, servicedesc),
+                self._search_checkmk_discovery_service(config_cache, sctx.host.name, servicedesc),
                 self._search_enforced_checks(
-                    sctx.env.enforced_services_table(sctx.host_name).values(),
+                    sctx.env.enforced_services_table(sctx.host.name).values(),
                     servicedesc,
                     sctx.timeperiod_active,
                     debug=sctx.env.debug,
                 ),
                 self._search_discovered_checks(
-                    hosts_config,
                     config_cache,
                     sctx.env.passive_service_name_config,
                     sctx.env.enforced_services_table,
-                    sctx.host_name,
+                    sctx.host,
                     servicedesc,
                     sctx.env.plugins.check_plugins,
                     sctx.timeperiod_active,
                     debug=sctx.env.debug,
                 ),
-                self._search_classical_checks(config_cache, sctx.host_name, servicedesc),
+                self._search_classical_checks(config_cache, sctx.host.name, servicedesc),
                 self._search_active_checks(
                     config_cache,
                     sctx.env.final_service_name_config,
-                    sctx.host_name,
+                    sctx.host.name,
                     sctx.host_ip_stack_config,
                     sctx.host_ip_family,
                     sctx.ip_address_of,
@@ -2069,13 +2083,12 @@ class AutomationAnalyseServices:
 
     @staticmethod
     def _search_discovered_checks(
-        hosts_config: Hosts,
         config_cache: config.ConfigCache,
         service_name_config: Callable[[HostName, ServiceID, str | None], ServiceName],
         enforced_services_table: Callable[
             [HostName], Mapping[ServiceID, tuple[RulesetName, ConfiguredService]]
         ],
-        host_name: HostName,
+        host: MonitoredHost,
         servicedesc: str,
         check_plugins: Mapping[CheckPluginName, CheckPlugin],
         timeperiod_active: Callable[[cmk.utils.timeperiod.TimeperiodName], bool | None],
@@ -2087,35 +2100,20 @@ class AutomationAnalyseServices:
             check_plugins, service_name_config
         )
         table = config_cache.check_table(
-            host_name,
+            host.name,
             check_plugins,
             service_configurer,
             service_name_config,
             enforced_services_table,
-        )
-        services = (
-            [
-                service
-                for node in hosts_config.clusters[host_name]
-                for service in service_configurer.configure_autochecks(
-                    node, config_cache.autochecks_memoizer.read(node)
-                )
-                if host_name
-                == config_cache.clustering.effective_host(node, service.description, service.labels)
-            ]
-            if host_name in hosts_config.clusters
-            else service_configurer.configure_autochecks(
-                host_name, config_cache.autochecks_memoizer.read(host_name)
-            )
         )
 
         # A service the user disabled is not in the table either, and the pages asking
         # about one are exactly the pages that want to know what disabled it.
         host_service_ids = {*table, *(service.id() for service in table.ignored_services)}
 
-        for service in services:
+        for service in _discovered_services(host, config_cache, service_configurer):
             if service.id() not in host_service_ids:
-                continue  # this is a clustered service
+                continue
 
             if service.description != servicedesc:
                 continue

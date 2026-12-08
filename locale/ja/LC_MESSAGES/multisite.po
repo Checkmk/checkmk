@@ -4336,6 +4336,10 @@ msgstr "ローカルポートごとに1つの隣接ホストのみを受け入�
 msgid "Accept service properties"
 msgstr "サービスプロパティを受け入れる"
 
+#, fuzzy
+msgid "Accept the implied changes to save."
+msgstr "現在、アクティブ化する変更はありません。"
+
 msgid "Acceptable OS build version age"
 msgstr "使用可能なOSビルドバージョン"
 
@@ -14056,9 +14060,6 @@ msgstr "シャーシ"
 msgid "Check"
 msgstr "チェック"
 
-msgid "Check \"Make these changes\" to save and make them."
-msgstr ""
-
 msgid "Check / Uncheck all"
 msgstr "すべてチェック/チェックしない"
 
@@ -19567,6 +19568,10 @@ msgstr "カスタム検索クエリ"
 msgid "Custom sender (\"From\")"
 msgstr "送信者をカスタム(\"From\")"
 
+#, fuzzy
+msgid "Custom service"
+msgstr "カスタムサービス"
+
 msgid "Custom service (telemetry metrics)"
 msgstr "カスタムサービス（Telemetryメトリック）"
 
@@ -24093,11 +24098,10 @@ msgstr ""
 "ケットサイズ、送信元アドレス、または最大ホップ数で異なる部分を含むため、2つの"
 "エントリはこれらのうち少なくとも1つが異なっている必要があります。"
 
-#, python-format
+#, fuzzy, python-format
 msgid ""
-"Duplicate service name <b>%(description)s</b> for host <b>%(host_name)s</b>. "
-"Only one of the following services can be monitored at a time:<ul>%(items)s</"
-"ul>"
+"Duplicate service name %(description)s for host %(host_name)s. Only one of "
+"the following services can be monitored at a time: %(items)s."
 msgstr ""
 "ホスト<b>%(host_name)s</b>に対してサービス名<b>%(description)s</b>が重複して"
 "います。以下のサービスのうち、一度に監視できるのは１つだけです："
@@ -37250,6 +37254,10 @@ msgstr "未完了のコール"
 msgid "Incomplete report"
 msgstr "不完全なレポート"
 
+#, fuzzy
+msgid "Incorrect certificate chain in license token"
+msgstr "証明書エラーを無視する(安全でない)"
+
 msgid "Incorrect username or password. Please try again."
 msgstr "ユーザー名またはパスワードが間違っています。もう一度お試しください。"
 
@@ -38360,6 +38368,10 @@ msgstr "無効なID: %(ident)s"
 msgid "Invalid job ID: %(job_id)s"
 msgstr "無効なジョブID：%(job_id)s"
 
+#, fuzzy
+msgid "Invalid license token"
+msgstr "無効なID"
+
 msgid "Invalid login credentials."
 msgstr "ログイン資格情報が無効です。"
 
@@ -38579,6 +38591,10 @@ msgstr "期間名が無効です。文字 a-z, A-Z, 0-9, _ および - のみが
 
 msgid "Invalid time-specific data"
 msgstr "無効な時間指定データ"
+
+#, fuzzy
+msgid "Invalid token header"
+msgstr "無効なID"
 
 msgid "Invalid topic"
 msgstr "無効なトピック"
@@ -41970,6 +41986,10 @@ msgstr "ログエントリ"
 msgid "Log entry class"
 msgstr "Logentryクラス"
 
+#, fuzzy
+msgid "Log every query"
+msgstr "ログ検索クエリ"
+
 msgid "Log file"
 msgstr "ログファイル"
 
@@ -42294,6 +42314,19 @@ msgstr "ログアウト"
 
 msgid "Logs"
 msgstr "ログ"
+
+#. weblate-flags: read-only, domain-specific
+msgid ""
+"Logs every query on the data of a feature this site stores, including the "
+"reads of the central site, into the table <tt>system.query_log</tt> of the "
+"data backend instance that stores it, for three days. The JSON in its column "
+"<tt>log_comment</tt> names the site and Checkmk component of each read and, "
+"for reads from the GUI, the user, for example <tt>WHERE type = 'QueryFinish' "
+"AND JSONExtractString(log_comment, 'user') = 'cmkadmin'</tt>. Users that "
+"serve several features or sites, such as the one the central site reads this "
+"site with, log the queries of all of them once the query log is on for one "
+"of them."
+msgstr ""
 
 #. weblate-flags: read-only, domain-specific
 #, python-format
@@ -56395,6 +56428,10 @@ msgstr "クエリのタイムアウト"
 msgid "Query elasticsearch logs"
 msgstr "Elasticsearchログをクエリする"
 
+#, fuzzy
+msgid "Query log"
+msgstr "クエリ"
+
 msgid "Query or SQL statement"
 msgstr "クエリまたはSQLステートメント"
 
@@ -69728,6 +69765,10 @@ msgstr ""
 msgid "Text/Message of the event"
 msgstr "イベントのテキスト/メッセージ"
 
+#, fuzzy
+msgid "Thank you for uploading your license usage report."
+msgstr "ライセンス使用状況レポートをダウンロードする"
+
 msgid "That many permissions do not use the factory defaults."
 msgstr "その多くの権限は、工場出荷時のデフォルトを使用していません。"
 
@@ -71895,13 +71936,15 @@ msgid ""
 msgstr ""
 
 #. weblate-flags: read-only, domain-specific
+#, fuzzy
 msgid ""
-"The data backend database schema is in an unexpected state: revision "
-"{current_revision_id!r} is applied, but the expected revision is "
-"{head_revision_id!r}. Activation has been blocked to prevent unintended "
-"schema upgrades. To resolve this, upgrade the schema manually as the site "
-"user: `cmk-data-backend-schema-manager upgrade --config default HEAD` If the "
-"upgrade fails, please contact Checkmk support."
+"The data backend database schema of the feature {feature} is in an "
+"unexpected state: revision {current_revision_id!r} is applied, but the "
+"expected revision is {head_revision_id!r}. Activation has been blocked to "
+"prevent unintended schema upgrades. To resolve this, upgrade the schema "
+"manually as the site user: `cmk-data-backend-schema-manager upgrade --config "
+"default --feature {feature_id} HEAD` If the upgrade fails, please contact "
+"Checkmk support."
 msgstr ""
 "メトリックバックエンドのデータベーススキーマが予期しない状態になっています："
 "リビジョン {current_revision_id!r} が適用されていますが、期待されるリビジョン"
@@ -99211,6 +99254,10 @@ msgid "Rank %{rank}"
 msgstr "日付範囲"
 
 #, fuzzy
+msgid "Redirects to"
+msgstr "リダイレクト URI"
+
+#, fuzzy
 msgid "Embedded page"
 msgstr "埋め込み画像"
 
@@ -99838,6 +99885,13 @@ msgstr "検索フィルター"
 #, fuzzy
 msgid "Add another link"
 msgstr "新しい要素を追加する"
+
+#, fuzzy
+msgid "Show filters and time range"
+msgstr "グラフの時間範囲を表示する"
+
+msgid "In the link menu, each target page also lists what it passes on."
+msgstr ""
 
 #, fuzzy
 msgid "Error loading dashboards: "
@@ -101125,6 +101179,40 @@ msgid ""
 msgstr ""
 
 #, fuzzy
+msgid "Last %{n} second"
+msgid_plural "Last %{n} seconds"
+msgstr[0] "秒"
+
+#, fuzzy
+msgid "Last %{n} day"
+msgid_plural "Last %{n} days"
+msgstr[0] "%d日間"
+
+#, fuzzy
+msgid "Last %{n} hour"
+msgid_plural "Last %{n} hours"
+msgstr[0] "%d 時間"
+
+#, fuzzy
+msgid "Last %{n} minute"
+msgid_plural "Last %{n} minutes"
+msgstr[0] "分"
+
+#, fuzzy
+msgid "With filters from this item: %{filters}"
+msgstr "適用されたフィルター:"
+
+#, fuzzy
+msgid "Plus %{n} dashboard & widget filter"
+msgid_plural "Plus %{n} dashboard & widget filters"
+msgstr[0] "ダッシュボードにフォルダー %{n} を準備しました"
+
+#, fuzzy
+msgid "%{n} dashboard & widget filter"
+msgid_plural "%{n} dashboard & widget filters"
+msgstr[0] "ダッシュボードにフォルダー %{n} を準備しました"
+
+#, fuzzy
 msgid "Abort test"
 msgstr "Robotmkテスト"
 
@@ -101149,12 +101237,23 @@ msgstr "パスワード"
 msgid "Pending"
 msgstr "保留中"
 
-msgid "This also makes these implied changes:"
+msgid "Saving also makes %{n} implied change"
+msgid_plural "Saving also makes %{n} implied changes"
+msgstr[0] ""
+
+msgid ""
+"The configured settings require additional changes so that the saved "
+"configuration is functional."
 msgstr ""
 
 #, fuzzy
-msgid "Make these changes"
-msgstr "変更を保存"
+msgctxt "an implied change that appeared after the admin accepted"
+msgid "New"
+msgstr "新しい"
+
+#, fuzzy
+msgid "Accept these implied changes"
+msgstr "保留中の変更をアクティブ化する"
 
 msgid ""
 "Changes submitted through this form will be immediately applied to your "
@@ -105652,12 +105751,8 @@ msgid "Select services"
 msgstr "(サービスを選択)"
 
 #, fuzzy
-msgid "Select the custom services the alert applies to by their service name."
+msgid "Select the custom services the alert applies to."
 msgstr "サービス名に示されているクラスターリソースの名前。"
-
-#, fuzzy
-msgid "How are service names matched?"
-msgstr "サービス名を表示"
 
 #, fuzzy
 msgid ""
@@ -105760,8 +105855,8 @@ msgid "Failed to save the custom service."
 msgstr "カスタムサービスの作成に失敗しました。"
 
 #, fuzzy
-msgid "General configuration properties"
-msgstr "設定バンドル・プロパティ"
+msgid "Set configuration properties"
+msgstr "設定プロパティ"
 
 #, fuzzy
 msgid "Define metric"
@@ -105865,11 +105960,6 @@ msgstr "サービスグループの選定"
 #, fuzzy
 msgid "Search hosts by name…"
 msgstr "ホストを検索…"
-
-msgid ""
-"Derive the host from a host name template, so every matching host gets the "
-"service."
-msgstr ""
 
 msgid ""
 "Click an attribute to insert its placeholder. Every combination of attribute "
@@ -107446,6 +107536,10 @@ msgid "Save OpenTelemetry configuration"
 msgstr "OpenTelemetryの設定を管理する"
 
 #, fuzzy
+msgid "General configuration properties"
+msgstr "設定バンドル・プロパティ"
+
+#, fuzzy
 msgid ""
 "Set the configuration name and select the site the OpenTelemetry Collector "
 "will run on."
@@ -108856,6 +108950,10 @@ msgstr "デフォルトにリセット"
 msgid "Show or hide columns"
 msgstr "列に表示"
 
+#, fuzzy
+msgid "Text wrapping"
+msgstr "レプリケーションラグ"
+
 msgid "Enter numbers only."
 msgstr "数字のみを入力してください。"
 
@@ -109167,6 +109265,12 @@ msgstr "全てのトピックを表示"
 #, fuzzy
 msgid "no match"
 msgstr "一致するものはありません"
+
+msgid "Clip"
+msgstr ""
+
+msgid "Wrap"
+msgstr ""
 
 #, fuzzy
 msgid "No events in the last 1 day."
@@ -109541,6 +109645,15 @@ msgid ""
 msgstr ""
 
 #, fuzzy
+msgid "Label %{key}"
+msgstr "ラベル名"
+
+#, fuzzy
+msgid "%{n} filter"
+msgid_plural "%{n} filters"
+msgstr[0] "%{n} フィルター"
+
+#, fuzzy
 msgid "Fold columns"
 msgstr "列"
 
@@ -109660,6 +109773,92 @@ msgstr ""
 #, fuzzy
 msgid "Hide hosts"
 msgstr "Vhosts"
+
+#, fuzzy
+msgid "New name for %{title}"
+msgstr "表示に戻る"
+
+#, fuzzy
+msgid "Name already in use"
+msgstr "このルールIDはすでに使用されています。"
+
+#, fuzzy
+msgid "Could not rename the preset."
+msgstr "サーバーに接続できませんでした。変更内容は引き続き保存されています。"
+
+#, fuzzy
+msgid "Saved preset"
+msgstr "応答を保存"
+
+#, fuzzy
+msgid "Restored preset"
+msgstr "リストアポイント"
+
+#, fuzzy
+msgid "Could not delete the preset."
+msgstr "サーバーに接続できませんでした。変更内容は引き続き保存されています。"
+
+#, fuzzy
+msgid "Rename %{title}"
+msgstr "フィルタを取り外します"
+
+#, fuzzy
+msgid "Delete %{title}"
+msgstr "%(title)s を削除"
+
+#, fuzzy
+msgid "Name already in use."
+msgstr "このルールIDはすでに使用されています。"
+
+#, fuzzy
+msgid "Could not save the preset."
+msgstr "サーバーに接続できませんでした。変更内容は引き続き保存されています。"
+
+msgid "The preset no longer exists. Save again to create it."
+msgstr ""
+
+#, fuzzy
+msgid "Could not overwrite the preset."
+msgstr "サーバーに接続できませんでした。変更内容は引き続き保存されています。"
+
+#, fuzzy
+msgid "Deleted preset “%{title}”"
+msgstr "%(title)s を削除"
+
+msgid "Could not restore “%{title}”: the name is in use."
+msgstr ""
+
+#, fuzzy
+msgid "Could not restore “%{title}”."
+msgstr "変更を保存できませんでした: %s"
+
+#, fuzzy
+msgid "Saved views"
+msgstr "保存してフォルダを確認"
+
+#, fuzzy
+msgid "Saved presets"
+msgstr "(プリセットを編集する)"
+
+#, fuzzy
+msgid "Could not load the saved presets."
+msgstr "結果を読み込めませんでした"
+
+#, fuzzy
+msgid "Save as preset"
+msgstr "保存してテストする"
+
+msgid "The saved presets have not loaded yet."
+msgstr ""
+
+msgid ""
+"Name already in use. Overwrite the existing preset or choose a different "
+"name."
+msgstr ""
+
+#, fuzzy
+msgid "Saves: %{summary}"
+msgstr "サービス概要"
 
 #, fuzzy
 msgid "Execution %{position}"
@@ -111517,6 +111716,14 @@ msgstr ""
 msgid "To explore"
 msgstr "取り上げるトピック"
 
+#, fuzzy
+#~ msgid "Make these changes"
+#~ msgstr "変更を保存"
+
+#, fuzzy
+#~ msgid "How are service names matched?"
+#~ msgstr "サービス名を表示"
+
 #~ msgid "Auto-rotate"
 #~ msgstr "自動ローテーション"
 
@@ -111715,10 +111922,6 @@ msgstr "取り上げるトピック"
 #~ msgstr "時間範囲で有効"
 
 #, fuzzy
-#~ msgid "Include dashboard & widget filters"
-#~ msgstr "ダッシュボードにフォルダー %{n} を準備しました"
-
-#, fuzzy
 #~ msgid "Always included in the contextual link"
 #~ msgstr "少なくとも1つの連絡先グループを追加してください。"
 
@@ -111763,10 +111966,6 @@ msgstr "取り上げるトピック"
 
 #~ msgid "Current server time:"
 #~ msgstr "現在のサーバー時刻："
-
-#, fuzzy
-#~ msgid "Not applied to this table: %{filters}"
-#~ msgstr "適用されたフィルター:"
 
 #, fuzzy
 #~ msgid "Custom time range"
@@ -112242,9 +112441,6 @@ msgstr "取り上げるトピック"
 #, python-format
 #~ msgid "Configure your preferred way of license usage submission in %(link)s"
 #~ msgstr "ライセンス使用状況の送信方法を %(link)s で設定します"
-
-#~ msgid "Download license usage report"
-#~ msgstr "ライセンス使用状況レポートをダウンロードする"
 
 #~ msgid ""
 #~ "For offline submission, we need to add the license details to your "
@@ -122627,10 +122823,6 @@ msgstr "取り上げるトピック"
 #, fuzzy
 #~ msgid "Invalid conditions"
 #~ msgstr "無効なアクション"
-
-#, fuzzy
-#~ msgid "Invalid folder"
-#~ msgstr "無効なID"
 
 #, fuzzy
 #~ msgid "Invalid integer number"

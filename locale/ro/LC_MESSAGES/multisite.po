@@ -4539,6 +4539,10 @@ msgstr ""
 msgid "Accept service properties"
 msgstr "Proprietăți de bază"
 
+#, fuzzy
+msgid "Accept the implied changes to save."
+msgstr "În prezent, nu există nicio modificare de activat."
+
 msgid "Acceptable OS build version age"
 msgstr "Vârsta acceptabilă a versiunii de construcție a sistemului de operare"
 
@@ -15016,9 +15020,6 @@ msgstr "Șasiu"
 msgid "Check"
 msgstr "Verificat"
 
-msgid "Check \"Make these changes\" to save and make them."
-msgstr ""
-
 msgid "Check / Uncheck all"
 msgstr "Bifați / Debifați toate"
 
@@ -20878,6 +20879,10 @@ msgid "Custom sender (\"From\")"
 msgstr ""
 
 #, fuzzy
+msgid "Custom service"
+msgstr "Clienți"
+
+#, fuzzy
 msgid "Custom service (telemetry metrics)"
 msgstr "Atributele serviciilor personalizate"
 
@@ -25694,9 +25699,8 @@ msgstr ""
 
 #, python-format
 msgid ""
-"Duplicate service name <b>%(description)s</b> for host <b>%(host_name)s</b>. "
-"Only one of the following services can be monitored at a time:<ul>%(items)s</"
-"ul>"
+"Duplicate service name %(description)s for host %(host_name)s. Only one of "
+"the following services can be monitored at a time: %(items)s."
 msgstr ""
 
 #, fuzzy, python-format
@@ -39715,6 +39719,10 @@ msgstr "Apeluri incomplete"
 msgid "Incomplete report"
 msgstr "Raport incomplet"
 
+#, fuzzy
+msgid "Incorrect certificate chain in license token"
+msgstr "Ignoră erorile de certificat (nesigur)"
+
 msgid "Incorrect username or password. Please try again."
 msgstr ""
 "Nume de utilizator sau parolă incorectă. Vă rugăm să încercați din nou."
@@ -40887,6 +40895,10 @@ msgstr "Identificator invalid: %(ident)s"
 msgid "Invalid job ID: %(job_id)s"
 msgstr "ID: %(job_id)s"
 
+#, fuzzy
+msgid "Invalid license token"
+msgstr "Identificator invalid"
+
 msgid "Invalid login credentials."
 msgstr "Datele de autentificare nevalabile."
 
@@ -41119,6 +41131,10 @@ msgstr ""
 #, fuzzy
 msgid "Invalid time-specific data"
 msgstr "Tipul specificat nu este valid."
+
+#, fuzzy
+msgid "Invalid token header"
+msgstr "Identificator invalid"
 
 msgid "Invalid topic"
 msgstr "Subiect nevalabil"
@@ -44751,6 +44767,10 @@ msgid "Log entry class"
 msgstr "Clasa Logentry"
 
 #, fuzzy
+msgid "Log every query"
+msgstr "Interogare de căutare în jurnal"
+
+#, fuzzy
 msgid "Log file"
 msgstr "Fișiere jurnal"
 
@@ -45077,6 +45097,19 @@ msgstr "Logout"
 
 msgid "Logs"
 msgstr "Bușteni"
+
+#. weblate-flags: read-only, domain-specific
+msgid ""
+"Logs every query on the data of a feature this site stores, including the "
+"reads of the central site, into the table <tt>system.query_log</tt> of the "
+"data backend instance that stores it, for three days. The JSON in its column "
+"<tt>log_comment</tt> names the site and Checkmk component of each read and, "
+"for reads from the GUI, the user, for example <tt>WHERE type = 'QueryFinish' "
+"AND JSONExtractString(log_comment, 'user') = 'cmkadmin'</tt>. Users that "
+"serve several features or sites, such as the one the central site reads this "
+"site with, log the queries of all of them once the query log is on for one "
+"of them."
+msgstr ""
 
 #. weblate-flags: read-only, domain-specific
 #, python-format
@@ -60358,6 +60391,10 @@ msgstr "Timeout de interogare"
 msgid "Query elasticsearch logs"
 msgstr "Interogarea jurnalelor elasticsearch"
 
+#, fuzzy
+msgid "Query log"
+msgstr "Interogare"
+
 msgid "Query or SQL statement"
 msgstr "Interogare sau instrucțiune SQL"
 
@@ -74548,6 +74585,10 @@ msgstr ""
 msgid "Text/Message of the event"
 msgstr "Textul/Mesajul evenimentului"
 
+#, fuzzy
+msgid "Thank you for uploading your license usage report."
+msgstr "Descărcați raportul de utilizare a licențelor"
+
 msgid "That many permissions do not use the factory defaults."
 msgstr "Că multe permisiuni nu folosesc valorile implicite din fabrică."
 
@@ -76722,12 +76763,13 @@ msgstr ""
 
 #. weblate-flags: read-only, domain-specific
 msgid ""
-"The data backend database schema is in an unexpected state: revision "
-"{current_revision_id!r} is applied, but the expected revision is "
-"{head_revision_id!r}. Activation has been blocked to prevent unintended "
-"schema upgrades. To resolve this, upgrade the schema manually as the site "
-"user: `cmk-data-backend-schema-manager upgrade --config default HEAD` If the "
-"upgrade fails, please contact Checkmk support."
+"The data backend database schema of the feature {feature} is in an "
+"unexpected state: revision {current_revision_id!r} is applied, but the "
+"expected revision is {head_revision_id!r}. Activation has been blocked to "
+"prevent unintended schema upgrades. To resolve this, upgrade the schema "
+"manually as the site user: `cmk-data-backend-schema-manager upgrade --config "
+"default --feature {feature_id} HEAD` If the upgrade fails, please contact "
+"Checkmk support."
 msgstr ""
 
 #, fuzzy, python-format
@@ -105401,6 +105443,10 @@ msgid "Rank %{rank}"
 msgstr "Intervalul de date"
 
 #, fuzzy
+msgid "Redirects to"
+msgstr "Destinatarul"
+
+#, fuzzy
 msgid "Embedded page"
 msgstr "Imagine încorporată"
 
@@ -106102,6 +106148,13 @@ msgstr "Filtru de căutare"
 #, fuzzy
 msgid "Add another link"
 msgstr "Adaungă un nou element"
+
+#, fuzzy
+msgid "Show filters and time range"
+msgstr "Afișați intervalul de timp al graficului"
+
+msgid "In the link menu, each target page also lists what it passes on."
+msgstr ""
 
 #, fuzzy
 msgid "Error loading dashboards: "
@@ -107480,6 +107533,52 @@ msgid ""
 msgstr ""
 
 #, fuzzy
+msgid "Last %{n} second"
+msgid_plural "Last %{n} seconds"
+msgstr[0] "secunde"
+msgstr[1] "secunde"
+msgstr[2] "secunde"
+
+#, fuzzy
+msgid "Last %{n} day"
+msgid_plural "Last %{n} days"
+msgstr[0] "%d zile"
+msgstr[1] "%d zile"
+msgstr[2] "%d zile"
+
+#, fuzzy
+msgid "Last %{n} hour"
+msgid_plural "Last %{n} hours"
+msgstr[0] "%d oră"
+msgstr[1] "%d oră"
+msgstr[2] "%d oră"
+
+#, fuzzy
+msgid "Last %{n} minute"
+msgid_plural "Last %{n} minutes"
+msgstr[0] "minutminute"
+msgstr[1] "minutminute"
+msgstr[2] "minutminute"
+
+#, fuzzy
+msgid "With filters from this item: %{filters}"
+msgstr "Filtre aplicate:"
+
+#, fuzzy
+msgid "Plus %{n} dashboard & widget filter"
+msgid_plural "Plus %{n} dashboard & widget filters"
+msgstr[0] "Filtre aplicate:"
+msgstr[1] "Filtre aplicate:"
+msgstr[2] "Filtre aplicate:"
+
+#, fuzzy
+msgid "%{n} dashboard & widget filter"
+msgid_plural "%{n} dashboard & widget filters"
+msgstr[0] "Filtre aplicate:"
+msgstr[1] "Filtre aplicate:"
+msgstr[2] "Filtre aplicate:"
+
+#, fuzzy
 msgid "Abort test"
 msgstr "Testele Robotmk"
 
@@ -107504,12 +107603,25 @@ msgstr "Parola"
 msgid "Pending"
 msgstr "În așteptare"
 
-msgid "This also makes these implied changes:"
+msgid "Saving also makes %{n} implied change"
+msgid_plural "Saving also makes %{n} implied changes"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid ""
+"The configured settings require additional changes so that the saved "
+"configuration is functional."
 msgstr ""
 
 #, fuzzy
-msgid "Make these changes"
-msgstr "Schimbare de stare"
+msgctxt "an implied change that appeared after the admin accepted"
+msgid "New"
+msgstr "Nou"
+
+#, fuzzy
+msgid "Accept these implied changes"
+msgstr "Activarea modificărilor în așteptare"
 
 msgid ""
 "Changes submitted through this form will be immediately applied to your "
@@ -112111,13 +112223,9 @@ msgid "Select services"
 msgstr "Ștergeți utilizatorul"
 
 #, fuzzy
-msgid "Select the custom services the alert applies to by their service name."
+msgid "Select the custom services the alert applies to."
 msgstr ""
 "Numele resursei de cluster, așa cum este indicat în descrierea serviciului."
-
-#, fuzzy
-msgid "How are service names matched?"
-msgstr "Numele serviciului"
 
 msgid ""
 "Exact matching needs the complete service name. A regular expression matches "
@@ -112225,7 +112333,7 @@ msgid "Failed to save the custom service."
 msgstr "Denumirea serviciului personalizat"
 
 #, fuzzy
-msgid "General configuration properties"
+msgid "Set configuration properties"
 msgstr "Eroare de configurare"
 
 #, fuzzy
@@ -112334,11 +112442,6 @@ msgstr "Selectarea grupului de servicii"
 #, fuzzy
 msgid "Search hosts by name…"
 msgstr "Căutare gazde"
-
-msgid ""
-"Derive the host from a host name template, so every matching host gets the "
-"service."
-msgstr ""
 
 msgid ""
 "Click an attribute to insert its placeholder. Every combination of attribute "
@@ -113852,6 +113955,10 @@ msgid "Save OpenTelemetry configuration"
 msgstr "Adaugp o noua configurație de utilizator"
 
 #, fuzzy
+msgid "General configuration properties"
+msgstr "Eroare de configurare"
+
+#, fuzzy
 msgid ""
 "Set the configuration name and select the site the OpenTelemetry Collector "
 "will run on."
@@ -115330,6 +115437,10 @@ msgid "Show or hide columns"
 msgstr "Afișați în coloană"
 
 #, fuzzy
+msgid "Text wrapping"
+msgstr "Lag de replicare"
+
+#, fuzzy
 msgid "Enter numbers only."
 msgstr "Doar extreme"
 
@@ -115646,6 +115757,12 @@ msgstr "Afișați toate subiectele"
 #, fuzzy
 msgid "no match"
 msgstr "Nu există meciuri"
+
+msgid "Clip"
+msgstr ""
+
+msgid "Wrap"
+msgstr ""
 
 #, fuzzy
 msgid "No events in the last 1 day."
@@ -116007,6 +116124,17 @@ msgid ""
 msgstr ""
 
 #, fuzzy
+msgid "Label %{key}"
+msgstr "Numele modelului"
+
+#, fuzzy
+msgid "%{n} filter"
+msgid_plural "%{n} filters"
+msgstr[0] "Filtre aplicate:"
+msgstr[1] "Filtre aplicate:"
+msgstr[2] "Filtre aplicate:"
+
+#, fuzzy
 msgid "Fold columns"
 msgstr "Coloane"
 
@@ -116126,6 +116254,92 @@ msgstr ""
 #, fuzzy
 msgid "Hide hosts"
 msgstr "Vhosts"
+
+#, fuzzy
+msgid "New name for %{title}"
+msgstr "Înapoi la vizualizare"
+
+#, fuzzy
+msgid "Name already in use"
+msgstr "Acest ID de regulă este deja utilizat."
+
+#, fuzzy
+msgid "Could not rename the preset."
+msgstr "Configurația stilului selectat"
+
+#, fuzzy
+msgid "Saved preset"
+msgstr "Salvați răspunsul"
+
+#, fuzzy
+msgid "Restored preset"
+msgstr "Restabilirea locului de muncă"
+
+#, fuzzy
+msgid "Could not delete the preset."
+msgstr "Configurația stilului selectat"
+
+#, fuzzy
+msgid "Rename %{title}"
+msgstr "Eliminați filtrul"
+
+#, fuzzy
+msgid "Delete %{title}"
+msgstr "Ștergeți %(title)s"
+
+#, fuzzy
+msgid "Name already in use."
+msgstr "Acest ID de regulă este deja utilizat."
+
+#, fuzzy
+msgid "Could not save the preset."
+msgstr "Configurația stilului selectat"
+
+msgid "The preset no longer exists. Save again to create it."
+msgstr ""
+
+#, fuzzy
+msgid "Could not overwrite the preset."
+msgstr "Configurația stilului selectat"
+
+#, fuzzy
+msgid "Deleted preset “%{title}”"
+msgstr "Ștergeți %(title)s"
+
+msgid "Could not restore “%{title}”: the name is in use."
+msgstr ""
+
+#, fuzzy
+msgid "Could not restore “%{title}”."
+msgstr "Nu s-a putut salva modificările: %s"
+
+#, fuzzy
+msgid "Saved views"
+msgstr "Salvați & vizualizați folderul"
+
+#, fuzzy
+msgid "Saved presets"
+msgstr "(Editare preselecții)"
+
+#, fuzzy
+msgid "Could not load the saved presets."
+msgstr "Nu puteți șterge această conexiune."
+
+#, fuzzy
+msgid "Save as preset"
+msgstr "Salvați și testați"
+
+msgid "The saved presets have not loaded yet."
+msgstr ""
+
+msgid ""
+"Name already in use. Overwrite the existing preset or choose a different "
+"name."
+msgstr ""
+
+#, fuzzy
+msgid "Saves: %{summary}"
+msgstr "Rezumat în serviciu"
 
 #, fuzzy
 msgid "Execution %{position}"
@@ -117857,6 +118071,14 @@ msgid "To explore"
 msgstr "Procesul a expirat"
 
 #, fuzzy
+#~ msgid "Make these changes"
+#~ msgstr "Schimbare de stare"
+
+#, fuzzy
+#~ msgid "How are service names matched?"
+#~ msgstr "Numele serviciului"
+
+#, fuzzy
 #~ msgid "Auto-rotate"
 #~ msgstr "Autostart"
 
@@ -118005,10 +118227,6 @@ msgstr "Procesul a expirat"
 #~ msgstr "Activat în intervalul de timp"
 
 #, fuzzy
-#~ msgid "Include dashboard & widget filters"
-#~ msgstr "Filtre aplicate:"
-
-#, fuzzy
 #~ msgid "Always included in the contextual link"
 #~ msgstr "Vă rugăm să adăugați cel puțin un nod copil."
 
@@ -118047,10 +118265,6 @@ msgstr "Procesul a expirat"
 #, fuzzy
 #~ msgid "Current server time:"
 #~ msgstr "Evenimente curente"
-
-#, fuzzy
-#~ msgid "Not applied to this table: %{filters}"
-#~ msgstr "Filtre aplicate:"
 
 #, fuzzy
 #~ msgid "Custom time range"
@@ -118408,9 +118622,6 @@ msgstr "Procesul a expirat"
 #~ msgstr ""
 #~ "Configurați modalitatea preferată de transmitere a utilizării licenței în "
 #~ "%(link)s"
-
-#~ msgid "Download license usage report"
-#~ msgstr "Descărcați raportul de utilizare a licențelor"
 
 #, fuzzy
 #~ msgid ""
@@ -128035,10 +128246,6 @@ msgstr "Procesul a expirat"
 #, fuzzy
 #~ msgid "Invalid conditions"
 #~ msgstr "Acțiune invalidă"
-
-#, fuzzy
-#~ msgid "Invalid folder"
-#~ msgstr "Identificator invalid"
 
 #, fuzzy
 #~ msgid "Invalid integer number"

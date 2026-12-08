@@ -6,7 +6,7 @@ msgstr ""
 "Project-Id-Version: Checkmk user interface translation 0.1\n"
 "Report-Msgid-Bugs-To: feedback@checkmk.com\n"
 "POT-Creation-Date: 2011-05-13 09:42+0200\n"
-"PO-Revision-Date: 2026-12-06 10:06+0000\n"
+"PO-Revision-Date: 2026-12-07 18:38+0000\n"
 "Language-Team: Portuguese (Portugal) <https://translate.checkmk.com/projects/"
 "checkmk/dev/pt_PT/>\n"
 "Language: pt_PT\n"
@@ -4486,6 +4486,10 @@ msgstr ""
 #, fuzzy
 msgid "Accept service properties"
 msgstr "Propriedades básicas"
+
+#, fuzzy
+msgid "Accept the implied changes to save."
+msgstr "Actualmente não há alterações para activar."
 
 msgid "Acceptable OS build version age"
 msgstr "Idade da versão de compilação do SO aceitável"
@@ -14933,9 +14937,6 @@ msgstr "Chassi"
 msgid "Check"
 msgstr "Verificado em"
 
-msgid "Check \"Make these changes\" to save and make them."
-msgstr ""
-
 msgid "Check / Uncheck all"
 msgstr "Verificar / Desmarcar tudo"
 
@@ -20787,6 +20788,10 @@ msgid "Custom sender (\"From\")"
 msgstr ""
 
 #, fuzzy
+msgid "Custom service"
+msgstr "Clientes"
+
+#, fuzzy
 msgid "Custom service (telemetry metrics)"
 msgstr "Atributos de serviço personalizados"
 
@@ -25575,9 +25580,8 @@ msgstr ""
 
 #, python-format
 msgid ""
-"Duplicate service name <b>%(description)s</b> for host <b>%(host_name)s</b>. "
-"Only one of the following services can be monitored at a time:<ul>%(items)s</"
-"ul>"
+"Duplicate service name %(description)s for host %(host_name)s. Only one of "
+"the following services can be monitored at a time: %(items)s."
 msgstr ""
 
 #, fuzzy, python-format
@@ -39523,6 +39527,10 @@ msgstr "Chamadas Incompletas"
 msgid "Incomplete report"
 msgstr "Relatório incompleto"
 
+#, fuzzy
+msgid "Incorrect certificate chain in license token"
+msgstr "Ignorar erros de certificado (inseguro)"
+
 msgid "Incorrect username or password. Please try again."
 msgstr ""
 "Nome de utilizador ou palavra-passe incorrectos. Por favor, tente novamente."
@@ -40689,6 +40697,10 @@ msgstr "Ident inválido: %(ident)s"
 msgid "Invalid job ID: %(job_id)s"
 msgstr "ID: %(job_id)s"
 
+#, fuzzy
+msgid "Invalid license token"
+msgstr "Ident inválido"
+
 msgid "Invalid login credentials."
 msgstr "Credenciais de login inválidas."
 
@@ -40921,6 +40933,10 @@ msgstr ""
 #, fuzzy
 msgid "Invalid time-specific data"
 msgstr "Tipo inválido especificado."
+
+#, fuzzy
+msgid "Invalid token header"
+msgstr "Ident inválido"
 
 msgid "Invalid topic"
 msgstr "Tópico inválido"
@@ -44562,6 +44578,10 @@ msgid "Log entry class"
 msgstr "Classe de Logentry"
 
 #, fuzzy
+msgid "Log every query"
+msgstr "Consulta de pesquisa de registo"
+
+#, fuzzy
 msgid "Log file"
 msgstr "Ficheiros de registo"
 
@@ -44887,6 +44907,19 @@ msgstr "Sair"
 
 msgid "Logs"
 msgstr "Logs"
+
+#. weblate-flags: read-only, domain-specific
+msgid ""
+"Logs every query on the data of a feature this site stores, including the "
+"reads of the central site, into the table <tt>system.query_log</tt> of the "
+"data backend instance that stores it, for three days. The JSON in its column "
+"<tt>log_comment</tt> names the site and Checkmk component of each read and, "
+"for reads from the GUI, the user, for example <tt>WHERE type = 'QueryFinish' "
+"AND JSONExtractString(log_comment, 'user') = 'cmkadmin'</tt>. Users that "
+"serve several features or sites, such as the one the central site reads this "
+"site with, log the queries of all of them once the query log is on for one "
+"of them."
+msgstr ""
 
 #. weblate-flags: read-only, domain-specific
 #, python-format
@@ -60129,6 +60162,10 @@ msgstr "Tempo limite da consulta"
 msgid "Query elasticsearch logs"
 msgstr "Consulta de logs de procura elástica"
 
+#, fuzzy
+msgid "Query log"
+msgstr "Consulta"
+
 msgid "Query or SQL statement"
 msgstr "Consulta ou instrução SQL"
 
@@ -74255,6 +74292,10 @@ msgstr "As seguintes macros serão substituídas pelo valor do evento real:"
 msgid "Text/Message of the event"
 msgstr "Texto/Mensagem do evento"
 
+#, fuzzy
+msgid "Thank you for uploading your license usage report."
+msgstr "Download do relatório de uso da licença"
+
 msgid "That many permissions do not use the factory defaults."
 msgstr "Que muitas permissões não usam os padrões de fábrica."
 
@@ -76409,12 +76450,13 @@ msgstr ""
 
 #. weblate-flags: read-only, domain-specific
 msgid ""
-"The data backend database schema is in an unexpected state: revision "
-"{current_revision_id!r} is applied, but the expected revision is "
-"{head_revision_id!r}. Activation has been blocked to prevent unintended "
-"schema upgrades. To resolve this, upgrade the schema manually as the site "
-"user: `cmk-data-backend-schema-manager upgrade --config default HEAD` If the "
-"upgrade fails, please contact Checkmk support."
+"The data backend database schema of the feature {feature} is in an "
+"unexpected state: revision {current_revision_id!r} is applied, but the "
+"expected revision is {head_revision_id!r}. Activation has been blocked to "
+"prevent unintended schema upgrades. To resolve this, upgrade the schema "
+"manually as the site user: `cmk-data-backend-schema-manager upgrade --config "
+"default --feature {feature_id} HEAD` If the upgrade fails, please contact "
+"Checkmk support."
 msgstr ""
 
 #, fuzzy, python-format
@@ -104929,6 +104971,10 @@ msgid "Rank %{rank}"
 msgstr "Intervalo de datas"
 
 #, fuzzy
+msgid "Redirects to"
+msgstr "Destinatário"
+
+#, fuzzy
 msgid "Embedded page"
 msgstr "Imagem embutida"
 
@@ -105617,6 +105663,13 @@ msgstr "Filtro de busca"
 #, fuzzy
 msgid "Add another link"
 msgstr "Adicionar novo elemento"
+
+#, fuzzy
+msgid "Show filters and time range"
+msgstr "Mostrar intervalo de tempo do gráfico"
+
+msgid "In the link menu, each target page also lists what it passes on."
+msgstr ""
 
 #, fuzzy
 msgid "Error loading dashboards: "
@@ -106987,6 +107040,46 @@ msgid ""
 msgstr ""
 
 #, fuzzy
+msgid "Last %{n} second"
+msgid_plural "Last %{n} seconds"
+msgstr[0] "segundos"
+msgstr[1] "segundos"
+
+#, fuzzy
+msgid "Last %{n} day"
+msgid_plural "Last %{n} days"
+msgstr[0] "%d dias"
+msgstr[1] "%d dias"
+
+#, fuzzy
+msgid "Last %{n} hour"
+msgid_plural "Last %{n} hours"
+msgstr[0] "Uma hora"
+msgstr[1] "Uma hora"
+
+#, fuzzy
+msgid "Last %{n} minute"
+msgid_plural "Last %{n} minutes"
+msgstr[0] "minuto"
+msgstr[1] "minuto"
+
+#, fuzzy
+msgid "With filters from this item: %{filters}"
+msgstr "Filtros Aplicados:"
+
+#, fuzzy
+msgid "Plus %{n} dashboard & widget filter"
+msgid_plural "Plus %{n} dashboard & widget filters"
+msgstr[0] "Filtros Aplicados:"
+msgstr[1] "Filtros Aplicados:"
+
+#, fuzzy
+msgid "%{n} dashboard & widget filter"
+msgid_plural "%{n} dashboard & widget filters"
+msgstr[0] "Filtros Aplicados:"
+msgstr[1] "Filtros Aplicados:"
+
+#, fuzzy
 msgid "Abort test"
 msgstr "Robotmk"
 
@@ -107011,12 +107104,24 @@ msgstr "Senha"
 msgid "Pending"
 msgstr "Pendente"
 
-msgid "This also makes these implied changes:"
+msgid "Saving also makes %{n} implied change"
+msgid_plural "Saving also makes %{n} implied changes"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid ""
+"The configured settings require additional changes so that the saved "
+"configuration is functional."
 msgstr ""
 
 #, fuzzy
-msgid "Make these changes"
-msgstr "Mudou"
+msgctxt "an implied change that appeared after the admin accepted"
+msgid "New"
+msgstr "Novo"
+
+#, fuzzy
+msgid "Accept these implied changes"
+msgstr "Ativar mudanças pendentes"
 
 msgid ""
 "Changes submitted through this form will be immediately applied to your "
@@ -111564,13 +111669,9 @@ msgid "Select services"
 msgstr "Eliminar utilizador"
 
 #, fuzzy
-msgid "Select the custom services the alert applies to by their service name."
+msgid "Select the custom services the alert applies to."
 msgstr ""
 "O nome do recurso de cluster, conforme mostrado na descrição do serviço."
-
-#, fuzzy
-msgid "How are service names matched?"
-msgstr "O nome do serviço"
 
 msgid ""
 "Exact matching needs the complete service name. A regular expression matches "
@@ -111673,7 +111774,7 @@ msgid "Failed to save the custom service."
 msgstr "Nome do serviço personalizado"
 
 #, fuzzy
-msgid "General configuration properties"
+msgid "Set configuration properties"
 msgstr "Erro de configuração"
 
 #, fuzzy
@@ -111781,11 +111882,6 @@ msgstr "Selecção do grupo de serviços"
 #, fuzzy
 msgid "Search hosts by name…"
 msgstr "Anfitriões de busca"
-
-msgid ""
-"Derive the host from a host name template, so every matching host gets the "
-"service."
-msgstr ""
 
 msgid ""
 "Click an attribute to insert its placeholder. Every combination of attribute "
@@ -113264,6 +113360,10 @@ msgid "Save OpenTelemetry configuration"
 msgstr "Adicionar nova configuração de usuário"
 
 #, fuzzy
+msgid "General configuration properties"
+msgstr "Erro de configuração"
+
+#, fuzzy
 msgid ""
 "Set the configuration name and select the site the OpenTelemetry Collector "
 "will run on."
@@ -114684,6 +114784,10 @@ msgid "Show or hide columns"
 msgstr "Mostrar na coluna"
 
 #, fuzzy
+msgid "Text wrapping"
+msgstr "Atraso de replicação"
+
+#, fuzzy
 msgid "Enter numbers only."
 msgstr "Apenas Extremos"
 
@@ -114999,6 +115103,12 @@ msgstr "Mostrar todos os tópicos"
 #, fuzzy
 msgid "no match"
 msgstr "Sem fósforos"
+
+msgid "Clip"
+msgstr ""
+
+msgid "Wrap"
+msgstr ""
 
 #, fuzzy
 msgid "No events in the last 1 day."
@@ -115351,6 +115461,16 @@ msgid ""
 msgstr ""
 
 #, fuzzy
+msgid "Label %{key}"
+msgstr "Nome do Modelo"
+
+#, fuzzy
+msgid "%{n} filter"
+msgid_plural "%{n} filters"
+msgstr[0] "Filtros Aplicados:"
+msgstr[1] "Filtros Aplicados:"
+
+#, fuzzy
 msgid "Fold columns"
 msgstr "Colunas"
 
@@ -115470,6 +115590,92 @@ msgstr ""
 #, fuzzy
 msgid "Hide hosts"
 msgstr "Vhosts"
+
+#, fuzzy
+msgid "New name for %{title}"
+msgstr "Voltar para ver"
+
+#, fuzzy
+msgid "Name already in use"
+msgstr "Este ID de regra já está a ser utilizado."
+
+#, fuzzy
+msgid "Could not rename the preset."
+msgstr "Adicionar configuração do estado"
+
+#, fuzzy
+msgid "Saved preset"
+msgstr "Guardar resposta"
+
+#, fuzzy
+msgid "Restored preset"
+msgstr "Restaurar emprego"
+
+#, fuzzy
+msgid "Could not delete the preset."
+msgstr "Adicionar configuração do estado"
+
+#, fuzzy
+msgid "Rename %{title}"
+msgstr "Remover filtro"
+
+#, fuzzy
+msgid "Delete %{title}"
+msgstr "Eliminar %(title)s"
+
+#, fuzzy
+msgid "Name already in use."
+msgstr "Este ID de regra já está a ser utilizado."
+
+#, fuzzy
+msgid "Could not save the preset."
+msgstr "Adicionar configuração do estado"
+
+msgid "The preset no longer exists. Save again to create it."
+msgstr ""
+
+#, fuzzy
+msgid "Could not overwrite the preset."
+msgstr "Adicionar configuração do estado"
+
+#, fuzzy
+msgid "Deleted preset “%{title}”"
+msgstr "Eliminar %(title)s"
+
+msgid "Could not restore “%{title}”: the name is in use."
+msgstr ""
+
+#, fuzzy
+msgid "Could not restore “%{title}”."
+msgstr "Não foi possível salvar as mudanças: %s"
+
+#, fuzzy
+msgid "Saved views"
+msgstr "Guardar & ver pasta"
+
+#, fuzzy
+msgid "Saved presets"
+msgstr "Editar Presets"
+
+#, fuzzy
+msgid "Could not load the saved presets."
+msgstr "Não é possível eliminar esta ligação."
+
+#, fuzzy
+msgid "Save as preset"
+msgstr "Salvar e testar"
+
+msgid "The saved presets have not loaded yet."
+msgstr ""
+
+msgid ""
+"Name already in use. Overwrite the existing preset or choose a different "
+"name."
+msgstr ""
+
+#, fuzzy
+msgid "Saves: %{summary}"
+msgstr "Resumo em serviço"
 
 #, fuzzy
 msgid "Execution %{position}"
@@ -117196,6 +117402,14 @@ msgid "To explore"
 msgstr "O julgamento expirou"
 
 #, fuzzy
+#~ msgid "Make these changes"
+#~ msgstr "Mudou"
+
+#, fuzzy
+#~ msgid "How are service names matched?"
+#~ msgstr "O nome do serviço"
+
+#, fuzzy
 #~ msgid "Auto-rotate"
 #~ msgstr "Arranque automático"
 
@@ -117343,10 +117557,6 @@ msgstr "O julgamento expirou"
 #~ msgstr "Ativado no intervalo de tempo"
 
 #, fuzzy
-#~ msgid "Include dashboard & widget filters"
-#~ msgstr "Filtros Aplicados:"
-
-#, fuzzy
 #~ msgid "Always included in the contextual link"
 #~ msgstr "Por favor, acrescente pelo menos um nó de criança."
 
@@ -117385,10 +117595,6 @@ msgstr "O julgamento expirou"
 #, fuzzy
 #~ msgid "Current server time:"
 #~ msgstr "Actualidade"
-
-#, fuzzy
-#~ msgid "Not applied to this table: %{filters}"
-#~ msgstr "Filtros Aplicados:"
 
 #, fuzzy
 #~ msgid "Custom time range"
@@ -117746,9 +117952,6 @@ msgstr "O julgamento expirou"
 #~ msgstr ""
 #~ "Configure a sua forma preferida de apresentação da utilização da licença "
 #~ "em %(link)s"
-
-#~ msgid "Download license usage report"
-#~ msgstr "Download do relatório de uso da licença"
 
 #, fuzzy
 #~ msgid ""
@@ -127247,10 +127450,6 @@ msgstr "O julgamento expirou"
 #, fuzzy
 #~ msgid "Invalid conditions"
 #~ msgstr "Ação inválida"
-
-#, fuzzy
-#~ msgid "Invalid folder"
-#~ msgstr "Ident inválido"
 
 #, fuzzy
 #~ msgid "Invalid integer number"

@@ -4482,6 +4482,10 @@ msgstr ""
 msgid "Accept service properties"
 msgstr "Basiseigenschappen"
 
+#, fuzzy
+msgid "Accept the implied changes to save."
+msgstr "Momenteel zijn er geen veranderingen te activeren."
+
 msgid "Acceptable OS build version age"
 msgstr "Aanvaardbare OS build versie leeftijd"
 
@@ -14907,9 +14911,6 @@ msgstr "Chassis"
 msgid "Check"
 msgstr "Gecontroleerd"
 
-msgid "Check \"Make these changes\" to save and make them."
-msgstr ""
-
 msgid "Check / Uncheck all"
 msgstr "Controleer / vink alles uit"
 
@@ -20775,6 +20776,10 @@ msgid "Custom sender (\"From\")"
 msgstr ""
 
 #, fuzzy
+msgid "Custom service"
+msgstr "Klanten"
+
+#, fuzzy
 msgid "Custom service (telemetry metrics)"
 msgstr "Aangepaste dienstkenmerken"
 
@@ -25572,9 +25577,8 @@ msgstr ""
 
 #, python-format
 msgid ""
-"Duplicate service name <b>%(description)s</b> for host <b>%(host_name)s</b>. "
-"Only one of the following services can be monitored at a time:<ul>%(items)s</"
-"ul>"
+"Duplicate service name %(description)s for host %(host_name)s. Only one of "
+"the following services can be monitored at a time: %(items)s."
 msgstr ""
 
 #, fuzzy, python-format
@@ -39513,6 +39517,10 @@ msgstr "Onvolledige oproepen"
 msgid "Incomplete report"
 msgstr "Onvolledig verslag"
 
+#, fuzzy
+msgid "Incorrect certificate chain in license token"
+msgstr "Negeer certificaatfouten (onveilig)"
+
 msgid "Incorrect username or password. Please try again."
 msgstr ""
 
@@ -40677,6 +40685,10 @@ msgstr "Ongeldige ident: %(ident)s"
 msgid "Invalid job ID: %(job_id)s"
 msgstr "ID: %(job_id)s"
 
+#, fuzzy
+msgid "Invalid license token"
+msgstr "Ongeldige ident"
+
 msgid "Invalid login credentials."
 msgstr "Ongeldige inloggegevens."
 
@@ -40907,6 +40919,10 @@ msgstr ""
 #, fuzzy
 msgid "Invalid time-specific data"
 msgstr "Ongeldig type opgegeven."
+
+#, fuzzy
+msgid "Invalid token header"
+msgstr "Ongeldige ident"
 
 msgid "Invalid topic"
 msgstr "Ongeldig onderwerp"
@@ -44563,6 +44579,10 @@ msgid "Log entry class"
 msgstr "Logentry klasse"
 
 #, fuzzy
+msgid "Log every query"
+msgstr "Zoeken in het logboek"
+
+#, fuzzy
 msgid "Log file"
 msgstr "Logbestanden"
 
@@ -44891,6 +44911,19 @@ msgstr "Uitloggen"
 
 msgid "Logs"
 msgstr "Logs"
+
+#. weblate-flags: read-only, domain-specific
+msgid ""
+"Logs every query on the data of a feature this site stores, including the "
+"reads of the central site, into the table <tt>system.query_log</tt> of the "
+"data backend instance that stores it, for three days. The JSON in its column "
+"<tt>log_comment</tt> names the site and Checkmk component of each read and, "
+"for reads from the GUI, the user, for example <tt>WHERE type = 'QueryFinish' "
+"AND JSONExtractString(log_comment, 'user') = 'cmkadmin'</tt>. Users that "
+"serve several features or sites, such as the one the central site reads this "
+"site with, log the queries of all of them once the query log is on for one "
+"of them."
+msgstr ""
 
 #. weblate-flags: read-only, domain-specific
 #, python-format
@@ -60130,6 +60163,10 @@ msgstr "Time-out zoekopdracht"
 msgid "Query elasticsearch logs"
 msgstr "Zoeken in elasticsearch logs"
 
+#, fuzzy
+msgid "Query log"
+msgstr "Vraag"
+
 msgid "Query or SQL statement"
 msgstr "Query of SQL verklaring"
 
@@ -74219,6 +74256,10 @@ msgstr ""
 msgid "Text/Message of the event"
 msgstr "Tekst/boodschap van de gebeurtenis"
 
+#, fuzzy
+msgid "Thank you for uploading your license usage report."
+msgstr "Licentie gebruiksrapport downloaden"
+
 msgid "That many permissions do not use the factory defaults."
 msgstr "Dat veel machtigingen niet de fabrieksinstellingen gebruiken."
 
@@ -76392,12 +76433,13 @@ msgstr ""
 
 #. weblate-flags: read-only, domain-specific
 msgid ""
-"The data backend database schema is in an unexpected state: revision "
-"{current_revision_id!r} is applied, but the expected revision is "
-"{head_revision_id!r}. Activation has been blocked to prevent unintended "
-"schema upgrades. To resolve this, upgrade the schema manually as the site "
-"user: `cmk-data-backend-schema-manager upgrade --config default HEAD` If the "
-"upgrade fails, please contact Checkmk support."
+"The data backend database schema of the feature {feature} is in an "
+"unexpected state: revision {current_revision_id!r} is applied, but the "
+"expected revision is {head_revision_id!r}. Activation has been blocked to "
+"prevent unintended schema upgrades. To resolve this, upgrade the schema "
+"manually as the site user: `cmk-data-backend-schema-manager upgrade --config "
+"default --feature {feature_id} HEAD` If the upgrade fails, please contact "
+"Checkmk support."
 msgstr ""
 
 #, fuzzy, python-format
@@ -104985,6 +105027,10 @@ msgid "Rank %{rank}"
 msgstr "Datumbereik"
 
 #, fuzzy
+msgid "Redirects to"
+msgstr "Ontvanger"
+
+#, fuzzy
 msgid "Embedded page"
 msgstr "Ingesloten afbeelding"
 
@@ -105673,6 +105719,13 @@ msgstr "Zoekfilter"
 #, fuzzy
 msgid "Add another link"
 msgstr "Nieuw element toevoegen"
+
+#, fuzzy
+msgid "Show filters and time range"
+msgstr "Toon grafiek tijdsbereik"
+
+msgid "In the link menu, each target page also lists what it passes on."
+msgstr ""
 
 #, fuzzy
 msgid "Error loading dashboards: "
@@ -107044,6 +107097,46 @@ msgid ""
 msgstr ""
 
 #, fuzzy
+msgid "Last %{n} second"
+msgid_plural "Last %{n} seconds"
+msgstr[0] "seconden"
+msgstr[1] "seconden"
+
+#, fuzzy
+msgid "Last %{n} day"
+msgid_plural "Last %{n} days"
+msgstr[0] "%d dagen"
+msgstr[1] "%d dagen"
+
+#, fuzzy
+msgid "Last %{n} hour"
+msgid_plural "Last %{n} hours"
+msgstr[0] "uur"
+msgstr[1] "uur"
+
+#, fuzzy
+msgid "Last %{n} minute"
+msgid_plural "Last %{n} minutes"
+msgstr[0] "minuut"
+msgstr[1] "minuut"
+
+#, fuzzy
+msgid "With filters from this item: %{filters}"
+msgstr "Toegepaste filters:"
+
+#, fuzzy
+msgid "Plus %{n} dashboard & widget filter"
+msgid_plural "Plus %{n} dashboard & widget filters"
+msgstr[0] "Toegepaste filters:"
+msgstr[1] "Toegepaste filters:"
+
+#, fuzzy
+msgid "%{n} dashboard & widget filter"
+msgid_plural "%{n} dashboard & widget filters"
+msgstr[0] "Toegepaste filters:"
+msgstr[1] "Toegepaste filters:"
+
+#, fuzzy
 msgid "Abort test"
 msgstr "Verslag indienen"
 
@@ -107068,12 +107161,24 @@ msgstr "Wachtwoord"
 msgid "Pending"
 msgstr "In afwachting van"
 
-msgid "This also makes these implied changes:"
+msgid "Saving also makes %{n} implied change"
+msgid_plural "Saving also makes %{n} implied changes"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid ""
+"The configured settings require additional changes so that the saved "
+"configuration is functional."
 msgstr ""
 
 #, fuzzy
-msgid "Make these changes"
-msgstr "Is veranderd"
+msgctxt "an implied change that appeared after the admin accepted"
+msgid "New"
+msgstr "Nieuw"
+
+#, fuzzy
+msgid "Accept these implied changes"
+msgstr "In behandeling zijnde wijzigingen activeren"
 
 msgid ""
 "Changes submitted through this form will be immediately applied to your "
@@ -111619,13 +111724,9 @@ msgid "Select services"
 msgstr "Gebruikers verwijderen"
 
 #, fuzzy
-msgid "Select the custom services the alert applies to by their service name."
+msgid "Select the custom services the alert applies to."
 msgstr ""
 "De naam van de cluster resource zoals weergegeven in de service beschrijving."
-
-#, fuzzy
-msgid "How are service names matched?"
-msgstr "De naam van de dienst"
 
 msgid ""
 "Exact matching needs the complete service name. A regular expression matches "
@@ -111728,7 +111829,7 @@ msgid "Failed to save the custom service."
 msgstr "Naam van de aangepaste dienst"
 
 #, fuzzy
-msgid "General configuration properties"
+msgid "Set configuration properties"
 msgstr "Configuratiefout"
 
 #, fuzzy
@@ -111837,11 +111938,6 @@ msgstr "Selectie van de dienstengroep"
 #, fuzzy
 msgid "Search hosts by name…"
 msgstr "Zoek hosts"
-
-msgid ""
-"Derive the host from a host name template, so every matching host gets the "
-"service."
-msgstr ""
 
 msgid ""
 "Click an attribute to insert its placeholder. Every combination of attribute "
@@ -113320,6 +113416,10 @@ msgid "Save OpenTelemetry configuration"
 msgstr "Nieuwe gebruikersconfiguratie toevoegen"
 
 #, fuzzy
+msgid "General configuration properties"
+msgstr "Configuratiefout"
+
+#, fuzzy
 msgid ""
 "Set the configuration name and select the site the OpenTelemetry Collector "
 "will run on."
@@ -114733,6 +114833,10 @@ msgid "Show or hide columns"
 msgstr "Toon in kolom"
 
 #, fuzzy
+msgid "Text wrapping"
+msgstr "Replicatievertraging"
+
+#, fuzzy
 msgid "Enter numbers only."
 msgstr "Alleen extremen"
 
@@ -115048,6 +115152,12 @@ msgstr "Toon alle onderwerpen"
 #, fuzzy
 msgid "no match"
 msgstr "Geen overeenkomsten"
+
+msgid "Clip"
+msgstr ""
+
+msgid "Wrap"
+msgstr ""
 
 #, fuzzy
 msgid "No events in the last 1 day."
@@ -115401,6 +115511,16 @@ msgid ""
 msgstr ""
 
 #, fuzzy
+msgid "Label %{key}"
+msgstr "Modelnaam"
+
+#, fuzzy
+msgid "%{n} filter"
+msgid_plural "%{n} filters"
+msgstr[0] "Toegepaste filters:"
+msgstr[1] "Toegepaste filters:"
+
+#, fuzzy
 msgid "Fold columns"
 msgstr "Kolommen"
 
@@ -115520,6 +115640,92 @@ msgstr ""
 #, fuzzy
 msgid "Hide hosts"
 msgstr "Vhosts"
+
+#, fuzzy
+msgid "New name for %{title}"
+msgstr "Terug naar overzicht"
+
+#, fuzzy
+msgid "Name already in use"
+msgstr "Deze regel ID wordt al gebruikt."
+
+#, fuzzy
+msgid "Could not rename the preset."
+msgstr "Configuratie toestand toevoegen"
+
+#, fuzzy
+msgid "Saved preset"
+msgstr "Reactie opslaan"
+
+#, fuzzy
+msgid "Restored preset"
+msgstr "Herstel opdracht"
+
+#, fuzzy
+msgid "Could not delete the preset."
+msgstr "Configuratie toestand toevoegen"
+
+#, fuzzy
+msgid "Rename %{title}"
+msgstr "Verwijder filter"
+
+#, fuzzy
+msgid "Delete %{title}"
+msgstr "Verwijder %(title)s"
+
+#, fuzzy
+msgid "Name already in use."
+msgstr "Deze regel ID wordt al gebruikt."
+
+#, fuzzy
+msgid "Could not save the preset."
+msgstr "Configuratie toestand toevoegen"
+
+msgid "The preset no longer exists. Save again to create it."
+msgstr ""
+
+#, fuzzy
+msgid "Could not overwrite the preset."
+msgstr "Configuratie toestand toevoegen"
+
+#, fuzzy
+msgid "Deleted preset “%{title}”"
+msgstr "Verwijder %(title)s"
+
+msgid "Could not restore “%{title}”: the name is in use."
+msgstr ""
+
+#, fuzzy
+msgid "Could not restore “%{title}”."
+msgstr "Kon wijzigingen niet opslaan: %s"
+
+#, fuzzy
+msgid "Saved views"
+msgstr "Map opslaan en bekijken"
+
+#, fuzzy
+msgid "Saved presets"
+msgstr "Rapporten bewerken"
+
+#, fuzzy
+msgid "Could not load the saved presets."
+msgstr "U kunt deze verbinding niet verwijderen."
+
+#, fuzzy
+msgid "Save as preset"
+msgstr "Opslaan en testen"
+
+msgid "The saved presets have not loaded yet."
+msgstr ""
+
+msgid ""
+"Name already in use. Overwrite the existing preset or choose a different "
+"name."
+msgstr ""
+
+#, fuzzy
+msgid "Saves: %{summary}"
+msgstr "Systemd diensten samenvatting"
 
 #, fuzzy
 msgid "Execution %{position}"
@@ -117247,6 +117453,14 @@ msgid "To explore"
 msgstr "Proef vervallen"
 
 #, fuzzy
+#~ msgid "Make these changes"
+#~ msgstr "Is veranderd"
+
+#, fuzzy
+#~ msgid "How are service names matched?"
+#~ msgstr "De naam van de dienst"
+
+#, fuzzy
 #~ msgid "Auto-rotate"
 #~ msgstr "Autostart"
 
@@ -117394,10 +117608,6 @@ msgstr "Proef vervallen"
 #~ msgstr "Ingeschakeld in tijdzone"
 
 #, fuzzy
-#~ msgid "Include dashboard & widget filters"
-#~ msgstr "Toegepaste filters:"
-
-#, fuzzy
 #~ msgid "Always included in the contextual link"
 #~ msgstr "Voeg ten minste één kindknooppunt toe."
 
@@ -117436,10 +117646,6 @@ msgstr "Proef vervallen"
 #, fuzzy
 #~ msgid "Current server time:"
 #~ msgstr "Actuele gebeurtenissen"
-
-#, fuzzy
-#~ msgid "Not applied to this table: %{filters}"
-#~ msgstr "Toegepaste filters:"
 
 #, fuzzy
 #~ msgid "Custom time range"
@@ -117791,9 +117997,6 @@ msgstr "Proef vervallen"
 #~ "informatie uploaden' en vul het dialoogvenster in.<br>Als alles correct "
 #~ "is, ontvangt u nu het licentie informatie bestand met daarin uw "
 #~ "abonnement gegevens."
-
-#~ msgid "Download license usage report"
-#~ msgstr "Licentie gebruiksrapport downloaden"
 
 #, fuzzy
 #~ msgid ""
@@ -127211,10 +127414,6 @@ msgstr "Proef vervallen"
 #, fuzzy
 #~ msgid "Invalid conditions"
 #~ msgstr "Ongeldige actie"
-
-#, fuzzy
-#~ msgid "Invalid folder"
-#~ msgstr "Ongeldige ident"
 
 #, fuzzy
 #~ msgid "Invalid integer number"

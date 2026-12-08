@@ -9,6 +9,7 @@ from typing import Literal
 
 from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.ciphers import algorithms, Cipher, modes
+from cryptography.hazmat.primitives.padding import PKCS7
 
 from .certificate import Certificate
 from .hash import HashAlgorithm
@@ -47,8 +48,18 @@ class AesCbcCipher:
 
     @staticmethod
     def unpad_block(block: bytes) -> bytes:
-        """Strip PKCS#7 padding from the block."""
-        return block[: -block[-1]]
+        """Strip PKCS#7 padding from the block.
+
+        Raises ValueError if the block does not end in valid padding, e.g. because it is empty
+        or was decrypted with the wrong key.
+        """
+        if len(block) % AesCbcCipher.BLOCK_SIZE:
+            raise ValueError("The data is not a multiple of the block size.")
+        # Only the last block holds padding. Unpad just that, the data can be large.
+        last_block = block[-AesCbcCipher.BLOCK_SIZE :]
+        unpadder = PKCS7(AesCbcCipher.BLOCK_SIZE * 8).unpadder()
+        unpadded = unpadder.update(last_block) + unpadder.finalize()
+        return block[: len(block) - len(last_block) + len(unpadded)]
 
 
 def encrypt_for_rsa_key(recipient_key: PublicKey, data: bytes) -> bytes:

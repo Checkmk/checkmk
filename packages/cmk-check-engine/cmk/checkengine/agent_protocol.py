@@ -332,7 +332,7 @@ def _decrypt_aes_256_cbc_pbkdf2(ciphertext: Buffer, password: str) -> bytes:
     cipher = AesCbcCipher("decrypt", key, iv)
     decrypted = cipher.update(bytes(memoryview(ciphertext)[SALT_LENGTH:])) + cipher.finalize()
 
-    return AesCbcCipher.unpad_block(decrypted)
+    return _unpad_without_mac(decrypted)
 
 
 def _decrypt_aes_256_cbc_legacy(
@@ -358,7 +358,15 @@ def _decrypt_aes_256_cbc_legacy(
     cipher = AesCbcCipher("decrypt", key, iv)
     decrypted = cipher.update(bytes(ciphertext)) + cipher.finalize()
 
-    return AesCbcCipher.unpad_block(decrypted)
+    return _unpad_without_mac(decrypted)
+
+
+def _unpad_without_mac(decrypted: bytes) -> bytes:
+    """Strip the padding, which a wrong secret garbles almost always without a MAC"""
+    try:
+        return AesCbcCipher.unpad_block(decrypted)
+    except ValueError as e:
+        raise ValueError("Decryption failed: invalid padding, the secret might be wrong") from e
 
 
 def _derive_key_and_iv_pbkdf2(

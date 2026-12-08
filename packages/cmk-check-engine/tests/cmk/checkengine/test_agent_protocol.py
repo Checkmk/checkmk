@@ -271,6 +271,22 @@ def test_legacy_encryption_mac_mismatch(protocol: TransportProtocol, encrypted: 
         decrypt_by_agent_protocol("cmk", protocol, unhexlify(encrypted))
 
 
+@pytest.mark.parametrize(
+    "protocol,encrypted",
+    [
+        # as in test_characterization_legacy_encryption, encrypted with the secret "cmk"
+        pytest.param(TransportProtocol.PBKDF2, b"53616c7465645f5f5474944b9c6f675a14a8c05ca120a284c4f04760ad60e8f2", id="PBKDF2"),
+        pytest.param(TransportProtocol.SHA256, b"1a6fabbab6d89aeb410d920b04d8f917", id="SHA256"),
+        pytest.param(TransportProtocol.MD5, b"0ce5f41d8c9440f8a4291f43110fb025", id="MD5"),
+    ],
+)  # fmt: skip
+def test_decryption_without_mac_reveals_a_wrong_secret(
+    protocol: TransportProtocol, encrypted: bytes
+) -> None:
+    with pytest.raises(ValueError, match="the secret might be wrong"):
+        decrypt_by_agent_protocol("not cmk", protocol, unhexlify(encrypted))
+
+
 class TestValidateAgentProtocol:
     def test_validate_protocol_plaintext_with_enforce_raises(self) -> None:
         with pytest.raises(FetcherError):

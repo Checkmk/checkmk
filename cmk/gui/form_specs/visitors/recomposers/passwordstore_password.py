@@ -21,7 +21,7 @@ from cmk.shared_typing.configuration_entity import ConfigEntityType
 
 def _password_disk_to_ui(value: object) -> str:
     match value:
-        case ("cmk_postprocessed", "stored_password", (str(pw_id), "")):
+        case ("cmk_postprocessed", "stored_password", (str(pw_id), str())):
             return pw_id
         case _:
             raise MKGeneralException("Could read stored password configuration")

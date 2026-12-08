@@ -1759,10 +1759,11 @@ class ConfigCache:
             if tag_groups[TagGroupID("piggyback")] == TagID("no-piggyback"):
                 return False
 
-            # for clusters with an auto-piggyback tag check if nodes have piggyback data
-            nodes = self._hosts_config.clusters.get(host_name)
-            if nodes:
-                return any(self._has_piggyback_data(node) for node in nodes)
+            if host_name in self._hosts_config.clusters:
+                return any(
+                    self._has_piggyback_data(node)
+                    for node in self._hosts_config.clusters[host_name]
+                )
 
             # Legacy automatic detection
             return self._has_piggyback_data(host_name)

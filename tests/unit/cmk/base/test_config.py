@@ -400,6 +400,21 @@ def test_is_piggyback_host_data_based(
     assert config_cache.is_piggyback_host(hostname) is piggyback_host_expected
 
 
+def test_cluster_without_nodes_is_no_piggyback_host() -> None:
+    cluster = HostName("cluster")
+    now = time.time()
+    piggyback_backend.store_piggyback_raw_data(
+        source_hostname=HostName("source-host"),
+        piggybacked_raw_data={cluster: (b"section data",)},
+        message_timestamp=now,
+        contact_timestamp=now,
+        omd_root=cmk.utils.paths.omd_root,
+    )
+    config_cache = _config_cache_of(BaseConfig(clusters={cluster: []}))
+
+    assert config_cache.is_piggyback_host(cluster) is False
+
+
 @pytest.mark.parametrize(
     "hostname, tags, result",
     [

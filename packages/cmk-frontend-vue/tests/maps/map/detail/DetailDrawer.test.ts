@@ -516,3 +516,61 @@ describe('DetailDrawer – tabs', () => {
     expect(screen.getByRole('tab', { name: 'Status' })).toHaveAttribute('aria-selected', 'true')
   })
 })
+
+describe('DetailDrawer – members', () => {
+  // A member is rarely on the map, so the map has no state of its own for it.
+  it('opens a member with the state its row shows', async () => {
+    const user = userEvent.setup()
+    const services = fakeMapsServices({}, aSession({ capabilities: fullCapabilities() }))
+    await services.auth.init()
+    vi.mocked(services.apis.objects.fetchDyngroupMembers).mockResolvedValue({
+      members: [
+        {
+          host: 'db01',
+          service: 'Filesystem /',
+          state: 'WARNING',
+          output: 'Used: 89%',
+          acknowledged: false,
+          in_downtime: false,
+          notifications_enabled: true,
+          last_state_change: 1735689600
+        }
+      ],
+      truncated: false
+    })
+    const { global: provided } = provideServices(services, aCommandSettings())
+    const { emitted } = render(DetailDrawer, {
+      props: {
+        object: anObject({
+          id: 'g1',
+          type: 'dyngroup',
+          object_types: 'service',
+          object_filter: 'Filter: state > 0\n'
+        }),
+        state: aState({
+          object_id: 'g1',
+          type: 'dyngroup',
+          state: 'WARNING',
+          services_summary: { ok: 0, warning: 1, critical: 0, unknown: 0, pending: 0 }
+        }),
+        connectionId: 'test'
+      },
+      global: { ...provided, stubs }
+    })
+
+    await user.click(await screen.findByRole('tab', { name: /Members/ }))
+    await user.click(await screen.findByRole('button', { name: /Filesystem \// }))
+
+    expect(emitted('select-host')?.[0]).toEqual([
+      'db01',
+      'Filesystem /',
+      expect.objectContaining({
+        type: 'service',
+        state: 'WARNING',
+        output: 'Used: 89%',
+        acknowledged: false,
+        last_state_change: 1735689600
+      })
+    ])
+  })
+})

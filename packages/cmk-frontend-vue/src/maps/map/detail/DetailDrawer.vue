@@ -29,7 +29,7 @@ import { useMetricInfo } from '@/maps/map/composables/useMetricInfo'
 import { metricTitlesOf, metricUnitsOf } from '@/maps/map/composables/useMetricUnits'
 import { useAuth } from '@/maps/services/context'
 import MapsConfirmDialog from '@/maps/shared/components/MapsConfirmDialog.vue'
-import type { CommandTarget, MapElement, ObjectState } from '@/maps/types/api'
+import type { CommandTarget, GroupMember, MapElement, ObjectState } from '@/maps/types/api'
 import { objectTypeLabel } from '@/maps/utils/dropdownOptions'
 import { buildCheckmkUrl, stripCheckmkBase } from '@/maps/utils/mapNavigation'
 import { getEffectiveObjectType } from '@/maps/utils/naming'
@@ -47,7 +47,7 @@ import DetailMembersTab from './components/DetailMembersTab.vue'
 import DetailPerformanceTab from './components/DetailPerformanceTab.vue'
 import DetailStatusTab from './components/DetailStatusTab.vue'
 import { useAggregationDetail } from './composables/useAggregationDetail'
-import { useGroupMembers } from './composables/useGroupMembers'
+import { memberState, useGroupMembers } from './composables/useGroupMembers'
 import { useNowTicker } from './composables/useNowTicker'
 import { useObjectDetailsFetch } from './composables/useObjectDetailsFetch'
 import { usePerformanceHistory } from './composables/usePerformanceHistory'
@@ -214,6 +214,10 @@ const {
   onSelectHost: (host, service, seed) => emit('select-host', host, service, seed),
   onBulkAcknowledge: (targets) => emit('bulk-acknowledge', targets)
 })
+
+function onSelectMember(member: GroupMember): void {
+  emit('select-host', member.host, member.service || null, memberState(member))
+}
 
 const displayName = computed(() => (props.object ? objectName(props.object, props.state) : ''))
 const typeLabel = computed(() =>
@@ -417,7 +421,7 @@ const accentStyle = computed(() => ({
                 :state-badge="memberStateBadge"
                 @update:search="memberSearch = $event"
                 @update:only-problems="onlyProblems = $event"
-                @select-member="(host, service) => emit('select-host', host, service)"
+                @select-member="onSelectMember"
               />
             </CmkTabContent>
 

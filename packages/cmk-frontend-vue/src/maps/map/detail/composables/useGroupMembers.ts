@@ -10,6 +10,7 @@ import type { MapStateCount } from '@/maps/map/components/MapStateCounts.vue'
 import { useMapsApis } from '@/maps/services/context'
 import type { GroupMember, MapElement, ObjectState } from '@/maps/types/api'
 import { countsServicesByFilter } from '@/maps/utils/mapNavigation'
+import { newObjectState } from '@/maps/utils/model'
 import { isProblemState } from '@/maps/utils/problemState'
 import { stateRank } from '@/maps/utils/stateColors'
 import { hostStateCounts, serviceStateCounts, summaryStateCounts } from '@/maps/utils/stateCounts'
@@ -24,6 +25,24 @@ interface GroupMembersOptions {
 }
 
 const MEMBER_TRUNCATE = 50
+
+/**
+ * The state a member opens with in the drawer. A member is rarely on the map,
+ * so it has no streamed state; without its row's, the drawer would offer no
+ * acknowledgement and show no status.
+ */
+export function memberState(member: GroupMember): ObjectState {
+  return newObjectState({
+    object_id: '',
+    type: member.service ? 'service' : 'host',
+    state: member.state,
+    output: member.output,
+    acknowledged: member.acknowledged,
+    in_downtime: member.in_downtime,
+    notifications_enabled: member.notifications_enabled,
+    last_state_change: member.last_state_change
+  })
+}
 
 /**
  * Member list for the drawer's Members tab: fetches per-member state for a

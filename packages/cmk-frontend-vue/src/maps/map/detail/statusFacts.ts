@@ -161,10 +161,13 @@ export function checkInfoRows(
   const rows: MetaRow[] = []
   const nowSeconds = Math.floor(nowMs / 1000)
 
+  // No check has zero attempts: a state that does not come from the stream
+  // (a member's, a BI leaf's) carries none.
   if (
     !isAggregator(object) &&
     typeof state.current_attempt === 'number' &&
-    typeof state.max_attempts === 'number'
+    typeof state.max_attempts === 'number' &&
+    state.max_attempts > 0
   ) {
     const isSoft = state.state_type === 'SOFT' || state.state_type === 'soft'
     rows.push({

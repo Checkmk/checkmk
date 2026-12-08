@@ -41,7 +41,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:search': [needle: string]
   'update:onlyProblems': [value: boolean]
-  'select-member': [hostName: string, serviceDescription: string | null]
+  'select-member': [member: GroupMember]
 }>()
 
 const { _t } = usei18n()
@@ -91,7 +91,7 @@ function formatExact(seconds: number | null | undefined): string {
               name: member.service ? `${member.host} / ${member.service}` : member.host
             })
           "
-          @click="emit('select-member', member.host, member.service || null)"
+          @click="emit('select-member', member)"
         >
           <span
             class="maps-detail-members-tab__state"

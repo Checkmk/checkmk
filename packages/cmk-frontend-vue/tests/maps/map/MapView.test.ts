@@ -6,7 +6,7 @@
 import userEvent from '@testing-library/user-event'
 import { render, screen, waitFor } from '@testing-library/vue'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { type PropType, defineComponent, h } from 'vue'
 
 import type { SignedMap } from '@/maps/api/mapConfig'
 import MapViewComponent from '@/maps/map/MapView.vue'
@@ -602,6 +602,35 @@ describe('MapView – following a map object', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Click object' }))
 
     expect(screen.getByTestId('drawer')).toHaveTextContent(opens ? 'open' : 'closed')
+  })
+
+  it('opens a host member as the host where only a service of it is on the map', async () => {
+    opensMap(newMapView('static'), {
+      objects: [
+        anObject({
+          id: 's1',
+          type: 'service',
+          host_name: 'web01',
+          service_description: 'CPU load'
+        })
+      ]
+    })
+    const drawer = defineComponent({
+      props: { object: { type: Object as PropType<MapElement | null>, default: null } },
+      emits: ['select-host'],
+      setup(props, { emit }) {
+        return () =>
+          h('div', [
+            h('button', { onClick: () => emit('select-host', 'web01') }, 'Open member'),
+            h('span', { 'data-testid': 'drawer' }, props.object?.type ?? 'closed')
+          ])
+      }
+    })
+    renderMap({ DetailDrawer: drawer })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Open member' }))
+
+    expect(screen.getByTestId('drawer')).toHaveTextContent('host')
   })
 
   it('closes the slide-in of the map it leaves', async () => {

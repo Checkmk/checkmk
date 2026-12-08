@@ -540,10 +540,11 @@ function onSelectHost(
   // standard host/service-detail-fetch watch automatically.
   const objs = mapConfig.value?.objects ?? []
   const real = objs.find((o) => {
-    if (o.type === 'service') {
+    if (serviceDescription) {
       return (
+        o.type === 'service' &&
         o.host_name === hostName &&
-        (serviceDescription ? o.service_description === serviceDescription : true)
+        o.service_description === serviceDescription
       )
     }
     return o.type === 'host' && o.host_name === hostName

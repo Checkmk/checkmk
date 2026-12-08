@@ -184,6 +184,11 @@ describe('checkInfoRows', () => {
     expect(rows.map((row) => row.label)).not.toContain('Attempt')
   })
 
+  it('states no attempt count for a state without one', () => {
+    const rows = rowsFor(aState({ object_id: 's1', type: 'service', state: 'WARNING' }))
+    expect(rows.map((row) => row.label)).not.toContain('Attempt')
+  })
+
   it('says when the service last was OK, so a long outage is visible', () => {
     const rows = checkInfoRows(
       anObject({ id: 's1', type: 'service', host_name: 'web01', service_description: 'CPU' }),

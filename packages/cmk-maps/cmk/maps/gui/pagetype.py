@@ -116,4 +116,4 @@ class MapPage(pagetypes.Overridable[MapConfig]):
     def reserved_unique_ids(cls) -> list[str]:
         # ``default_topic`` gets no ``map.<name>`` permission, so a map of that
         # name would be visible to everyone.
-        return [*cls.builtin_pages(), cls.default_topic()]
+        return [cls.default_topic()]

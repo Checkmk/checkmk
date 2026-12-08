@@ -18,6 +18,7 @@ from cmk.gui.role_types import UserRoleBase
 from cmk.gui.type_defs import Users
 from cmk.gui.userdb import UserRolesConfigFile
 from cmk.maps.gui._images import delete_background_files
+from cmk.maps.gui.builtin_maps import builtin_map_configs
 from cmk.maps.gui.pagetype import MapPage
 from cmk.maps.gui.store import user_maps_path
 from cmk.maps.gui.type_defs import MapConfig
@@ -59,7 +60,7 @@ def migration_owner(users: Users) -> UserId | None:
 class TakenNames:
     """The map names a migrated map of ``admin`` must not take."""
 
-    builtins: frozenset[str]
+    reserved: frozenset[str]
     # Only the names: another user's map of a name shares its map.<name> permission.
     others: frozenset[str]
     # The admin's own maps, including those migrated so far.
@@ -68,14 +69,14 @@ class TakenNames:
     @classmethod
     def load(cls, admin: UserId, own: Mapping[str, object]) -> Self:
         return cls(
-            builtins=frozenset(MapPage.reserved_unique_ids()),
+            reserved=frozenset([*builtin_map_configs(), *MapPage.reserved_unique_ids()]),
             others=frozenset(name for owner, name in MapPage.load_raw() if owner != admin),
             own=own,
         )
 
     def target(self, source: str) -> str:
         """The name ``source`` migrates as: ``<source>_legacy`` if a map has its name,
-        as a built-in would hide it, another user's map share its permission and an
+        as it would replace a built-in, another user's map share its permission and an
         own map be overwritten; ``<source>_legacy2`` and so on if that is taken too.
         ``source`` is shortened so the suffix still fits."""
         if not self.taken(source):
@@ -88,7 +89,7 @@ class TakenNames:
         return name
 
     def taken(self, name: str) -> bool:
-        return name in self.builtins or name in self.others or name in self.own
+        return name in self.reserved or name in self.others or name in self.own
 
 
 class MigratedFiles(Protocol):

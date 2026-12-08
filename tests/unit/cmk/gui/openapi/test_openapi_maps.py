@@ -151,12 +151,51 @@ def test_create_duplicate_returns_409(clients: ClientRegistry) -> None:
     clients.Maps.create(config=_STATIC_MAP, expect_ok=False).assert_status_code(HTTPStatus.CONFLICT)
 
 
-@pytest.mark.parametrize("name", ["all_hosts", "other"])
-def test_create_with_a_reserved_name_returns_400(clients: ClientRegistry, name: str) -> None:
-    response = clients.Maps.create(config=_map(name), expect_ok=False)
+def test_create_with_a_reserved_name_returns_400(clients: ClientRegistry) -> None:
+    response = clients.Maps.create(config=_map("other"), expect_ok=False)
 
     response.assert_status_code(HTTPStatus.BAD_REQUEST)
     assert "reserved" in response.json["detail"]
+
+
+def test_a_map_created_under_the_name_of_a_builtin_takes_its_place_for_its_owner(
+    clients: ClientRegistry,
+) -> None:
+    clients.Maps.create(config=_map("all_hosts", alias="My radar"))
+
+    shown = clients.Maps.get("all_hosts")
+    assert shown.json["extensions"]["is_builtin"] is False
+    assert shown.json["extensions"]["config"]["alias"] == "My radar"
+
+
+def test_a_published_copy_of_a_builtin_leaves_others_the_builtin(
+    clients: ClientRegistry,
+    with_automation_user: tuple[UserId, str],
+    with_automation_user_not_admin: tuple[UserId, str],
+) -> None:
+    with _acting_as(clients, with_automation_user_not_admin, with_automation_user):
+        created = clients.Maps.create(
+            config=_map("all_hosts", alias="Their radar"),
+            visibility={"publish": "all", "hide_in_monitor_menu": False},
+        )
+    assert created.json["extensions"]["visibility"]["publish"] == "all"
+
+    assert clients.Maps.get("all_hosts").json["extensions"]["is_builtin"] is True
+
+
+def test_a_copy_of_a_builtin_published_by_who_may_modify_builtins_replaces_it_for_all(
+    clients: ClientRegistry,
+    with_automation_user: tuple[UserId, str],
+    with_automation_user_not_admin: tuple[UserId, str],
+) -> None:
+    clients.Maps.create(
+        config=_map("all_hosts", alias="Our radar"),
+        visibility={"publish": "all", "hide_in_monitor_menu": False},
+    )
+
+    with _acting_as(clients, with_automation_user_not_admin, with_automation_user):
+        shown = clients.Maps.get("all_hosts")
+    assert shown.json["extensions"]["owner"] == str(with_automation_user[0])
 
 
 def test_map_name_limit_served_to_the_spa_is_the_one_create_applies(

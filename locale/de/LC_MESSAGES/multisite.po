@@ -3068,6 +3068,9 @@ msgstr "KI-Unterstützung"
 msgid "AI features"
 msgstr "KI-Funktionen"
 
+msgid "AI features: Testing and debugging"
+msgstr ""
+
 #, fuzzy
 msgid "AI provider"
 msgstr "Provider"
@@ -22869,11 +22872,10 @@ msgid ""
 "differ in at least one of those."
 msgstr ""
 
-#, python-format
+#, fuzzy, python-format
 msgid ""
-"Duplicate service name <b>%(description)s</b> for host <b>%(host_name)s</b>. "
-"Only one of the following services can be monitored at a time:<ul>%(items)s</"
-"ul>"
+"Duplicate service name %(description)s for host %(host_name)s. Only one of "
+"the following services can be monitored at a time: %(items)s."
 msgstr ""
 "Doppelt verwendeter Service-Name <b>%(description)s</b> für den Host "
 "<b>%(host_name)s</b>. Es kann jeweils nur einer der folgenden Services "
@@ -72983,6 +72985,11 @@ msgstr ""
 "entsprechen. Bitte beachten Sie, dass Sie keinen Doppelpunkt zur Trennung "
 "von Schlüssel und Wert benötigen, da Sie für jeden Wert ein eigenes "
 "Eingabefeld haben."
+
+msgid ""
+"These are internal settings used by Checkmk developers. Changes here affect "
+"how the AI assistant works."
+msgstr ""
 
 msgid ""
 "These are internal settings used by Checkmk developers. Do not change them "

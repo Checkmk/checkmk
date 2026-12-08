@@ -3040,6 +3040,9 @@ msgstr "Assistenza AI"
 msgid "AI features"
 msgstr "Funzionalità AI"
 
+msgid "AI features: Testing and debugging"
+msgstr ""
+
 #, fuzzy
 msgid "AI provider"
 msgstr "Fornire i livelli"
@@ -23471,9 +23474,8 @@ msgstr ""
 
 #, python-format
 msgid ""
-"Duplicate service name <b>%(description)s</b> for host <b>%(host_name)s</b>. "
-"Only one of the following services can be monitored at a time:<ul>%(items)s</"
-"ul>"
+"Duplicate service name %(description)s for host %(host_name)s. Only one of "
+"the following services can be monitored at a time: %(items)s."
 msgstr ""
 
 #, python-format
@@ -75126,6 +75128,11 @@ msgstr ""
 "Puoi utilizzare qualsiasi linea di intestazione che segua le convenzioni per "
 "le voci di intestazione. Nota che non necessiti di separare chiavi e valori "
 "con i due punti poiché vi è un campo di input dedicato per ciascuno."
+
+msgid ""
+"These are internal settings used by Checkmk developers. Changes here affect "
+"how the AI assistant works."
+msgstr ""
 
 msgid ""
 "These are internal settings used by Checkmk developers. Do not change them "

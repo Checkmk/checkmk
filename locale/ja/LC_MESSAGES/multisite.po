@@ -2951,6 +2951,9 @@ msgstr "AIアシスタンス"
 msgid "AI features"
 msgstr "AI機能"
 
+msgid "AI features: Testing and debugging"
+msgstr ""
+
 msgid "AI provider"
 msgstr "AIプロバイダー"
 
@@ -22301,11 +22304,10 @@ msgstr ""
 "送信元アドレス、または最大ホップ数で異なる部分を含みます。したがって、2つのエ"
 "ントリはこれらのうち少なくとも1つで異なっている必要があります。"
 
-#, python-format
+#, fuzzy, python-format
 msgid ""
-"Duplicate service name <b>%(description)s</b> for host <b>%(host_name)s</b>. "
-"Only one of the following services can be monitored at a time:<ul>%(items)s</"
-"ul>"
+"Duplicate service name %(description)s for host %(host_name)s. Only one of "
+"the following services can be monitored at a time: %(items)s."
 msgstr ""
 "ホスト<b>%(host_name)s</b>に対してサービス名<b>%(description)s</b>が重複して"
 "います。以下のサービスのうち、一度に監視できるのは１つだけです："
@@ -71532,6 +71534,11 @@ msgstr ""
 "これらの追加ヘッダー行はリクエストで使用されます。ヘッダエントリの規約に従っ"
 "た任意のヘッダ行を使うことができます。それぞれ専用の入力フィールドがあるの"
 "で、キーと値をコロンで区切る必要はないことに注意してください。"
+
+msgid ""
+"These are internal settings used by Checkmk developers. Changes here affect "
+"how the AI assistant works."
+msgstr ""
 
 msgid ""
 "These are internal settings used by Checkmk developers. Do not change them "

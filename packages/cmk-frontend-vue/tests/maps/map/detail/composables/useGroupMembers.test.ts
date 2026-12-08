@@ -6,9 +6,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useGroupMembers } from '@/maps/map/detail/composables/useGroupMembers'
-import type { GroupMember, MapElement } from '@/maps/types/api'
+import type { GroupMember, MapElement, ObjectState } from '@/maps/types/api'
 
-import { aGroupMember, anObject } from '../../../support/fixtures'
+import { aGroupMember, aState, anObject } from '../../../support/fixtures'
 import { fakeMapsServices, runWithServices } from '../../../support/services'
 
 function member(host: string, state: string, extra: Partial<GroupMember> = {}): GroupMember {
@@ -20,7 +20,8 @@ function setup(object: MapElement | null = null) {
     useGroupMembers({
       object: () => object,
       connectionId: () => null, // keep the watch from calling the API
-      mapName: () => 'map1'
+      mapName: () => 'map1',
+      state: () => undefined
     })
   )
 }
@@ -188,7 +189,12 @@ describe('the members of a geo map bundle', () => {
 
   function watchBundle() {
     return runWithServices(services, () =>
-      useGroupMembers({ object: () => bundle, connectionId: () => 'c1', mapName: () => 'map1' })
+      useGroupMembers({
+        object: () => bundle,
+        connectionId: () => 'c1',
+        mapName: () => 'map1',
+        state: () => undefined
+      })
     )
   }
 
@@ -219,7 +225,12 @@ describe('the members of a geo map bundle', () => {
     vi.mocked(services.apis.objects.fetchHostMembers).mockResolvedValue([member('db01', 'UP')])
 
     const gm = runWithServices(services, () =>
-      useGroupMembers({ object: () => stat, connectionId: () => 'c1', mapName: () => 'map1' })
+      useGroupMembers({
+        object: () => stat,
+        connectionId: () => 'c1',
+        mapName: () => 'map1',
+        state: () => undefined
+      })
     )
 
     await vi.waitFor(() => expect(gm.groupMembers.value.map((m) => m.host)).toEqual(['db01']))
@@ -263,10 +274,18 @@ describe('members of a group', () => {
       group_name: 'web',
       exclude_members: '^test-'
     })
-    vi.mocked(services.apis.objects.fetchGroupMembers).mockResolvedValue([member('web01', 'UP')])
+    vi.mocked(services.apis.objects.fetchGroupMembers).mockResolvedValue({
+      members: [member('web01', 'UP')],
+      truncated: false
+    })
 
     const gm = runWithServices(services, () =>
-      useGroupMembers({ object: () => group, connectionId: () => 'c1', mapName: () => 'map1' })
+      useGroupMembers({
+        object: () => group,
+        connectionId: () => 'c1',
+        mapName: () => 'map1',
+        state: () => undefined
+      })
     )
 
     await vi.waitFor(() => expect(gm.groupMembers.value.map((m) => m.host)).toEqual(['web01']))
@@ -275,5 +294,51 @@ describe('members of a group', () => {
       'web',
       '^test-'
     )
+  })
+})
+
+describe('members of a group longer than a list', () => {
+  const dyngroup = anObject({
+    id: 'all',
+    type: 'dyngroup',
+    object_types: 'service',
+    object_filter: 'Filter: state >= 0\n'
+  })
+  const counted = aState({
+    object_id: 'all',
+    type: 'dyngroup',
+    state: 'CRITICAL',
+    services_summary: { ok: 1200, warning: 0, critical: 3, unknown: 0, pending: 0 }
+  })
+
+  function watchLong(state: ObjectState | undefined) {
+    vi.mocked(services.apis.objects.fetchDyngroupMembers).mockResolvedValue({
+      members: [member('db01', 'CRITICAL'), member('web01', 'OK')],
+      truncated: true
+    })
+    return runWithServices(services, () =>
+      useGroupMembers({
+        object: () => dyngroup,
+        connectionId: () => 'c1',
+        mapName: () => 'map1',
+        state: () => state
+      })
+    )
+  }
+
+  it('count all members, as the state of the group counts them', async () => {
+    const gm = watchLong(counted)
+
+    await vi.waitFor(() => expect(gm.membersTruncated.value).toBe(true))
+    expect(gm.memberCount.value).toBe(1203)
+    expect(gm.memberChips.value.find((chip) => chip.tone === 'crit')?.count).toBe(3)
+  })
+
+  it('count no members before the state of the group counts them', async () => {
+    const gm = watchLong(undefined)
+
+    await vi.waitFor(() => expect(gm.membersTruncated.value).toBe(true))
+    expect(gm.memberCount.value).toBeNull()
+    expect(gm.memberChips.value).toEqual([])
   })
 })

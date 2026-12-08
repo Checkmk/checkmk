@@ -288,6 +288,8 @@ export interface UserRead {
 }
 
 export type GroupMember = Schemas['MapsMember']
+/** A group's members, problems first, and whether more matched than are listed. */
+export type GroupMembers = Schemas['MapsMembersResponse']
 export type SearchTermRequest = Schemas['MapsSearchTerm']
 export type SearchMatch = Schemas['MapsSearchMatch']
 

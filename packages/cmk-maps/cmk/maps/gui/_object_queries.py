@@ -24,7 +24,7 @@ from typing import Literal
 from cmk.gui.exceptions import MKUserError
 from cmk.gui.i18n import _
 from cmk.gui.logged_in import user
-from cmk.gui.sites import live
+from cmk.gui.sites import live, set_limit
 from cmk.gui.user_sites import get_configured_site_choices
 from cmk.gui.utils.labels import encode_label_for_livestatus, Label
 from cmk.gui.watolib.hosts_and_folders import FolderTree
@@ -33,6 +33,7 @@ from cmk.livestatus_client.expressions import And
 from cmk.livestatus_client.queries import Query, ResultRow
 from cmk.livestatus_client.tables.hosts import Hosts
 from cmk.livestatus_client.tables.services import Services
+from cmk.livestatus_client.types import Column
 from cmk.maps.shared.filters import (
     excluded_members_filter,
     ExcludedMembers,
@@ -95,6 +96,14 @@ class Member:
     in_downtime: bool
     notifications_enabled: bool
     last_state_change: float | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class Members:
+    """The members of a group up to a limit, and whether more of them matched."""
+
+    members: list[Member]
+    truncated: bool
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -225,25 +234,57 @@ def _service_members(rows: Iterable[ResultRow]) -> list[Member]:
     ]
 
 
+def _member_rows(query: Query, limit: int) -> list[ResultRow]:
+    """The rows of *query*, one more than *limit* if more match."""
+    with set_limit(limit):
+        return query.fetchall(live())
+
+
+def _problems_first(query: Query, state: Column, limit: int) -> tuple[list[ResultRow], bool]:
+    """Up to *limit* rows of *query*, those in a problem state first, and whether more
+    matched.
+
+    Livestatus does not sort, so the problems are asked for first and the rows in
+    an OK state fill what is left.
+    """
+    problems = _member_rows(query.filter(state > 0), limit)
+    if len(problems) > limit:
+        return problems[:limit], True
+    left = limit - len(problems)
+    others = _member_rows(query.filter(state == 0), left)
+    return problems + others[:left], len(others) > left
+
+
+def _limited_hosts(query: Query, limit: int) -> Members:
+    rows, truncated = _problems_first(query, Hosts.state, limit)
+    return Members(members=_host_members(rows), truncated=truncated)
+
+
+def _limited_services(query: Query, limit: int) -> Members:
+    rows, truncated = _problems_first(query, Services.state, limit)
+    return Members(members=_service_members(rows), truncated=truncated)
+
+
 def _exclusion(members: ExcludedMembers, exclude: str | None) -> list[str]:
     lines = "" if exclude is None else excluded_members_filter(members, exclude)
     return [lines] if lines else []
 
 
-def group_members(group_type: str, group_name: str, *, exclude: str | None) -> list[Member]:
-    """Per-member state for a host- or service-group (drawer Members tab), without
-    the members *exclude* leaves out, as the daemon leaves them out of its state.
+def group_members(group_type: str, group_name: str, *, exclude: str | None, limit: int) -> Members:
+    """Per-member state for a host- or service-group (drawer Members tab), up to
+    *limit* members, without the members *exclude* leaves out, as the daemon leaves
+    them out of its state.
     """
     if group_type == "hostgroup":
         headers = _exclusion("hosts", exclude)
         # ``==`` on a list column is a membership filter (``groups >= <name>``).
         query = Query(_HOST_MEMBER_COLUMNS, Hosts.groups == group_name, extra_headers=headers)
-        return _host_members(query.fetchall(live()))
+        return _limited_hosts(query, limit)
     if group_type == "servicegroup":
         headers = _exclusion("services", exclude)
         query = Query(_SVC_MEMBER_COLUMNS, Services.groups == group_name, extra_headers=headers)
-        return _service_members(query.fetchall(live()))
-    return []
+        return _limited_services(query, limit)
+    return Members(members=[], truncated=False)
 
 
 def _checked_object_filter(value: str) -> str:
@@ -269,8 +310,9 @@ def host_members(host_names: Collection[str]) -> list[Member]:
     )
 
 
-def dyngroup_members(object_types: str, object_filter: str) -> list[Member]:
-    """Per-member state for a dyngroup filter (drawer Members tab).
+def dyngroup_members(object_types: str, object_filter: str, *, limit: int) -> Members:
+    """Per-member state for a dyngroup filter (drawer Members tab), up to *limit*
+    members.
 
     The filter is stored — and evaluated by the daemon — as ready-made
     ``Filter:`` lines, so it rides along as an extra header instead of being
@@ -278,8 +320,8 @@ def dyngroup_members(object_types: str, object_filter: str) -> list[Member]:
     """
     headers = [_checked_object_filter(object_filter)]
     if object_types == "service":
-        return _service_members(Query(_SVC_MEMBER_COLUMNS, extra_headers=headers).fetchall(live()))
-    return _host_members(Query(_HOST_MEMBER_COLUMNS, extra_headers=headers).fetchall(live()))
+        return _limited_services(Query(_SVC_MEMBER_COLUMNS, extra_headers=headers), limit)
+    return _limited_hosts(Query(_HOST_MEMBER_COLUMNS, extra_headers=headers), limit)
 
 
 # ---------------------------------------------------------------------------

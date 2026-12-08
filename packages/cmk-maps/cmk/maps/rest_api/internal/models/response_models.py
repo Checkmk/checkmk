@@ -15,7 +15,7 @@ from cmk.gui.openapi.framework.model import api_field, api_model, ApiOmitted
 from cmk.maps.gui._capabilities import CommandVerb
 from cmk.maps.gui._settings import MapListView, RenderMode
 from cmk.maps.rest_api.models.response_models import MapVisibility
-from cmk.maps.shared.map_payload import LabelVisibility, LineStyle
+from cmk.maps.shared.map_payload import GRID_MEMBER_LIMIT, LabelVisibility, LineStyle
 from cmk.maps.shared.states import BIStateName
 
 # Mirrors the ``UnitFormat`` enums in cmk-shared-typing, so the generated
@@ -86,8 +86,14 @@ class MapsMember:
 @api_model
 class MapsMembersResponse:
     members: list[MapsMember] = api_field(
-        description="Per-member state, auth-scoped to the caller's contact groups.",
+        description="Per-member state, auth-scoped to the caller's contact groups. Those in "
+        f"a problem state come first; a group lists at most {GRID_MEMBER_LIMIT} members, as "
+        "many as a grid adds to a map.",
         example=[],
+    )
+    truncated: bool = api_field(
+        description="Whether more members matched than are listed.",
+        example=False,
     )
 
 

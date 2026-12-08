@@ -62,6 +62,7 @@ from cmk.maps.rest_api.internal.models.response_models import (
     MapsSitesResponse,
 )
 from cmk.maps.rest_api.utils import LIVESTATUS_PERMISSIONS, NO_CONFIG_CHANGE
+from cmk.maps.shared.map_payload import GRID_MEMBER_LIMIT
 from cmk.web.utils import permission_verification as permissions
 
 _LIVESTATUS_LOOKUP_PERMISSIONS = permissions.AllPerm(
@@ -73,8 +74,9 @@ _FOLDER_PERMISSIONS = permissions.AllPerm(
 )
 
 
-def _members_response(members: list[Member]) -> MapsMembersResponse:
+def _members_response(members: list[Member], *, truncated: bool) -> MapsMembersResponse:
     return MapsMembersResponse(
+        truncated=truncated,
         members=[
             MapsMember(
                 host=member.host,
@@ -87,7 +89,7 @@ def _members_response(members: list[Member]) -> MapsMembersResponse:
                 last_state_change=member.last_state_change,
             )
             for member in members
-        ]
+        ],
     )
 
 
@@ -148,9 +150,13 @@ def list_group_members_v1(
 ) -> MapsMembersResponse:
     """Show a group's members"""
     user.need_permission("maps.use")
-    return _members_response(
-        group_members(group_type, group_name, exclude=ApiOmitted.to_optional(exclude_members))
+    found = group_members(
+        group_type,
+        group_name,
+        exclude=ApiOmitted.to_optional(exclude_members),
+        limit=GRID_MEMBER_LIMIT,
     )
+    return _members_response(found.members, truncated=found.truncated)
 
 
 def list_dyngroup_members_v1(
@@ -168,13 +174,14 @@ def list_dyngroup_members_v1(
 ) -> MapsMembersResponse:
     """Show a dyngroup's members"""
     user.need_permission("maps.use")
-    return _members_response(dyngroup_members(object_types, object_filter))
+    found = dyngroup_members(object_types, object_filter, limit=GRID_MEMBER_LIMIT)
+    return _members_response(found.members, truncated=found.truncated)
 
 
 def show_host_members_v1(body: MapsHostMembersRequest) -> MapsMembersResponse:
     """Show the members of a geo map bundle"""
     user.need_permission("maps.use")
-    return _members_response(host_members(body.host_names))
+    return _members_response(host_members(body.host_names), truncated=False)
 
 
 def search_v1(body: MapsSearchRequest) -> MapsSearchResponse:

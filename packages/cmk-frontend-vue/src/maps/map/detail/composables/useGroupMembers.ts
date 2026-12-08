@@ -8,16 +8,19 @@ import { computed, ref, watch } from 'vue'
 
 import type { MapStateCount } from '@/maps/map/components/MapStateCounts.vue'
 import { useMapsApis } from '@/maps/services/context'
-import type { GroupMember, MapElement } from '@/maps/types/api'
+import type { GroupMember, MapElement, ObjectState } from '@/maps/types/api'
+import { countsServicesByFilter } from '@/maps/utils/mapNavigation'
 import { isProblemState } from '@/maps/utils/problemState'
 import { stateRank } from '@/maps/utils/stateColors'
-import { hostStateCounts, serviceStateCounts } from '@/maps/utils/stateCounts'
+import { hostStateCounts, serviceStateCounts, summaryStateCounts } from '@/maps/utils/stateCounts'
 
 interface GroupMembersOptions {
   object: () => MapElement | null
   connectionId: () => string | null | undefined
   /** The map the object is on, whose daemon knows the hosts a geo map bundle covers. */
   mapName: () => string | null | undefined
+  /** The object's state, whose counts cover the members a long list leaves out. */
+  state: () => ObjectState | undefined
 }
 
 const MEMBER_TRUNCATE = 50
@@ -29,13 +32,15 @@ const MEMBER_TRUNCATE = 50
  * truncated view, and the summary chips.
  */
 export function useGroupMembers(options: GroupMembersOptions) {
-  const { object, connectionId, mapName } = options
+  const { object, connectionId, mapName, state } = options
   const { objects, mapStates } = useMapsApis()
   const { _t } = usei18n()
 
   const groupMembers = ref<GroupMember[]>([])
   // A location bundle can cover more hosts than one lookup lists.
   const unlistedMembers = ref(0)
+  // The GUI lists a group up to the rows of a view, problems first.
+  const membersTruncated = ref(false)
   const loadingMembers = ref(false)
   const memberSearch = ref('')
   const onlyProblems = ref(false)
@@ -73,6 +78,7 @@ export function useGroupMembers(options: GroupMembersOptions) {
     ]) => {
       groupMembers.value = []
       unlistedMembers.value = 0
+      membersTruncated.value = false
       memberSearch.value = ''
       onlyProblems.value = false
       if (!connId) {
@@ -98,6 +104,7 @@ export function useGroupMembers(options: GroupMembersOptions) {
       try {
         let rows: GroupMember[]
         let unlisted = 0
+        let truncated = false
         if (kind === 'location' && map && objectId) {
           // Hosts at its coordinate join it after it was saved; only the daemon resolves them.
           const covered = await mapStates.fetchBundleMembers(map, objectId)
@@ -106,9 +113,13 @@ export function useGroupMembers(options: GroupMembersOptions) {
         } else if (kind) {
           rows = await objects.fetchHostMembers(stored ?? [])
         } else if (objType === 'dyngroup') {
-          rows = await objects.fetchDyngroupMembers(objTypes ?? 'host', objFilter ?? '')
+          const found = await objects.fetchDyngroupMembers(objTypes ?? 'host', objFilter ?? '')
+          rows = found.members
+          truncated = found.truncated
         } else if (objType === 'hostgroup' || objType === 'servicegroup') {
-          rows = await objects.fetchGroupMembers(objType, groupName ?? '', excluded || null)
+          const found = await objects.fetchGroupMembers(objType, groupName ?? '', excluded || null)
+          rows = found.members
+          truncated = found.truncated
         } else {
           return
         }
@@ -126,6 +137,7 @@ export function useGroupMembers(options: GroupMembersOptions) {
         ) {
           groupMembers.value = rows
           unlistedMembers.value = unlisted
+          membersTruncated.value = truncated
         }
       } catch {
         groupMembers.value = []
@@ -167,7 +179,32 @@ export function useGroupMembers(options: GroupMembersOptions) {
       Math.max(0, filteredMembers.value.length - MEMBER_TRUNCATE) +
       (memberSearch.value.trim() || onlyProblems.value ? 0 : unlistedMembers.value)
   )
-  const memberCount = computed(() => groupMembers.value.length + unlistedMembers.value)
+  // A group of hosts counts hosts; a dynamic group what it is made of.
+  const countsHosts = computed(() => {
+    const current = object()
+    return (
+      current?.type === 'hostgroup' ||
+      (current?.type === 'dyngroup' && !countsServicesByFilter(current))
+    )
+  })
+  const summary = computed(() => {
+    const current = state()
+    return countsHosts.value ? current?.hosts_summary : current?.services_summary
+  })
+  const summaryTotal = computed(() =>
+    summary.value
+      ? (summary.value.ok ?? 0) +
+        (summary.value.warning ?? 0) +
+        (summary.value.critical ?? 0) +
+        (summary.value.unknown ?? 0) +
+        (summary.value.pending ?? 0)
+      : null
+  )
+
+  // A long list does not know how many members it leaves out until the state counts them.
+  const memberCount = computed<number | null>(() =>
+    membersTruncated.value ? summaryTotal.value : groupMembers.value.length + unlistedMembers.value
+  )
 
   const isGroup = computed(() => {
     const t = object()?.type
@@ -176,6 +213,11 @@ export function useGroupMembers(options: GroupMembersOptions) {
 
   // A host group's members are hosts and are counted as such.
   const memberChips = computed<MapStateCount[]>(() => {
+    if (membersTruncated.value) {
+      return summary.value
+        ? summaryStateCounts(_t, summary.value, countsHosts.value ? 'hosts' : 'services')
+        : []
+    }
     const counts: Record<string, number> = {}
     for (const member of groupMembers.value) {
       counts[member.state] = (counts[member.state] ?? 0) + 1
@@ -224,6 +266,7 @@ export function useGroupMembers(options: GroupMembersOptions) {
 
   return {
     groupMembers,
+    membersTruncated,
     loadingMembers,
     memberSearch,
     onlyProblems,

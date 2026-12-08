@@ -141,7 +141,11 @@ function loadMemberHosts(): void {
   } else if (obj.object_filter && !countsServicesByFilter(obj) && props.connectionId) {
     objects
       .fetchDyngroupMembers('host', obj.object_filter)
-      .then((rows) => keep([...new Set(rows.map((r) => r.host).filter(Boolean))]))
+      .then((found) =>
+        keep(
+          found.truncated ? null : [...new Set(found.members.map((r) => r.host).filter(Boolean))]
+        )
+      )
       .catch(() => {})
   }
 }

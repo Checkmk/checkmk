@@ -18,6 +18,7 @@ import type {
   AggregationInfo,
   AggregationNode,
   GroupMember,
+  GroupMembers,
   PerfMetricsSource,
   SearchMatch,
   SearchTermRequest
@@ -68,7 +69,7 @@ export class MonitoringObjectsApi {
     groupType: 'hostgroup' | 'servicegroup',
     groupName: string,
     excludeMembers: string | null
-  ): Promise<GroupMember[]> {
+  ): Promise<GroupMembers> {
     return unwrap(
       await client.GET('/domain-types/maps_member/collections/group', {
         params: {
@@ -79,18 +80,18 @@ export class MonitoringObjectsApi {
           }
         }
       })
-    ).members
+    )
   }
 
   public async fetchDyngroupMembers(
     objectTypes: 'host' | 'service',
     objectFilter: string
-  ): Promise<GroupMember[]> {
+  ): Promise<GroupMembers> {
     return unwrap(
       await client.GET('/domain-types/maps_member/collections/dyngroup', {
         params: { query: { object_types: objectTypes, object_filter: objectFilter } }
       })
-    ).members
+    )
   }
 
   public async fetchHostMembers(hostNames: string[]): Promise<GroupMember[]> {

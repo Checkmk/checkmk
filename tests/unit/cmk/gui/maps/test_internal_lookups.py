@@ -43,6 +43,27 @@ _MEMBER_COLUMNS = (
 )
 
 
+def _member_hosts(live: MockLiveStatusConnection, states: dict[str, int]) -> None:
+    live.add_table(
+        "hosts",
+        [
+            {
+                "name": name,
+                "state": state,
+                "plugin_output": "",
+                "acknowledged": 0,
+                "scheduled_downtime_depth": 0,
+                "notifications_enabled": 1,
+                "last_state_change": 0,
+                "has_been_checked": 1,
+                "groups": ["linux"],
+                "host_groups": ["berlin"],
+            }
+            for name, state in states.items()
+        ],
+    )
+
+
 @pytest.mark.usefixtures("request_context")
 def test_host_geo(clients: ClientRegistry, mock_livestatus: MockLiveStatusConnection) -> None:
     mock_livestatus.expect_query(
@@ -62,18 +83,31 @@ def test_perf_metrics(clients: ClientRegistry, mock_livestatus: MockLiveStatusCo
 
 @pytest.mark.usefixtures("request_context")
 def test_group_members(clients: ClientRegistry, mock_livestatus: MockLiveStatusConnection) -> None:
-    mock_livestatus.expect_query(f"GET hosts\nColumns: {_MEMBER_COLUMNS}\nFilter: groups >= linux")
+    _member_hosts(mock_livestatus, {"web01": 0, "db01": 1})
+    for state, limit in (("state > 0", 1001), ("state = 0", 1000)):
+        mock_livestatus.expect_query(
+            f"GET hosts\nColumns: {_MEMBER_COLUMNS}\nFilter: groups >= linux\n"
+            f"Filter: {state}\nAnd: 2\nLimit: {limit}"
+        )
     with mock_livestatus:
-        assert clients.Maps.get_group_members("hostgroup", "linux").json["members"] == []
+        response = clients.Maps.get_group_members("hostgroup", "linux").json
+    assert [member["host"] for member in response["members"]] == ["db01", "web01"]
+    assert response["truncated"] is False
 
 
 @pytest.mark.usefixtures("request_context")
 def test_dyngroup_members(
     clients: ClientRegistry, mock_livestatus: MockLiveStatusConnection
 ) -> None:
-    mock_livestatus.expect_query(f"GET hosts\nColumns: {_MEMBER_COLUMNS}\nFilter: name = heute")
+    _member_hosts(mock_livestatus, {"heute": 0})
+    for state in ("state > 0", "state = 0"):
+        mock_livestatus.expect_query(
+            f"GET hosts\nColumns: {_MEMBER_COLUMNS}\nFilter: {state}\n"
+            "Filter: name = heute\nLimit: 1001"
+        )
     with mock_livestatus:
-        assert "members" in clients.Maps.get_dyngroup_members("Filter: name = heute\n").json
+        members = clients.Maps.get_dyngroup_members("Filter: name = heute\n").json["members"]
+    assert [member["host"] for member in members] == ["heute"]
 
 
 @pytest.mark.usefixtures("request_context")

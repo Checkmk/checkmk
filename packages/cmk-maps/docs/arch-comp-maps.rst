@@ -1112,6 +1112,8 @@ Limits
      - 10,000
    * - Hosts per geo bundle
      - 1000, 10,000 in all bundles of a map; each a valid host name
+   * - Members a group lists in its details
+     - 1000, those in a problem state first
    * - Filter of a dynamic group or grid
      - 64 KiB
    * - Maps a state fetch follows through links

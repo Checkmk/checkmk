@@ -24,6 +24,10 @@ const props = defineProps<{
   visibleMembers: GroupMember[]
   filteredCount: number
   truncatedCount: number
+  /** Whether the list holds only the first of the members. */
+  truncated: boolean
+  /** All members, unknown until the state of the group counts them. */
+  totalCount: number | null
   loading: boolean
   chips: MapStateCount[]
   search: string
@@ -138,6 +142,18 @@ function formatExact(seconds: number | null | undefined): string {
     </ul>
     <p v-if="truncatedCount > 0" class="maps-detail-members-tab__truncated">
       {{ _t('+%{n} more — refine the filter to see them', { n: truncatedCount }) }}
+    </p>
+    <p v-if="truncated" class="maps-detail-members-tab__truncated">
+      {{
+        totalCount === null
+          ? _t('Lists only %{listed} members, those with a problem first.', {
+              listed: members.length
+            })
+          : _t('Lists %{listed} of %{total} members, those with a problem first.', {
+              listed: members.length,
+              total: totalCount
+            })
+      }}
     </p>
   </div>
 </template>

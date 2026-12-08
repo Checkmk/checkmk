@@ -27,7 +27,8 @@ const props = defineProps<{
   problematic: boolean
   /** Whether this object stands for several -- a group's members. */
   isGroup: boolean
-  memberCount: number
+  /** A group's members, unknown while a long list waits for its state. */
+  memberCount: number | null
   /** Which commands this operator may send for this object. */
   can: (verb: CommandVerb) => boolean
   /** Whether an action's command is still on its way. */
@@ -58,13 +59,19 @@ function groupHint(one: string): string {
         class="maps-detail-actions__action maps-detail-actions__action--primary"
         :title="
           groupHint(
-            _t('Acknowledge problems on all %{n} members of this group', { n: memberCount })
+            memberCount === null
+              ? _t('Acknowledge problems on all members of this group')
+              : _t('Acknowledge problems on all %{n} members of this group', { n: memberCount })
           )
         "
         :running="running(ACTIONS.acknowledge)"
         @click="emit('select', ACTIONS.acknowledge)"
       >
-        {{ isGroup ? _t('Acknowledge (%{n})', { n: memberCount }) : _t('Acknowledge') }}
+        {{
+          isGroup && memberCount !== null
+            ? _t('Acknowledge (%{n})', { n: memberCount })
+            : _t('Acknowledge')
+        }}
       </CmkButton>
       <CmkButton
         v-if="!isGroup && state?.acknowledged && can('remove_acknowledgement')"
@@ -89,12 +96,22 @@ function groupHint(one: string): string {
         variant="optional"
         class="maps-detail-actions__action"
         :title="
-          groupHint(_t('Schedule downtime on all %{n} members of this group', { n: memberCount }))
+          groupHint(
+            memberCount === null
+              ? _t('Schedule downtime on all members of this group')
+              : _t('Schedule downtime on all %{n} members of this group', { n: memberCount })
+          )
         "
         :running="running(ACTIONS.scheduleDowntime)"
         @click="emit('select', ACTIONS.scheduleDowntime)"
       >
-        {{ isGroup ? _t('Downtime (%{n})', { n: memberCount }) : _t('Schedule downtime') }}
+        {{
+          !isGroup
+            ? _t('Schedule downtime')
+            : memberCount === null
+              ? _t('Downtime')
+              : _t('Downtime (%{n})', { n: memberCount })
+        }}
       </CmkButton>
       <CmkButton
         v-if="

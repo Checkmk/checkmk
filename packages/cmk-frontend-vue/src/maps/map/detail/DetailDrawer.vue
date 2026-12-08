@@ -125,6 +125,7 @@ const perfometer = computed(() => metricInfo.value?.perfometer ?? null)
 
 const {
   groupMembers,
+  membersTruncated,
   loadingMembers,
   memberSearch,
   onlyProblems,
@@ -139,7 +140,8 @@ const {
 } = useGroupMembers({
   object: () => props.object,
   connectionId: () => props.connectionId,
-  mapName: () => props.mapName
+  mapName: () => props.mapName,
+  state: () => props.state
 })
 
 const {
@@ -177,7 +179,8 @@ const actions = useObjectActions({
 
 // A dynamic group's scope is the hosts it covers -- which are its members.
 const dyngroupHosts = computed<string[] | null>(() => {
-  if (props.object?.type !== 'dyngroup') {
+  // Hosts left out of a long list would be left out of the views the chips link to.
+  if (props.object?.type !== 'dyngroup' || membersTruncated.value) {
     return null
   }
   const hosts = [...new Set(groupMembers.value.map((member) => member.host).filter(Boolean))]
@@ -326,7 +329,9 @@ const accentStyle = computed(() => ({
             <CmkTab v-if="tabShown.members" id="members">
               <span class="maps-detail-drawer__tab-with-count">
                 {{ _t('Members') }}
-                <span class="maps-detail-drawer__tab-count">{{ memberCount }}</span>
+                <span v-if="memberCount !== null" class="maps-detail-drawer__tab-count">{{
+                  memberCount
+                }}</span>
               </span>
             </CmkTab>
             <CmkTab v-if="tabShown.activity" id="activity">
@@ -401,6 +406,8 @@ const accentStyle = computed(() => ({
                 :visible-members="visibleMembers"
                 :filtered-count="filteredMembers.length"
                 :truncated-count="truncatedMemberCount"
+                :truncated="membersTruncated"
+                :total-count="memberCount"
                 :loading="loadingMembers"
                 :chips="memberChips"
                 :search="memberSearch"
@@ -431,7 +438,7 @@ const accentStyle = computed(() => ({
         :state="state"
         :problematic="isProblemState(state?.state)"
         :is-group="actions.scope.value === 'group'"
-        :member-count="groupMembers.length"
+        :member-count="memberCount"
         :can="canCommand"
         :running="actions.running"
         :feedback="actions.feedback.value"

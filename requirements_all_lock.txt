@@ -2827,9 +2827,9 @@ numpy==1.26.4 \
     #   -r requirements_all.txt
     #   contourpy
     #   matplotlib
-oauthlib==3.2.2 \
-    --hash=sha256:8139f29aac13e25d502680e9e19963e83f16838d48a0d71c287fe40e7067fbca \
-    --hash=sha256:9859c40929662bec5d64f34d01c99e093149682a3f38915dc0655d5a633dd918
+oauthlib==4.0.1 \
+    --hash=sha256:3d73febdb6faa00f277c81fb04be7b7586fb96fc3b7f0b9c772dada69a25ede7 \
+    --hash=sha256:498a298876e996301950a5b053d12c31628bb7b895db03666430c69ce182eb61
     # via
     #   -r requirements_all.txt
     #   exchangelib
@@ -4857,9 +4857,9 @@ types-mypy-extensions==1.0.0.20240311 \
     --hash=sha256:5bd57d5c6bf07b5a8db3c1b70df52c1570cab34a69a631e31d755c003d1a9da7 \
     --hash=sha256:a482ec81320658aaf14600f7dd8e6e3bc76394cdae1a8f403c5fa36300068248
     # via -r requirements_dev.txt
-types-oauthlib==3.2.0.20240806 \
-    --hash=sha256:31a8d7f7bffc067a4143d30167694ccb304316aced04de50741014155f502043 \
-    --hash=sha256:581bb8e194700d16ae1f0b62a6039261ed1afd0b88e78782e1c48f6507c52f34
+types-oauthlib==4.0.0.20261107 \
+    --hash=sha256:24d4b41215e67bcc21f3e417e6018f19746e35c6566a2766f2d7b0e9c5225cd9 \
+    --hash=sha256:5c93a0d26c1ce5e451edf716b68267c549870de9b936b846896576beb3376d36
     # via -r requirements_dev.txt
 types-paho-mqtt==1.6.0.20240321 \
     --hash=sha256:694eec160340f2a2b151237dcc3f107a63e1c4e5b8f9fcda0ba392049af9cbec \

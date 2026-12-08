@@ -1597,7 +1597,7 @@
           "@@rules_python~//tools/publish/requirements_linux.txt": "d576e0d8542df61396a9b38deeaa183c24135ed5e8e73bb9622f298f2671811e",
           "@@rules_fuzzing~//fuzzing/requirements.txt": "ab04664be026b632a0d2a2446c4f65982b7654f5b6851d2f9d399a19b7242a5b",
           "@@rules_python~//tools/publish/requirements_windows.txt": "d18538a3982beab378fd5687f4db33162ee1ece69801f9a451661b1b64286b76",
-          "@@//requirements_all_lock.txt": "9aac36ea3341a7c9fcca5e6d86605bd85dbee9474f8ed4d7c828c880b677023c",
+          "@@//requirements_all_lock.txt": "b28c6e151ccc369c6f443c1e81523ca8126ee6857d490fd50a7e112e7a7a2161",
           "@@rules_mypy~//mypy/private/requirements.txt": "f6c7c90744df0481ca13d433dd2790c62af0b6fef11cdd85ac5424bc87b39fac",
           "@@protobuf~//python/requirements.txt": "983be60d3cec4b319dcab6d48aeb3f5b2f7c3350f26b3a9e97486c37967c73c5",
           "@@rules_python~//tools/publish/requirements_darwin.txt": "095d4a4f3d639dce831cd493367631cd51b53665292ab20194bac2c0c6458fa8"
@@ -4645,7 +4645,7 @@
               ],
               "python_interpreter_target": "@@rules_python~~python~python_3_12_16_host//:python",
               "repo": "cmk_requirements_312",
-              "requirement": "oauthlib==3.2.2 --hash=sha256:8139f29aac13e25d502680e9e19963e83f16838d48a0d71c287fe40e7067fbca --hash=sha256:9859c40929662bec5d64f34d01c99e093149682a3f38915dc0655d5a633dd918"
+              "requirement": "oauthlib==4.0.1 --hash=sha256:3d73febdb6faa00f277c81fb04be7b7586fb96fc3b7f0b9c772dada69a25ede7 --hash=sha256:498a298876e996301950a5b053d12c31628bb7b895db03666430c69ce182eb61"
             }
           },
           "cmk_requirements_312_openapi_schema_validator": {
@@ -8065,7 +8065,7 @@
               ],
               "python_interpreter_target": "@@rules_python~~python~python_3_12_16_host//:python",
               "repo": "cmk_requirements_312",
-              "requirement": "types-oauthlib==3.2.0.20240806 --hash=sha256:31a8d7f7bffc067a4143d30167694ccb304316aced04de50741014155f502043 --hash=sha256:581bb8e194700d16ae1f0b62a6039261ed1afd0b88e78782e1c48f6507c52f34"
+              "requirement": "types-oauthlib==4.0.0.20261107 --hash=sha256:24d4b41215e67bcc21f3e417e6018f19746e35c6566a2766f2d7b0e9c5225cd9 --hash=sha256:5c93a0d26c1ce5e451edf716b68267c549870de9b936b846896576beb3376d36"
             }
           },
           "cmk_requirements_312_types_paho_mqtt": {

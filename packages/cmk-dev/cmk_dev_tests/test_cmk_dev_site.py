@@ -340,3 +340,23 @@ def test_parser_turns_on_the_ai_assistant_flag_only_on_request(
     setup_parser(parser)
 
     assert parser.parse_args(argv).enable_ai_assistant is expected
+
+
+@pytest.mark.parametrize(
+    "omd_version, site_name",
+    [
+        pytest.param("3.0.0-beta.1.daily.20261209.pro", "v300", id="daily of a beta"),
+        pytest.param("3.0.2-daily.20261126.ultimate", "v300", id="daily of a patch release"),
+        pytest.param("3.0.2-sandbox.tb-foo.20261126.pro", "v300", id="sandbox daily"),
+        pytest.param("3.0.0-2026.12.07.pro", "v300", id="old scheme daily"),
+        pytest.param("3.0.0-beta.1.cloud", "v300b1", id="beta"),
+        pytest.param("3.0.1.ultimatemt", "v301", id="release"),
+        pytest.param("2.5.0p3.pro", "v250p3", id="patch release"),
+    ],
+)
+def test_omd_version_gives_package_and_site_name(omd_version: str, site_name: str) -> None:
+    parser = create_parser()
+    setup_parser(parser)
+    config = Config.from_args(parser.parse_args([omd_version]))
+    assert config.cmk_pkg.omd_version == omd_version
+    assert config.name == site_name

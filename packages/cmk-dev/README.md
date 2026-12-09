@@ -69,6 +69,11 @@ You might request a daily build (`cmk-dev-install 2.5.0-daily`),
 the latest available daily build (handy if there are no daily builds of today) (`cmk-dev-install 2.5`),
 or an officially release Checkmk version (`cmk-dev-install 2.4.0p9`).
 
+From 3.0.0 on, Checkmk versions are semantic versions, e.g.
+`3.0.0-beta.1.daily.20261209`, `3.0.0-beta.1`, `3.0.1` or `3.0.1-rc.2`. They
+can be installed by their name. The daily of a date can also be asked for
+without knowing the release in its name (`cmk-dev-install 3.0.0-daily.20261209`).
+
 Please check the built in help (`cmk-dev-install --help`) for all options!
 
 ### `cmk-dev-site`

@@ -31,7 +31,7 @@ import sys
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from enum import IntEnum
 from html.parser import HTMLParser
 from http import HTTPStatus
@@ -48,6 +48,7 @@ from .omd import (
     GitVersion,
     INSTALLATION_PATH,
     PartialVersion,
+    SemanticVersion,
     Version,
     VersionWithPatch,
     VersionWithReleaseCandidate,
@@ -249,6 +250,11 @@ def parse_version(
     def base(version_str: str) -> BaseVersion:
         return redirect_discontinued_minor(BaseVersion.from_str(version_str))
 
+    try:
+        return SemanticVersion.from_str(version)
+    except ValueError:
+        pass
+
     if match := re.match(r"^(\d+\.\d+\.\d+)-daily$", version):
         return VersionWithReleaseDate(
             base_version=base(match.group(1)),
@@ -289,7 +295,8 @@ def parse_version(
 
     raise argparse.ArgumentTypeError(
         f"{version!r} doesn't match expected format '2.2.0p23|2.2.0p23-rc1|2.2.0-YYYY-MM-DD|"
-        "2.2.0-YYYY.MM.DD|2.2|2.2.0-daily|git:<branch>:<commit_hash>'"
+        "2.2.0-YYYY.MM.DD|2.2|2.2.0-daily|3.0.1|3.0.1-rc.1|3.0.0-beta.1|3.0.0-daily.YYYYMMDD|"
+        "3.0.0-beta.1.daily.YYYYMMDD|git:<branch>:<commit_hash>'"
     )
 
 
@@ -385,22 +392,21 @@ class FileServer:
                 download_rate = downloaded / 1024 / 1024 / (time.monotonic() - start)
                 logger.progress(f"Downloading... {progress:.2f}% ({download_rate:.2f} MB/s)")
 
-    def _query_available_versions(self, url: str) -> Sequence[VersionWithReleaseDate]:
-        response = self._get(url)
-        vs_parser = VersionParser()
-        vs_parser.feed(response.text)
-        return vs_parser.versions
+    def _query_available_versions(
+        self, url: str
+    ) -> Sequence[VersionWithReleaseDate | SemanticVersion]:
+        return [daily for folder in self.list_folders(url) if (daily := daily_from_folder(folder))]
 
     @log(max_level=logging.DEBUG)
     def list_folders(self, url: str) -> list[str]:
         link_parser = FolderLinkParser()
-        link_parser.feed(self._get(f"{url}/").text)
+        link_parser.feed(self._get(f"{url.removesuffix('/')}/").text)
         return link_parser.folders
 
     @log(max_level=logging.DEBUG)
     def list_versions_with_date(
         self, url: str, base_version: BaseVersion
-    ) -> list[VersionWithReleaseDate]:
+    ) -> list[VersionWithReleaseDate | SemanticVersion]:
         return [vs for vs in self._query_available_versions(url) if vs.base_version == base_version]
 
     @log()
@@ -419,31 +425,23 @@ class FileServer:
         return response.status_code == HTTPStatus.OK
 
 
-class VersionParser(HTMLParser):
+def daily_from_folder(folder: str) -> VersionWithReleaseDate | SemanticVersion | None:
+    """The daily build in a download folder, e.g. 2.5.0-2026.12.09 or 3.0.0-beta.1.daily.20261209
+
+    Sandbox dailies are left out.
     """
-    This class is used to parse the versions from the Checkmk download page with re.Pattern.
-    """
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._versions: list[VersionWithReleaseDate] = []
-        self._pattern = re.compile(r"^(\d+\.\d+\.\d+)-(\d+.\d+.\d+)")
-
-    @property
-    def versions(self) -> Sequence[VersionWithReleaseDate]:
-        return self._versions
-
-    @override
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        attrs_dict = dict(attrs)
-
-        if tag == "a" and (href := attrs_dict.get("href")) and (match := self._pattern.match(href)):
-            self._versions.append(
-                VersionWithReleaseDate(
-                    base_version=BaseVersion.from_str(match.group(1)),
-                    release_date=datetime.strptime(match.group(2), "%Y.%m.%d").date(),
-                )
-            )
+    try:
+        version = SemanticVersion.from_str(folder)
+    except ValueError:
+        pass
+    else:
+        return version if version.is_daily and version.sandbox is None else None
+    if match := re.match(r"^(\d+\.\d+\.\d+)-(\d+\.\d+\.\d+)$", folder):
+        return VersionWithReleaseDate(
+            base_version=BaseVersion.from_str(match.group(1)),
+            release_date=datetime.strptime(match.group(2), "%Y.%m.%d").date(),
+        )
+    return None
 
 
 class FolderLinkParser(HTMLParser):
@@ -460,8 +458,8 @@ class FolderLinkParser(HTMLParser):
 
 @log()
 def resolve_release_candidate_folder(
-    file_server: FileServer, url: str, version: VersionWithReleaseCandidate
-) -> VersionWithReleaseCandidate:
+    file_server: FileServer, url: str, version: VersionWithReleaseCandidate | SemanticVersion
+) -> VersionWithReleaseCandidate | SemanticVersion:
     """Find the folder of a release candidate, which may carry a suffix like "+security"."""
     expected = version.download_folder_name
     suffixes = sorted(
@@ -471,6 +469,8 @@ def resolve_release_candidate_folder(
     )
     if not suffixes:
         raise RuntimeError(f"ERROR: Release candidate folder {expected} not found in {url}")
+    if isinstance(version, SemanticVersion):
+        return SemanticVersion.from_str(f"{expected}{suffixes[0]}")
     return VersionWithReleaseCandidate(
         base_version=version.base_version,
         patch_type=version.patch_type,
@@ -579,16 +579,27 @@ def find_last_release(
     base_version: BaseVersion,
     edition: Edition,
     distro_codenames: Sequence[str],
+    release_date: date | None = None,
+    download_dir: Path = DOWNLOAD_DIR,
 ) -> CMKPackage:
     """
-    Find the last release date for a version.
+    Find the newest daily build of a branch, of the given date if there is one.
     """
+
+    def newest_first(
+        daily: VersionWithReleaseDate | SemanticVersion,
+    ) -> tuple[date, int, tuple[int, ...]]:
+        if isinstance(daily, SemanticVersion):
+            return (daily.release_date or date.min, 1, daily.next_release_order())
+        return (daily.release_date, 0, ())
+
     url_version_date = [
         (url, v_date)
         for url in download_urls
         for v_date in file_server.list_versions_with_date(url, base_version)
+        if release_date is None or v_date.release_date == release_date
     ]
-    url_version_date.sort(key=lambda p: p[1].release_date, reverse=True)
+    url_version_date.sort(key=lambda p: newest_first(p[1]), reverse=True)
 
     for url, version_date in url_version_date:
         for distro_codename in distro_codenames:
@@ -597,16 +608,23 @@ def find_last_release(
                 edition=edition,
                 distro_codename=distro_codename,
             )
-            if file_server.url_exists(build_download_url(url, pkg)):
+            if find_cached_deb(pkg, download_dir) is not None or file_server.url_exists(
+                build_download_url(url, pkg)
+            ):
                 return pkg
 
-    raise RuntimeError(f"ERROR: No release found for the version {base_version}")
+    of_date = "" if release_date is None else f" of {release_date.isoformat()}"
+    raise RuntimeError(f"ERROR: No daily build{of_date} found for the version {base_version}")
 
 
 def select_package(
     file_server: FileServer,
     download_urls: list[str],
-    version: VersionWithPatch | VersionWithReleaseDate | BaseVersion | VersionWithReleaseCandidate,
+    version: VersionWithPatch
+    | VersionWithReleaseDate
+    | BaseVersion
+    | VersionWithReleaseCandidate
+    | SemanticVersion,
     edition: Edition,
     distro_codenames: Sequence[str],
     download_dir: Path = DOWNLOAD_DIR,
@@ -625,6 +643,84 @@ def select_package(
         ):
             return pkg
     return last
+
+
+def _installed_or_cached(
+    version: VersionWithReleaseDate | SemanticVersion,
+    edition: Edition,
+    distro_codenames: Sequence[str],
+    download_dir: Path,
+    installation_path: Path,
+) -> CMKPackage | None:
+    for distro_codename in distro_codenames:
+        pkg = CMKPackage(version=version, edition=edition, distro_codename=distro_codename)
+        if (installation_path / pkg.omd_version).exists() or find_cached_deb(pkg, download_dir):
+            return pkg
+    return None
+
+
+def find_package(
+    file_server: FileServer,
+    download_urls: list[str],
+    version: Version | None,
+    edition: Edition,
+    distro_codenames: Sequence[str],
+    today: date,
+    download_dir: Path = DOWNLOAD_DIR,
+    installation_path: Path = INSTALLATION_PATH,
+) -> CMKPackage:
+    """Find the package of a version, looking up daily builds of a date in the download listing.
+
+    Semantic dailies are named after the next release, e.g. 3.0.0-beta.1.daily.20261209, so the
+    short form 3.0.0-daily.20261209 asks for the daily of that date, whatever its next release.
+    """
+    match version:
+        case GitVersion():
+            raise ValueError("A git version has no package to download")
+        case None:
+            latest = file_server.query_latest_base_version(download_urls)
+            return find_last_release(
+                download_urls,
+                file_server,
+                latest,
+                edition,
+                distro_codenames,
+                release_date=today,
+                download_dir=download_dir,
+            )
+        case PartialVersion():
+            return find_last_release(
+                download_urls,
+                file_server,
+                version,
+                edition,
+                distro_codenames,
+                download_dir=download_dir,
+            )
+        case (
+            VersionWithReleaseDate(release_date=release_date)
+            | SemanticVersion(patch=0, beta=None, sandbox=None, release_date=date() as release_date)
+        ):
+            if exact := _installed_or_cached(
+                version, edition, distro_codenames, download_dir, installation_path
+            ):
+                return exact
+            return find_last_release(
+                download_urls,
+                file_server,
+                version.base_version,
+                edition,
+                distro_codenames,
+                release_date=release_date,
+                download_dir=download_dir,
+            )
+        case VersionWithReleaseCandidate() | SemanticVersion(release_candidate=int()):
+            version = resolve_release_candidate_folder(file_server, TSBUILD_URL, version)
+        case _:
+            pass
+    return select_package(
+        file_server, download_urls, version, edition, distro_codenames, download_dir
+    )
 
 
 @log(max_level=logging.DEBUG)
@@ -742,6 +838,11 @@ def setup_parser(parser: argparse.ArgumentParser) -> None:
   {colorize("2.4.0-YYYY-MM-DD", "green")} (e.g. 2.4.0-2025-01-30): install specific daily version
   {colorize("2.4.0p23", "green")}: install released patch version
   {colorize("2.4.0p23-rc1", "green")}: install a release candidate from tstbuilds
+  {colorize("3.0.0-daily.YYYYMMDD", "green")} (e.g. 3.0.0-daily.20261209): install the daily
+    version of that date, e.g. 3.0.0-beta.1.daily.20261209
+  {colorize("3.0.1", "green")}: install a release (from 3.0.0 on)
+  {colorize("3.0.0-beta.1", "green")}: install a beta
+  {colorize("3.0.1-rc.2", "green")}: install a release candidate from tstbuilds (from 3.0.0 on)
   {colorize("git:master:39f57c98f92", "green")}: Build and install from a specific
     branch and commit
 
@@ -910,9 +1011,12 @@ def core_logic(
         edition is Edition.OLD_SAAS
         or edition is Edition.CLOUD
         or isinstance(version, VersionWithReleaseCandidate)
+        or (isinstance(version, SemanticVersion) and version.release_candidate is not None)
     ):
         # cloud editions and release candidates are only available via tstbuilds
         download_urls = [TSBUILD_URL]
+    elif isinstance(version, SemanticVersion) and version.sandbox is not None:
+        download_urls = [CMK_DOWNLOAD_URL, TSBUILD_URL]
 
     user, password = get_user_pass()
     file_server = FileServer(user=user, password=password)
@@ -936,31 +1040,15 @@ def core_logic(
             # we don't have to figure out which git version we just installed
             installed_version = get_default_version()
 
-        case PartialVersion():
-            cmk_pkg = find_last_release(
-                download_urls, file_server, version, edition, distro_codenames
-            )
-            warn_on_distro_fallback(cmk_pkg, distro)
-            cmk_pkg = download_and_install_cmk_pkg(
-                file_server=file_server,
-                urls=download_urls,
-                cmk_pkg=cmk_pkg,
-                force=force,
-                download_only=download_only,
-            )
-            pkg_path = DOWNLOAD_DIR / cmk_pkg.package_name
-            installed_version = cmk_pkg.omd_version
         case _:
-            if version is None:
-                version = VersionWithReleaseDate(
-                    base_version=file_server.query_latest_base_version(
-                        [f"{u}/" for u in download_urls]
-                    ),
-                    release_date=datetime.today().date(),
-                )
-            if isinstance(version, VersionWithReleaseCandidate):
-                version = resolve_release_candidate_folder(file_server, TSBUILD_URL, version)
-            cmk_pkg = select_package(file_server, download_urls, version, edition, distro_codenames)
+            cmk_pkg = find_package(
+                file_server,
+                download_urls,
+                version,
+                edition,
+                distro_codenames,
+                today=datetime.today().date(),
+            )
             warn_on_distro_fallback(cmk_pkg, distro)
             cmk_pkg = download_and_install_cmk_pkg(
                 file_server=file_server,
@@ -989,7 +1077,12 @@ def validate_version_edition(
         # TODO: Need refactoring
         if isinstance(
             version,
-            (VersionWithReleaseDate, VersionWithPatch, VersionWithReleaseCandidate),
+            (
+                VersionWithReleaseDate,
+                VersionWithPatch,
+                VersionWithReleaseCandidate,
+                SemanticVersion,
+            ),
         ):
             base_version = version.base_version
         else:

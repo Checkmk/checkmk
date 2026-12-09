@@ -2,9 +2,10 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from collections.abc import Callable
-from datetime import datetime
+from collections.abc import Callable, Mapping, Sequence
+from datetime import date, datetime
 from pathlib import Path
+from typing import override
 from unittest.mock import MagicMock
 
 import pytest
@@ -14,8 +15,10 @@ from cmk_dev_site.cmk_dev_install import (
     DevInstallArgs,
     distro_candidates,
     DistroVersionInfo,
+    FileServer,
     find_cached_deb,
     find_last_release,
+    find_package,
     FolderLinkParser,
     parse_version,
     resolve_release_candidate_folder,
@@ -29,6 +32,8 @@ from cmk_dev_site.omd import (
     CMKPackage,
     Edition,
     PartialVersion,
+    SemanticVersion,
+    Version,
     VersionWithPatch,
     VersionWithReleaseCandidate,
     VersionWithReleaseDate,
@@ -65,7 +70,7 @@ def test_parse_version_redirects_2_6_to_3_0() -> None:
 def test_parse_version_leaves_other_versions_untouched() -> None:
     assert parse_version("2.5.0") == BaseVersion(2, 5, 0)
     assert isinstance(parse_version("2.5"), PartialVersion)
-    assert parse_version("3.0.0") == BaseVersion(3, 0, 0)
+    assert parse_version("3.0.0") == SemanticVersion(3, 0, 0)
 
 
 def _mock_list_versions_with_date_side_effect(
@@ -348,3 +353,159 @@ def test_path_argument_is_absolute(tmp_path: Path, monkeypatch: pytest.MonkeyPat
     )
 
     assert args.path == tmp_path / "check-mk-pro-2.5.0p1_0.noble_amd64.deb"
+
+
+@pytest.mark.parametrize(
+    "version, folder",
+    [
+        ("3.0.0-beta.1.daily.20261209", "3.0.0-beta.1.daily.20261209"),
+        ("3.0.0-daily.20261209", "3.0.0-daily.20261209"),
+        ("3.0.0-beta.1", "3.0.0-beta.1"),
+        ("3.0.1", "3.0.1"),
+        ("3.0.1-rc.2", "3.0.1-rc.2"),
+        ("3.0.0-beta.1.rc.2", "3.0.0-beta.1.rc.2"),
+    ],
+)
+def test_parse_version_semantic(version: str, folder: str) -> None:
+    parsed = parse_version(version)
+    assert isinstance(parsed, SemanticVersion)
+    assert parsed.download_folder_name == folder
+
+
+class FakeFileServer(FileServer):
+    def __init__(self, folders: Mapping[str, Sequence[str]], serves_packages: bool = True) -> None:
+        super().__init__(user="user", password="password")
+        self._folders = folders
+        self._serves_packages = serves_packages
+
+    @override
+    def list_folders(self, url: str) -> list[str]:
+        return list(self._folders.get(url.removesuffix("/"), []))
+
+    @override
+    def url_exists(self, url: str) -> bool:
+        server_folder, _, _ = url.rpartition("/")
+        server, _, folder = server_folder.rpartition("/")
+        return self._serves_packages and folder in self._folders.get(server, [])
+
+
+DOWNLOAD_FOLDERS = [
+    "2.5.0-2026.12.08",
+    "2.5.0-2026.12.09",
+    "2.5.0p23",
+    "3.0.0-2026.12.06",
+    "3.0.0-2026.12.07",
+    "3.0.0-beta.1.daily.20261208",
+    "3.0.0-beta.1.daily.20261209",
+]
+TODAY = date(2026, 12, 9)
+
+
+@pytest.mark.parametrize(
+    "version, expected",
+    [
+        pytest.param(None, "3.0.0-beta.1.daily.20261209.pro", id="no version"),
+        pytest.param(PartialVersion(3, 0), "3.0.0-beta.1.daily.20261209.pro", id="3.0"),
+        pytest.param(PartialVersion(2, 5), "2.5.0-2026.12.09.pro", id="2.5"),
+        pytest.param(
+            VersionWithReleaseDate(BaseVersion(3, 0, 0), TODAY),
+            "3.0.0-beta.1.daily.20261209.pro",
+            id="3.0.0-daily",
+        ),
+        pytest.param(
+            VersionWithReleaseDate(BaseVersion(3, 0, 0), date(2026, 12, 7)),
+            "3.0.0-2026.12.07.pro",
+            id="date of an old scheme daily",
+        ),
+        pytest.param(
+            SemanticVersion.from_str("3.0.0-daily.20261208"),
+            "3.0.0-beta.1.daily.20261208.pro",
+            id="short form",
+        ),
+        pytest.param(
+            SemanticVersion.from_str("3.0.0-beta.1.daily.20261208"),
+            "3.0.0-beta.1.daily.20261208.pro",
+            id="exact daily",
+        ),
+        pytest.param(SemanticVersion.from_str("3.0.0-beta.1"), "3.0.0-beta.1.pro", id="beta"),
+        pytest.param(VersionWithPatch(BaseVersion(2, 5, 0), "p", 23), "2.5.0p23.pro", id="patch"),
+    ],
+)
+def test_find_package(version: Version | None, expected: str, tmp_path: Path) -> None:
+    file_server = FakeFileServer({CMK_DOWNLOAD_URL: DOWNLOAD_FOLDERS})
+    pkg = _find_package(file_server, CMK_DOWNLOAD_URL, version, tmp_path)
+    assert pkg.omd_version == expected
+
+
+def _find_package(
+    file_server: FileServer, url: str, version: Version | None, tmp_path: Path
+) -> CMKPackage:
+    return find_package(
+        file_server,
+        [url],
+        version,
+        Edition.PRO,
+        ["noble"],
+        TODAY,
+        download_dir=tmp_path,
+        installation_path=tmp_path,
+    )
+
+
+def test_find_package_takes_the_higher_next_release_of_one_date(tmp_path: Path) -> None:
+    file_server = FakeFileServer(
+        {
+            CMK_DOWNLOAD_URL: [
+                "3.0.0-beta.2.daily.20261210",
+                "3.0.0-beta.1.daily.20261210",
+                "3.0.0-sandbox.tb-foo.20261211",
+            ]
+        }
+    )
+    pkg = _find_package(file_server, CMK_DOWNLOAD_URL, PartialVersion(3, 0), tmp_path)
+    assert pkg.omd_version == "3.0.0-beta.2.daily.20261210.pro"
+
+
+def test_find_package_without_a_daily_of_the_date(tmp_path: Path) -> None:
+    file_server = FakeFileServer({CMK_DOWNLOAD_URL: DOWNLOAD_FOLDERS})
+    with pytest.raises(RuntimeError):
+        _find_package(
+            file_server,
+            CMK_DOWNLOAD_URL,
+            SemanticVersion.from_str("3.0.0-daily.20261210"),
+            tmp_path,
+        )
+
+
+def test_find_package_finds_the_folder_of_a_semantic_release_candidate(tmp_path: Path) -> None:
+    file_server = FakeFileServer({TSBUILD_URL: ["3.0.1-rc.1", "3.0.1-rc.2+security"]})
+    pkg = _find_package(file_server, TSBUILD_URL, SemanticVersion.from_str("3.0.1-rc.2"), tmp_path)
+    assert pkg.version.download_folder_name == "3.0.1-rc.2+security"
+    assert pkg.package_name == "check-mk-pro-3.0.1_0.noble_amd64.deb"
+
+
+def test_find_package_takes_an_exact_daily_name_as_is(tmp_path: Path) -> None:
+    file_server = FakeFileServer({CMK_DOWNLOAD_URL: ["3.0.0-beta.2.daily.20261210"]})
+    pkg = _find_package(
+        file_server,
+        CMK_DOWNLOAD_URL,
+        SemanticVersion.from_str("3.0.0-beta.1.daily.20261210"),
+        tmp_path,
+    )
+    assert pkg.omd_version == "3.0.0-beta.1.daily.20261210.pro"
+
+
+def test_find_package_keeps_an_installed_daily_the_server_no_longer_has(tmp_path: Path) -> None:
+    (tmp_path / "2.5.0-2026.12.01.pro").mkdir()
+    file_server = FakeFileServer({CMK_DOWNLOAD_URL: DOWNLOAD_FOLDERS})
+    pkg = _find_package(file_server, CMK_DOWNLOAD_URL, parse_version("2.5.0-2026-12-01"), tmp_path)
+    assert pkg.omd_version == "2.5.0-2026.12.01.pro"
+
+
+def test_find_package_takes_a_cached_daily_the_server_no_longer_offers(tmp_path: Path) -> None:
+    (tmp_path / "check-mk-pro-3.0.0-beta.1.daily.20261209_0.noble_amd64.deb").touch()
+    file_server = FakeFileServer(
+        {CMK_DOWNLOAD_URL: ["3.0.0-beta.1.daily.20261209"]}, serves_packages=False
+    )
+    pkg = _find_package(file_server, CMK_DOWNLOAD_URL, PartialVersion(3, 0), tmp_path)
+    assert pkg.omd_version == "3.0.0-beta.1.daily.20261209.pro"

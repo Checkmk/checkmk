@@ -12,6 +12,7 @@ from cmk_dev_site.omd import (
     CMKPackage,
     Edition,
     omd_hook_exists,
+    SemanticVersion,
     VersionWithPatch,
     VersionWithReleaseCandidate,
     VersionWithReleaseDate,
@@ -196,3 +197,110 @@ def test_omd_hook_exists_false_for_missing_hook(tmp_path: Path) -> None:
 def test_omd_hook_exists_false_for_missing_version(tmp_path: Path) -> None:
     """Checkmk before 3.0.0 has no cmk-mcp package at all."""
     assert not omd_hook_exists("2.4.0.cee", "MCP_SERVER", installation_path=tmp_path)
+
+
+@pytest.mark.parametrize(
+    "version, folder, package_name, omd_version",
+    [
+        pytest.param(
+            "3.0.0-beta.1.daily.20261209",
+            "3.0.0-beta.1.daily.20261209",
+            "check-mk-pro-3.0.0-beta.1.daily.20261209_0.noble_amd64.deb",
+            "3.0.0-beta.1.daily.20261209.pro",
+            id="daily of a beta",
+        ),
+        pytest.param(
+            "3.0.2-daily.20261126",
+            "3.0.2-daily.20261126",
+            "check-mk-pro-3.0.2-daily.20261126_0.noble_amd64.deb",
+            "3.0.2-daily.20261126.pro",
+            id="daily of a patch release",
+        ),
+        pytest.param(
+            "3.0.2-sandbox.tb-foo.20261126",
+            "3.0.2-sandbox.tb-foo.20261126",
+            "check-mk-pro-3.0.2-sandbox.tb-foo.20261126_0.noble_amd64.deb",
+            "3.0.2-sandbox.tb-foo.20261126.pro",
+            id="sandbox daily",
+        ),
+        pytest.param(
+            "3.0.0-beta.2.sandbox.tb-foo.20261126",
+            "3.0.0-beta.2.sandbox.tb-foo.20261126",
+            "check-mk-pro-3.0.0-beta.2.sandbox.tb-foo.20261126_0.noble_amd64.deb",
+            "3.0.0-beta.2.sandbox.tb-foo.20261126.pro",
+            id="sandbox daily of a beta",
+        ),
+        pytest.param(
+            "3.0.0-beta.1",
+            "3.0.0-beta.1",
+            "check-mk-pro-3.0.0-beta.1_0.noble_amd64.deb",
+            "3.0.0-beta.1.pro",
+            id="beta",
+        ),
+        pytest.param(
+            "3.0.1",
+            "3.0.1",
+            "check-mk-pro-3.0.1_0.noble_amd64.deb",
+            "3.0.1.pro",
+            id="release",
+        ),
+        pytest.param(
+            "3.0.1-rc.2",
+            "3.0.1-rc.2",
+            "check-mk-pro-3.0.1_0.noble_amd64.deb",
+            "3.0.1.pro",
+            id="release candidate",
+        ),
+        pytest.param(
+            "3.0.1-rc.2+security",
+            "3.0.1-rc.2+security",
+            "check-mk-pro-3.0.1_0.noble_amd64.deb",
+            "3.0.1.pro",
+            id="release candidate with a folder suffix",
+        ),
+        pytest.param(
+            "3.0.0-beta.2.rc.1",
+            "3.0.0-beta.2.rc.1",
+            "check-mk-pro-3.0.0-beta.2_0.noble_amd64.deb",
+            "3.0.0-beta.2.pro",
+            id="release candidate of a beta",
+        ),
+    ],
+)
+def test_semantic_version_package(
+    version: str, folder: str, package_name: str, omd_version: str
+) -> None:
+    pkg = CMKPackage(SemanticVersion.from_str(version), Edition.PRO, distro_codename="noble")
+    assert pkg.version.download_folder_name == folder
+    assert pkg.package_name == package_name
+    assert pkg.omd_version == omd_version
+
+
+@pytest.mark.parametrize(
+    "version",
+    ["3.0.0-beta.1.daily.20261209", "3.0.1", "3.0.1-rc.2", "3.0.2-sandbox.tb-foo.20261126"],
+)
+def test_semantic_version_base_version_is_the_branch(version: str) -> None:
+    pkg = CMKPackage(SemanticVersion.from_str(version), Edition.PRO)
+    assert pkg.base_version == BaseVersion(3, 0, 0)
+
+
+@pytest.mark.parametrize(
+    "version",
+    [
+        pytest.param("2.5.0", id="old scheme"),
+        pytest.param("3.0.0-2026.11.26", id="old scheme daily"),
+        pytest.param("2026.12.13", id="old master daily"),
+        pytest.param("3.0.1-rc1", id="old scheme release candidate"),
+        pytest.param("3.0.1-beta.1", id="beta of a patch release"),
+        pytest.param("3.0.0-beta.0", id="beta 0"),
+        pytest.param("3.0.0-beta.01", id="leading zero"),
+        pytest.param("3.0.0-daily.2026126", id="short date"),
+        pytest.param("3.0.0-daily.20261332", id="no date"),
+        pytest.param("3.0.0-daily", id="daily without date"),
+        pytest.param("3.0.0-alpha.1", id="unknown pre-release"),
+    ],
+)
+def test_semantic_version_rejects(version: str) -> None:
+    with pytest.raises(ValueError):
+        SemanticVersion.from_str(version)

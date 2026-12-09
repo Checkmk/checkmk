@@ -43,6 +43,7 @@ from .omd import (
     omd_hook_exists,
     omd_init_script_exists,
     PartialCMKPackage,
+    SemanticVersion,
     VersionWithPatch,
     VersionWithReleaseDate,
 )
@@ -536,6 +537,12 @@ def read_default_version() -> CMKPackage:
 def parse_version(version: str) -> CMKPackage | PartialCMKPackage:
     """Parse the version string into a cmk package."""
 
+    semantic_version, _, edition = version.rpartition(".")
+    try:
+        return CMKPackage(SemanticVersion.from_str(semantic_version), Edition(edition))
+    except ValueError:
+        pass
+
     if match := re.match(
         r"^(\d+\.\d+\.\d+)-(\d+[.-]\d+[.-]\d+)(?:\.(\w+))?$",
         version,
@@ -584,7 +591,8 @@ def parse_version(version: str) -> CMKPackage | PartialCMKPackage:
     else:
         raise argparse.ArgumentTypeError(
             f"'{version}' doesn't match expected format"
-            " '[<branch>p|b<patch>.<edition>|<branch>-<YYYY.MM.DD>.<edition>]'"
+            " '[<branch>p|b<patch>.<edition>|<branch>-<YYYY.MM.DD>.<edition>"
+            "|<semantic version>.<edition>]'"
         )
 
 
@@ -642,10 +650,18 @@ class Config:
         )
 
     @staticmethod
-    def _default_name(version: VersionWithPatch | VersionWithReleaseDate | BaseVersion) -> str:
+    def _default_name(
+        version: VersionWithPatch | VersionWithReleaseDate | BaseVersion | SemanticVersion,
+    ) -> str:
         """Find the default site name based on the Checkmk version."""
 
         match version:
+            case SemanticVersion(major=major, minor=minor, is_daily=True):
+                return f"v{major}{minor}0"
+            case SemanticVersion(major=major, minor=minor, patch=patch, beta=int() as beta):
+                return f"v{major}{minor}{patch}b{beta}"
+            case SemanticVersion(major=major, minor=minor, patch=patch):
+                return f"v{major}{minor}{patch}"
             case VersionWithPatch(base_version=base_version, patch_type=patch_type, patch=patch):
                 return f"v{str(base_version).replace('.', '')}{patch_type}{patch}"
             case VersionWithReleaseDate(base_version=base_version):

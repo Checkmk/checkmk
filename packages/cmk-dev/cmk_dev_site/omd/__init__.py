@@ -5,9 +5,10 @@
 import difflib
 import functools
 import os
+import re
 import subprocess
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, replace
+from datetime import date, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Literal, override
@@ -177,6 +178,114 @@ class PartialVersion(BaseVersion):
     """Represents a version that release date is not known."""
 
 
+_SEMVER_NUMBER = r"0|[1-9][0-9]*"
+_SEMVER_IDENTIFIER = rf"(?:{_SEMVER_NUMBER}|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)"
+_SEMVER_PATTERN = re.compile(
+    rf"({_SEMVER_NUMBER})\.({_SEMVER_NUMBER})\.({_SEMVER_NUMBER})"
+    rf"(?:-({_SEMVER_IDENTIFIER}(?:\.{_SEMVER_IDENTIFIER})*))?"
+    r"(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?"
+)
+_SEMVER_DATE = re.compile(r"[1-9]\d{3}[0-1]\d[0-3]\d")
+
+
+def _is_positive_number(identifier: str) -> bool:
+    return identifier.isdigit() and not identifier.startswith("0")
+
+
+@dataclass(frozen=True)
+class SemanticVersion:
+    """A Checkmk version from 3.0.0 on, e.g. 3.0.0-beta.1.daily.20261209 or 3.0.1-rc.2"""
+
+    major: int
+    minor: int
+    patch: int
+    beta: int | None = None
+    release_candidate: int | None = None
+    release_date: date | None = None
+    sandbox: str | None = None
+    build: str | None = None
+
+    @classmethod
+    def from_str(cls, version_str: str) -> SemanticVersion:
+        if not (match := _SEMVER_PATTERN.fullmatch(version_str)):
+            raise ValueError(f"{version_str!r} is no semantic version")
+        major, minor, patch = (int(n) for n in match.group(1, 2, 3))
+        if not 3 <= major < 2000:
+            raise ValueError(f"{version_str!r} is no semantic Checkmk version")
+        prerelease: str | None = match.group(4)
+        parts = prerelease.split(".") if prerelease else []
+        beta = None
+        if parts[:1] == ["beta"] and len(parts) > 1 and _is_positive_number(parts[1]):
+            if patch != 0:
+                raise ValueError(f"{version_str!r}: only x.y.0 has betas")
+            beta, parts = int(parts[1]), parts[2:]
+        version = cls(major, minor, patch, beta=beta, build=match.group(5))
+        match parts:
+            case []:
+                return version
+            case ["rc", rc] if _is_positive_number(rc):
+                return replace(version, release_candidate=int(rc))
+            case ["daily", day] if _SEMVER_DATE.fullmatch(day):
+                return replace(version, release_date=_date_from_semver(day))
+            case ["sandbox", name, day] if _SEMVER_DATE.fullmatch(day):
+                return replace(version, release_date=_date_from_semver(day), sandbox=name)
+            case _:
+                raise ValueError(f"{version_str!r} is no semantic Checkmk version")
+
+    @property
+    def base_version(self) -> BaseVersion:
+        """The branch, e.g. 3.0.0 for 3.0.1 and for 3.0.0-beta.1.daily.20261209"""
+        return BaseVersion(self.major, self.minor)
+
+    @property
+    def is_daily(self) -> bool:
+        return self.release_date is not None
+
+    def next_release_order(self) -> tuple[int, int, int, int, int]:
+        return (
+            self.major,
+            self.minor,
+            self.patch,
+            0 if self.beta is not None else 1,
+            self.beta or 0,
+        )
+
+    def _release_str(self) -> str:
+        beta = "" if self.beta is None else f"-beta.{self.beta}"
+        return f"{self.major}.{self.minor}.{self.patch}{beta}"
+
+    @override
+    def __str__(self) -> str:
+        """The version of the package, which leaves out the release candidate"""
+        if self.release_candidate is not None:
+            return self._release_str()
+        return self.download_folder_name
+
+    def iso_format(self) -> str:
+        return self.download_folder_name
+
+    @property
+    def download_folder_name(self) -> str:
+        separator = "." if self.beta is not None else "-"
+        if self.release_candidate is not None:
+            suffix = f"{separator}rc.{self.release_candidate}"
+        elif self.release_date is not None:
+            day = self.release_date.strftime("%Y%m%d")
+            suffix = (
+                f"{separator}daily.{day}"
+                if self.sandbox is None
+                else f"{separator}sandbox.{self.sandbox}.{day}"
+            )
+        else:
+            suffix = ""
+        build = "" if self.build is None else f"+{self.build}"
+        return f"{self._release_str()}{suffix}{build}"
+
+
+def _date_from_semver(day: str) -> date:
+    return datetime.strptime(day, "%Y%m%d").date()
+
+
 class GitVersion:
     def __init__(self, branch: str, commit_hash: str):
         self.branch = branch
@@ -194,6 +303,7 @@ Version = (
     | PartialVersion
     | GitVersion
     | VersionWithReleaseCandidate
+    | SemanticVersion
 )
 
 
@@ -205,7 +315,8 @@ class CMKPackage:
         version: VersionWithPatch
         | VersionWithReleaseDate
         | BaseVersion
-        | VersionWithReleaseCandidate,
+        | VersionWithReleaseCandidate
+        | SemanticVersion,
         edition: Edition,
         distro_codename: str = "noble",
         arch: str = "amd64",
@@ -245,6 +356,8 @@ class CMKPackage:
                 base_version=base_version, patch_type=_, patch=_, rc=_
             ):
                 return base_version
+            case SemanticVersion():
+                return self.version.base_version
             case BaseVersion():
                 return self.version
 

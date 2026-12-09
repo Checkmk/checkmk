@@ -13,7 +13,7 @@ import pytest
 import requests
 from pydantic import BaseModel
 
-from cmk.ccc.version import parse_check_mk_version
+from cmk.ccc.version import Version
 from tests.testlib.system.site import Site
 
 
@@ -72,7 +72,7 @@ def remove_extension(site: Site, name: str, version: str) -> None:
     site.check_output(["mkp", "remove", name, version])
 
 
-def compatible_extensions_sorted_by_n_downloads(parsed_version: int) -> list[Extension]:
+def compatible_extensions_sorted_by_n_downloads(parsed_version: Version) -> list[Extension]:
     return sorted(
         compatible_extensions(parsed_version),
         key=lambda extension: extension.downloads,
@@ -80,7 +80,8 @@ def compatible_extensions_sorted_by_n_downloads(parsed_version: int) -> list[Ext
     )
 
 
-def compatible_extensions(parsed_version: int, timeout: int = 10) -> Iterator[Extension]:
+def compatible_extensions(parsed_version: Version, timeout: int = 10) -> Iterator[Extension]:
+    site_release = _release_ignoring_rc(str(parsed_version))
     response = requests.get("https://exchange.checkmk.com/api/packages/all", timeout=timeout)
     response.raise_for_status()
     all_packages_response = ExchangeResponseAllPackages.model_validate(response.json())
@@ -88,11 +89,16 @@ def compatible_extensions(parsed_version: int, timeout: int = 10) -> Iterator[Ex
         raise RuntimeError("Querying packages from Checkmk exchange unsuccessful")
     for extension in all_packages_response.data.packages:
         try:
-            min_version = parse_check_mk_version(extension.latest_version.min_version)
+            min_version = _release_ignoring_rc(extension.latest_version.min_version)
         except ValueError:
             continue
-        if min_version < parsed_version:
+        if min_version < site_release:
             yield extension
+
+
+def _release_ignoring_rc(raw: str) -> Version:
+    # A release candidate counts as its release: Version refuses to compare the two.
+    return Version.from_str(Version.from_str(raw).version_without_rc)
 
 
 class LatestVersion(BaseModel):

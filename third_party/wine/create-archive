@@ -12,9 +12,8 @@
 # / glibc 2.28). Building on a newer host raises the floor and yields an
 # artifact that will not run on our oldest supported distro. It also needs the
 # Wine build toolchain present (clang, lld, llvm-dlltool, the mingw-w64 sysroot,
-# Wine's X11/font/TLS dev libs). In CI, build_wine.sh installs that toolchain
-# and runs this inside a pinned AlmaLinux 8 image; see
-# buildscripts/scripts/build-wine-from-source.groovy.
+# Wine's X11/font/TLS dev libs): the builder image pinned in builder-image.txt
+# has both. See buildscripts/scripts/build-wine-from-source.groovy.
 #
 # Output (in the current working directory):
 #   wine-11.0-amd64-wow64.tar.xz    the built binary (its sha256 is printed, to
@@ -31,6 +30,17 @@ SRC=wine-${VERSION}
 OUT=wine-${VERSION}-amd64-wow64
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# The container's CPU quota where there is one: nproc reports the host's CPUs.
+cpus() {
+    local quota period
+    if read -r quota period 2>/dev/null </sys/fs/cgroup/cpu.max && [ "${quota}" != max ]; then
+        echo $(((quota + period - 1) / period))
+    else
+        nproc
+    fi
+}
+JOBS="${JOBS:-$(cpus)}"
 
 fetch_source() {
     curl --silent \
@@ -69,7 +79,7 @@ build_wow64() {
             --disable-winemenubuilder \
             --disable-tests \
             --prefix="${PWD}/../${OUT}"
-        make -j"$(nproc)"
+        make -j"${JOBS}"
         make install
     )
 }

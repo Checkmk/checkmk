@@ -1,0 +1,1 @@
+int-registry.lan.checkmk.net/ci-wine/wine-builder:2026-12-09-5a9aac225d7c-b1@sha256:e8d8503259e7a48d4ac02e26352a982de68d6ec9cdfd9e12f3845a6bbd8252b8

@@ -7,9 +7,10 @@
 # The actual build lives in third_party/wine/create-archive; this script
 # handles the "build once, publish, skip if already published" plumbing.
 #
-# It runs in the wine-builder image (third_party/wine/Dockerfile) which has the
-# Wine build toolchain and the AWS CLI baked in on top of the AlmaLinux 8 base
-# (glibc floor 2.28), so no privileged/yum step is needed here. See
+# It runs in the builder image pinned in third_party/wine/builder-image.txt
+# (built from third_party/wine/Dockerfile), which has the Wine build toolchain
+# and the AWS CLI baked in on top of the AlmaLinux 8 base (glibc floor 2.28),
+# so no privileged/yum step is needed here. See
 # buildscripts/scripts/build-wine-from-source.groovy.
 #
 # The corresponding LGPL source (wine-<version>.tar.xz) is published under the

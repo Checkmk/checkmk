@@ -99,7 +99,8 @@ class BakeryPlugin[ConfigType]:
             It will be passed the plugins configuration as parsed by the `parameter_parser` and must create artifacts of types
             :class:`WindowsConfigEntry`, :class:`WindowsGlobalConfigEntry`, :class:`WindowsSystemConfigEntry`, :class:`WindowsConfigItems`, or :class:`WindowsPluginConfig`.
 
-    Each of the three functions can also yield a :class:`BakeWarning`.
+    Each of the three functions can also yield a :class:`BakeWarning`, or raise a
+    :class:`BakeError`.
 
     """
 

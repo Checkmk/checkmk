@@ -19,8 +19,8 @@ class BakeWarning:
     that must yield no artifact at all yields the warning first. The agent bakery shows a
     warning once, even if several functions of the plug-in yield it.
 
-    Raise an exception instead, for example a ``ValueError``, if the hosts must not get an
-    agent package from this configuration.
+    Raise a :class:`BakeError` instead if the hosts must not get an agent package from this
+    configuration.
 
     Args:
         message: The message for the user, as a string literal in English. Checkmk looks

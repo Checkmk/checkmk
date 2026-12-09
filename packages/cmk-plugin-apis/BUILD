@@ -77,6 +77,7 @@ py_library(
         "cmk/bakery/v2/__init__.py",
         "cmk/bakery/v2/_artifact_types.py",
         "cmk/bakery/v2/_config.py",
+        "cmk/bakery/v2/_error.py",
         "cmk/bakery/v2/_plugins.py",
         "cmk/bakery/v2/_warning.py",
         "cmk/bakery/v2_unstable/__init__.py",

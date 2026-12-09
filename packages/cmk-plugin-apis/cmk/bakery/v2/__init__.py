@@ -93,6 +93,15 @@ Checkmk still bakes the agent package, and the agent bakery shows the message to
 The return types :class:`FileGenerator`, :class:`ScriptletGenerator` and
 :class:`WindowsConfigGenerator` of this version include the warning.
 
+
+New :class:`BakeError`
+**********************
+
+A plug-in raises a :class:`BakeError` if the hosts must not get an agent package from the
+given configuration.
+Checkmk then bakes no agent package for these hosts, and the agent bakery shows the message
+to the user.
+
 """
 
 from cmk.bakery.v1 import DebStep as DebStep
@@ -115,6 +124,7 @@ from ._artifact_types import ScriptletGenerator as ScriptletGenerator
 from ._artifact_types import SystemBinary as SystemBinary
 from ._artifact_types import WindowsConfigGenerator as WindowsConfigGenerator
 from ._config import Secret as Secret
+from ._error import BakeError as BakeError
 from ._plugins import BakeryPlugin as BakeryPlugin
 from ._plugins import entry_point_prefixes as entry_point_prefixes
 from ._plugins import no_op_parser as no_op_parser
@@ -123,6 +133,7 @@ from ._warning import BakeWarning as BakeWarning
 # We need this for the sphinx doc :-/
 __all__ = [
     # New in v2
+    "BakeError",
     "BakeryPlugin",
     "BakeWarning",
     "Secret",

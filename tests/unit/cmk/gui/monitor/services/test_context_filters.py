@@ -27,9 +27,19 @@ from cmk.gui.monitor.services.context_filters import (
 from cmk.gui.monitor.site_scope import SiteScopedFilter
 from cmk.gui.type_defs import VisualContext
 
+from ..legacy_context.testlib import label_group_variables
+
 
 def _host_node(child: object) -> ServiceFilterNode:
     return SERVICE_FILTER_NODE.validate_python({"type": "host", "child": child})
+
+
+def _node(node: object) -> ServiceFilterNode:
+    return SERVICE_FILTER_NODE.validate_python(node)
+
+
+def _condition(field: str, op: str, value: object) -> dict[str, object]:
+    return {"type": "condition", "field": field, "op": op, "value": value}
 
 
 def _on_all_sites(node: ServiceFilterNode) -> SiteScopedFilter[ServiceFilterNode]:
@@ -246,6 +256,89 @@ def _on_all_sites(node: ServiceFilterNode) -> SiteScopedFilter[ServiceFilterNode
             ]}),
             id="host folders",
         ),
+        pytest.param(
+            {"optservicegroup": {"optservice_group": "web"}},
+            _node(_condition("groups", "one_of", ["web"])),
+            id="optional service group",
+        ),
+        pytest.param(
+            {"service_labels": label_group_variables([("and", [("and", "os:linux")])], "service_labels")},
+            _node(_condition("labels", "all_of", ["os:linux"])),
+            id="service labels",
+        ),
+        pytest.param(
+            {"svc_last_check": {"svc_last_check_from": "1700000000", "svc_last_check_from_range": "unix"}},
+            _node(_condition("last_check", "gte", 1700000000)),
+            id="service last check",
+        ),
+        pytest.param(
+            {"svc_last_state_change": {"svc_last_state_change_until": "1700000000", "svc_last_state_change_until_range": "unix"}},
+            _node(_condition("last_state_change", "lte", 1700000000)),
+            id="service last state change",
+        ),
+        pytest.param(
+            {"hostnameoralias": {"hostnameoralias": "web"}},
+            _host_node({"type": "or", "children": [
+                _condition("name", "contains", "web"),
+                _condition("alias", "contains", "web"),
+            ]}),
+            id="host name or alias",
+        ),
+        pytest.param(
+            {"opthostgroup": {"opthost_group": "linux"}},
+            _host_node(_condition("groups", "one_of", ["linux"])),
+            id="optional host group",
+        ),
+        pytest.param(
+            {"hostgroups": {"hostgroups": "linux|windows"}},
+            _host_node(_condition("groups", "one_of", ["linux", "windows"])),
+            id="several host groups",
+        ),
+        pytest.param(
+            {"host_ctc_regex": {"host_ctc_regex": "adm"}},
+            _host_node(_condition("contacts", "contains", "adm")),
+            id="host contact regex",
+        ),
+        pytest.param(
+            {"hosts_having_service_problems": {"hosts_having_services_crit": "on"}},
+            _host_node(_condition("num_services_crit", "gt", 0)),
+            id="host having service problems",
+        ),
+        pytest.param(
+            {"host_last_check": {"host_last_check_from": "1700000000", "host_last_check_from_range": "unix"}},
+            _host_node(_condition("last_check", "gte", 1700000000)),
+            id="host last check",
+        ),
+        pytest.param(
+            {"host_last_state_change": {"host_last_state_change_from": "1700000000", "host_last_state_change_from_range": "unix"}},
+            _host_node(_condition("last_state_change", "gte", 1700000000)),
+            id="host last state change",
+        ),
+        pytest.param(
+            {"address_family": {"address_family": "4"}},
+            _host_node(_condition("tags", "all_of", ["address_family:ip-v4-only"])),
+            id="host address family",
+        ),
+        pytest.param(
+            {"address_families": {"address_families": "both"}},
+            _host_node(_condition("tags", "one_of", ["ip-v4:ip-v4", "ip-v6:ip-v6"])),
+            id="host address families",
+        ),
+        pytest.param(
+            {"host_auxtags": {"host_auxtags_0": "snmp"}},
+            _host_node(_condition("tags", "all_of", ["snmp:snmp"])),
+            id="host auxiliary tag",
+        ),
+        pytest.param(
+            {"host_labels": label_group_variables([("and", [("and", "os:linux")])])},
+            _host_node(_condition("labels", "all_of", ["os:linux"])),
+            id="host labels",
+        ),
+        pytest.param(
+            {"kubernetes_cluster": {"kubernetes_cluster": "prod"}},
+            _host_node(_condition("labels", "all_of", ["cmk/kubernetes/cluster:prod"])),
+            id="kubernetes cluster",
+        ),
     ],
 )  # fmt: skip
 def test_a_dashboard_filter_becomes_its_monitoring_page_condition(
@@ -254,6 +347,43 @@ def test_a_dashboard_filter_becomes_its_monitoring_page_condition(
     translation = translate_filters(context)
 
     assert (translation.filter, translation.unapplied) == (_on_all_sites(expected), [])
+
+
+@pytest.mark.parametrize(
+    "context, expected",
+    [
+        pytest.param(
+            {"service_tags": {"service_tag_0_grp": "criticality", "service_tag_0_op": "is", "service_tag_0_val": "prod"}},
+            _node(_condition("tags", "all_of", ["criticality:prod"])),
+            id="service tag",
+        ),
+        pytest.param(
+            {"host_tags": {"host_tag_0_grp": "criticality", "host_tag_0_op": "isnot", "host_tag_0_val": "prod"}},
+            _host_node({"type": "not", "child": _condition("tags", "all_of", ["criticality:prod"])}),
+            id="host tag",
+        ),
+    ],
+)  # fmt: skip
+def test_a_dashboard_tag_filter_becomes_its_monitoring_page_condition(
+    context: VisualContext, expected: ServiceFilterNode
+) -> None:
+    translation = translate_filters(context, tag_groups=frozenset({"criticality"}))
+
+    assert (translation.filter, translation.unapplied) == (_on_all_sites(expected), [])
+
+
+def test_a_dashboard_tag_filter_is_reported_without_the_tag_groups() -> None:
+    context: VisualContext = {
+        "service_tags": {
+            "service_tag_0_grp": "criticality",
+            "service_tag_0_op": "is",
+            "service_tag_0_val": "prod",
+        }
+    }
+
+    translation = translate_filters(context)
+
+    assert (translation.filter, translation.unapplied) == (None, ["service_tags"])
 
 
 @pytest.mark.parametrize(
@@ -266,6 +396,7 @@ def test_a_dashboard_filter_becomes_its_monitoring_page_condition(
         ),
         pytest.param({"service_is_flapping": {"is_service_is_flapping": "-1"}}, id="ignored flag"),
         pytest.param({"wato_folder": {"wato_folder": ""}}, id="main folder"),
+        pytest.param({"in_downtime": {"is_in_downtime": "-1"}}, id="ignored downtime flag"),
         pytest.param(
             {"svcstate": {"st0": "on", "st1": "on", "st2": "on", "st3": "on", "stp": "on"}},
             id="every state",
@@ -360,6 +491,15 @@ def test_a_site_filter_scopes_the_sites_instead_of_adding_a_condition() -> None:
             id="line break in a contact group",
         ),
         pytest.param({"serviceregex": {"service_regex": "CPU["}}, id="invalid regex"),
+        # The page only knows active checks switched off manually, not the plain setting.
+        pytest.param(
+            {"service_active_checks_enabled": {"is_service_active_checks_enabled": "1"}},
+            id="service active checks enabled",
+        ),
+        pytest.param(
+            {"host_active_checks_enabled": {"is_host_active_checks_enabled": "0"}},
+            id="host active checks enabled",
+        ),
         pytest.param({"output": {"service_output": "(timeout"}}, id="invalid summary regex"),
     ],
 )
@@ -542,3 +682,11 @@ def test_a_link_to_services_of_host_reports_a_host_name_pattern() -> None:
     translation = translate_filters_for_host_services_link(context)
 
     assert (translation.filter, translation.unapplied) == (None, ["hostregex"])
+
+
+def test_a_link_to_all_services_reports_a_downtime_filter_on_the_service_or_its_host() -> None:
+    context: VisualContext = {"in_downtime": {"is_in_downtime": "1"}}
+
+    translation = translate_filters_for_all_services_link(context)
+
+    assert (translation.filter, translation.unapplied) == (None, ["in_downtime"])

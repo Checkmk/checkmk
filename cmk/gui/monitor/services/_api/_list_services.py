@@ -151,10 +151,15 @@ class ServiceTable:
         self,
         site_configs: SiteConfigurations,
         *,
+        tag_groups: Set[str] = frozenset(),
         row_fields: Set[ServiceOptionalField] = frozenset(),
     ) -> None:
-        """``row_fields`` are read by :meth:`rows` for every row, whichever columns are shown, for
+        """``tag_groups`` are the IDs of the configured tag groups, which the dashboard filters for
+        tags need. A table without them reports those filters instead of applying them.
+
+        ``row_fields`` are read by :meth:`rows` for every row, whichever columns are shown, for
         what a row offers beside its columns."""
+        self._tag_groups = tag_groups
         self._row_fields = frozenset(row_fields)
         self._site_ids = frozenset(site_configs)
         customer_of = customer_resolver(sites=site_configs)
@@ -213,7 +218,7 @@ class ServiceTable:
     def rows(
         self, *, columns: Sequence[str], sort: Sequence[str], limit: int, context: VisualContext
     ) -> TableRows[ServiceEntry]:
-        translation = translate_filters(context)
+        translation = translate_filters(context, tag_groups=self._tag_groups)
         response = self.list(
             limit=limit,
             query="",

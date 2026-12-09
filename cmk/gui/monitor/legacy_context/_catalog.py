@@ -54,6 +54,7 @@ _STATIC_FILTERS: Mapping[FilterName, LegacyFilter | MultiFieldFilter] = {
     "address_family": address_family("address_family"),
     "address_families": address_families("address_families"),
     "opthostgroup": name_list("opthost_group"),
+    "hostgroups": name_list("hostgroups"),
     "host_ctc": name_list("host_ctc", separator=None),
     "host_ctc_regex": text("host_ctc_regex", negatable=False),
     "opthost_contactgroup": name_list("opthost_contact_group"),
@@ -74,6 +75,9 @@ _STATIC_FILTERS: Mapping[FilterName, LegacyFilter | MultiFieldFilter] = {
     "host_in_notification_period": flag("is_host_in_notification_period"),
     "host_in_service_period": flag("is_host_in_service_period"),
     "host_scheduled_downtime_depth": flag("is_host_scheduled_downtime_depth"),
+    # No page may map it to its field for active checks switched off manually: that is not the
+    # plain setting the legacy filter reads.
+    "host_active_checks_enabled": flag("is_host_active_checks_enabled"),
     "host_num_services": number_range("host_num_services"),
     "host_last_check": time_range("host_last_check"),
     "host_last_state_change": time_range("host_last_state_change"),
@@ -92,6 +96,7 @@ _STATIC_FILTERS: Mapping[FilterName, LegacyFilter | MultiFieldFilter] = {
     "service_ctc_regex": text("service_ctc_regex", negatable=False),
     "optservice_contactgroup": name_list("optservice_contact_group"),
     "servicegroups": name_list("servicegroups"),
+    "optservicegroup": name_list("optservice_group"),
     "svcstate": StateChoice(
         {"st0": "OK", "st1": "WARN", "st2": "CRIT", "st3": "UNKNOWN", "stp": "PENDING"}
     ),
@@ -103,6 +108,12 @@ _STATIC_FILTERS: Mapping[FilterName, LegacyFilter | MultiFieldFilter] = {
     "service_in_notification_period": flag("is_service_in_notification_period"),
     "service_in_service_period": flag("is_service_in_service_period"),
     "in_downtime": flag_on_any("is_in_downtime", roles=("service", "host")),
+    # No page may map it to its field for active checks switched off manually: that is not the
+    # plain setting the legacy filter reads.
+    "service_active_checks_enabled": flag("is_service_active_checks_enabled"),
+    "svc_last_check": time_range("svc_last_check"),
+    "svc_last_state_change": time_range("svc_last_state_change"),
+    "service_labels": label_groups("service_labels"),
 }
 
 
@@ -111,4 +122,8 @@ def legacy_filters(*, tag_groups: Set[str]) -> Mapping[FilterName, LegacyFilter 
     needs is added to it once, then mapped to a field by each page. The filters that need the data
     of the configuration are made from it: ``tag_groups`` are the IDs of the configured tag
     groups."""
-    return {**_STATIC_FILTERS, "host_tags": tags("host_tag", tag_groups)}
+    return {
+        **_STATIC_FILTERS,
+        "host_tags": tags("host_tag", tag_groups),
+        "service_tags": tags("service_tag", tag_groups),
+    }

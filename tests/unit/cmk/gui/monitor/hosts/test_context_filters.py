@@ -183,6 +183,11 @@ from cmk.gui.type_defs import FilterHTTPVariables, VisualContext
             id="host groups",
         ),
         pytest.param(
+            {"hostgroups": {"hostgroups": "linux|windows", "neg_hostgroups": "on"}},
+            NotNode(type="not", child=NameChoiceCondition(type="condition", field="groups", op="one_of", value=["linux", "windows"])),
+            id="none of several host groups",
+        ),
+        pytest.param(
             {"opthost_contactgroup": {"opthost_contact_group": "all|admins"}},
             NameChoiceCondition(type="condition", field="contact_groups", op="one_of", value=["all", "admins"]),
             id="contact groups",
@@ -395,6 +400,11 @@ def test_several_dashboard_filters_must_all_match() -> None:
                 }
             },
             id="line break in a label",
+        ),
+        # The page only knows active checks switched off manually, not the plain setting.
+        pytest.param(
+            {"host_active_checks_enabled": {"is_host_active_checks_enabled": "1"}},
+            id="active checks enabled",
         ),
     ],
 )

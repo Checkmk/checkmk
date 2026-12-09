@@ -1065,8 +1065,8 @@ def test_filter_the_page_does_not_map_is_reported_only_if_it_restricts_anything(
 
 
 def test_page_mapping_a_filter_outside_the_catalog_is_rejected() -> None:
-    with pytest.raises(ValueError, match="hostgroups"):
-        translate_context({}, {"hostgroups": "groups"}, ANY_PAGE)
+    with pytest.raises(ValueError, match="host_check_command"):
+        translate_context({}, {"host_check_command": "groups"}, ANY_PAGE)
 
 
 @pytest.mark.parametrize(

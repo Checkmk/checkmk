@@ -118,11 +118,11 @@ def test_a_dashboard_filter_the_table_cannot_apply_is_reported(
     response = _compute_expecting_host_query(
         clients,
         mock_livestatus,
-        _body({"host_active_checks_enabled": {"is_host_active_checks_enabled": "1"}}),
+        _body({"host_check_command": {"host_check_command": "ping"}}),
     )
 
     assert response.json["value"]["unapplied_filters"] == [
-        {"id": "host_active_checks_enabled", "title": "Host active checks enabled"}
+        {"id": "host_check_command", "title": "Host check command (regex)"}
     ]
 
 

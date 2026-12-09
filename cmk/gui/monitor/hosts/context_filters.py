@@ -57,6 +57,7 @@ _FIELDS: Mapping[FilterName, _HostField | FieldsByRole[_HostField]] = {
     "wato_folder": "folder_path",
     "wato_folders": "folder_path",
     "opthostgroup": "groups",
+    "hostgroups": "groups",
     "host_ctc": "contacts",
     "host_ctc_regex": "contacts",
     "opthost_contactgroup": "contact_groups",

@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from typing import Final, Literal
 
 from cmk.gui.monitor.legacy_context import (
@@ -17,6 +17,7 @@ from cmk.gui.monitor.legacy_context import (
 )
 from cmk.gui.monitor.shared import (
     BooleanField,
+    LabelField,
     NameListField,
     NumericField,
     StringField,
@@ -32,11 +33,13 @@ from ._api._filters import (
     scope_filter_by_site,
     SERVICE_FILTER_NODE,
     ServiceFilterNode,
+    ServiceLabelField,
     ServiceNameListField,
 )
 
 type _ServiceField = (
     ServiceNameListField
+    | ServiceLabelField
     | Literal[
         "site_id",
         "name",
@@ -52,14 +55,22 @@ type _ServiceField = (
         "notifications_enabled",
         "in_notification_period",
         "in_service_period",
+        "last_check",
+        "last_state_change",
     ]
 )
 
 type _HostField = (
-    StringField | NameListField | BooleanField | NumericField | Literal["folder_path", "state"]
+    StringField
+    | NameListField
+    | BooleanField
+    | NumericField
+    | LabelField
+    | Literal["folder_path", "state", "last_check", "last_state_change"]
 )
 
-type _HostNestedField = NestedField[Literal["host"], _HostField]
+type _HostNestedField = NestedField[Literal["host"], _HostField | FieldsByRole[_HostField]]
+
 
 _PAGE = PageFilterModel(tree=SERVICE_FILTER_NODE, check=scope_filter_by_site)
 
@@ -97,6 +108,11 @@ _FIELDS: Mapping[FilterName, _ServiceField | FieldsByRole[_ServiceField] | _Host
     "service_ctc_regex": "contacts",
     "optservice_contactgroup": "contact_groups",
     "servicegroups": "groups",
+    "optservicegroup": "groups",
+    "svc_last_check": "last_check",
+    "svc_last_state_change": "last_state_change",
+    "service_labels": "labels",
+    "service_tags": "tags",
     "host": NestedField("host", "name"),
     "hostregex": NestedField("host", "name"),
     "hostalias": NestedField("host", "alias"),
@@ -113,13 +129,38 @@ _FIELDS: Mapping[FilterName, _ServiceField | FieldsByRole[_ServiceField] | _Host
     "host_in_service_period": NestedField("host", "in_service_period"),
     "host_scheduled_downtime_depth": NestedField("host", "in_downtime"),
     "host_num_services": NestedField("host", "num_services"),
+    "hostnameoralias": NestedField("host", {"name": "name", "alias": "alias"}),
+    "opthostgroup": NestedField("host", "groups"),
+    "hostgroups": NestedField("host", "groups"),
+    "host_ctc_regex": NestedField("host", "contacts"),
+    "hosts_having_service_problems": NestedField(
+        "host",
+        {
+            "warn": "num_services_warn",
+            "crit": "num_services_crit",
+            "pending": "num_services_pending",
+            "unknown": "num_services_unknown",
+        },
+    ),
+    "host_last_check": NestedField("host", "last_check"),
+    "host_last_state_change": NestedField("host", "last_state_change"),
+    "address_family": NestedField("host", "tags"),
+    "address_families": NestedField("host", "tags"),
+    "host_auxtags": NestedField("host", "tags"),
+    "host_tags": NestedField("host", "tags"),
+    "host_labels": NestedField("host", "labels"),
+    **{
+        f"kubernetes_{obj}": NestedField("host", "labels")
+        for obj in ("cluster", "namespace", "node", "deployment", "daemonset", "statefulset")
+    },
 }
 
 
 def translate_filters(
-    context: VisualContext,
+    context: VisualContext, *, tag_groups: Set[str] = frozenset()
 ) -> ContextFilterTranslation[SiteScopedFilter[ServiceFilterNode]]:
-    return translate_context(context, _FIELDS, _PAGE)
+    """``tag_groups`` are the IDs of the configured tag groups."""
+    return translate_context(context, _FIELDS, _PAGE, tag_groups=tag_groups)
 
 
 # The columns of the pages filter on the host of a service by fields of the service, not in nested

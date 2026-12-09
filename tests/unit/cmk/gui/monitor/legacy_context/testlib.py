@@ -15,8 +15,9 @@ ANY_PAGE = PageFilterModel(tree=TypeAdapter(dict[str, object]), check=lambda tre
 type LabelGroups = list[tuple[str, list[tuple[str, str]]]]
 
 
-def label_group_variables(groups: LabelGroups) -> FilterHTTPVariables:
-    """The variables the legacy form sends for the host label filter.
+def label_group_variables(groups: LabelGroups, prefix: str = "host_labels") -> FilterHTTPVariables:
+    """The variables the legacy form sends for the label filter of ``prefix``, e.g. the host label
+    filter.
 
     The legacy form builds each entry of a list from an operator and a value, which it names
     "<prefix>_bool" and "<prefix>_vs" ("vs" for valuespec). A group is such an entry, and so is each
@@ -38,11 +39,11 @@ def label_group_variables(groups: LabelGroups) -> FilterHTTPVariables:
     The form also sends "<prefix>_indexof_<n>" variables to keep the order of the entries, which
     nobody reads on the server.
     """
-    variables = {"host_labels_count": str(len(groups))}
+    variables = {f"{prefix}_count": str(len(groups))}
     for number, (group_operator, labels) in enumerate(groups, 1):
-        variables[f"host_labels_{number}_vs_count"] = str(len(labels))
-        variables[f"host_labels_{number}_bool"] = group_operator
+        variables[f"{prefix}_{number}_vs_count"] = str(len(labels))
+        variables[f"{prefix}_{number}_bool"] = group_operator
         for label_number, (operator, label) in enumerate(labels, 1):
-            variables[f"host_labels_{number}_vs_{label_number}_bool"] = operator
-            variables[f"host_labels_{number}_vs_{label_number}_vs"] = label
+            variables[f"{prefix}_{number}_vs_{label_number}_bool"] = operator
+            variables[f"{prefix}_{number}_vs_{label_number}_vs"] = label
     return variables

@@ -140,6 +140,7 @@ MONITORING_TABLES: Final[
         infos=["host", "service"],
         source=lambda api_context: ServiceTable(
             api_context.config.sites,
+            tag_groups=frozenset(group.id for group in api_context.config.tags.tag_groups),
             row_fields=_session_fields(
                 api_context, ServiceOptionalField.GRAPHS_LINK, ServiceOptionalField.CUSTOM_ICONS
             ),

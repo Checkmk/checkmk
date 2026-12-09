@@ -3359,9 +3359,9 @@ paho-mqtt==2.1.0 \
     --hash=sha256:12d6e7511d4137555a3f6ea167ae846af2c7357b10bc6fa4f7c3968fc1723834 \
     --hash=sha256:6db9ba9b34ed5bc6b6e3812718c7e06e2fd7444540df2455d2c51bd58808feee
     # via -r cmk/requirements.in
-paramiko==5.0.0 \
-    --hash=sha256:36763b5b95c2a0dcfdf1abc48e48156ee425b21efe2f0e787c2dd5a95c0e5e79 \
-    --hash=sha256:b7044611c30140d9a75261653210e2002977b71a0497ff3ba0d98d7edbf62f7c
+paramiko==5.1.0 \
+    --hash=sha256:239b5f9b2a53006cd54f83cf8495ee742083708ead947882c8dd2786de79f39b \
+    --hash=sha256:d9fe6d67a9d0bbf3eb85b051d26ab850b678c02d060f32915b944e5ca6d0d9e1
     # via -r cmk/requirements.in
 parso==0.8.7 \
     --hash=sha256:a8926eb2a1b915486941fdbd31e86a4baf88fe8c210f25f2f35ecec5b574ca1c \
@@ -5657,9 +5657,9 @@ types-oauthlib==4.0.0.20261107 \
     --hash=sha256:24d4b41215e67bcc21f3e417e6018f19746e35c6566a2766f2d7b0e9c5225cd9 \
     --hash=sha256:5c93a0d26c1ce5e451edf716b68267c549870de9b936b846896576beb3376d36
     # via -r tests/dev-requirements.in
-types-paramiko==5.0.0.20260617 \
-    --hash=sha256:50a5b0dc68b39d30097cb7d93b4915dbbc97ed740ea633bd492be25ca1f25df4 \
-    --hash=sha256:83d87c396405666524441710ec59e693bca8b19021861456ac0a2401327812f8
+types-paramiko==5.1.0.20261125 \
+    --hash=sha256:14ef84268446191dcbae130389fc8a1cd00fa13ec1c284e7a4d16ce7f18e7ec8 \
+    --hash=sha256:656def1a294b14046d99ede4612c3c352f72f7b73049c8a055827202db3b6dae
     # via
     #   -r tests/dev-requirements.in
     #   types-docker

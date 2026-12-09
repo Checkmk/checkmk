@@ -3309,9 +3309,9 @@ paho-mqtt==2.1.0 \
     # via
     #   -c requirements.txt
     #   -r cmk/requirements.in
-paramiko==5.0.0 \
-    --hash=sha256:36763b5b95c2a0dcfdf1abc48e48156ee425b21efe2f0e787c2dd5a95c0e5e79 \
-    --hash=sha256:b7044611c30140d9a75261653210e2002977b71a0497ff3ba0d98d7edbf62f7c
+paramiko==5.1.0 \
+    --hash=sha256:239b5f9b2a53006cd54f83cf8495ee742083708ead947882c8dd2786de79f39b \
+    --hash=sha256:d9fe6d67a9d0bbf3eb85b051d26ab850b678c02d060f32915b944e5ca6d0d9e1
     # via
     #   -c requirements.txt
     #   -r cmk/requirements.in
@@ -5669,9 +5669,9 @@ types-oauthlib==4.0.0.20261107 \
     # via
     #   -c requirements.txt
     #   -r tests/dev-requirements.in
-types-paramiko==5.0.0.20260617 \
-    --hash=sha256:50a5b0dc68b39d30097cb7d93b4915dbbc97ed740ea633bd492be25ca1f25df4 \
-    --hash=sha256:83d87c396405666524441710ec59e693bca8b19021861456ac0a2401327812f8
+types-paramiko==5.1.0.20261125 \
+    --hash=sha256:14ef84268446191dcbae130389fc8a1cd00fa13ec1c284e7a4d16ce7f18e7ec8 \
+    --hash=sha256:656def1a294b14046d99ede4612c3c352f72f7b73049c8a055827202db3b6dae
     # via
     #   -c requirements.txt
     #   -r tests/dev-requirements.in

@@ -526,7 +526,7 @@ def test_outdated_plugin_apis_are_reported_by_the_test_of_their_own_api(tmp_path
 class _OutdatedAPITest(ABCACTestPluginAPIs):
     """An outdated API with a timeline the test controls"""
 
-    def __init__(self, deprecated_version: str, removed_version: str) -> None:
+    def __init__(self, deprecated_version: str, removed_version: str | None) -> None:
         self._deprecated_version = deprecated_version
         self._removed_version = removed_version
 
@@ -547,7 +547,7 @@ class _OutdatedAPITest(ABCACTestPluginAPIs):
 
     @property
     @override
-    def removed_version(self) -> str:
+    def removed_version(self) -> str | None:
         return self._removed_version
 
     @property
@@ -607,12 +607,26 @@ _FAR_AHEAD = "99.0.0"
             f"removed in Checkmk {__version__}",
             id="removed-in-the-running-version",
         ),
+        pytest.param(
+            _FAR_AHEAD,
+            None,
+            ACResultState.OK,
+            "removed in a future version of Checkmk",
+            id="before-without-removal-version",
+        ),
+        pytest.param(
+            _LONG_AGO,
+            None,
+            ACResultState.WARN,
+            "will be removed in a future version of Checkmk",
+            id="deprecated-without-removal-version",
+        ),
     ],
 )
 def test_outdated_plugin_apis_follow_the_timeline(
     tmp_path: Path,
     deprecated_version: str,
-    removed_version: str,
+    removed_version: str | None,
     expected_state: ACResultState,
     expected_text: str,
 ) -> None:
@@ -636,7 +650,7 @@ def test_outdated_plugin_apis_help_renders(test: type[ABCACTestPluginAPIs]) -> N
         instance.api_name,
         instance.successor,
         instance.deprecated_version,
-        instance.removed_version,
+        instance.removed_version or "a future version of Checkmk",
     ):
         assert expected in instance.help()
 

@@ -517,7 +517,12 @@ class ABCACTestPluginAPIs(ACTest):
 
     @property
     @abstractmethod
-    def removed_version(self) -> str: ...
+    def removed_version(self) -> str | None:
+        """The version removing the API, None if it is not decided yet
+
+        With monthly releases from 3.0.0 on, announcing the next minor version
+        would mean a removal one month after the deprecation.
+        """
 
     @property
     @abstractmethod
@@ -528,6 +533,15 @@ class ABCACTestPluginAPIs(ACTest):
     def content_patterns(self) -> tuple[str, ...]: ...
 
     def _describe(self) -> str:
+        if self.removed_version is None:
+            return _(
+                "%(api_name)s (deprecated in Checkmk %(deprecated_version)s,"
+                " will be removed in a future version of Checkmk, use %(successor)s instead)"
+            ) % {
+                "api_name": self.api_name,
+                "deprecated_version": self.deprecated_version,
+                "successor": self.successor,
+            }
         return _(
             "%(api_name)s (deprecated in Checkmk %(deprecated_version)s,"
             " removed in Checkmk %(removed_version)s, use %(successor)s instead)"
@@ -608,19 +622,29 @@ class ABCACTestPluginAPIs(ACTest):
     ) -> ACSingleResult:
         base = Version.from_str(__version__).base
         deprecated_base = Version.from_str(self.deprecated_version).base
-        removed_base = Version.from_str(self.removed_version).base
         assert base is not None
-        assert removed_base is not None
         assert deprecated_base is not None
+        if self.removed_version is None:
+            removed_base = None
+        else:
+            removed_base = Version.from_str(self.removed_version).base
+            assert removed_base is not None
 
         # The usage is reported before the deprecation as well, so that users can
         # migrate ahead of time. It only escalates once the timeline is reached.
-        if base >= removed_base:
+        if removed_base is not None and base >= removed_base:
             state = ACResultState.CRIT
             template = _(
                 "'%(path)s' uses %(used)s which is deprecated in"
                 " Checkmk %(deprecated_version)s and removed in Checkmk %(removed_version)s."
                 " Use %(successor)s instead."
+            )
+        elif base >= deprecated_base and removed_base is None:
+            state = ACResultState.WARN
+            template = _(
+                "'%(path)s' uses %(used)s which is deprecated in"
+                " Checkmk %(deprecated_version)s and will be removed in a future version"
+                " of Checkmk. Use %(successor)s instead."
             )
         elif base >= deprecated_base:
             state = ACResultState.WARN
@@ -628,6 +652,13 @@ class ABCACTestPluginAPIs(ACTest):
                 "'%(path)s' uses %(used)s which is deprecated in"
                 " Checkmk %(deprecated_version)s and will be removed in Checkmk"
                 " %(removed_version)s. Use %(successor)s instead."
+            )
+        elif removed_base is None:
+            state = ACResultState.OK
+            template = _(
+                "'%(path)s' uses %(used)s which will be deprecated in"
+                " Checkmk %(deprecated_version)s and removed in a future version of Checkmk."
+                " Use %(successor)s instead."
             )
         else:
             state = ACResultState.OK

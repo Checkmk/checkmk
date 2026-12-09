@@ -1778,8 +1778,8 @@ class ACTestSpecialAgentsAPI(ABCACTestPluginAPIs):
 
     @property
     @override
-    def removed_version(self) -> str:
-        return "3.1.0"
+    def removed_version(self) -> str | None:
+        return None
 
     @property
     @override
@@ -1810,8 +1810,8 @@ class ACTestPasswordStoreAPI(ABCACTestPluginAPIs):
 
     @property
     @override
-    def removed_version(self) -> str:
-        return "3.1.0"
+    def removed_version(self) -> str | None:
+        return None
 
     @property
     @override
@@ -1842,8 +1842,8 @@ class ACTestHaSIAPI(ABCACTestPluginAPIs):
 
     @property
     @override
-    def removed_version(self) -> str:
-        return "3.1.0"
+    def removed_version(self) -> str | None:
+        return None
 
     @property
     @override
@@ -1879,8 +1879,8 @@ class ACTestBakeryAPI(ABCACTestPluginAPIs):
 
     @property
     @override
-    def removed_version(self) -> str:
-        return "3.1.0"
+    def removed_version(self) -> str | None:
+        return None
 
     @property
     @override

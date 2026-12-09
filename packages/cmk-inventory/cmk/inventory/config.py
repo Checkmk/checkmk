@@ -62,68 +62,68 @@ class InvCleanupParams(TypedDict):
     abandoned_file_age: int
 
 
-type LabelPickerCaseConversion = Literal["no_conversion", "lower", "upper"]
+type InvHostLabelsCaseConversion = Literal["no_conversion", "lower", "upper"]
 
 
-class LabelPickerConfigCaseConversion(TypedDict):
-    label: LabelPickerCaseConversion
-    value: LabelPickerCaseConversion
+class InvHostLabelsConfigCaseConversion(TypedDict):
+    label: InvHostLabelsCaseConversion
+    value: InvHostLabelsCaseConversion
 
 
-class LabelPickerConfigValueMatch(TypedDict):
+class InvHostLabelsConfigValueMatch(TypedDict):
     value_match: str
 
 
-class LabelPickerConfigReplaceRule(TypedDict):
+class InvHostLabelsConfigReplaceRule(TypedDict):
     value_match: str
     value_replacement: str
 
 
-type LabelPickerConfigValueMatchOrReplace = (
+type InvHostLabelsConfigValueMatchOrReplace = (
     tuple[Literal["use_value"], None]
-    | tuple[Literal["use_value_if_matches"], LabelPickerConfigValueMatch]
-    | tuple[Literal["match_and_replace_value"], Sequence[LabelPickerConfigReplaceRule]]
+    | tuple[Literal["use_value_if_matches"], InvHostLabelsConfigValueMatch]
+    | tuple[Literal["match_and_replace_value"], Sequence[InvHostLabelsConfigReplaceRule]]
 )
 
 
-class LabelPickerConfigAttribute(TypedDict):
+class InvHostLabelsConfigAttribute(TypedDict):
     label_name: str
     key_match: str
-    value_match: LabelPickerConfigValueMatchOrReplace
+    value_match: InvHostLabelsConfigValueMatchOrReplace
 
 
-class LabelPickerConfigRowMatch(TypedDict):
+class InvHostLabelsConfigRowMatch(TypedDict):
     column: str
     value_match: str
 
 
-type LabelPickerConfigRowFilter = (
-    tuple[Literal["all_rows"], None] | tuple[Literal["matching_rows"], LabelPickerConfigRowMatch]
+type InvHostLabelsConfigRowFilter = (
+    tuple[Literal["all_rows"], None] | tuple[Literal["matching_rows"], InvHostLabelsConfigRowMatch]
 )
 
 
-class LabelPickerConfigColumn(TypedDict):
+class InvHostLabelsConfigColumn(TypedDict):
     label_name: str
     column: str
-    row_filter: LabelPickerConfigRowFilter
-    value_match: LabelPickerConfigValueMatchOrReplace
+    row_filter: InvHostLabelsConfigRowFilter
+    value_match: InvHostLabelsConfigValueMatchOrReplace
 
 
-class LabelPickerSource(TypedDict):
+class InvHostLabelsSource(TypedDict):
     path: str
-    attributes: Sequence[LabelPickerConfigAttribute]
-    columns: Sequence[LabelPickerConfigColumn]
+    attributes: Sequence[InvHostLabelsConfigAttribute]
+    columns: Sequence[InvHostLabelsConfigColumn]
 
 
-class LabelPickerLabeling(TypedDict):
+class InvHostLabelsLabeling(TypedDict):
     label_prefix: str
-    case_conversion: LabelPickerConfigCaseConversion
+    case_conversion: InvHostLabelsConfigCaseConversion
 
 
-class LabelPickerConfig(TypedDict):
-    source: LabelPickerSource
-    labeling: LabelPickerLabeling
+class InvHostLabelsConfig(TypedDict):
+    source: InvHostLabelsSource
+    labeling: InvHostLabelsLabeling
 
 
-class LabelPickerRuleValue(TypedDict):
-    configs: Sequence[LabelPickerConfig]
+class InvHostLabelsRuleValue(TypedDict):
+    configs: Sequence[InvHostLabelsConfig]

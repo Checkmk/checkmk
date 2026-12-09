@@ -29,7 +29,7 @@ from cmk.gui.watolib.rulespecs import (
 )
 from cmk.ruleset_matcher.definition import RuleGroup
 
-from . import _label_picker
+from . import _host_labels
 from ._valuespecs import vs_element_inventory_visible_raw_path, vs_inventory_path_or_keys_help
 
 
@@ -42,7 +42,7 @@ def register(
     rulespec_registry.register(InvParameterInvIf)
     rulespec_registry.register(InvParameterLnxSysctl)
     rulespec_registry.register(InvRetentionIntervals)
-    rulespec_registry.register(InvLabelPicker)
+    rulespec_registry.register(InvHostLabels)
 
 
 class RulespecGroupInventory(RulespecGroup):
@@ -107,21 +107,21 @@ def _valuespec_active_checks_cmk_inv() -> Dictionary:
             (
                 "new_labels",
                 MonitoringState(
-                    title=_("State of picked labels not accepted yet"),
+                    title=_("State of inventory-based host labels not accepted yet"),
                     default_value=1,
                 ),
             ),
             (
                 "vanished_labels",
                 MonitoringState(
-                    title=_("State of accepted labels no longer picked"),
+                    title=_("State of accepted inventory-based host labels that vanished"),
                     default_value=0,
                 ),
             ),
             (
                 "changed_labels",
                 MonitoringState(
-                    title=_("State of picked labels with a changed value"),
+                    title=_("State of inventory-based host labels with a changed value"),
                     default_value=1,
                 ),
             ),
@@ -387,9 +387,9 @@ InvRetentionIntervals = HostRulespec(
 )
 
 
-InvLabelPicker = HostRulespec(
+InvHostLabels = HostRulespec(
     group=RulespecGroupInventory,
     match_type="all",
-    name="inv_label_picker_configs",
-    valuespec=_label_picker.parameter_form,
+    name="inv_host_labels_configs",
+    valuespec=_host_labels.parameter_form,
 )

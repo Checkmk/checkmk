@@ -45,11 +45,11 @@ from cmk.checkengine.snmplib import SNMPRawData
 from cmk.checkengine.specs.checkresults import ActiveCheckResult
 from cmk.discover_plugins import PluginLocation
 from cmk.inventory.config import (
-    LabelPickerConfig,
-    LabelPickerConfigAttribute,
-    LabelPickerConfigCaseConversion,
-    LabelPickerLabeling,
-    LabelPickerSource,
+    InvHostLabelsConfig,
+    InvHostLabelsConfigAttribute,
+    InvHostLabelsConfigCaseConversion,
+    InvHostLabelsLabeling,
+    InvHostLabelsSource,
 )
 from cmk.inventory.host_labels import InventorizedHostLabelsStore
 from cmk.inventory.paths import InventoryPaths
@@ -1507,11 +1507,11 @@ def _parse_product(
     ]
 
 
-_PRODUCT_LABEL_PICKER_CONFIG = LabelPickerConfig(
-    source=LabelPickerSource(
+_PRODUCT_INV_HOST_LABELS_CONFIG = InvHostLabelsConfig(
+    source=InvHostLabelsSource(
         path="hardware.system",
         attributes=[
-            LabelPickerConfigAttribute(
+            InvHostLabelsConfigAttribute(
                 label_name="product",
                 key_match="product",
                 value_match=("use_value", None),
@@ -1519,9 +1519,9 @@ _PRODUCT_LABEL_PICKER_CONFIG = LabelPickerConfig(
         ],
         columns=[],
     ),
-    labeling=LabelPickerLabeling(
+    labeling=InvHostLabelsLabeling(
         label_prefix="cmk/inventory",
-        case_conversion=LabelPickerConfigCaseConversion(
+        case_conversion=InvHostLabelsConfigCaseConversion(
             label="no_conversion", value="no_conversion"
         ),
     ),
@@ -1547,7 +1547,7 @@ def _execute_active_check_inventory(
     tmp_path: Path,
     *,
     raw_data: result.Result[AgentRawData, Exception] = result.OK(AgentRawData(b"<<<data>>>")),
-    label_picker_configs: Sequence[LabelPickerConfig] = (_PRODUCT_LABEL_PICKER_CONFIG,),
+    inv_host_labels_configs: Sequence[InvHostLabelsConfig] = (_PRODUCT_INV_HOST_LABELS_CONFIG,),
     rediscovery: DiscoverySettings = _rediscovery(update_host_labels=False),
     inventorize: _InventoryFunction = lambda **_kw: [
         Attributes(path=["hardware", "system"], inventory_attributes={"product": "foo"})
@@ -1587,7 +1587,7 @@ def _execute_active_check_inventory(
         inventory_parameters=lambda *args, **kw: {},  # noqa: ARG005
         parameters=HWSWInventoryParameters.from_raw({}),
         raw_intervals_from_config=(),
-        label_picker_configs=label_picker_configs,
+        inv_host_labels_configs=inv_host_labels_configs,
         rediscovery=rediscovery,
         inventorized_host_labels_dir=tmp_path / "inventorized_host_labels",
         discovered_host_labels_dir=tmp_path / "discovered_host_labels",
@@ -1600,7 +1600,7 @@ def _label_results(results: Sequence[ActiveCheckResult]) -> Sequence[tuple[int, 
     return [(r.state, r.summary) for r in results if "host label" in r.summary]
 
 
-def test_execute_active_check_inventory_stores_picked_labels(tmp_path: Path) -> None:
+def test_execute_active_check_inventory_stores_inventorized_host_labels(tmp_path: Path) -> None:
     host_name = HostName("my-host")
 
     _execute_active_check_inventory(host_name, tmp_path)
@@ -1682,10 +1682,10 @@ def test_execute_active_check_inventory_keeps_reporting_vanished_labels(tmp_path
     DiscoveredHostLabelsStore(host_name, tmp_path / "discovered_host_labels").save(
         [HostLabel("cmk/inventory/product", "foo", None)]
     )
-    _execute_active_check_inventory(host_name, tmp_path, label_picker_configs=())
+    _execute_active_check_inventory(host_name, tmp_path, inv_host_labels_configs=())
 
     assert _label_results(
-        _execute_active_check_inventory(host_name, tmp_path, label_picker_configs=())
+        _execute_active_check_inventory(host_name, tmp_path, inv_host_labels_configs=())
     ) == [(0, "Vanished host labels: 1")]
 
 

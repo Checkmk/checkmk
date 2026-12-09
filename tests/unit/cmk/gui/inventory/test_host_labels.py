@@ -6,7 +6,7 @@
 import pytest
 
 from cmk.gui.exceptions import MKUserError
-from cmk.gui.inventory._label_picker import parameter_form
+from cmk.gui.inventory._host_labels import parameter_form
 
 
 def _value(

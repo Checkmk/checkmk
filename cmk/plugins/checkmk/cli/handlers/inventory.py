@@ -452,7 +452,7 @@ def _inventorize_marked_hosts(request: FetchRequest, *, omd_root: Path, debug: b
                     raw_intervals_from_config=config_cache.inventory_config.retention_intervals(
                         host_name
                     ),
-                    label_picker_configs=config_cache.inventory_config.label_picker_configs(
+                    inv_host_labels_configs=config_cache.inventory_config.inv_host_labels_configs(
                         host_name
                     ),
                     rediscovery=DiscoverySettings.from_vs(

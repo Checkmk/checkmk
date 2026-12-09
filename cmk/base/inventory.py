@@ -24,9 +24,9 @@ from cmk.checkengine.plugins import (
 from cmk.checkengine.sectionparser import SectionPlugin
 from cmk.checkengine.specs.checkresults import ActiveCheckResult
 from cmk.checkengine.summarize import SummarizerFunction
-from cmk.inventory.config import LabelPickerConfig, RawIntervalFromConfig
+from cmk.inventory.config import InvHostLabelsConfig, RawIntervalFromConfig
 from cmk.inventory.host_labels import InventorizedHostLabelsStore
-from cmk.inventory.label_picker import pick_labels
+from cmk.inventory.inventorized_host_labels import compute_inv_host_labels
 from cmk.inventory.paths import InventoryPaths
 from cmk.inventory.tree_store import TreeStore
 from cmk.inventory.trees import ImmutableTree
@@ -106,7 +106,7 @@ def execute_active_check_inventory(
     inventory_parameters: Callable[[HostName, InventoryPlugin], Mapping[str, object]],
     parameters: HWSWInventoryParameters,
     raw_intervals_from_config: Sequence[RawIntervalFromConfig],
-    label_picker_configs: Sequence[LabelPickerConfig],
+    inv_host_labels_configs: Sequence[InvHostLabelsConfig],
     rediscovery: DiscoverySettings,
     inventorized_host_labels_dir: Path,
     discovered_host_labels_dir: Path,
@@ -147,10 +147,10 @@ def execute_active_check_inventory(
 
     labels_store = InventorizedHostLabelsStore(host_name, inventorized_host_labels_dir)
     if not (result.processing_failed or result.no_data_or_files):
-        labels_store.save(pick_labels(result.inventory_tree, label_picker_configs))
+        labels_store.save(compute_inv_host_labels(result.inventory_tree, inv_host_labels_configs))
     label_results = inventory.check_inventorized_host_labels(
         parameters=parameters,
-        picked=labels_store.load(),
+        inventorized=labels_store.load(),
         accepted={
             label.name: label.value
             for label in DiscoveredHostLabelsStore(host_name, discovered_host_labels_dir).load(

@@ -864,7 +864,7 @@ def render_renaming_actions(action_counts: Mapping[str, int]) -> list[str]:
         "piggyback-pig": _("Piggyback information for other hosts"),
         "autochecks": _("Disovered services of the host"),
         "host-labels": _("Disovered host labels of the host"),
-        "inventorized-host-labels": _("Host labels picked from the HW/SW inventory"),
+        "inventorized-host-labels": _("Inventory-based host labels"),
         "logwatch": _("Log file information of logwatch plug-in"),
         "snmpwalk": _("A stored SNMP walk"),
         "rrd": _("RRD databases with metrics"),

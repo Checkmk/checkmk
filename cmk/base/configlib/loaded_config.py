@@ -26,7 +26,7 @@ from cmk.events.notify_types import (
     Contact,
     ContactName,
 )
-from cmk.inventory.config import LabelPickerRuleValue, RawIntervalFromConfig
+from cmk.inventory.config import InvHostLabelsRuleValue, RawIntervalFromConfig
 from cmk.ruleset_matcher.labels import Labels
 from cmk.ruleset_matcher.matcher import RuleSpec
 from cmk.utils.http_proxy_config import HTTPProxySpec
@@ -234,7 +234,7 @@ class BaseConfig(  # type: ignore[explicit-any]
     inv_retention_intervals: Sequence[RuleSpec[Sequence[RawIntervalFromConfig]]] = (
         dataclasses.field(default_factory=list)
     )
-    inv_label_picker_configs: Sequence[RuleSpec[LabelPickerRuleValue]] = dataclasses.field(
+    inv_host_labels_configs: Sequence[RuleSpec[InvHostLabelsRuleValue]] = dataclasses.field(
         default_factory=list
     )
     periodic_discovery: Sequence[RuleSpec[Any]] = dataclasses.field(default_factory=list)

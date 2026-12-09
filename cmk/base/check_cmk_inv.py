@@ -324,7 +324,7 @@ def _inventory_as_check(
                         raw_intervals_from_config=config_cache.inventory_config.retention_intervals(
                             hostname
                         ),
-                        label_picker_configs=config_cache.inventory_config.label_picker_configs(
+                        inv_host_labels_configs=config_cache.inventory_config.inv_host_labels_configs(
                             hostname
                         ),
                         rediscovery=DiscoverySettings.from_vs(

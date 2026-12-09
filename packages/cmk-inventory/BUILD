@@ -37,10 +37,10 @@ py_library(
 )
 
 py_library(
-    name = "label_picker",
+    name = "host_labels",
     srcs = [
         "cmk/inventory/host_labels.py",
-        "cmk/inventory/label_picker.py",
+        "cmk/inventory/inventorized_host_labels.py",
     ],
     imports = ["."],
     visibility = ["//visibility:public"],
@@ -135,8 +135,8 @@ py_library(
     visibility = ["//visibility:public"],
     deps = [
         ":cleanup",
+        ":host_labels",
         ":host_names",
-        ":label_picker",
         ":model",
         ":package",
         ":paths",
@@ -150,8 +150,8 @@ py_doc_test(
     size = "small",
     srcs = [
         ":cleanup",
+        ":host_labels",
         ":host_names",
-        ":label_picker",
         ":model",
         ":paths",
         ":store",
@@ -192,9 +192,9 @@ py_wheel(
     visibility = ["//visibility:public"],
     deps = [
         ":cleanup",
+        ":host_labels",
         ":host_names",
         ":inventory_py_typed",
-        ":label_picker",
         ":model",
         ":package",
         ":paths",
@@ -222,7 +222,7 @@ py_requirements_test(
     libs = [
         ":cleanup",
         ":host_names",
-        ":label_picker",
+        ":host_labels",
         ":model",
         ":paths",
         ":plugins",

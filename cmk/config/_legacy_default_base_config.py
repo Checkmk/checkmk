@@ -78,7 +78,7 @@ def get_legacy_default_base_config() -> dict[str, object]:
         "inventory_max_cachefile_age": 120,
         "inventory_check_autotrigger": True,
         "inv_retention_intervals": [],
-        "inv_label_picker_configs": [],
+        "inv_host_labels_configs": [],
         "always_cleanup_autochecks": None,
         "periodic_discovery": [],
         "host_template": "check_mk_host",

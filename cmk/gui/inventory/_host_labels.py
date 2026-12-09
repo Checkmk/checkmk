@@ -47,7 +47,7 @@ def _value_match(*, matching: str, replaced: str, replacement: str) -> Cascading
             "string, e.g. <tt>True</tt> or <tt>1073741824</tt>. Anchor them with "
             "<tt>^</tt> and <tt>$</tt>, and prefix them with <tt>(?i)</tt> to ignore the "
             "case. A replacement replaces the whole value; <tt>\\1</tt>, <tt>\\2</tt>, "
-            "... refer to the groups. A missing, empty or non-matching value picks no label."
+            "... refer to the groups. A missing, empty or non-matching value creates no label."
         ),
         choices=[
             (
@@ -225,10 +225,10 @@ def _single_config() -> Dictionary:
 
 def parameter_form() -> Dictionary:
     return Dictionary(
-        title=_("HW/SW inventory label picker"),
+        title=_("Inventory-based host labels"),
         help=_(
-            "Picks host labels from the HW/SW inventory tree of a host. The "
-            "<i>Check_MK HW/SW Inventory</i> service picks them on each successful run and "
+            "Creates host labels from the HW/SW inventory tree of a host. The "
+            "<i>Check_MK HW/SW Inventory</i> service computes them on each successful run and "
             "reports new, vanished and changed labels until the service discovery accepts "
             "them. A periodic service discovery that updates host labels accepts them "
             "automatically. A label of a discovery plug-in with the same name takes "

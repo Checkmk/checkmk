@@ -566,26 +566,26 @@ def _host_labels_result(
 def check_inventorized_host_labels(
     *,
     parameters: HWSWInventoryParameters,
-    picked: Mapping[str, str],
+    inventorized: Mapping[str, str],
     accepted: Mapping[str, str],
 ) -> Sequence[ActiveCheckResult]:
     return [
         *_host_labels_result(
             parameters.new_labels,
             "New",
-            {name: value for name, value in picked.items() if name not in accepted},
+            {name: value for name, value in inventorized.items() if name not in accepted},
         ),
         *_host_labels_result(
             parameters.vanished_labels,
             "Vanished",
-            {name: value for name, value in accepted.items() if name not in picked},
+            {name: value for name, value in accepted.items() if name not in inventorized},
         ),
         *_host_labels_result(
             parameters.changed_labels,
             "Changed",
             {
                 name: f"{accepted[name]} -> {value}"
-                for name, value in picked.items()
+                for name, value in inventorized.items()
                 if name in accepted and accepted[name] != value
             },
         ),

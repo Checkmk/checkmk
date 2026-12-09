@@ -11,7 +11,7 @@ from cmk.base.configlib.loaded_config import BaseConfig
 from cmk.ccc.hostaddress import HostName, Hosts
 from cmk.checkengine.inventory import HWSWInventoryParameters
 from cmk.checkengine.plugins import InventoryPlugin
-from cmk.inventory.config import LabelPickerConfig, RawIntervalFromConfig
+from cmk.inventory.config import InvHostLabelsConfig, RawIntervalFromConfig
 from cmk.ruleset_matcher.labels import LabelManager
 from cmk.ruleset_matcher.matcher import RulesetMatcher
 
@@ -24,7 +24,7 @@ class InventoryConfig:
     status_data_inventory: Callable[[HostName], bool]
     plugin_parameters: Callable[[HostName, InventoryPlugin], Mapping[str, object]]
     retention_intervals: Callable[[HostName], Sequence[RawIntervalFromConfig]]
-    label_picker_configs: Callable[[HostName], Sequence[LabelPickerConfig]]
+    inv_host_labels_configs: Callable[[HostName], Sequence[InvHostLabelsConfig]]
     # Drop the memoized per-host values of the "Do HW/SW inventory" rule, which
     # `hwsw_parameters` and `status_data_inventory` use. Must be called whenever the
     # inputs (e.g. discovered host labels) may have changed without rebuilding
@@ -85,12 +85,12 @@ def make_inventory_config(
             )
         ]
 
-    def label_picker_configs(host_name: HostName) -> Sequence[LabelPickerConfig]:
+    def inv_host_labels_configs(host_name: HostName) -> Sequence[InvHostLabelsConfig]:
         return [
             *entry["configs"]
             for entry in matcher.get_host_values_all(
                 host_name,
-                loaded_config.inv_label_picker_configs,
+                loaded_config.inv_host_labels_configs,
                 label_manager.labels_of_host,
             )
         ]
@@ -100,6 +100,6 @@ def make_inventory_config(
         status_data_inventory=status_data_inventory,
         plugin_parameters=plugin_parameters,
         retention_intervals=retention_intervals,
-        label_picker_configs=label_picker_configs,
+        inv_host_labels_configs=inv_host_labels_configs,
         invalidate=rule_value_cache.clear,
     )

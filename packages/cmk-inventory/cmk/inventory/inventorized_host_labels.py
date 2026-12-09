@@ -8,11 +8,11 @@ from collections.abc import Iterator, Mapping, Sequence
 from cmk.ccc.regex import regex
 
 from .config import (
-    LabelPickerCaseConversion,
-    LabelPickerConfig,
-    LabelPickerConfigReplaceRule,
-    LabelPickerConfigRowFilter,
-    LabelPickerConfigValueMatchOrReplace,
+    InvHostLabelsCaseConversion,
+    InvHostLabelsConfig,
+    InvHostLabelsConfigReplaceRule,
+    InvHostLabelsConfigRowFilter,
+    InvHostLabelsConfigValueMatchOrReplace,
 )
 from .trees import (
     MutableTree,
@@ -22,7 +22,7 @@ from .trees import (
 )
 
 
-def _convert_case(text: str, conversion: LabelPickerCaseConversion) -> str:
+def _convert_case(text: str, conversion: InvHostLabelsCaseConversion) -> str:
     match conversion:
         case "no_conversion":
             return text
@@ -32,7 +32,7 @@ def _convert_case(text: str, conversion: LabelPickerCaseConversion) -> str:
             return text.upper()
 
 
-def _replaced_value(value: str, rules: Sequence[LabelPickerConfigReplaceRule]) -> str:
+def _replaced_value(value: str, rules: Sequence[InvHostLabelsConfigReplaceRule]) -> str:
     for rule in rules:
         if value_found := regex(rule["value_match"]).search(value):
             return value_found.expand(rule["value_replacement"])
@@ -40,7 +40,7 @@ def _replaced_value(value: str, rules: Sequence[LabelPickerConfigReplaceRule]) -
 
 
 def _compute_label_value(
-    *, value_match: LabelPickerConfigValueMatchOrReplace, value: SDValue
+    *, value_match: InvHostLabelsConfigValueMatchOrReplace, value: SDValue
 ) -> str:
     if value is None:
         return ""
@@ -54,12 +54,14 @@ def _compute_label_value(
             return _replaced_value(value_str, rules)
 
 
-def _compute_label_name(prefix: str, label_name: str, conversion: LabelPickerCaseConversion) -> str:
+def _compute_label_name(
+    prefix: str, label_name: str, conversion: InvHostLabelsCaseConversion
+) -> str:
     name = _convert_case(label_name, conversion)
     return f"{prefix}/{name}" if prefix else name
 
 
-def _row_matches(row: Mapping[SDKey, SDValue], row_filter: LabelPickerConfigRowFilter) -> bool:
+def _row_matches(row: Mapping[SDKey, SDValue], row_filter: InvHostLabelsConfigRowFilter) -> bool:
     match row_filter:
         case ("all_rows", None):
             return True
@@ -68,7 +70,9 @@ def _row_matches(row: Mapping[SDKey, SDValue], row_filter: LabelPickerConfigRowF
             return value is not None and bool(regex(row_match["value_match"]).search(str(value)))
 
 
-def _pick_labels_of_node(node: MutableTree, config: LabelPickerConfig) -> Iterator[tuple[str, str]]:
+def _compute_inv_host_labels_of_node(
+    node: MutableTree, config: InvHostLabelsConfig
+) -> Iterator[tuple[str, str]]:
     prefix = config["labeling"]["label_prefix"]
     case_conversion = config["labeling"]["case_conversion"]
 
@@ -96,13 +100,13 @@ def _pick_labels_of_node(node: MutableTree, config: LabelPickerConfig) -> Iterat
                 )
 
 
-def pick_labels(
-    tree: MutableTree, label_picker_configs: Sequence[LabelPickerConfig]
+def compute_inv_host_labels(
+    tree: MutableTree, inv_host_labels_configs: Sequence[InvHostLabelsConfig]
 ) -> Mapping[str, str]:
     labels: dict[str, str] = {}
-    for config in label_picker_configs:
+    for config in inv_host_labels_configs:
         path = tuple(SDNodeName(e) for e in config["source"]["path"].split("."))
         if node := tree.get_tree(path):
-            for name, value in _pick_labels_of_node(node, config):
+            for name, value in _compute_inv_host_labels_of_node(node, config):
                 labels.setdefault(name, value)
     return labels

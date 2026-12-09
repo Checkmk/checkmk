@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 import os
+import re
 import sys
 from collections.abc import Collection
 from pathlib import Path
@@ -63,5 +64,20 @@ def exec_other_omd(version: str) -> NoReturn:
     sys.exit("Cannot run bin/omd of version %s." % version)
 
 
-def verify_security(version: str) -> bool:
-    return Path(f"/omd/versions/{version}/share/omd/security-werk-18891.flag").exists()
+_MAJOR_VERSION = re.compile(r"(\d{1,2})\.\d+\.\d+")
+
+
+def verify_security(version: str, versions_path: Path = Path("/omd/versions")) -> bool:
+    """Whether the omd of the given version contains the fix of werk 18891
+
+    All versions from 3.0.0 on contain the fix. Older versions are fixed if they
+    ship the flag file. We still ship the flag file, because omd 2.x checks for it
+    in newer versions. Once omd 2.x is no longer supported, remove the flag file
+    and this check.
+
+    A version that is not installed is never considered secure: callers rely on
+    this to run its bin/omd.
+    """
+    if (match := _MAJOR_VERSION.match(version)) and int(match.group(1)) >= 3:
+        return (versions_path / version).is_dir()
+    return (versions_path / version / "share/omd/security-werk-18891.flag").exists()

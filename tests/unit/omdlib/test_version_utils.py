@@ -5,9 +5,12 @@
 import os
 from pathlib import Path
 
+import pytest
+
 from omdlib.version_utils import (
     default_version,
     omd_versions,
+    verify_security,
     version_exists,
     version_from_site_dir,
 )
@@ -48,3 +51,26 @@ def test_site_context_version(tmp_path: Path) -> None:
     version = "2018.08.11.cee"
     os.symlink(f"../../versions/{version}", tmp_path / "version")
     assert version_from_site_dir(tmp_path) == "2018.08.11.cee"
+
+
+@pytest.mark.parametrize(
+    "version, flag, secure",
+    [
+        pytest.param("3.0.0.ultimate", False, True, id="3.x release"),
+        pytest.param("3.0.0-beta.1.pro", False, True, id="3.x beta"),
+        pytest.param("3.12.0.community", False, True, id="3.x two digit minor"),
+        pytest.param("2.5.0p3.pro", True, True, id="2.x with flag"),
+        pytest.param("2.5.0p3.pro", False, False, id="2.x without flag"),
+        pytest.param("2026.12.01.cee", False, False, id="date daily without flag"),
+    ],
+)
+def test_verify_security(tmp_path: Path, version: str, flag: bool, secure: bool) -> None:
+    share = tmp_path / version / "share/omd"
+    share.mkdir(parents=True)
+    if flag:
+        (share / "security-werk-18891.flag").touch()
+    assert verify_security(version, tmp_path) is secure
+
+
+def test_verify_security_not_installed(tmp_path: Path) -> None:
+    assert verify_security("3.0.0.ultimate", tmp_path) is False

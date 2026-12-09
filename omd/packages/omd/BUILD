@@ -117,6 +117,8 @@ pkg_files(
     prefix = "share/omd",
 )
 
+# omd 2.x checks for this file in newer versions (werk 18891).
+# Keep shipping it until omd 2.x is no longer supported.
 pkg_files(
     name = "omd_security_werk_18891_flag",
     srcs = ["security-werk-18891.flag"],

@@ -66,7 +66,6 @@ py_library(
         requirement("cryptography"),
         requirement("exchangelib"),  # missing wheel
         requirement("feedparser"),
-        requirement("jira"),
         requirement("lxml"),
         requirement("msal"),
         requirement("oauthlib"),
@@ -160,7 +159,6 @@ sh_library(
         "emailchecks/libexec/check_mail",
         "emailchecks/libexec/check_mail_loop",
         "emailchecks/libexec/check_mailboxes",
-        "jira/libexec/agent_jira",
         "jolokia/libexec/agent_jolokia",
         "mobileiron/libexec/agent_mobileiron",
         "mqtt/libexec/agent_mqtt",

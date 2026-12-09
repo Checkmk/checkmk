@@ -126,7 +126,6 @@ py_wheel(
         "google-cloud-monitoring",
         "icalendar",
         "jinja2",
-        "jira",
         "lxml",
         "markdown",
         "marshmallow",

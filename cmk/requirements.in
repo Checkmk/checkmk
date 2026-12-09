@@ -9,7 +9,6 @@ fido2
 flask
 icalendar
 jinja2
-jira
 lxml
 marshmallow
 marshmallow-oneofschema

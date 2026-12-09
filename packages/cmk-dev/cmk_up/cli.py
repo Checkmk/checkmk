@@ -101,6 +101,7 @@ from textual.widgets import (
     RadioButton,
     RadioSet,
     RichLog,
+    SelectionList,
     Static,
     TabbedContent,
     TabPane,
@@ -4222,6 +4223,44 @@ def example_playbooks() -> dict[str, Path]:
     """The shipped examples by name, next to this file (in a wheel and in a checkout)."""
     folder = Path(__file__).resolve().parent / "example-playbooks"
     return {found.stem: found for found in sorted(folder.glob("*.yaml"))}
+
+
+RECENT_PATH: Final = (
+    Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state")
+    / "cmk-up"
+    / "recent.json"
+)
+RECENT_KEEP: Final = 10
+
+
+def recent_playbooks() -> list[str]:
+    """The playbooks of the last runs, newest first: files still there, URLs as given."""
+    try:
+        known = json.loads(RECENT_PATH.read_text())
+    except OSError, ValueError:
+        return []
+    return [
+        entry
+        for entry in (known if isinstance(known, list) else [])
+        if isinstance(entry, str) and (is_url(entry) or Path(entry).is_file())
+    ]
+
+
+def remember_playbooks(args: Sequence[str], paths: Sequence[Path]) -> None:
+    """Put a run's playbooks on top of `recent_playbooks` - not stdin, not a shipped example."""
+    examples = set(example_playbooks().values())
+    ran = [
+        arg if is_url(arg) else str(path.resolve())
+        for arg, path in zip(args, paths, strict=True)
+        if path != STDIN and path not in examples
+    ]
+    if not ran:
+        return
+    with suppress(OSError):
+        RECENT_PATH.parent.mkdir(parents=True, exist_ok=True)
+        RECENT_PATH.write_text(
+            json.dumps(list(dict.fromkeys([*ran, *recent_playbooks()]))[:RECENT_KEEP], indent=1)
+        )
 
 
 URL_SCHEMES: Final = ("http", "https", "sftp")
@@ -12465,6 +12504,95 @@ class AddScreen(ModalScreen["ApplyRequest | None"]):
         self.dismiss(None)
 
 
+START_RM: Final = (  # the start dialog's removal choices and what each adds to the command line
+    ("keep sites and versions", ()),
+    ("rm sites (--rm=sites)", ("--rm=sites",)),
+    ("rm sites and versions (--rm=all)", ("--rm=all",)),
+)
+
+
+class StartApp(App["list[str] | None"]):
+    """`cmk-up` without a playbook: recent, shipped and browsed playbooks to tick (several
+    merge, in the order ticked), a removal and deploy; the answer is more command line."""
+
+    TITLE = "cmk-up"
+    CSS = """
+    Screen { padding: 1 2; }
+    #start-lists { height: 1fr; }
+    #start-lists > Vertical { width: 1fr; }
+    #start-picks, #start-tree { height: 1fr; }
+    #start-where { height: auto; }
+    #start-where Button { min-width: 6; margin-right: 1; }
+    #start-dir { width: 1fr; height: 3; content-align: left middle; color: $text-muted; }
+    #start-options { height: auto; margin-top: 1; }
+    #start-options RadioSet { width: 44; margin-right: 2; }
+    #start-buttons { height: auto; align-horizontal: center; }
+    #start-buttons Button { margin: 0 1; }
+    """
+    BINDINGS: ClassVar[list[BindingType]] = [
+        Binding("escape,ctrl+q", "quit", "Quit"),
+        Binding("backspace", "up", "Up", show=False),
+    ]
+
+    def __init__(self, recent: Sequence[str], examples: Mapping[str, Path], start: Path) -> None:
+        """`recent`: recent_playbooks(); `examples`: example_playbooks(); browse from `start`."""
+        super().__init__()
+        self.picks = [(tilde(entry), entry) for entry in recent] + [
+            (f"example: {name}", str(path)) for name, path in examples.items()
+        ]
+        self.start = start
+
+    def compose(self) -> ComposeResult:
+        yield Label(Text("cmk-up: what to run", style="bold"))
+        with Horizontal(id="start-lists"):
+            with Vertical():
+                yield Label("tick playbooks - several merge, in the order ticked")
+                yield SelectionList[str](*self.picks, id="start-picks")
+            with Vertical():
+                with Horizontal(id="start-where"):
+                    yield Button("⬆ ..", id="start-up")
+                    yield Label(hint_path(self.start), id="start-dir")
+                yield _YamlTree(self.start, id="start-tree")
+        with Horizontal(id="start-options"):
+            with RadioSet(id="start-rm"):
+                for index, (label, _) in enumerate(START_RM):
+                    yield RadioButton(label, value=index == 0)
+            yield Checkbox("deploy (--deploy=watch)", id="start-deploy")
+        with Horizontal(id="start-buttons"):
+            yield Button("run", variant="primary", id="start-run")
+            yield Button("quit", id="start-quit")
+
+    def on_directory_tree_file_selected(self, event: DirectoryTree.FileSelected) -> None:
+        """A browsed file joins the list, ticked."""
+        picks, value = self.query_one("#start-picks", SelectionList), str(event.path.resolve())
+        if value not in {pick for _, pick in self.picks}:
+            self.picks.append((tilde(value), value))
+            picks.add_option((tilde(value), value))
+        picks.select(value)
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        event.stop()
+        {"start-up": self.action_up, "start-run": self.run_chosen}.get(
+            event.button.id or "", lambda: self.exit(None)
+        )()
+
+    def action_up(self) -> None:
+        """The tree one folder up."""
+        tree = self.query_one("#start-tree", _YamlTree)
+        tree.path = Path(tree.path).parent
+        self.query_one("#start-dir", Label).update(hint_path(Path(tree.path)))
+
+    def run_chosen(self) -> None:
+        """Leave with the command line the choices add, unless there is nothing to do."""
+        rm = START_RM[max(self.query_one("#start-rm", RadioSet).pressed_index, 0)][1]
+        picked = self.query_one("#start-picks", SelectionList).selected
+        deploy = ["--deploy=watch"] if self.query_one("#start-deploy", Checkbox).value else []
+        if not picked and not rm:
+            self.notify("tick a playbook or a removal", severity="warning")
+            return
+        self.exit([*picked, *rm, *deploy])
+
+
 class ProblemScreen(ModalScreen[None]):
     """Something failed: what, and what it means for the run - or, `ok`, the playbook is
     through (green)."""
@@ -15125,6 +15253,7 @@ def apply_playbooks(
     log, opts = setup.log, setup.opts
     name = ", ".join(path.name for path in request.paths)
     log.head(f"applying {name} ({request.on_conflict})")
+    remember_playbooks([str(path) for path in request.paths], request.paths)
     saved = opts.pause, opts.verify
     old = setup.plan
     try:
@@ -15311,6 +15440,19 @@ def main(argv: list[str] | None = None) -> int:
         return 130
 
 
+def _start_dialog_wanted(opts: argparse.Namespace) -> bool:
+    """Nothing to do on the command line, but a terminal to ask on."""
+    return (
+        opts.playbook is None
+        and opts.rm is None
+        and opts.enroll is None
+        and opts.init is None
+        and bool(opts.tui)
+        and sys.stdin.isatty()
+        and sys.stdout.isatty()
+    )
+
+
 def _argument_error(opts: argparse.Namespace) -> str | None:
     """What does not go together on this command line, or None."""
     writing = opts.enroll if opts.enroll is not None else opts.init
@@ -15329,6 +15471,13 @@ def _argument_error(opts: argparse.Namespace) -> str | None:
 
 def _cli(argv: list[str]) -> int:
     opts = parse_args(argv)
+    if not _start_dialog_wanted(opts):
+        return _run_cli(opts)
+    chosen = StartApp(recent_playbooks(), example_playbooks(), Path.cwd()).run()
+    return _cli([*chosen, *argv]) if chosen else EXIT_OK
+
+
+def _run_cli(opts: argparse.Namespace) -> int:
     if (problem := _argument_error(opts)) is not None:
         Log().error(problem)
         return EXIT_PLAYBOOK
@@ -15350,6 +15499,7 @@ def _cli(argv: list[str]) -> int:
         except PlaybookError as exc:
             Log().error(str(exc))
             return EXIT_PLAYBOOK
+        remember_playbooks(given, [opts.playbook, *opts.more_playbooks])
 
     # a full screen is for a run; writing a playbook is not one, and --list-phases
     # writes to stdout for a pipe

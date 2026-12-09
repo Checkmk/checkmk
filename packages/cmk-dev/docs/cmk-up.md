@@ -103,6 +103,13 @@ cmk-up scenario.yaml              # installed, see below
 installed command runs the checkout's code; without it, it is a copy that needs
 `--reinstall` after a change.
 
+**Without a playbook** on a terminal, `cmk-up` asks what to run: the playbooks
+of the last ten runs and playbooks added with **+ add** (kept in
+`~/.local/state/cmk-up/recent.json`), the shipped examples and a file browser,
+each to tick (several merge, in the order ticked), plus keep / `--rm=sites` /
+`--rm=all` and `--deploy=watch`. Without a terminal a playbook is still
+required.
+
 **First run:**
 
 ```

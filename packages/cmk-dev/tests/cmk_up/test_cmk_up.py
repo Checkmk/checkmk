@@ -35,11 +35,16 @@ from textual.binding import Binding
 from textual.containers import Vertical
 from textual.widgets import (
     Button,
+    Checkbox,
     Collapsible,
+    DirectoryTree,
     HelpPanel,
     Input,
     Label,
+    RadioButton,
+    RadioSet,
     RichLog,
+    SelectionList,
     Static,
     TabbedContent,
     TabPane,
@@ -2994,6 +2999,7 @@ def test_apply_playbooks_runs_without_pauses_and_keeps_the_revert_whole(
     assert ran == ["build pause=False verify=True", "phase main"]
     assert (setup.opts.pause, setup.opts.verify) == (True, False)
     assert [step.name for step in setup.plan.sites] == ["v250", "v300"]
+    assert cmk_up.recent_playbooks() == [str(good.resolve())]
     broken = _playbook(tmp_path / "c.yaml", "sites: {v300: {nope: 1}}\n")
     cmk_up.apply_playbooks(
         cmk_up.ApplyRequest((broken,), "skip"), cast("cmk_up.Setup", setup), [], [], warned
@@ -3945,3 +3951,62 @@ def test_the_trial_gate_finds_the_csrf_token_of_2_5_and_3_0(page: str) -> None:
     """2.5 has no meta tag: the gate stayed undecided there (2026-11-27)."""
     token = cmk_up.CSRF_TOKEN.search(page)
     assert token and (token[1] or token[2]) == "t0k3n"
+
+
+def test_recent_playbooks_are_newest_first_without_examples_or_stdin(tmp_path: Path) -> None:
+    """The start dialog's history: deduplicated, gone files dropped, URLs kept."""
+    one, two = tmp_path / "one.yaml", tmp_path / "two.yaml"
+    one.write_text("{}")
+    two.write_text("{}")
+    example = next(iter(cmk_up.example_playbooks().values()))
+    cmk_up.remember_playbooks([str(one), "-"], [one, cmk_up.STDIN])
+    cmk_up.remember_playbooks(["https://x/p.yaml", "ex"], [tmp_path / "mirror.yaml", example])
+    cmk_up.remember_playbooks([str(two), str(one)], [two, one])
+    two.unlink()
+    assert cmk_up.recent_playbooks() == [str(one), "https://x/p.yaml"]
+
+
+def test_the_start_dialog_answers_with_more_command_line(tmp_path: Path) -> None:
+    """Ticked playbooks in the order ticked, a browsed one too, then rm and deploy."""
+    (tmp_path / "browsed.yaml").write_text("{}")
+    examples = cmk_up.example_playbooks()
+    first, second = list(examples.values())[:2]
+
+    async def scenario() -> list[str] | None:
+        app = cmk_up.StartApp(["/gone/recent.yaml"], examples, tmp_path)
+        async with app.run_test(size=(140, 40)) as pilot:
+            picks = app.query_one("#start-picks", SelectionList)
+            picks.select(str(second))
+            picks.select(str(first))
+            app.query_one("#start-tree", DirectoryTree).post_message(
+                DirectoryTree.FileSelected(
+                    app.query_one("#start-tree", DirectoryTree).root,
+                    tmp_path / "browsed.yaml",
+                )
+            )
+            await pilot.pause()
+            app.query_one("#start-rm", RadioSet).query(RadioButton)[1].value = True
+            app.query_one("#start-deploy", Checkbox).value = True
+            await pilot.click("#start-run")
+        return app.return_value
+
+    assert asyncio.run(scenario()) == [
+        str(second),
+        str(first),
+        str((tmp_path / "browsed.yaml").resolve()),
+        "--rm=sites",
+        "--deploy=watch",
+    ]
+
+
+def test_the_start_dialog_wants_a_playbook_or_a_removal(tmp_path: Path) -> None:
+    """run with nothing ticked stays in the dialog."""
+
+    async def scenario() -> bool:
+        app = cmk_up.StartApp([], {}, tmp_path)
+        async with app.run_test(size=(140, 40)) as pilot:
+            app.query_one("#start-deploy", Checkbox).value = True
+            await pilot.click("#start-run")
+            return app.is_running
+
+    assert asyncio.run(scenario())

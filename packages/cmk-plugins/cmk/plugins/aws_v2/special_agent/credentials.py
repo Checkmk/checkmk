@@ -93,16 +93,18 @@ class AccessKey:
 class DefaultCredentials:
     """The boto3 default credential chain.
 
-    Environment variables, the ~/.aws files of the site user, and the instance profile
-    or EKS Pod Identity when Checkmk runs on AWS. Checkmk stores no secret.
+    Environment variables, the ~/.aws files, and the instance profile or EKS Pod
+    Identity of the machine that runs the agent: the site or the Relay. Checkmk stores
+    no secret.
     """
 
 
 @dataclass(frozen=True)
 class NamedProfile:
-    """A profile of the ~/.aws files of the site user, for example one with a credential_process.
+    """A profile of the ~/.aws files, for example one with a credential_process.
 
-    Checkmk stores no secret. The profile is read on the site that runs the agent.
+    Checkmk stores no secret. The profile is read on the system that runs the agent: the
+    site or the Relay.
     """
 
     name: str

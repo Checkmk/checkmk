@@ -10,9 +10,11 @@ import copy
 import hashlib
 import json
 import logging
+import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
+from pathlib import Path
 from typing import Literal, Self, TypedDict
 
 import botocore.exceptions
@@ -62,7 +64,16 @@ def describe_credential_failure(error: Exception) -> str:
         # anything, secrets included, so it is not repeated here.
         return (
             "The credential_process of the AWS config profile failed. Run its command as the"
-            f" site user to see why. See {AWS_DOC_URL}"
+            " user that runs the agent, on the Checkmk site or on the Relay, to see why."
+            f" See {AWS_DOC_URL}"
+        )
+    if isinstance(error, botocore.exceptions.ProfileNotFound):
+        return (
+            f"The AWS profile {error.kwargs.get('profile')!r} is in neither"
+            f" {_aws_file('AWS_CONFIG_FILE', '~/.aws/config')} nor"
+            f" {_aws_file('AWS_SHARED_CREDENTIALS_FILE', '~/.aws/credentials')}."
+            " The agent reads these files on the machine that runs it: the Checkmk site,"
+            f" or the Relay if the host is monitored through one. See {AWS_DOC_URL}"
         )
     if isinstance(error, OSError):
         # botocore starts the credential_process itself and lets this through, for example
@@ -73,6 +84,10 @@ def describe_credential_failure(error: Exception) -> str:
         return f"{error} See {AWS_DOC_URL}"
     # An error AWS itself returned. The docs on setting up access do not help here.
     return str(error)
+
+
+def _aws_file(variable: str, default: str) -> str:
+    return str(Path(os.environ.get(variable, default)).expanduser())
 
 
 class RawTag(TypedDict):

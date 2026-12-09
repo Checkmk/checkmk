@@ -399,10 +399,11 @@ def _named_profile() -> Mapping[str, DictElement]:
             parameter_form=String(
                 title=Title("Profile name"),
                 help_text=Help(
-                    "The name of a profile in <tt>~/.aws/config</tt> of the site user, for "
-                    "example <tt>checkmk</tt> for the section <tt>[profile checkmk]</tt>. "
-                    "The profile is read on the site that runs the agent, so every site that "
-                    "monitors this host needs a profile of this name."
+                    "The name of a profile in <tt>~/.aws/config</tt>, for example "
+                    "<tt>checkmk</tt> for the section <tt>[profile checkmk]</tt>. "
+                    "The file is read on the system that runs the agent: the Checkmk "
+                    "site, or the Relay if the host is monitored through one. Every site "
+                    "and Relay that monitors this host needs a profile of this name."
                 ),
                 field_size=FieldSize.MEDIUM,
                 custom_validate=(validators.LengthInRange(min_value=1),),
@@ -596,13 +597,16 @@ def configuration_authentication() -> Mapping[str, DictElement]:
                     "<b>Access key:</b> the access key ID and secret access key of an IAM user.<br>"
                     "<b>Default AWS credentials:</b> Checkmk stores no secret. The agent uses the "
                     "default credential chain of the AWS SDK: environment variables, the files in "
-                    "<tt>~/.aws</tt> of the site user, and the instance profile or EKS Pod Identity "
+                    "<tt>~/.aws</tt>, and the instance profile or EKS Pod Identity "
                     "when Checkmk runs on AWS. Recommended on AWS, because AWS renews the "
                     "instance profile and EKS Pod Identity credentials itself.<br>"
                     "<b>Named profile:</b> Checkmk stores no secret. The agent uses a profile "
-                    "from <tt>~/.aws/config</tt> of the site user, for example one whose "
+                    "from <tt>~/.aws/config</tt>, for example one whose "
                     "<tt>credential_process</tt> gets temporary credentials from IAM Roles "
                     "Anywhere.<br>"
+                    "Without an access key, the agent takes the credentials from the system "
+                    "that runs it: the Checkmk site, or the Relay if the host is monitored "
+                    "through one.<br>"
                     "To monitor through an IAM role, choose <b>Explicit list of account IDs</b> "
                     "under <b>Accounts</b>, and enter the account and the name of the role. The "
                     "agent then assumes the role in that account. The AWS CloudTrail log shows "

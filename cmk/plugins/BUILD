@@ -151,7 +151,6 @@ sh_library(
     name = "active_checks",
     srcs = [
         "allnet_ip_sensoric/libexec/agent_allnet_ip_sensoric",
-        "appdynamics/libexec/agent_appdynamics",
         "azure_status/libexec/agent_azure_status",
         "checkmk/libexec/agent_bi",
         "checkmk/libexec/check_cmk_inv",

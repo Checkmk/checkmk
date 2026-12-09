@@ -13,8 +13,7 @@ from rich.box import SIMPLE_HEAD
 from rich.console import Console
 from rich.table import Table
 
-from .id_pool import Paths, ServerStatus
-from .stash import Stash
+from .id_pool import Paths, read_stash, ServerStatus
 from .werk import WerkId
 
 SERVER_NOT_CHECKED = "not_checked"
@@ -98,10 +97,7 @@ def _sorted_ids(raw_ids: Iterable[int]) -> Sequence[WerkId]:
 
 
 def _stash_ids(paths: Paths) -> Sequence[WerkId]:
-    if paths.stash_file.exists():
-        raw = Stash.model_validate_json(paths.stash_file.read_text(encoding="utf-8")).ids
-        return _sorted_ids(raw)
-    return []
+    return _sorted_ids(read_stash(paths).ids)
 
 
 def _stash_info(path: Path, reserved: Sequence[WerkId]) -> StashInfo:

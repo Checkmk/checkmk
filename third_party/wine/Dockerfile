@@ -1,17 +1,20 @@
-# Build environment for the from-source Wine build. It is built inline as the
-# first step of buildscripts/scripts/build-wine-from-source.groovy, FROM the
-# pinned AlmaLinux 8 base (glibc floor 2.28), adding the Wine 11 build toolchain
-# and the AWS CLI used to publish the artifact. Keeping these deps in a
-# job-local image avoids bloating the shared AlmaLinux 8 build image, and baking
-# them at image-build time (inherently root) avoids needing root when the build
-# itself runs.
+# Build environment for the from-source Wine build (create-archive): the
+# AlmaLinux 8 base (glibc floor 2.28) plus the Wine 11 build toolchain and the
+# AWS CLI used to publish the artifact. Keeping these deps in an image of their
+# own avoids bloating the shared AlmaLinux 8 build image, and baking them at
+# image-build time (inherently root) avoids needing root when the build itself
+# runs.
+#
+# Built with kaniko by buildscripts/scripts/build-wine-builder-image.groovy
+# and pushed to Harbor; the Wine build runs in the image pinned in
+# builder-image.txt, never in a fresh build of this file. The base is pinned
+# by digest in Harbor too (AlmaLinux 8.10, the digest of IMAGE_ALMALINUX_8).
 #
 # The PE (WoW64) side is cross-compiled with clang + lld + llvm-dlltool against
 # the mingw-w64 sysroot; the distro mingw-w64 GCC (7.2.0) is too old for Wine
 # 11's PE code, so mingw-gcc is intentionally not installed (Wine's configure
 # auto-selects clang when it is absent).
-ARG IMAGE_BASE
-FROM ${IMAGE_BASE}
+FROM int-registry.lan.checkmk.net/ci-wine/almalinux:8.10@sha256:7ed7027a094d1519f1cabb5e85bc9b66967722e0b570fadfe8285dda4e4c8efb
 
 RUN yum -y install epel-release && \
     yum -y --enablerepo=powertools install \

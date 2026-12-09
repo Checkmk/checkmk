@@ -833,6 +833,18 @@ msgstr "%(days)d 日"
 msgid "%(days)d days ago"
 msgstr "%(days)d 日前"
 
+#, python-format
+msgid ""
+"%(description)s<br><br>Switch this on to go back to the previous behavior. "
+"This option will be removed in a future version."
+msgstr ""
+
+#, fuzzy, python-format
+msgid ""
+"%(description)s<br><br>This feature is deprecated and will be removed in a "
+"future version."
+msgstr "このルールは非推奨であり、将来のバージョンでは削除される予定です。"
+
 #, fuzzy, python-format
 msgid ""
 "%(description)s<br><br>This feature is experimental. It may change or be "
@@ -6000,9 +6012,10 @@ msgstr ""
 "追加のホストがまだ存在しない場合は、自動的に作成されます。フォルダやプロパ"
 "ティを変更するには、接続\"{dcd_title}\"を調整してください。"
 
+#, fuzzy
 msgid ""
 "Additional hosts are created automatically if they do not yet exist. Adjust "
-"the connection to modify the folder or properties."
+"the connection to modify the host names, the folder or the host properties."
 msgstr ""
 "追加のホストがまだ存在しない場合は、自動的に作成されます。フォルダやプロパ"
 "ティを変更するには、接続\"{dcd_title}\"を調整してください。"
@@ -14016,6 +14029,14 @@ msgid ""
 msgstr ""
 "リモートサイト内のユーザーの2要素設定の変更は、セントラルサイト内のユーザーの"
 "設定の変更によって上書きされます。"
+
+#, fuzzy
+msgid ""
+"Changing one of these options restarts the whole site during activate "
+"changes."
+msgstr ""
+"この設定を変更すると、アクティベーションの変更中に、影響を受けるすべてのサイ"
+"トが完全が再起動されます。"
 
 msgid ""
 "Changing this setting triggers a full restart of all affected sites during "
@@ -27222,19 +27243,6 @@ msgstr "予想される仮想スイッチ"
 msgid "Expected virtual switch name"
 msgstr "予想される仮想スイッチ名"
 
-#, fuzzy
-msgid "Experimental features"
-msgstr "Vueの実験的機能"
-
-#, fuzzy
-msgid ""
-"Experimental features may change or be removed without notice. Changing one "
-"restarts the whole site during activate changes."
-msgstr ""
-"%(description)s<br><br>これは一時的な実験的なフラグです。バージョン%"
-"(remove_after)sで削除されるスケジュールがあり、恒久的な設定として依存しないよ"
-"うにしてください。"
-
 msgid "Expiration date"
 msgstr "有効期限なし"
 
@@ -27965,6 +27973,16 @@ msgid "Failed to synchronize with site: %(response)s"
 msgstr "サイトとの同期に失敗しました: %(response)s"
 
 #. weblate-flags: read-only, domain-specific
+#, fuzzy, python-brace-format
+msgid ""
+"Failed to upgrade the data backend schema for the feature {feature} on the "
+"central site. Please check the web and ui-job-scheduler logs for details."
+msgstr ""
+"リモートサイト {site} に対して、機能 {feature} のプロビジョニングに失敗しまし"
+"た。詳細については、web および ui-job-scheduler のログをチェックしてくださ"
+"い。"
+
+#. weblate-flags: read-only, domain-specific
 #, python-brace-format
 msgid ""
 "Failed to upgrade the data backend schema for the feature {feature}. The "
@@ -28114,6 +28132,10 @@ msgstr "お気に入りホスト"
 
 msgid "Favorite services"
 msgstr "お気に入りサービス"
+
+#, fuzzy
+msgid "Feature switches"
+msgstr "マスタースイッチ"
 
 msgid "February"
 msgstr "2月"
@@ -42339,7 +42361,8 @@ msgstr ""
 
 msgid ""
 "Logs how long each read takes and which sites it covers at debug level, "
-"whatever the general log level. "
+"whatever the general log level. A read silently skips a site it cannot "
+"reach, but its entry still names it. "
 msgstr ""
 
 msgid "Logs refused by the Event Console"
@@ -59695,6 +59718,10 @@ msgstr "ロボットフレームワーク: %(log)s"
 msgid "Robot Framework: Last log"
 msgstr "ロボットフレームワーク:最終ログ"
 
+#, fuzzy
+msgid "Robot Framework: Pulse View"
+msgstr "ロボットフレームワーク: %(log)s"
+
 msgid "Robot Package"
 msgstr "ロボットパッケージ"
 
@@ -62989,6 +63016,11 @@ msgstr "サービス(正規表現)"
 msgid "Services : $SHORT_STATE_NAME$"
 msgstr "サービス：$SHORT_STATE_NAME$"
 
+msgid ""
+"Services are created from the telemetry data of the hosts. Adjust the rule "
+"to modify which services are created."
+msgstr ""
+
 msgid "Services colored according to state"
 msgstr "ステートに応じて色分けされたサービス"
 
@@ -64239,6 +64271,10 @@ msgid "Show the Performance profiles page and record profiled requests"
 msgstr ""
 "パフォーマンスプロファイルページを表示し、プロファイル対象のリクエストを記録"
 "する"
+
+#, fuzzy
+msgid "Show the Robot Framework test execution of this service"
+msgstr "ロボットフレームワークの再実行"
 
 msgid ""
 "Show the column for stale host and service checks in the tactical overview "
@@ -69456,6 +69492,10 @@ msgstr ""
 msgid "Telemetry metrics"
 msgstr "Telemetryメトリック"
 
+#, fuzzy
+msgid "Telemetry services"
+msgstr "Telemetryメトリック"
+
 msgid ""
 "Tell the Jolokia plug-in to stop waiting for a response from each configured "
 "instance after the provided number of seconds have passed. This time limit "
@@ -71263,6 +71303,19 @@ msgstr ""
 
 msgid "The central site denies the remote site this access."
 msgstr ""
+
+#. weblate-flags: read-only, domain-specific
+#, fuzzy, python-brace-format
+msgid ""
+"The central site did not provide the database of the feature {feature} in "
+"time, so its data backend schema was not upgraded. Once the central site has "
+"activated its changes, activate the pending changes on this site again. "
+"Please check the web and ui-job-scheduler logs for details."
+msgstr ""
+"機能「{feature}」のデータバックエンドスキーマのアップグレードに失敗しました。"
+"サービスは引き続き稼働しており、他の機能には影響ありません。この機能は以前の"
+"スキーマリビジョンにロールバックされました。詳細については、Webおよびui-job-"
+"schedulerのログをご確認ください。"
 
 #, fuzzy
 msgid "The central site does not accept the certificate of the remote site."
@@ -85657,8 +85710,9 @@ msgid "Try out"
 msgstr "試してみる"
 
 msgid ""
-"Try out features that are not finished yet. They may change or be removed in "
-"a future version."
+"Try out new features before they become the default, go back to the previous "
+"behavior of a feature that recently became the default, or keep a deprecated "
+"feature for now. Each option will be removed in a future version."
 msgstr ""
 
 msgid "Try pattern match"
@@ -101273,6 +101327,10 @@ msgstr "スペースの節約"
 msgid "Loading ..."
 msgstr "読み込んでいます..."
 
+#, fuzzy
+msgid "All data"
+msgstr "データなし"
+
 msgid "The value of this rule is not valid."
 msgstr "このルールの値は無効です。"
 
@@ -107560,15 +107618,8 @@ msgid "Configure at least one OpenTelemetry Collector receiver."
 msgstr "少なくとも1つのOpenTelemetry Collectorレシーバーを設定してください。"
 
 #, fuzzy
-msgid "Choose telemetry services"
-msgstr "カスタムサービス（Telemetryメトリック）"
-
-msgid ""
-"Choose the services Checkmk creates from the telemetry data of the hosts. "
-"The choice applies to all hosts in the Telemetry folder. You can change this "
-"later in the rule set \"Enable/disable sections (Telemetry)\". Custom "
-"services are not affected."
-msgstr ""
+msgid "Choose how hosts and services are created"
+msgstr "ホストとサービスの %ss を表示"
 
 msgid "Adjust your OpenTelemetry instrumentation"
 msgstr "OpenTelemetryの計測設定を調整する"
@@ -107612,6 +107663,10 @@ msgstr "サイドバーの設定"
 msgid "Specify the Prometheus target you want to scrape."
 msgstr "スクレイピングしたいPrometheusターゲットを指定してください。。"
 
+#, fuzzy
+msgid "Choose how hosts are named"
+msgstr "(ホスト選択)"
+
 msgid "Verifying the Prometheus configuration..."
 msgstr "Prometheusの設定を確認中..."
 
@@ -107622,9 +107677,12 @@ msgstr "Prometheusの設定が正常に保存されました。"
 msgid "Could not save the Prometheus configuration"
 msgstr "OpenTelemetryの設定を管理する"
 
-#, fuzzy
-msgid "Telemetry services"
-msgstr "Telemetryメトリック"
+msgid ""
+"Choose the services Checkmk creates from the telemetry data of the hosts. "
+"The choice applies to all hosts in the Telemetry folder. You can change this "
+"later in the rule set \"Enable/disable sections (Telemetry)\". Custom "
+"services are not affected."
+msgstr ""
 
 msgid ""
 "One service 'Metric <i>name</i>' for each metric a host receives, whatever "
@@ -107886,6 +107944,48 @@ msgstr "予期せぬエラーが発生しました。もう一度お試しくだ
 
 msgid "Any changes that were already saved have been reverted."
 msgstr "すでに保存されていた変更はすべて元に戻されました。"
+
+#, fuzzy
+msgid "Failed to validate the host name template. Please try again."
+msgstr "サイト設定の検証に失敗しました。もう一度お試しください。"
+
+msgid ""
+"Choose how Checkmk names the hosts it creates from the telemetry data. To "
+"have the data land on hosts you already monitor, use the same host names as "
+"those hosts. You can change the host names later in the Dynamic host "
+"management connection."
+msgstr ""
+
+#, fuzzy
+msgid "How are host names computed from the template?"
+msgstr "IPアドレスまたはホスト名は空欄にできません"
+
+#, fuzzy
+msgid ""
+"Combine free text and attribute macros: $RESOURCE_ATTR.KEY$, "
+"$SCOPE_ATTR.KEY$ and $DATA_POINT_ATTR.KEY$, with KEY being the attribute "
+"key. Each macro is replaced by the value of that resource, scope or data "
+"point attribute. Example: "
+"deployment_$RESOURCE_ATTR.k8s.namespace.name$_$RESOURCE_ATTR.k8s.deployment.name$ "
+"results in deployment_production_nginx. Each unique combination of the "
+"referenced attribute values maps to one host, which is created if it does "
+"not exist yet. Data points missing a referenced attribute are excluded. "
+"Characters not allowed in host names are replaced with underscores, so "
+"different combinations can result in the same host name; then only one of "
+"them is monitored."
+msgstr ""
+"フリーテキストと属性マクロを組み合わせて、ホスト名の生成に使用するパターンを"
+"指定します。使用可能なマクロは、<tt>$RESOURCE_ATTR.KEY$</tt>, "
+"<tt>$SCOPE_ATTR.KEY$</tt>, and <tt>$DATA_POINT_ATTR.KEY$</tt>です。KEYの部分"
+"を、使用したい属性キーに置き換えてください。 各マクロは、参照されたリソース、"
+"スコープ、またはデータポイント属性の対応する値に置換されます。<br><br>例: "
+"<tt>deployment_$RESOURCE_ATTR.k8s.namespace.name$_$RESOURCE_ATTR.k8s.deployment.name$</"
+"tt> → <tt>deployment_production_nginx</tt><br><br>参照される属性値の各一意の"
+"組み合わせは 1 つのホストにマッピングされ、そのホストがまだ存在しない場合は作"
+"成されます。 参照される属性のいずれかが欠落しているデータポイントは除外されま"
+"す。<br><br>属性値に含まれる、ホスト名として使用できない文字はアンダースコア"
+"に置き換えられます。その結果、異なる属性の組み合わせでも同じホスト名が生成さ"
+"れる場合がありますが、その場合はそのうち1つだけが監視対象となります。"
 
 msgid "Basic auth (user: %{user}, password title: %{password})"
 msgstr "基本認証 (ユーザー名: %{user}, パスワード: %{password})"
@@ -109386,6 +109486,19 @@ msgid "Could not run the command"
 msgstr "この接続を削除することはできません。"
 
 #, fuzzy
+msgid "Unhandled problems"
+msgstr "未処理のホストの問題"
+
+#, fuzzy
+msgid ""
+"Show only services in a problem state (WARN, CRIT or UNKNOWN) that are not "
+"acknowledged, on hosts that are UP or PENDING, with neither the service nor "
+"its host in a scheduled downtime"
+msgstr ""
+"「問題状態」（WARN または CRIT）にあり、かつ「承認済み」でも「スケジュールダ"
+"ウンタイム中」でもないホストのみを表示する"
+
+#, fuzzy
 msgid ""
 "Show only services in a problem state (WARN, CRIT or UNKNOWN) that are "
 "neither acknowledged nor in a scheduled downtime"
@@ -109654,10 +109767,6 @@ msgid_plural "%{n} filters"
 msgstr[0] "%{n} フィルター"
 
 #, fuzzy
-msgid "Fold columns"
-msgstr "列"
-
-#, fuzzy
 msgid "Could not load the labels of the test services"
 msgstr "選択したサービスのチェックを再スケジュールできませんでした"
 
@@ -109666,24 +109775,36 @@ msgid "Could not load the test executions"
 msgstr "結果を読み込めませんでした"
 
 #, fuzzy
-msgid "The trace backend is not available"
-msgstr "ターゲットルールは現在使用できません"
+msgid "Connect to ClickHouse to view executions"
+msgstr "秒単位の接続タイムアウト"
 
 #, fuzzy
-msgid "Synthetic monitoring keeps the test executions in a trace backend."
-msgstr "メトリックバックエンドからデータをクエリするためのポート。"
+msgid "The synthetic monitoring explorer shows Robot Framework executions as "
+msgstr "各サービスはロボット・フレームワークのテストを監視する。\n"
 
 #, fuzzy
-msgid "How to set up the trace backend"
-msgstr "メトリックバックエンドへのクエリ"
+msgid "Set up ClickHouse"
+msgstr "ライセンスのサイズ"
 
 #, fuzzy
-msgid "The filter is not valid"
-msgstr "テキストが有効なXMLではありません"
+msgid "View user guide"
+msgstr "ユーザールールを非表示にする"
+
+#, fuzzy
+msgid "No test executions"
+msgstr "再実行"
+
+#, fuzzy
+msgid "The filtered test cases did not run in the time range."
+msgstr "時間範囲内のパーセンタイル"
 
 #, fuzzy
 msgid "Clear filters"
 msgstr "検索フィルター"
+
+#, fuzzy
+msgid "The filter is not valid"
+msgstr "テキストが有効なXMLではありません"
 
 #, fuzzy
 msgid "No test cases"
@@ -109692,10 +109813,6 @@ msgstr "テストホストなし"
 msgid ""
 "Let a robot run your Robot Framework tests to see their executions here."
 msgstr ""
-
-#, fuzzy
-msgid "Synthetic monitoring in the user guide"
-msgstr "外形監視テスト"
 
 #, fuzzy
 msgid "Exclude match"
@@ -109714,16 +109831,25 @@ msgid "Filter test cases"
 msgstr "テストホストなし"
 
 #, fuzzy
-msgid "+%{count} more"
-msgstr "カウント"
-
-#, fuzzy
 msgid "Partly failed"
 msgstr "アップロードされたファイル"
 
 #, fuzzy
 msgid "Not executed"
 msgstr "選択されていない"
+
+#, fuzzy
+msgid "PARTIAL FAIL"
+msgstr "PARTIAL"
+
+#, fuzzy
+msgid "(%{failed} of %{total})"
+msgstr "%{selected} 件中 %{total} 件を選択しました"
+
+#, fuzzy
+msgid "%{count} host"
+msgid_plural "%{count} hosts"
+msgstr[0] "カウント"
 
 msgid "%{from} – %{to}"
 msgstr ""
@@ -109744,6 +109870,18 @@ msgstr "グループベースDNが見つかりませんでした。"
 msgid "No test service has labels"
 msgstr "サービスラベルの更新"
 
+#, fuzzy
+msgid "No execution"
+msgstr "再実行なし"
+
+#, fuzzy
+msgid "Test cases of %{group}"
+msgstr "グループ名"
+
+#, fuzzy
+msgid "Hosts of %{testCase}"
+msgstr "ホストまたはサービス %ss"
+
 msgid "%{column}: no execution in range"
 msgstr ""
 
@@ -109760,19 +109898,26 @@ msgid "Site unreachable"
 msgstr "到達不能"
 
 #, fuzzy
-msgid "%{count} failed"
-msgstr "カウント"
+msgid "No execution in range"
+msgstr "実行時間"
 
 #, fuzzy
-msgid "no failures"
-msgstr "失敗"
-
-msgid "Fails in every column that ran it"
-msgstr ""
+msgid "Execution errors"
+msgstr "例外:%(error)s"
 
 #, fuzzy
-msgid "Hide hosts"
-msgstr "Vhosts"
+msgid "in selected range"
+msgstr "選択したルールについて"
+
+#, fuzzy
+msgid "%{count} test case"
+msgid_plural "%{count} test cases"
+msgstr[0] "%{count} %{ラベル}"
+
+#, fuzzy
+msgid "failed run"
+msgid_plural "failed runs"
+msgstr[0] "失敗しました"
 
 #, fuzzy
 msgid "New name for %{title}"
@@ -111715,6 +111860,59 @@ msgstr ""
 #, fuzzy
 msgid "To explore"
 msgstr "取り上げるトピック"
+
+#, fuzzy
+#~ msgid "Experimental features"
+#~ msgstr "Vueの実験的機能"
+
+#, fuzzy
+#~ msgid ""
+#~ "Experimental features may change or be removed without notice. Changing "
+#~ "one restarts the whole site during activate changes."
+#~ msgstr ""
+#~ "%(description)s<br><br>これは一時的な実験的なフラグです。バージョン%"
+#~ "(remove_after)sで削除されるスケジュールがあり、恒久的な設定として依存しな"
+#~ "いようにしてください。"
+
+#, fuzzy
+#~ msgid "Choose telemetry services"
+#~ msgstr "カスタムサービス（Telemetryメトリック）"
+
+#, fuzzy
+#~ msgid "Fold columns"
+#~ msgstr "列"
+
+#, fuzzy
+#~ msgid "The trace backend is not available"
+#~ msgstr "ターゲットルールは現在使用できません"
+
+#, fuzzy
+#~ msgid "Synthetic monitoring keeps the test executions in a trace backend."
+#~ msgstr "メトリックバックエンドからデータをクエリするためのポート。"
+
+#, fuzzy
+#~ msgid "How to set up the trace backend"
+#~ msgstr "メトリックバックエンドへのクエリ"
+
+#, fuzzy
+#~ msgid "Synthetic monitoring in the user guide"
+#~ msgstr "外形監視テスト"
+
+#, fuzzy
+#~ msgid "+%{count} more"
+#~ msgstr "カウント"
+
+#, fuzzy
+#~ msgid "%{count} failed"
+#~ msgstr "カウント"
+
+#, fuzzy
+#~ msgid "no failures"
+#~ msgstr "失敗"
+
+#, fuzzy
+#~ msgid "Hide hosts"
+#~ msgstr "Vhosts"
 
 #, fuzzy
 #~ msgid "Make these changes"
@@ -113677,10 +113875,6 @@ msgstr "取り上げるトピック"
 
 #, fuzzy
 #~ msgid "%{count} min"
-#~ msgstr "カウント"
-
-#, fuzzy
-#~ msgid "%{count} h"
 #~ msgstr "カウント"
 
 #, fuzzy
@@ -119902,10 +120096,6 @@ msgstr "取り上げるトピック"
 #~ msgstr "Podman監視"
 
 #, fuzzy
-#~ msgid "Size of ClickHouse"
-#~ msgstr "ライセンスのサイズ"
-
-#, fuzzy
 #~ msgid "Unknown OAuth2 type: ${oAuth2Type}"
 #~ msgstr "不明なオブジェクトタイプ： %{objectType}"
 
@@ -120147,10 +120337,6 @@ msgstr "取り上げるトピック"
 #~ msgstr ""
 #~ "データを表示する範囲を設定します。メトリックを自動に選択する前に、メトリッ"
 #~ "ク位の一致単位を選択します。"
-
-#, python-format
-#~ msgid "Show %ss for hosts and services"
-#~ msgstr "ホストとサービスの %ss を表示"
 
 #, python-format
 #~ msgid "Show %ss for services"
@@ -122527,9 +122713,6 @@ msgstr "取り上げるトピック"
 #~ msgstr ""
 #~ "エラー: RulespecRegistry:register_manual_check_rulespec %r でクラスを受信"
 #~ "しました"
-
-#~ msgid "Hide user rules"
-#~ msgstr "ユーザールールを非表示にする"
 
 #, fuzzy
 #~ msgid "Check man page uses the deprecated API"

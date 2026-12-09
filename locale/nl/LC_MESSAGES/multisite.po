@@ -868,6 +868,18 @@ msgstr "%(days)d dagen geleden"
 
 #, python-format
 msgid ""
+"%(description)s<br><br>Switch this on to go back to the previous behavior. "
+"This option will be removed in a future version."
+msgstr ""
+
+#, fuzzy, python-format
+msgid ""
+"%(description)s<br><br>This feature is deprecated and will be removed in a "
+"future version."
+msgstr "Deze regel is verouderd. Gebruik in plaats daarvan \"%s\"."
+
+#, python-format
+msgid ""
 "%(description)s<br><br>This feature is experimental. It may change or be "
 "removed in a future version and must not be relied on for permanent "
 "configuration."
@@ -6252,7 +6264,7 @@ msgstr ""
 
 msgid ""
 "Additional hosts are created automatically if they do not yet exist. Adjust "
-"the connection to modify the folder or properties."
+"the connection to modify the host names, the folder or the host properties."
 msgstr ""
 
 msgid "Additional information"
@@ -14861,6 +14873,11 @@ msgstr "Veranderingen sinds de laatste dump"
 msgid ""
 "Changes to a user's two-factor settings within remote sites will be "
 "overritten by changes to the user's settings in the central site."
+msgstr ""
+
+msgid ""
+"Changing one of these options restarts the whole site during activate "
+"changes."
 msgstr ""
 
 msgid ""
@@ -28760,15 +28777,6 @@ msgid "Expected virtual switch name"
 msgstr "Verwachte vlaggenstaat"
 
 #, fuzzy
-msgid "Experimental features"
-msgstr "Ondernemingsfunctie"
-
-msgid ""
-"Experimental features may change or be removed without notice. Changing one "
-"restarts the whole site during activate changes."
-msgstr ""
-
-#, fuzzy
 msgid "Expiration date"
 msgstr "Registratie Staat"
 
@@ -29540,6 +29548,13 @@ msgstr "Synchronisatie met site mislukt: %(response)s"
 #. weblate-flags: read-only, domain-specific
 #, python-brace-format
 msgid ""
+"Failed to upgrade the data backend schema for the feature {feature} on the "
+"central site. Please check the web and ui-job-scheduler logs for details."
+msgstr ""
+
+#. weblate-flags: read-only, domain-specific
+#, python-brace-format
+msgid ""
 "Failed to upgrade the data backend schema for the feature {feature}. The "
 "service is still running and other features are unaffected. The feature was "
 "rolled back to its previous schema revision. Please check the web and ui-job-"
@@ -29692,6 +29707,10 @@ msgstr "Favoriete gastheren"
 
 msgid "Favorite services"
 msgstr "Favoriete diensten"
+
+#, fuzzy
+msgid "Feature switches"
+msgstr "Hoofdschakelaar"
 
 msgid "February"
 msgstr "Februari"
@@ -44936,7 +44955,8 @@ msgstr ""
 
 msgid ""
 "Logs how long each read takes and which sites it covers at debug level, "
-"whatever the general log level. "
+"whatever the general log level. A read silently skips a site it cannot "
+"reach, but its entry still names it. "
 msgstr ""
 
 #, fuzzy
@@ -63633,6 +63653,10 @@ msgid "Robot Framework: Last log"
 msgstr "Robot Framework: Laatste logboek"
 
 #, fuzzy
+msgid "Robot Framework: Pulse View"
+msgstr "Robot Framework: %s"
+
+#, fuzzy
 msgid "Robot Package"
 msgstr "Pakket verwijderen"
 
@@ -67091,6 +67115,11 @@ msgstr "Diensten (Reguliere uitdrukkingen)"
 msgid "Services : $SHORT_STATE_NAME$"
 msgstr ""
 
+msgid ""
+"Services are created from the telemetry data of the hosts. Adjust the rule "
+"to modify which services are created."
+msgstr ""
+
 msgid "Services colored according to state"
 msgstr "Diensten gekleurd volgens staat"
 
@@ -68392,6 +68421,10 @@ msgstr "Toon verouderde hosts en diensten"
 
 msgid "Show the Performance profiles page and record profiled requests"
 msgstr ""
+
+#, fuzzy
+msgid "Show the Robot Framework test execution of this service"
+msgstr "Robot Framework: %s"
 
 #, fuzzy
 msgid ""
@@ -73898,6 +73931,10 @@ msgid "Telemetry metrics"
 msgstr "Configuratie toestand toevoegen"
 
 #, fuzzy
+msgid "Telemetry services"
+msgstr "Configuratie toestand toevoegen"
+
+#, fuzzy
 msgid ""
 "Tell the Jolokia plug-in to stop waiting for a response from each configured "
 "instance after the provided number of seconds have passed. This time limit "
@@ -75759,6 +75796,15 @@ msgid ""
 msgstr ""
 
 msgid "The central site denies the remote site this access."
+msgstr ""
+
+#. weblate-flags: read-only, domain-specific
+#, python-brace-format
+msgid ""
+"The central site did not provide the database of the feature {feature} in "
+"time, so its data backend schema was not upgraded. Once the central site has "
+"activated its changes, activate the pending changes on this site again. "
+"Please check the web and ui-job-scheduler logs for details."
 msgstr ""
 
 #, fuzzy
@@ -90820,8 +90866,9 @@ msgid "Try out"
 msgstr "Uitproberen"
 
 msgid ""
-"Try out features that are not finished yet. They may change or be removed in "
-"a future version."
+"Try out new features before they become the default, go back to the previous "
+"behavior of a feature that recently became the default, or keep a deprecated "
+"feature for now. Each option will be removed in a future version."
 msgstr ""
 
 #, fuzzy
@@ -107196,6 +107243,10 @@ msgstr "Ruimtebesparing"
 msgid "Loading ..."
 msgstr "Laden..."
 
+#, fuzzy
+msgid "All data"
+msgstr "Geen gegevens"
+
 msgid "The value of this rule is not valid."
 msgstr "De waarde van deze regel is niet geldig."
 
@@ -113440,15 +113491,8 @@ msgid "Configure at least one OpenTelemetry Collector receiver."
 msgstr "Configuratie toestand toevoegen"
 
 #, fuzzy
-msgid "Choose telemetry services"
-msgstr "Aangepaste dienstkenmerken"
-
-msgid ""
-"Choose the services Checkmk creates from the telemetry data of the hosts. "
-"The choice applies to all hosts in the Telemetry folder. You can change this "
-"later in the rule set \"Enable/disable sections (Telemetry)\". Custom "
-"services are not affected."
-msgstr ""
+msgid "Choose how hosts and services are created"
+msgstr "Toon %ss voor hosts en diensten"
 
 #, fuzzy
 msgid "Adjust your OpenTelemetry instrumentation"
@@ -113489,6 +113533,10 @@ msgid "Specify the Prometheus target you want to scrape."
 msgstr "Selecteer het type inhoudselement"
 
 #, fuzzy
+msgid "Choose how hosts are named"
+msgstr "Hosts verwijderen"
+
+#, fuzzy
 msgid "Verifying the Prometheus configuration..."
 msgstr "Nieuwe gebruikersconfiguratie toevoegen"
 
@@ -113500,9 +113548,12 @@ msgstr "Host configuratie"
 msgid "Could not save the Prometheus configuration"
 msgstr "Nieuwe gebruikersconfiguratie toevoegen"
 
-#, fuzzy
-msgid "Telemetry services"
-msgstr "Configuratie toestand toevoegen"
+msgid ""
+"Choose the services Checkmk creates from the telemetry data of the hosts. "
+"The choice applies to all hosts in the Telemetry folder. You can change this "
+"later in the rule set \"Enable/disable sections (Telemetry)\". Custom "
+"services are not affected."
+msgstr ""
 
 msgid ""
 "One service 'Metric <i>name</i>' for each metric a host receives, whatever "
@@ -113746,6 +113797,35 @@ msgid "An unexpected error occurred. Please try again."
 msgstr "Er is een uitzondering opgetreden: %s"
 
 msgid "Any changes that were already saved have been reverted."
+msgstr ""
+
+#, fuzzy
+msgid "Failed to validate the host name template. Please try again."
+msgstr "Zijbalk element toevoegen"
+
+msgid ""
+"Choose how Checkmk names the hosts it creates from the telemetry data. To "
+"have the data land on hosts you already monitor, use the same host names as "
+"those hosts. You can change the host names later in the Dynamic host "
+"management connection."
+msgstr ""
+
+#, fuzzy
+msgid "How are host names computed from the template?"
+msgstr "Geheime sleutel"
+
+msgid ""
+"Combine free text and attribute macros: $RESOURCE_ATTR.KEY$, "
+"$SCOPE_ATTR.KEY$ and $DATA_POINT_ATTR.KEY$, with KEY being the attribute "
+"key. Each macro is replaced by the value of that resource, scope or data "
+"point attribute. Example: "
+"deployment_$RESOURCE_ATTR.k8s.namespace.name$_$RESOURCE_ATTR.k8s.deployment.name$ "
+"results in deployment_production_nginx. Each unique combination of the "
+"referenced attribute values maps to one host, which is created if it does "
+"not exist yet. Data points missing a referenced attribute are excluded. "
+"Characters not allowed in host names are replaced with underscores, so "
+"different combinations can result in the same host name; then only one of "
+"them is monitored."
 msgstr ""
 
 msgid "Basic auth (user: %{user}, password title: %{password})"
@@ -115256,6 +115336,16 @@ msgstr "Overeenkomende host labels"
 msgid "Could not run the command"
 msgstr "U kunt deze verbinding niet verwijderen."
 
+#, fuzzy
+msgid "Unhandled problems"
+msgstr "Onbehandelde host problemen"
+
+msgid ""
+"Show only services in a problem state (WARN, CRIT or UNKNOWN) that are not "
+"acknowledged, on hosts that are UP or PENDING, with neither the service nor "
+"its host in a scheduled downtime"
+msgstr ""
+
 msgid ""
 "Show only services in a problem state (WARN, CRIT or UNKNOWN) that are "
 "neither acknowledged nor in a scheduled downtime"
@@ -115521,10 +115611,6 @@ msgstr[0] "Toegepaste filters:"
 msgstr[1] "Toegepaste filters:"
 
 #, fuzzy
-msgid "Fold columns"
-msgstr "Kolommen"
-
-#, fuzzy
 msgid "Could not load the labels of the test services"
 msgstr "De host/service moet een van de geselecteerde contacten hebben."
 
@@ -115533,24 +115619,36 @@ msgid "Could not load the test executions"
 msgstr "U kunt deze verbinding niet verwijderen."
 
 #, fuzzy
-msgid "The trace backend is not available"
-msgstr "De doelregel is niet langer beschikbaar"
+msgid "Connect to ClickHouse to view executions"
+msgstr "Time-out van de verbinding in seconden"
 
 #, fuzzy
-msgid "Synthetic monitoring keeps the test executions in a trace backend."
-msgstr "Configuratie toestand toevoegen"
+msgid "The synthetic monitoring explorer shows Robot Framework executions as "
+msgstr "Alleen baseren op diensttijden"
 
 #, fuzzy
-msgid "How to set up the trace backend"
-msgstr "Configuratie toestand toevoegen"
+msgid "Set up ClickHouse"
+msgstr "Omvang van de licentie"
 
 #, fuzzy
-msgid "The filter is not valid"
-msgstr "Tekst is geen geldige XML"
+msgid "View user guide"
+msgstr "Verberg gebruikersregels"
+
+#, fuzzy
+msgid "No test executions"
+msgstr "uitvoeringstermijn"
+
+#, fuzzy
+msgid "The filtered test cases did not run in the time range."
+msgstr "Percentiel binnen de tijdschaal"
 
 #, fuzzy
 msgid "Clear filters"
 msgstr "Zoekfilter"
+
+#, fuzzy
+msgid "The filter is not valid"
+msgstr "Tekst is geen geldige XML"
 
 #, fuzzy
 msgid "No test cases"
@@ -115559,10 +115657,6 @@ msgstr "Geen test host"
 msgid ""
 "Let a robot run your Robot Framework tests to see their executions here."
 msgstr ""
-
-#, fuzzy
-msgid "Synthetic monitoring in the user guide"
-msgstr "Zoeken in Toezicht"
 
 #, fuzzy
 msgid "Exclude match"
@@ -115581,16 +115675,26 @@ msgid "Filter test cases"
 msgstr "Geen test host"
 
 #, fuzzy
-msgid "+%{count} more"
-msgstr "tellen"
-
-#, fuzzy
 msgid "Partly failed"
 msgstr "Upload MIB-bestand"
 
 #, fuzzy
 msgid "Not executed"
 msgstr "Niet geselecteerd"
+
+#, fuzzy
+msgid "PARTIAL FAIL"
+msgstr "PARTIJ"
+
+#, fuzzy
+msgid "(%{failed} of %{total})"
+msgstr "Nieuw etiket toevoegen"
+
+#, fuzzy
+msgid "%{count} host"
+msgid_plural "%{count} hosts"
+msgstr[0] "tel"
+msgstr[1] "tel"
 
 msgid "%{from} – %{to}"
 msgstr ""
@@ -115611,6 +115715,18 @@ msgstr "De groep Base DN kon niet worden gevonden."
 msgid "No test service has labels"
 msgstr "Overeenkomende dienst labels"
 
+#, fuzzy
+msgid "No execution"
+msgstr "Gelijktijdige uitvoeringen"
+
+#, fuzzy
+msgid "Test cases of %{group}"
+msgstr "Naam van de groep"
+
+#, fuzzy
+msgid "Hosts of %{testCase}"
+msgstr "Host of dienst %ss"
+
 msgid "%{column}: no execution in range"
 msgstr ""
 
@@ -115627,19 +115743,28 @@ msgid "Site unreachable"
 msgstr "Onbereikbaar"
 
 #, fuzzy
-msgid "%{count} failed"
-msgstr "tellen"
+msgid "No execution in range"
+msgstr "uitvoeringstermijn"
 
 #, fuzzy
-msgid "no failures"
-msgstr "mislukkingen"
-
-msgid "Fails in every column that ran it"
-msgstr ""
+msgid "Execution errors"
+msgstr "Uitzondering: %(error)s"
 
 #, fuzzy
-msgid "Hide hosts"
-msgstr "Vhosts"
+msgid "in selected range"
+msgstr "Op geselecteerde regels"
+
+#, fuzzy
+msgid "%{count} test case"
+msgid_plural "%{count} test cases"
+msgstr[0] "Nieuw etiket toevoegen"
+msgstr[1] "Nieuw etiket toevoegen"
+
+#, fuzzy
+msgid "failed run"
+msgid_plural "failed runs"
+msgstr[0] "Mislukt"
+msgstr[1] "Mislukt"
 
 #, fuzzy
 msgid "New name for %{title}"
@@ -117453,6 +117578,50 @@ msgid "To explore"
 msgstr "Proef vervallen"
 
 #, fuzzy
+#~ msgid "Experimental features"
+#~ msgstr "Ondernemingsfunctie"
+
+#, fuzzy
+#~ msgid "Choose telemetry services"
+#~ msgstr "Aangepaste dienstkenmerken"
+
+#, fuzzy
+#~ msgid "Fold columns"
+#~ msgstr "Kolommen"
+
+#, fuzzy
+#~ msgid "The trace backend is not available"
+#~ msgstr "De doelregel is niet langer beschikbaar"
+
+#, fuzzy
+#~ msgid "Synthetic monitoring keeps the test executions in a trace backend."
+#~ msgstr "Configuratie toestand toevoegen"
+
+#, fuzzy
+#~ msgid "How to set up the trace backend"
+#~ msgstr "Configuratie toestand toevoegen"
+
+#, fuzzy
+#~ msgid "Synthetic monitoring in the user guide"
+#~ msgstr "Zoeken in Toezicht"
+
+#, fuzzy
+#~ msgid "+%{count} more"
+#~ msgstr "tellen"
+
+#, fuzzy
+#~ msgid "%{count} failed"
+#~ msgstr "tellen"
+
+#, fuzzy
+#~ msgid "no failures"
+#~ msgstr "mislukkingen"
+
+#, fuzzy
+#~ msgid "Hide hosts"
+#~ msgstr "Vhosts"
+
+#, fuzzy
 #~ msgid "Make these changes"
 #~ msgstr "Is veranderd"
 
@@ -118921,10 +119090,6 @@ msgstr "Proef vervallen"
 #, fuzzy
 #~ msgid "%{count} min"
 #~ msgstr "tellen"
-
-#, fuzzy
-#~ msgid "%{count} h"
-#~ msgstr "tel"
 
 #, fuzzy
 #~ msgid "%{count} d"
@@ -124617,10 +124782,6 @@ msgstr "Proef vervallen"
 #~ msgstr "Toezicht"
 
 #, fuzzy
-#~ msgid "Size of ClickHouse"
-#~ msgstr "Omvang van de licentie"
-
-#, fuzzy
 #~ msgid "Unknown OAuth2 type: ${oAuth2Type}"
 #~ msgstr "Onbekend doeltype: %s. Beschikbare types: %s."
 
@@ -124851,10 +125012,6 @@ msgstr "Proef vervallen"
 #~ "Stel het bereik in waarin de gegevens worden weergegeven. Als een metriek "
 #~ "eerder is geselecteerd, wordt automatisch de bijbehorende eenheid van de "
 #~ "metriek geselecteerd."
-
-#, python-format
-#~ msgid "Show %ss for hosts and services"
-#~ msgstr "Toon %ss voor hosts en diensten"
 
 #, python-format
 #~ msgid "Show %ss for services"
@@ -127127,9 +127284,6 @@ msgstr "Proef vervallen"
 #~ msgstr ""
 #~ "!!! Fout: Klasse ontvangen in "
 #~ "RulespecRegistry:register_manual_check_rulespec %r"
-
-#~ msgid "Hide user rules"
-#~ msgstr "Verberg gebruikersregels"
 
 #, fuzzy
 #~ msgid "Check man page uses the deprecated API"

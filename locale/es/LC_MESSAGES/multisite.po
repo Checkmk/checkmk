@@ -864,6 +864,18 @@ msgstr "%(days)d días atrás"
 
 #, python-format
 msgid ""
+"%(description)s<br><br>Switch this on to go back to the previous behavior. "
+"This option will be removed in a future version."
+msgstr ""
+
+#, fuzzy, python-format
+msgid ""
+"%(description)s<br><br>This feature is deprecated and will be removed in a "
+"future version."
+msgstr "Esta regla está obsoleta. Por favor, utilice \"%s\" en su lugar."
+
+#, python-format
+msgid ""
 "%(description)s<br><br>This feature is experimental. It may change or be "
 "removed in a future version and must not be relied on for permanent "
 "configuration."
@@ -6290,7 +6302,7 @@ msgstr ""
 
 msgid ""
 "Additional hosts are created automatically if they do not yet exist. Adjust "
-"the connection to modify the folder or properties."
+"the connection to modify the host names, the folder or the host properties."
 msgstr ""
 
 msgid "Additional information"
@@ -14970,6 +14982,11 @@ msgstr "Cambios desde el último volcado"
 msgid ""
 "Changes to a user's two-factor settings within remote sites will be "
 "overritten by changes to the user's settings in the central site."
+msgstr ""
+
+msgid ""
+"Changing one of these options restarts the whole site during activate "
+"changes."
 msgstr ""
 
 msgid ""
@@ -28972,15 +28989,6 @@ msgid "Expected virtual switch name"
 msgstr "Estado esperado de la bandera"
 
 #, fuzzy
-msgid "Experimental features"
-msgstr "Característica de la empresa"
-
-msgid ""
-"Experimental features may change or be removed without notice. Changing one "
-"restarts the whole site during activate changes."
-msgstr ""
-
-#, fuzzy
 msgid "Expiration date"
 msgstr "Estado de registro"
 
@@ -29763,6 +29771,13 @@ msgstr "Fallo en la sincronización con el sitio: %(response)s"
 #. weblate-flags: read-only, domain-specific
 #, python-brace-format
 msgid ""
+"Failed to upgrade the data backend schema for the feature {feature} on the "
+"central site. Please check the web and ui-job-scheduler logs for details."
+msgstr ""
+
+#. weblate-flags: read-only, domain-specific
+#, python-brace-format
+msgid ""
 "Failed to upgrade the data backend schema for the feature {feature}. The "
 "service is still running and other features are unaffected. The feature was "
 "rolled back to its previous schema revision. Please check the web and ui-job-"
@@ -29916,6 +29931,10 @@ msgstr "Hosts favoritos"
 
 msgid "Favorite services"
 msgstr "Servicios favoritos"
+
+#, fuzzy
+msgid "Feature switches"
+msgstr "Interruptor principal"
 
 msgid "February"
 msgstr "Febrero"
@@ -45249,7 +45268,8 @@ msgstr ""
 
 msgid ""
 "Logs how long each read takes and which sites it covers at debug level, "
-"whatever the general log level. "
+"whatever the general log level. A read silently skips a site it cannot "
+"reach, but its entry still names it. "
 msgstr ""
 
 #, fuzzy
@@ -64126,6 +64146,10 @@ msgid "Robot Framework: Last log"
 msgstr "Marco del robot: Último registro"
 
 #, fuzzy
+msgid "Robot Framework: Pulse View"
+msgstr "Marco de trabajo de los robots: %s"
+
+#, fuzzy
 msgid "Robot Package"
 msgstr "Retire el paquete"
 
@@ -67610,6 +67634,11 @@ msgstr "Servicios (expresiones regulares)"
 msgid "Services : $SHORT_STATE_NAME$"
 msgstr ""
 
+msgid ""
+"Services are created from the telemetry data of the hosts. Adjust the rule "
+"to modify which services are created."
+msgstr ""
+
 msgid "Services colored according to state"
 msgstr "Servicios coloreados según el estado"
 
@@ -68939,6 +68968,10 @@ msgstr "Mostrar hosts y servicios antiguos"
 
 msgid "Show the Performance profiles page and record profiled requests"
 msgstr ""
+
+#, fuzzy
+msgid "Show the Robot Framework test execution of this service"
+msgstr "Marco de trabajo de los robots: %s"
 
 #, fuzzy
 msgid ""
@@ -74496,6 +74529,10 @@ msgid "Telemetry metrics"
 msgstr "Añadir configuración de estado"
 
 #, fuzzy
+msgid "Telemetry services"
+msgstr "Añadir configuración de estado"
+
+#, fuzzy
 msgid ""
 "Tell the Jolokia plug-in to stop waiting for a response from each configured "
 "instance after the provided number of seconds have passed. This time limit "
@@ -76358,6 +76395,15 @@ msgid ""
 msgstr ""
 
 msgid "The central site denies the remote site this access."
+msgstr ""
+
+#. weblate-flags: read-only, domain-specific
+#, python-brace-format
+msgid ""
+"The central site did not provide the database of the feature {feature} in "
+"time, so its data backend schema was not upgraded. Once the central site has "
+"activated its changes, activate the pending changes on this site again. "
+"Please check the web and ui-job-scheduler logs for details."
 msgstr ""
 
 #, fuzzy
@@ -91485,8 +91531,9 @@ msgid "Try out"
 msgstr "Pruebe"
 
 msgid ""
-"Try out features that are not finished yet. They may change or be removed in "
-"a future version."
+"Try out new features before they become the default, go back to the previous "
+"behavior of a feature that recently became the default, or keep a deprecated "
+"feature for now. Each option will be removed in a future version."
 msgstr ""
 
 msgid "Try pattern match"
@@ -107957,6 +108004,10 @@ msgstr "Ahorro de espacio"
 msgid "Loading ..."
 msgstr "Cargando..."
 
+#, fuzzy
+msgid "All data"
+msgstr "No hay datos"
+
 msgid "The value of this rule is not valid."
 msgstr "El valor de esta regla no es válido."
 
@@ -114212,15 +114263,8 @@ msgid "Configure at least one OpenTelemetry Collector receiver."
 msgstr "Añadir configuración de estado"
 
 #, fuzzy
-msgid "Choose telemetry services"
-msgstr "Atributos de servicio personalizados"
-
-msgid ""
-"Choose the services Checkmk creates from the telemetry data of the hosts. "
-"The choice applies to all hosts in the Telemetry folder. You can change this "
-"later in the rule set \"Enable/disable sections (Telemetry)\". Custom "
-"services are not affected."
-msgstr ""
+msgid "Choose how hosts and services are created"
+msgstr "Mostrar %ss para hosts y servicios"
 
 #, fuzzy
 msgid "Adjust your OpenTelemetry instrumentation"
@@ -114261,6 +114305,10 @@ msgid "Specify the Prometheus target you want to scrape."
 msgstr "Seleccione el tipo de elemento de contenido"
 
 #, fuzzy
+msgid "Choose how hosts are named"
+msgstr "Borrar host"
+
+#, fuzzy
 msgid "Verifying the Prometheus configuration..."
 msgstr "Añadir una nueva configuración de usuario"
 
@@ -114272,9 +114320,12 @@ msgstr "Configuración de host"
 msgid "Could not save the Prometheus configuration"
 msgstr "Añadir una nueva configuración de usuario"
 
-#, fuzzy
-msgid "Telemetry services"
-msgstr "Añadir configuración de estado"
+msgid ""
+"Choose the services Checkmk creates from the telemetry data of the hosts. "
+"The choice applies to all hosts in the Telemetry folder. You can change this "
+"later in the rule set \"Enable/disable sections (Telemetry)\". Custom "
+"services are not affected."
+msgstr ""
 
 msgid ""
 "One service 'Metric <i>name</i>' for each metric a host receives, whatever "
@@ -114518,6 +114569,35 @@ msgid "An unexpected error occurred. Please try again."
 msgstr "Se ha producido una excepción: %s"
 
 msgid "Any changes that were already saved have been reverted."
+msgstr ""
+
+#, fuzzy
+msgid "Failed to validate the host name template. Please try again."
+msgstr "Añadir elemento de la barra lateral"
+
+msgid ""
+"Choose how Checkmk names the hosts it creates from the telemetry data. To "
+"have the data land on hosts you already monitor, use the same host names as "
+"those hosts. You can change the host names later in the Dynamic host "
+"management connection."
+msgstr ""
+
+#, fuzzy
+msgid "How are host names computed from the template?"
+msgstr "Clave secreta"
+
+msgid ""
+"Combine free text and attribute macros: $RESOURCE_ATTR.KEY$, "
+"$SCOPE_ATTR.KEY$ and $DATA_POINT_ATTR.KEY$, with KEY being the attribute "
+"key. Each macro is replaced by the value of that resource, scope or data "
+"point attribute. Example: "
+"deployment_$RESOURCE_ATTR.k8s.namespace.name$_$RESOURCE_ATTR.k8s.deployment.name$ "
+"results in deployment_production_nginx. Each unique combination of the "
+"referenced attribute values maps to one host, which is created if it does "
+"not exist yet. Data points missing a referenced attribute are excluded. "
+"Characters not allowed in host names are replaced with underscores, so "
+"different combinations can result in the same host name; then only one of "
+"them is monitored."
 msgstr ""
 
 msgid "Basic auth (user: %{user}, password title: %{password})"
@@ -116045,6 +116125,16 @@ msgstr "Coincidir con las labels de los hosts"
 msgid "Could not run the command"
 msgstr "No se puede eliminar esta conexión."
 
+#, fuzzy
+msgid "Unhandled problems"
+msgstr "Problemas de host no gestionados"
+
+msgid ""
+"Show only services in a problem state (WARN, CRIT or UNKNOWN) that are not "
+"acknowledged, on hosts that are UP or PENDING, with neither the service nor "
+"its host in a scheduled downtime"
+msgstr ""
+
 msgid ""
 "Show only services in a problem state (WARN, CRIT or UNKNOWN) that are "
 "neither acknowledged nor in a scheduled downtime"
@@ -116310,10 +116400,6 @@ msgstr[0] "Filtros aplicados:"
 msgstr[1] "Filtros aplicados:"
 
 #, fuzzy
-msgid "Fold columns"
-msgstr "Columnas"
-
-#, fuzzy
 msgid "Could not load the labels of the test services"
 msgstr "El host/servicio debe tener uno de los contactos seleccionados."
 
@@ -116322,24 +116408,36 @@ msgid "Could not load the test executions"
 msgstr "No se puede eliminar esta conexión."
 
 #, fuzzy
-msgid "The trace backend is not available"
-msgstr "La regla de destino ya no está disponible"
+msgid "Connect to ClickHouse to view executions"
+msgstr "Tiempo de espera de la conexión en segundos"
 
 #, fuzzy
-msgid "Synthetic monitoring keeps the test executions in a trace backend."
-msgstr "Añadir configuración de estado"
+msgid "The synthetic monitoring explorer shows Robot Framework executions as "
+msgstr "Basar el informe sólo en los tiempos de servicio"
 
 #, fuzzy
-msgid "How to set up the trace backend"
-msgstr "Añadir configuración de estado"
+msgid "Set up ClickHouse"
+msgstr "Tamaño de la licencia"
 
 #, fuzzy
-msgid "The filter is not valid"
-msgstr "El texto no es XML válido"
+msgid "View user guide"
+msgstr "Ocultar las reglas del usuario"
+
+#, fuzzy
+msgid "No test executions"
+msgstr "tiempo de ejecución"
+
+#, fuzzy
+msgid "The filtered test cases did not run in the time range."
+msgstr "Percentil dentro del intervalo de tiempo"
 
 #, fuzzy
 msgid "Clear filters"
 msgstr "Filtro de búsqueda"
+
+#, fuzzy
+msgid "The filter is not valid"
+msgstr "El texto no es XML válido"
 
 #, fuzzy
 msgid "No test cases"
@@ -116348,10 +116446,6 @@ msgstr "No hay host de prueba"
 msgid ""
 "Let a robot run your Robot Framework tests to see their executions here."
 msgstr ""
-
-#, fuzzy
-msgid "Synthetic monitoring in the user guide"
-msgstr "Buscar en la supervisión"
 
 #, fuzzy
 msgid "Exclude match"
@@ -116370,16 +116464,26 @@ msgid "Filter test cases"
 msgstr "No hay host de prueba"
 
 #, fuzzy
-msgid "+%{count} more"
-msgstr "contando"
-
-#, fuzzy
 msgid "Partly failed"
 msgstr "Cargar el archivo MIB"
 
 #, fuzzy
 msgid "Not executed"
 msgstr "No seleccionado"
+
+#, fuzzy
+msgid "PARTIAL FAIL"
+msgstr "PARCIAL"
+
+#, fuzzy
+msgid "(%{failed} of %{total})"
+msgstr "Añadir nueva etiqueta"
+
+#, fuzzy
+msgid "%{count} host"
+msgid_plural "%{count} hosts"
+msgstr[0] "cuenta"
+msgstr[1] "cuenta"
 
 msgid "%{from} – %{to}"
 msgstr ""
@@ -116400,6 +116504,18 @@ msgstr "No se ha podido encontrar el DN de la base del grupo."
 msgid "No test service has labels"
 msgstr "Coincidir con las labels de servicio"
 
+#, fuzzy
+msgid "No execution"
+msgstr "Ejecuciones simultáneas"
+
+#, fuzzy
+msgid "Test cases of %{group}"
+msgstr "Nombre del grupo"
+
+#, fuzzy
+msgid "Hosts of %{testCase}"
+msgstr "Host o servicio %ss"
+
 msgid "%{column}: no execution in range"
 msgstr ""
 
@@ -116416,19 +116532,28 @@ msgid "Site unreachable"
 msgstr "Inalcanzable"
 
 #, fuzzy
-msgid "%{count} failed"
-msgstr "contando"
+msgid "No execution in range"
+msgstr "tiempo de ejecución"
 
 #, fuzzy
-msgid "no failures"
-msgstr "fallos"
-
-msgid "Fails in every column that ran it"
-msgstr ""
+msgid "Execution errors"
+msgstr "Excepción: %(error)s"
 
 #, fuzzy
-msgid "Hide hosts"
-msgstr "Vhosts"
+msgid "in selected range"
+msgstr "En las reglas seleccionadas"
+
+#, fuzzy
+msgid "%{count} test case"
+msgid_plural "%{count} test cases"
+msgstr[0] "Añadir nueva etiqueta"
+msgstr[1] "Añadir nueva etiqueta"
+
+#, fuzzy
+msgid "failed run"
+msgid_plural "failed runs"
+msgstr[0] "Fallido"
+msgstr[1] "Fallido"
 
 #, fuzzy
 msgid "New name for %{title}"
@@ -118239,6 +118364,50 @@ msgid "To explore"
 msgstr "La prueba ha caducado"
 
 #, fuzzy
+#~ msgid "Experimental features"
+#~ msgstr "Característica de la empresa"
+
+#, fuzzy
+#~ msgid "Choose telemetry services"
+#~ msgstr "Atributos de servicio personalizados"
+
+#, fuzzy
+#~ msgid "Fold columns"
+#~ msgstr "Columnas"
+
+#, fuzzy
+#~ msgid "The trace backend is not available"
+#~ msgstr "La regla de destino ya no está disponible"
+
+#, fuzzy
+#~ msgid "Synthetic monitoring keeps the test executions in a trace backend."
+#~ msgstr "Añadir configuración de estado"
+
+#, fuzzy
+#~ msgid "How to set up the trace backend"
+#~ msgstr "Añadir configuración de estado"
+
+#, fuzzy
+#~ msgid "Synthetic monitoring in the user guide"
+#~ msgstr "Buscar en la supervisión"
+
+#, fuzzy
+#~ msgid "+%{count} more"
+#~ msgstr "contando"
+
+#, fuzzy
+#~ msgid "%{count} failed"
+#~ msgstr "contando"
+
+#, fuzzy
+#~ msgid "no failures"
+#~ msgstr "fallos"
+
+#, fuzzy
+#~ msgid "Hide hosts"
+#~ msgstr "Vhosts"
+
+#, fuzzy
 #~ msgid "Make these changes"
 #~ msgstr "Ha cambiado"
 
@@ -119714,10 +119883,6 @@ msgstr "La prueba ha caducado"
 #, fuzzy
 #~ msgid "%{count} min"
 #~ msgstr "contando"
-
-#, fuzzy
-#~ msgid "%{count} h"
-#~ msgstr "cuenta"
 
 #, fuzzy
 #~ msgid "%{count} d"
@@ -125517,10 +125682,6 @@ msgstr "La prueba ha caducado"
 #~ msgstr "Monitorización"
 
 #, fuzzy
-#~ msgid "Size of ClickHouse"
-#~ msgstr "Tamaño de la licencia"
-
-#, fuzzy
 #~ msgid "Unknown OAuth2 type: ${oAuth2Type}"
 #~ msgstr "Tipo de objetivo desconocido: %s. Tipos disponibles: %s."
 
@@ -125758,10 +125919,6 @@ msgstr "La prueba ha caducado"
 #~ "Establezca los umbrales en los que se resaltan los datos. Al haber "
 #~ "seleccionado una métrica antes, se selecciona automáticamente aquí la "
 #~ "unidad correspondiente de la métrica."
-
-#, python-format
-#~ msgid "Show %ss for hosts and services"
-#~ msgstr "Mostrar %ss para hosts y servicios"
 
 #, python-format
 #~ msgid "Show %ss for services"
@@ -128076,9 +128233,6 @@ msgstr "La prueba ha caducado"
 #~ msgstr ""
 #~ "!!! Error: Clase recibida en "
 #~ "RulespecRegistry:register_manual_check_rulespec %r"
-
-#~ msgid "Hide user rules"
-#~ msgstr "Ocultar las reglas del usuario"
 
 #, fuzzy
 #~ msgid "Check man page uses the deprecated API"

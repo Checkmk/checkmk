@@ -146,7 +146,7 @@ def view_menu_items(user_permissions: UserPermissions) -> list[VisualMenuItem]:
     # Pages a feature plugin registered, rather than hardcoded above: this module is
     # edition-independent and must not import the non-free plugins themselves.
     for main_menu_page in main_menu_page_registry.values():
-        if main_menu_page.is_permitted():
+        if main_menu_page.is_permitted(user.may):
             pages_to_show.append((main_menu_page.ident, main_menu_page.visual_spec()))
 
     visuals_to_show: list[VisualMenuItem] = [

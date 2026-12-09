@@ -15,11 +15,29 @@ plugin only loads in the editions that ship it.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from typing import override
+from dataclasses import dataclass
+from typing import override, Protocol
 
 import cmk.ccc.plugin_registry
 from cmk.gui.type_defs import Visual
+
+
+class PermissionChecker(Protocol):
+    """Checks whether the user may do something, given a permission name.
+
+    The purpose of this protocol is to inject the user's `may` method without
+    depending on the user here. We prefer a plain check over the
+    `UserPermissions` that sibling hooks take, because that one needs a user id,
+    so the hook would have to read the logged-in user to get it. This is
+    simpler and easier to test. The menu builder still passes the logged-in
+    user's check.
+    """
+
+    def __call__(self, permission_name: str, /) -> bool: ...
+
+
+def _everybody(_may: PermissionChecker) -> bool:
+    return True
 
 
 @dataclass(frozen=True)
@@ -28,11 +46,15 @@ class MainMenuPage:
 
     `visual_spec` is a callable rather than a value so its title is translated
     per request, in the visitor's language.
+
+    `is_permitted` decides whether a user sees the entry. It gets the user's
+    permission check, `may`, rather than reading the logged-in user itself.
+    By default, everybody sees the entry.
     """
 
     ident: str
     visual_spec: Callable[[], Visual]
-    is_permitted: Callable[[], bool] = field(default=lambda: True)
+    is_permitted: Callable[[PermissionChecker], bool] = _everybody
 
 
 class MainMenuPageRegistry(cmk.ccc.plugin_registry.Registry[MainMenuPage]):

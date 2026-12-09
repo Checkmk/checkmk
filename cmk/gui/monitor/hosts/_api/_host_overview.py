@@ -91,6 +91,13 @@ class RelatedHostInfo:
         ),
         example="Management board",
     )
+    relation_type_plural: str = api_field(
+        description=(
+            "How the list of related hosts sharing this relation type is headed, in the user's "
+            "language."
+        ),
+        example="Management boards",
+    )
     site_id: str = api_field(
         description="Site the related host is monitored on", example="remote-1"
     )
@@ -105,13 +112,15 @@ class RelatedHostInfo:
 
     @classmethod
     def from_domain(cls, related: RelatedHost) -> Self:
+        # A KeyError is impossible: a relation of a kind this version does not know never
+        # reaches the domain (see cmk.gui.monitor.hosts._impl).
+        end = RELATION_KINDS[related.kind].end(related.direction)
         return cls(
             host_name=related.name,
             kind=related.kind,
             direction=related.direction,
-            # A KeyError is impossible: a relation of a kind this version does not know never
-            # reaches the domain (see cmk.gui.monitor.hosts._impl).
-            relation_type=str(RELATION_KINDS[related.kind].end(related.direction).noun),
+            relation_type=str(end.noun),
+            relation_type_plural=str(end.plural),
             site_id=related.site_id,
             health=(
                 None
@@ -202,10 +211,10 @@ class HostOverviewResponse:
     )
     relations: list[RelatedHostInfo] = api_field(
         description=(
-            "The hosts this host is related to via the Setup 'Relations' feature, in the order "
-            "they were resolved. Empty when the host has no relations, or when the user may see "
-            f"none of the related hosts. At most {MAX_RESOLVED_RELATIONS} of them are listed, "
-            "see 'more_relations'."
+            "The hosts this host is related to via the Setup 'Relations' feature, grouped by "
+            "relation type and sorted by host name within a group. Empty when the host has no "
+            "relations, or when the user may see none of the related hosts. At most "
+            f"{MAX_RESOLVED_RELATIONS} of them are listed, see 'more_relations'."
         ),
         example=[],
     )

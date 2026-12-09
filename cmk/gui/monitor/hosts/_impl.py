@@ -42,7 +42,7 @@ from cmk.gui.monitor.shared import (
 )
 from cmk.gui.monitor.site_scope import MonitorSites
 from cmk.gui.sites import SiteStates
-from cmk.gui.utils.host_relation_kinds import kind_accepts
+from cmk.gui.utils.host_relation_kinds import end_order, kind_accepts
 from cmk.gui.utils.host_relations import (
     parse_resolved_relations,
     RELATIONS_CUSTOM_VARIABLE,
@@ -366,17 +366,21 @@ class LiveStatusHostRepository:
 
         Cut after the reader's visibility, on the same set the relation count reads: cut before
         it, a host whose first relations all point at hidden hosts would show none while the
-        count names the ones further back.
+        count names the ones further back. Cut after ordering them, too, so which hosts make it
+        does not depend on the order the relations were stored in.
         """
         if not links:
             return (), False
         unavailable = self._read_unavailable_sites()
         visible = self._read_relation_hosts()
-        shown = [
-            link
-            for link in links
-            if _relation_is_shown(link, known=visible, unavailable=unavailable)
-        ]
+        shown = sorted(
+            (
+                link
+                for link in links
+                if _relation_is_shown(link, known=visible, unavailable=unavailable)
+            ),
+            key=_related_host_order,
+        )
         return (
             self._fetch_related_hosts(shown[:MAX_RESOLVED_RELATIONS], unavailable),
             len(shown) > MAX_RESOLVED_RELATIONS,
@@ -385,7 +389,7 @@ class LiveStatusHostRepository:
     def _fetch_related_hosts(
         self, links: Sequence[ResolvedRelation], unavailable: frozenset[str]
     ) -> tuple[RelatedHost, ...]:
-        """Read the state of the hosts a host is related to, in the order they were resolved.
+        """Read the state of the hosts a host is related to, in the order of ``links``.
 
         One query for all of them, asking only the sites the relations name - the export resolved
         every counterpart's site. Which of them reach the reader is :func:`_relation_is_shown`,
@@ -802,6 +806,11 @@ def _is_host_name(text: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+def _related_host_order(link: ResolvedRelation) -> tuple[tuple[int, int], str, str]:
+    """By the end the related host sits at - the reverse of the stored one - then by name."""
+    return end_order(link.kind, reverse_direction(link.direction)), link.host, link.site
 
 
 def _relation_is_shown(

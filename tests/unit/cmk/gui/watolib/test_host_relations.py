@@ -60,7 +60,7 @@ _TWO_KINDS: Mapping[str, RelationKind] = {
     "peering": SymmetricRelationKind(
         id="peering",
         title=_l("Peering"),
-        peer=RelationEnd(row=_l("is peer of"), noun=_l("Peer")),
+        peer=RelationEnd(row=_l("is peer of"), noun=_l("Peer"), plural=_l("Peers")),
     ),
 }
 

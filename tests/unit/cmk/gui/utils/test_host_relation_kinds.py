@@ -4,16 +4,20 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 """The kinds of relation two hosts can have, and which links this version can place."""
 
+from collections.abc import Mapping
+
 import pytest
 
 from cmk.ccc.hostaddress import HostName
 from cmk.gui.i18n import _l
 from cmk.gui.utils.host_relation_kinds import (
     DirectedRelationKind,
+    end_order,
     kind_accepts,
     known_relations,
     RELATION_KINDS,
     RelationEnd,
+    RelationKind,
     SymmetricRelationKind,
 )
 from cmk.gui.utils.host_relations import RelationDirection, RelationLink
@@ -30,8 +34,8 @@ def test_a_kind_id_has_to_be_an_identifier() -> None:
         DirectedRelationKind(
             id="management board",
             title=_l("title"),
-            parent=RelationEnd(row=_l("row"), noun=_l("noun")),
-            child=RelationEnd(row=_l("row"), noun=_l("noun")),
+            parent=RelationEnd(row=_l("row"), noun=_l("noun"), plural=_l("nouns")),
+            child=RelationEnd(row=_l("row"), noun=_l("noun"), plural=_l("nouns")),
         )
 
 
@@ -53,7 +57,7 @@ def test_a_directed_kind_has_no_symmetric_end() -> None:
 
 
 def test_a_symmetric_kind_reads_the_same_from_both_sides() -> None:
-    peer = RelationEnd(row=_l("is peer of"), noun=_l("Peer"))
+    peer = RelationEnd(row=_l("is peer of"), noun=_l("Peer"), plural=_l("Peers"))
     kind = SymmetricRelationKind(id="peering", title=_l("Peering"), peer=peer)
 
     assert tuple(kind.directions()) == ("symmetric",)
@@ -63,11 +67,34 @@ def test_a_symmetric_kind_reads_the_same_from_both_sides() -> None:
 @pytest.mark.parametrize("direction", ["parent", "child"])
 def test_a_symmetric_kind_has_no_directed_end(direction: RelationDirection) -> None:
     kind = SymmetricRelationKind(
-        id="peering", title=_l("title"), peer=RelationEnd(row=_l("row"), noun=_l("noun"))
+        id="peering",
+        title=_l("title"),
+        peer=RelationEnd(row=_l("row"), noun=_l("noun"), plural=_l("nouns")),
     )
 
     with pytest.raises(ValueError):
         kind.end(direction)
+
+
+def test_related_hosts_are_ordered_by_kind_then_by_end() -> None:
+    end = RelationEnd(row=_l("row"), noun=_l("noun"), plural=_l("nouns"))
+    kinds: Mapping[str, RelationKind] = {
+        "management": DirectedRelationKind(
+            id="management", title=_l("title"), parent=end, child=end
+        ),
+        "peering": SymmetricRelationKind(id="peering", title=_l("title"), peer=end),
+    }
+    ends: list[tuple[str, RelationDirection]] = [
+        ("peering", "symmetric"),
+        ("management", "child"),
+        ("management", "parent"),
+    ]
+
+    assert sorted(ends, key=lambda e: end_order(*e, kinds=kinds)) == [
+        ("management", "parent"),
+        ("management", "child"),
+        ("peering", "symmetric"),
+    ]
 
 
 @pytest.mark.parametrize(

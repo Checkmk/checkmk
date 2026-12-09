@@ -720,7 +720,8 @@ def test_get_overview_stops_resolving_at_the_relation_cap(
     more_expected: bool,
 ) -> None:
     """Cut before the counterparts are read, so the query naming them stays bounded too."""
-    hosts = [f"os-{index}" for index in range(related_count)]
+    # Padded, so the order by name the details list them in is the order they were created in.
+    hosts = [f"os-{index:03}" for index in range(related_count)]
     shown = hosts[:MAX_RESOLVED_RELATIONS]
     back = [{"kind": "management", "direction": "child", "host": "board", "site": "NO_SITE"}]
     mock_livestatus.add_table(
@@ -763,6 +764,42 @@ def test_get_overview_cuts_the_relations_after_leaving_out_the_hidden_ones(
     assert host.more_relations is False
 
 
+def test_get_overview_lists_the_related_hosts_by_end_then_by_name(
+    request_context: None,  # noqa: ARG001  # Unused fixtures are needed for setup side effects
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    """Stored interleaved, as relations added one by one from both ends end up."""
+    relations = [
+        {"kind": "management", "direction": "parent", "host": "os-b", "site": "NO_SITE"},
+        {"kind": "management", "direction": "child", "host": "mgmt-z", "site": "NO_SITE"},
+        {"kind": "management", "direction": "parent", "host": "os-a", "site": "NO_SITE"},
+        {"kind": "management", "direction": "child", "host": "mgmt-y", "site": "NO_SITE"},
+    ]
+    as_board = [{"kind": "management", "direction": "parent", "host": "board", "site": "NO_SITE"}]
+    as_os_host = [{"kind": "management", "direction": "child", "host": "board", "site": "NO_SITE"}]
+    mock_livestatus.add_table(
+        "hosts",
+        [
+            _overview_row("board", relations),
+            _overview_row("os-a", as_os_host),
+            _overview_row("os-b", as_os_host),
+            _overview_row("mgmt-y", as_board),
+            _overview_row("mgmt-z", as_board),
+        ],
+    )
+    _expect_overview_query(mock_livestatus)
+    _expect_related_hosts_query(mock_livestatus, ["mgmt-y", "mgmt-z", "os-a", "os-b"])
+
+    host = _get_overview(mock_livestatus)
+
+    assert [(related.name, related.direction) for related in host.relations] == [
+        ("mgmt-y", "parent"),
+        ("mgmt-z", "parent"),
+        ("os-a", "child"),
+        ("os-b", "child"),
+    ]
+
+
 def test_get_overview_keeps_a_counterpart_whose_site_did_not_answer(
     request_context: None,  # noqa: ARG001  # Unused fixtures are needed for setup side effects
     mock_livestatus: MockLiveStatusConnection,
@@ -786,8 +823,8 @@ def test_get_overview_keeps_a_counterpart_whose_site_did_not_answer(
     host = _get_overview(mock_livestatus, unavailable=frozenset({"remote"}))
 
     assert [(related.name, related.health is None) for related in host.relations] == [
-        ("os-here", False),
         ("os-away", True),
+        ("os-here", False),
     ]
 
 

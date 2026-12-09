@@ -51,6 +51,7 @@ const RELATION: HostOverview['relations'][number] = {
   kind: 'management',
   direction: 'parent',
   relation_type: 'Management board',
+  relation_type_plural: 'Management boards',
   site_id: 'local',
   health: {
     state: 'UP',

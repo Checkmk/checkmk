@@ -11,6 +11,7 @@ import CmkHeading from 'cmk-ui-library/components/typography/CmkHeading.vue'
 import CmkParagraph from 'cmk-ui-library/components/typography/CmkParagraph.vue'
 import usei18n, { untranslated } from 'cmk-ui-library/lib/i18n'
 import type { TranslatedString } from 'cmk-ui-library/lib/i18nString'
+import useId from 'cmk-ui-library/lib/useId'
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 
 import type { HostOverview, HostRef } from '@/monitoring/shared/api/types'
@@ -49,6 +50,37 @@ const shownInFull = ref(false)
 const shownRelations = computed<Relation[]>(() =>
   shownInFull.value ? props.relations : props.relations.slice(0, RELATION_PREVIEW_LIMIT)
 )
+
+interface RelationGroup {
+  key: string
+  label: TranslatedString
+  relations: Relation[]
+}
+
+// Groups come in the order the server lists their first host.
+const shownGroups = computed<RelationGroup[]>(() => {
+  const groups = new Map<string, RelationGroup>()
+  for (const relation of shownRelations.value) {
+    const key = `${relation.kind}-${relation.direction}`
+    const group = groups.get(key)
+    if (group) {
+      group.relations.push(relation)
+    } else {
+      groups.set(key, {
+        key,
+        label: untranslated(relation.relation_type_plural),
+        relations: [relation]
+      })
+    }
+  }
+  return [...groups.values()]
+})
+
+const idPrefix = useId()
+
+function groupLabelId(group: RelationGroup): string {
+  return `${idPrefix}-${group.key}`
+}
 
 const showMoreLabel = computed<TranslatedString>(() => {
   if (shownInFull.value) {
@@ -121,49 +153,66 @@ watch(
       {{ _t('No relations set') }}
     </CmkParagraph>
     <template v-else>
-      <ul
+      <div
         id="monitoring-host-relations-section-list"
         class="monitoring-host-relations-section__list"
       >
-        <li v-for="relation in shownRelations" :key="relationKey(relation)">
-          <RelatedHostCard
-            :title="untranslated(relation.host_name)"
-            :subtitle="_t('Relation type: %{type}', { type: relation.relation_type })"
+        <div
+          v-for="group in shownGroups"
+          :key="group.key"
+          class="monitoring-host-relations-section__group"
+        >
+          <CmkParagraph
+            :id="groupLabelId(group)"
+            class="monitoring-host-relations-section__group-label"
           >
-            <template v-if="relation.health" #title>
-              <a
-                :href="hostDetailsPageUrl(hostRef(relation))"
-                target="_top"
-                class="monitoring-host-relations-section__host"
-                >{{ relation.host_name }}</a
+            {{ group.label }}
+          </CmkParagraph>
+          <ul
+            :aria-labelledby="groupLabelId(group)"
+            class="monitoring-host-relations-section__cards"
+          >
+            <li v-for="relation in group.relations" :key="relationKey(relation)">
+              <RelatedHostCard
+                :title="untranslated(relation.host_name)"
+                :subtitle="_t('Relation type: %{type}', { type: relation.relation_type })"
               >
-            </template>
-            <template #leading>
-              <HostStateDisplay
-                v-if="relation.health"
-                :state="relation.health.state"
-                class="monitoring-host-relations-section__state"
-              />
-              <StateTag
-                v-else
-                kind="host"
-                tone="unknown"
-                :label="_t('UNKNOWN')"
-                class="monitoring-host-relations-section__state"
-              />
-            </template>
-            <ServiceSummaryBar
-              v-if="relation.health"
-              :counts="relation.health.service_counts"
-              :host="hostRef(relation)"
-              size="small"
-            />
-            <CmkParagraph v-else class="monitoring-host-relations-section__unavailable">
-              {{ siteUnavailableNotice(relation) }}
-            </CmkParagraph>
-          </RelatedHostCard>
-        </li>
-      </ul>
+                <template v-if="relation.health" #title>
+                  <a
+                    :href="hostDetailsPageUrl(hostRef(relation))"
+                    target="_top"
+                    class="monitoring-host-relations-section__host"
+                    >{{ relation.host_name }}</a
+                  >
+                </template>
+                <template #leading>
+                  <HostStateDisplay
+                    v-if="relation.health"
+                    :state="relation.health.state"
+                    class="monitoring-host-relations-section__state"
+                  />
+                  <StateTag
+                    v-else
+                    kind="host"
+                    tone="unknown"
+                    :label="_t('UNKNOWN')"
+                    class="monitoring-host-relations-section__state"
+                  />
+                </template>
+                <ServiceSummaryBar
+                  v-if="relation.health"
+                  :counts="relation.health.service_counts"
+                  :host="hostRef(relation)"
+                  size="small"
+                />
+                <CmkParagraph v-else class="monitoring-host-relations-section__unavailable">
+                  {{ siteUnavailableNotice(relation) }}
+                </CmkParagraph>
+              </RelatedHostCard>
+            </li>
+          </ul>
+        </div>
+      </div>
       <CmkButton
         v-if="relations.length > RELATION_PREVIEW_LIMIT"
         variant="optional"
@@ -192,9 +241,27 @@ watch(
   color: var(--font-color-dimmed);
 }
 
-.monitoring-host-relations-section__list {
+.monitoring-host-relations-section__list,
+.monitoring-host-relations-section__group,
+.monitoring-host-relations-section__cards {
   display: flex;
   flex-direction: column;
+}
+
+.monitoring-host-relations-section__list {
+  gap: var(--dimension-6);
+}
+
+.monitoring-host-relations-section__group {
+  gap: var(--dimension-3);
+}
+
+.monitoring-host-relations-section__group-label {
+  color: var(--font-color-secondary);
+  font-weight: var(--font-weight-bold);
+}
+
+.monitoring-host-relations-section__cards {
   gap: var(--dimension-4);
   padding: 0;
   margin: 0;

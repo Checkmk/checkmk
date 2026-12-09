@@ -71,6 +71,9 @@ class RelationEnd:
     noun: LazyString
     """The host sitting at this end: "Management board"."""
 
+    plural: LazyString
+    """Several hosts sitting at this end, as a list of them is headed: "Management boards"."""
+
 
 @dataclass(frozen=True)
 class DirectedRelationKind:
@@ -152,15 +155,20 @@ def _validate_kind_id(kind_id: str) -> None:
 
 
 #: Every kind of relation this version knows, by id. The one place a further kind goes: the dialog
-#: rows, the reverse mapping and the grouping of contradictions all follow from it.
+#: rows, the reverse mapping and the grouping of contradictions all follow from it. Its order is
+#: the order related hosts are listed in (see :func:`end_order`).
 RELATION_KINDS: Final[Mapping[str, RelationKind]] = {
     kind.id: kind
     for kind in (
         DirectedRelationKind(
             id="management",
             title=_l("Management board"),
-            parent=RelationEnd(row=_l("is management board of"), noun=_l("Management board")),
-            child=RelationEnd(row=_l("is OS host of"), noun=_l("OS host")),
+            parent=RelationEnd(
+                row=_l("is management board of"),
+                noun=_l("Management board"),
+                plural=_l("Management boards"),
+            ),
+            child=RelationEnd(row=_l("is OS host of"), noun=_l("OS host"), plural=_l("OS hosts")),
             # What vendors call the board that sits in a host, as it turns up in host
             # names: "srv-01-ilo", "idrac.srv-01". A host carrying one of these is the
             # board, which is the parent end of this kind.
@@ -200,6 +208,21 @@ def kind_accepts(
     """
     kind = kinds.get(kind_id)
     return kind is not None and direction in kind.directions()
+
+
+def end_order(
+    kind_id: str,
+    direction: RelationDirection,
+    *,
+    kinds: Mapping[str, RelationKind] = RELATION_KINDS,
+) -> tuple[int, int]:
+    """Where the hosts sitting at this end come in a list of related hosts.
+
+    By kind as ``kinds`` lists them, then by end as the kind lists its directions - so a host's
+    management boards come before its OS hosts. Only for an end :func:`kind_accepts`.
+    """
+    kind = kinds[kind_id]
+    return list(kinds).index(kind_id), list(kind.directions()).index(direction)
 
 
 def known_relations(

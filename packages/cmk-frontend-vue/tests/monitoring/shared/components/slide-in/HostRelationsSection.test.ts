@@ -24,6 +24,7 @@ function makeRelation(overrides: Partial<Relation> = {}): Relation {
     kind: 'management',
     direction: 'parent',
     relation_type: 'Management board',
+    relation_type_plural: 'Management boards',
     site_id: 'local',
     health: HEALTHY,
     ...overrides
@@ -61,6 +62,7 @@ test('names the relation type on every related host', () => {
         host_name: 'os-web-1',
         direction: 'child',
         relation_type: 'OS host',
+        relation_type_plural: 'OS hosts',
         health: { ...HEALTHY, state: 'DOWN' }
       })
     ]
@@ -71,6 +73,73 @@ test('names the relation type on every related host', () => {
     within(cardOf('mgmt-web-1')).getByText('Relation type: Management board')
   ).toBeInTheDocument()
   expect(within(cardOf('os-web-1')).getByText('Relation type: OS host')).toBeInTheDocument()
+})
+
+function osHost(hostName: string): Relation {
+  return makeRelation({
+    host_name: hostName,
+    direction: 'child',
+    relation_type: 'OS host',
+    relation_type_plural: 'OS hosts'
+  })
+}
+
+/** The names of the related hosts in one group, found by the label of its list. */
+function hostsInGroup(label: string): string[] {
+  return within(screen.getByRole('list', { name: label }))
+    .getAllByRole('heading')
+    .map((heading) => heading.textContent ?? '')
+}
+
+test('lists the related hosts of each end under a label of their own', () => {
+  renderSection({
+    relations: [
+      makeRelation({ host_name: 'mgmt-1' }),
+      makeRelation({ host_name: 'mgmt-2' }),
+      osHost('os-1')
+    ]
+  })
+
+  expect(hostsInGroup('Management boards')).toEqual(['mgmt-1', 'mgmt-2'])
+  expect(hostsInGroup('OS hosts')).toEqual(['os-1'])
+})
+
+test('shows each label once when the hosts of one end are not listed together', () => {
+  renderSection({
+    relations: [
+      makeRelation({ host_name: 'mgmt-1' }),
+      osHost('os-1'),
+      makeRelation({ host_name: 'mgmt-2' })
+    ]
+  })
+
+  expect(hostsInGroup('Management boards')).toEqual(['mgmt-1', 'mgmt-2'])
+  expect(hostsInGroup('OS hosts')).toEqual(['os-1'])
+})
+
+test('cuts the preview across the groups, in the order the server listed them', async () => {
+  const relations = [
+    makeRelation({ host_name: 'mgmt-1' }),
+    ...Array.from({ length: 6 }, (_, index) => osHost(`os-${index}`))
+  ]
+  renderSection({ relations })
+
+  expect(hostsInGroup('Management boards')).toEqual(['mgmt-1'])
+  expect(hostsInGroup('OS hosts')).toEqual(['os-0', 'os-1', 'os-2', 'os-3'])
+
+  await userEvent.click(screen.getByRole('button', { name: 'Show 2 more hosts' }))
+
+  expect(hostsInGroup('OS hosts')).toHaveLength(6)
+})
+
+test('leaves out the label of a group the preview hides completely', () => {
+  const relations = [
+    ...Array.from({ length: 5 }, (_, index) => makeRelation({ host_name: `mgmt-${index}` })),
+    osHost('os-1')
+  ]
+  renderSection({ relations })
+
+  expect(screen.queryByText('OS hosts')).not.toBeInTheDocument()
 })
 
 test('points the service counts of a related host at its services', () => {

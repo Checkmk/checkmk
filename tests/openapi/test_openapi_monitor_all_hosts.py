@@ -1443,6 +1443,7 @@ class TestMonitorHostOverview:
                 "direction": "parent",
                 # Worded by the server, so the frontend keeps no label map of its own.
                 "relation_type": "Management board",
+                "relation_type_plural": "Management boards",
                 "site_id": "NO_SITE",
                 "health": {
                     "state": "DOWN",

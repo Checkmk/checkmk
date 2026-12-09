@@ -633,14 +633,16 @@ Monitoring
   counts with the same query (``HostTable.list``) and the permissions of the
   user the report is rendered for.
 * The **host slide-in** shows the first ``MAX_RESOLVED_RELATIONS`` related hosts
-  the user may see, in the order of the export, with their state and service
-  counts. ``more_relations`` says that there are more. It uses the same set of
-  hosts and the same rule as the column, so up to that limit the number in the
-  column matches the cards. The query that reads the state only names these
-  hosts and only goes to their sites. The slide-in first shows
-  ``RELATION_PREVIEW_LIMIT`` cards and the others when the user expands the
-  list. If the user may see none of the related hosts, it says that no
-  relations are set.
+  the user may see, with their state and service counts. Before the cut they
+  are ordered by the end they sit at, in the order of ``RELATION_KINDS``, then
+  by host name and site. The slide-in shows one list per end, headed by the
+  plural of the end. ``more_relations`` says that there are more. It uses the
+  same set of hosts and the same rule as the column, so up to that limit the
+  number in the column matches the cards. The query that reads the state only
+  names these hosts and only goes to their sites. The slide-in first shows
+  ``RELATION_PREVIEW_LIMIT`` cards, counted across the lists, and the others
+  when the user expands the list. If the user may see none of the related
+  hosts, it says that no relations are set.
 * Both leave out related hosts the user may not see, hosts that no site knows
   any more, and hosts on a site the user disabled (that site is not asked). A
   related host only counts as existing if it carries the variable itself. This
@@ -988,8 +990,12 @@ Adding a relation kind
 A new kind is a new ``DirectedRelationKind`` or ``SymmetricRelationKind`` in
 ``RELATION_KINDS`` (``cmk/gui/utils/host_relation_kinds.py``). It needs an id
 (a Python identifier), a title and the wording of its ends (both ends for a
-directed kind, one for a symmetric kind). Conflict messages, the export and the
-monitoring GUI work with the table. The detection only offers kinds with
+directed kind, one for a symmetric kind): the row in the host properties, the
+noun for one host and the plural that heads a list of them in the host
+slide-in. Conflict messages, the export and the monitoring GUI work with the
+table. Its position in ``RELATION_KINDS`` decides where the hosts of its ends
+come in the host slide-in, and the order of its directions decides which end
+comes first. The detection only offers kinds with
 ``name_evidence``: it declares the words in host names and the deciding end,
 also for pairs found by shared values. For a symmetric kind, a shared value
 proposes pairs only if a word or marker names one host of the group; with

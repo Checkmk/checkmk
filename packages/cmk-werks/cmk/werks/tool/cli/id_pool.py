@@ -3,8 +3,6 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-import ast
-import json
 import logging
 import os
 import sys
@@ -35,20 +33,14 @@ _STATUS_TIMEOUT: Final = 2
 
 @dataclass(frozen=True, kw_only=True)
 class Paths:
-    legacy_stash_file: Path
     stash_file: Path
     secret_file: Path
     log_file: Path
-
-    @property
-    def active_stash_file(self) -> Path:
-        return self.stash_file if self.secret_file.exists() else self.legacy_stash_file
 
 
 def make_paths_object(home: Path) -> Paths:
     state_dir = home / ".local/state/cmk-werks"
     return Paths(
-        legacy_stash_file=home / ".cmk-werk-ids",
         stash_file=state_dir / "reserved-ids",
         secret_file=home / ".config/cmk-werks/secret",
         log_file=state_dir / "werk-ids.log",
@@ -66,14 +58,6 @@ def write_secret(secret_file: Path, secret: str) -> None:
 
 
 def load_stash_from_file(paths: Paths) -> Stash:
-    if paths.legacy_stash_file.exists() and paths.stash_file.exists():
-        bail_out(
-            f"{TTY_RED}Found both a legacy and a new werk IDs file:\n"
-            f"  {paths.legacy_stash_file}\n"
-            f"  {paths.stash_file}\n"
-            "Please merge the IDs you still need from the legacy file into the new one by hand, "
-            f"then delete the legacy file.{TTY_NORMAL}"
-        )
     if not paths.secret_file.exists():
         bail_out(
             f"Could not load werk IDs: No such files {paths.secret_file} and {paths.stash_file}"
@@ -88,47 +72,6 @@ def load_stash_from_file(paths: Paths) -> Stash:
 def dump_stash_to_file(paths: Paths, stash: Stash) -> None:
     paths.stash_file.parent.mkdir(parents=True, exist_ok=True)
     paths.stash_file.write_text(stash.model_dump_json(by_alias=True) + "\n", encoding="utf-8")
-
-
-def read_legacy_stash_file(paths: Paths) -> Sequence[int]:
-    if not paths.legacy_stash_file.exists():
-        return []
-
-    if not (content := paths.legacy_stash_file.read_text(encoding="utf-8")):
-        return []
-
-    if content[0] == "[":
-        # we have a legacy file, from cmk project, we need to adapt it:
-        raw_cmk_werk_ids = ast.literal_eval(content)
-    else:
-        parsed = json.loads(content)
-        # The new-style JSON legacy file has {"__version__": ..., "ids_by_project": {...}}
-        raw_cmk_werk_ids = parsed.get("ids_by_project", parsed).get("cmk", [])
-
-    return [int(id_) for id_ in raw_cmk_werk_ids]
-
-
-def migrate_werk_ids_file(paths: Paths, log: logging.Logger, launcher: str) -> None:
-    assert paths.secret_file.exists()
-
-    stash = (
-        Stash.model_validate_json(paths.stash_file.read_text(encoding="utf-8"))
-        if paths.stash_file.exists()
-        else Stash()
-    )
-    migrated = [WerkId(id_) for id_ in read_legacy_stash_file(paths)]
-    stash.add_ids(migrated)
-
-    dump_stash_to_file(paths, stash)
-    paths.legacy_stash_file.unlink(missing_ok=True)
-    if migrated:
-        log.info(
-            "launcher:%(launcher)s, action:migrate, werk IDs:%(werk_ids)s",
-            {
-                "launcher": launcher,
-                "werk_ids": " ".join(str(werk_id) for werk_id in migrated),
-            },
-        )
 
 
 def _server_error_message(response: requests.Response) -> str:
@@ -238,7 +181,7 @@ class WerkIDsClient:
 
 
 def _ensure_stash_file_writable(paths: Paths) -> None:
-    target = paths.active_stash_file
+    target = paths.stash_file
     if target.exists():
         # pathlib offers no os.access() equivalent
         writable = os.access(target, os.W_OK)

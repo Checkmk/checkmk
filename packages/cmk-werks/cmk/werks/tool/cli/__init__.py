@@ -35,7 +35,6 @@ from .id_pool import (
     load_or_update_stash,
     load_stash_from_file,
     make_paths_object,
-    migrate_werk_ids_file,
     WerkIDsClient,
     write_secret,
 )
@@ -79,7 +78,7 @@ def parse_arguments(argv: Sequence[str], ctx: Context) -> argparse.Namespace:
     # INIT
     parser_init = subparsers.add_parser(
         "init",
-        help="Initialize secret for reserving werk ids and migrate the legacy stash file.",
+        help="Initialize secret for reserving werk ids.",
     )
     parser_init.set_defaults(func=lambda ctx, _args: main_init(ctx))
 
@@ -803,29 +802,19 @@ def main_init(ctx: Context) -> None:
         return
 
     paths = make_paths_object(Path.home())
-    log = get_werk_id_logger(paths.log_file)
 
     if paths.secret_file.exists() and werk_ids_client.test_connection(paths.secret_file):
         sys.stdout.write("Everything is fine.\n")
-        # The secret is already valid, so migrate any leftover legacy file (e.g. when
-        # both a legacy and a new stash file are present) instead of leaving it behind.
-        if paths.legacy_stash_file.exists():
-            migrate_werk_ids_file(paths, log, _launcher())
         return
 
     while True:
         secret = getpass.getpass("Secret (Bitwarden: Werk IDs reservation secret): ")
         write_secret(paths.secret_file, secret)
-
-        # Only migrate the legacy file once the secret is confirmed correct. A wrong
-        # secret leaves the legacy stash untouched, so it stays usable for 'werk create'.
         if werk_ids_client.test_connection(paths.secret_file):
-            migrate_werk_ids_file(paths, log, _launcher())
             break
 
     sys.stdout.write(
-        "Successfully migrated werk IDs. From now on the manual reservation of werk IDs is not "
-        "needed anymore, using 'werk new' is enough.\n"
+        "Successfully set up the secret. 'werk new' now reserves werk IDs as needed.\n"
     )
 
 

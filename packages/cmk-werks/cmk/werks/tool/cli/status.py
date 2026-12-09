@@ -13,38 +13,30 @@ from rich.box import SIMPLE_HEAD
 from rich.console import Console
 from rich.table import Table
 
-from .id_pool import Paths, read_legacy_stash_file, ServerStatus
+from .id_pool import Paths, ServerStatus
 from .stash import Stash
 from .werk import WerkId
 
 SERVER_NOT_CHECKED = "not_checked"
 
 # Bump whenever the JSON document changes shape, so consumers can branch on it.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class Item(StrEnum):
     SERVER = "server"
     SECRET = "secret"
     RESERVED_IDS = "reserved_ids"
-    LEGACY_STASH = "legacy_stash"
     LOG = "log"
 
 
 class Severity(StrEnum):
     ERROR = "error"
-    WARNING = "warning"
 
 
 class SetupState(StrEnum):
-    # Which of the secret, the stash file and the legacy stash file exist decides which
-    # stash the tool reserves from. Every combination that is not the current setup gets
-    # its own state, so each one can be reported with the fix that actually applies.
     SERVER = "server"
-    LEGACY = "legacy"
-    ORPHANED_LEGACY = "orphaned_legacy"
     ORPHANED_STASH = "orphaned_stash"
-    CONFLICT = "conflict"
     UNINITIALIZED = "uninitialized"
 
 
@@ -90,7 +82,6 @@ class Status:
     server: ServerInfo
     secret: FileInfo
     reserved_ids: StashInfo
-    legacy_stash: StashInfo
     log: FileInfo
     problems: Sequence[Problem]
 
@@ -129,16 +120,10 @@ def _sorted_ids(raw_ids: Iterable[int]) -> Sequence[WerkId]:
 
 
 def _stash_ids(paths: Paths) -> Sequence[WerkId]:
-    # Deliberately not id_pool.load_stash_from_file(): that bails out when both files
-    # exist, which is exactly the state `werk status` has to stay able to report.
     if paths.stash_file.exists():
         raw = Stash.model_validate_json(paths.stash_file.read_text(encoding="utf-8")).ids
         return _sorted_ids(raw)
     return []
-
-
-def _legacy_stash_ids(paths: Paths) -> Sequence[WerkId]:
-    return _sorted_ids(read_legacy_stash_file(paths))
 
 
 def _stash_info(path: Path, reserved: Sequence[WerkId]) -> StashInfo:
@@ -154,60 +139,24 @@ def _stash_info(path: Path, reserved: Sequence[WerkId]) -> StashInfo:
 def _setup_state(paths: Paths) -> SetupState:
     secret = paths.secret_file.exists()
     stash = paths.stash_file.exists()
-    legacy = paths.legacy_stash_file.exists()
-    if stash and legacy:
-        return SetupState.CONFLICT
-    if legacy:
-        return SetupState.ORPHANED_LEGACY if secret else SetupState.LEGACY
     if secret:
         return SetupState.SERVER
     return SetupState.ORPHANED_STASH if stash else SetupState.UNINITIALIZED
 
 
 def _active_stash(state: SetupState) -> Item | None:
-    # The stash the tool reserves from, mirroring Paths.active_stash_file. None means that
-    # no stash is in use: either there is none, or the tool cannot tell which one counts.
-    match state:
-        case SetupState.SERVER | SetupState.ORPHANED_LEGACY:
-            return Item.RESERVED_IDS
-        case SetupState.LEGACY:
-            return Item.LEGACY_STASH
-        case _:
-            return None
+    return Item.RESERVED_IDS if state is SetupState.SERVER else None
 
 
 # Exactly one problem per state, attached to the file it is about. The state decides which
 # files are expected to be there, so nothing else looks at their existence.
 _SETUP_PROBLEMS: Mapping[SetupState, Problem | None] = {
     SetupState.SERVER: None,
-    # Nothing is broken in the legacy state: it is the setup from before the werk ID
-    # server, and 'werk new' keeps working as long as the file holds IDs.
-    SetupState.LEGACY: Problem(
-        item=Item.LEGACY_STASH,
-        severity=Severity.WARNING,
-        problem="still the stash in use, the werk ID server is not set up yet",
-        fix="werk init",
-    ),
-    SetupState.ORPHANED_LEGACY: Problem(
-        item=Item.LEGACY_STASH,
-        severity=Severity.WARNING,
-        problem="left over next to the secret, its IDs are not used any more",
-        fix="merge the IDs you still need into the stash by hand, then delete it",
-    ),
     SetupState.ORPHANED_STASH: Problem(
         item=Item.SECRET,
         severity=Severity.ERROR,
         problem="missing, so the reserved IDs are not used",
         fix="werk init",
-    ),
-    SetupState.CONFLICT: Problem(
-        item=Item.LEGACY_STASH,
-        severity=Severity.ERROR,
-        problem="exists next to the current stash file, every other command bails out",
-        # Deliberately not 'werk init': it needs the ID server, so it is no help in the
-        # state that made every other command bail out, and it carries over only the IDs
-        # of project 'cmk' before deleting the file, losing all the others.
-        fix="merge the IDs you still need into the stash by hand, then delete it",
     ),
     SetupState.UNINITIALIZED: Problem(
         item=Item.SECRET,
@@ -290,14 +239,6 @@ def collect_status(
     state = _setup_state(paths)
     active_stash = _active_stash(state)
     stash_ids = _stash_ids(paths)
-    legacy_ids = _legacy_stash_ids(paths)
-    match active_stash:
-        case Item.RESERVED_IDS:
-            reserved = stash_ids
-        case Item.LEGACY_STASH:
-            reserved = legacy_ids
-        case _:
-            reserved = []
     return Status(
         setup=SetupInfo(state=state, active_stash=active_stash),
         server=ServerInfo(
@@ -306,7 +247,6 @@ def collect_status(
         ),
         secret=_file_info(paths.secret_file),
         reserved_ids=_stash_info(paths.stash_file, stash_ids),
-        legacy_stash=_stash_info(paths.legacy_stash_file, legacy_ids),
         log=_file_info(paths.log_file),
         problems=[
             # The state decides which files are expected to be there, so the existence of
@@ -317,7 +257,7 @@ def collect_status(
             # Without a stash in use there are no IDs to judge, and the state above already
             # says why.
             *(
-                _reserved_id_problems(active_stash, reserved, server_status, werk_exists)
+                _reserved_id_problems(active_stash, stash_ids, server_status, werk_exists)
                 if active_stash is not None
                 else ()
             ),
@@ -326,8 +266,6 @@ def collect_status(
 
 
 def render_json(home: Path, status: Status) -> str:
-    # Every section is emitted unconditionally, including the one the tables hide, so
-    # consumers get a fixed shape and never have to probe for keys.
     # Only the paths need `default`: the enums are strings already.
     return json.dumps(
         {"schema_version": SCHEMA_VERSION} | asdict(status),
@@ -338,10 +276,7 @@ def render_json(home: Path, status: Status) -> str:
 
 _SETUP_NOTES = {
     SetupState.SERVER: "the werk ID server hands out IDs",
-    SetupState.LEGACY: "not migrated yet, IDs come from the legacy stash",
-    SetupState.ORPHANED_LEGACY: "migrated, but a legacy stash is left over",
     SetupState.ORPHANED_STASH: "IDs are reserved, but the secret they belong to is gone",
-    SetupState.CONFLICT: "two stash files, the tool cannot tell which one counts",
     SetupState.UNINITIALIZED: "nothing is set up yet",
 }
 
@@ -357,13 +292,11 @@ _ITEM_LABELS = {
     Item.SERVER: "server",
     Item.SECRET: "secret",
     Item.RESERVED_IDS: "reserved ids",
-    Item.LEGACY_STASH: "legacy stash",
     Item.LOG: "log",
 }
 
 _SEVERITY_MARKERS = {
     Severity.ERROR: "[red]✗[/]",
-    Severity.WARNING: "[yellow]![/]",
 }
 
 
@@ -375,12 +308,7 @@ _ABSENT_MARKER = "[dim]-[/]"
 
 
 def _severity_marker(severities: Iterable[Severity]) -> str | None:
-    collected = set(severities)
-    if Severity.ERROR in collected:
-        return _SEVERITY_MARKERS[Severity.ERROR]
-    if Severity.WARNING in collected:
-        return _SEVERITY_MARKERS[Severity.WARNING]
-    return None
+    return _SEVERITY_MARKERS[Severity.ERROR] if Severity.ERROR in set(severities) else None
 
 
 def _item_marker(status: Status, item: Item, *, exists: bool = True) -> str:
@@ -446,16 +374,6 @@ def _werk_ids_table(home: Path, status: Status) -> Table:
         str(_replace_home(home, status.reserved_ids.path)),
         status.reserved_ids.mode or "",
     )
-    # Shown only while it is there, with the same columns as the stash file so the two can
-    # be compared: it either still holds the IDs in use, or it clashes with the new files.
-    if status.legacy_stash.exists:
-        table.add_row(
-            _item_marker(status, Item.LEGACY_STASH),
-            _ITEM_LABELS[Item.LEGACY_STASH],
-            _stash_detail(status, status.legacy_stash, Item.LEGACY_STASH),
-            str(_replace_home(home, status.legacy_stash.path)),
-            status.legacy_stash.mode or "",
-        )
     # Every werk ID that was reserved, consumed, freed or picked ends up here. Only the
     # location: reading the log is not this command's job.
     table.add_row(

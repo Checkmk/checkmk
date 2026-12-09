@@ -24,7 +24,7 @@ Every werk ID that is reserved, consumed, freed or picked is appended to `$HOME/
 2026-09-23 11:24:11.118+02:00 [cmk.werks.ids] [INFO] launcher:bazel, action:new, werk ID:11111, werk file:/repo/.werks/11111.md
 ```
 
-`launcher` says whether the werk tool ran from Bazel or from the venv, and `action` is one of `reserve`, `new`, `delete`, `migrate` and `pick`:
+`launcher` says whether the werk tool ran from Bazel or from the venv, and `action` is one of `reserve`, `new`, `delete` and `pick`:
 
 ```sh
 grep "werk ID:11111" ~/.local/state/cmk-werks/werk-ids.log

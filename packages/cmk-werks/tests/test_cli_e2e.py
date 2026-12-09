@@ -356,27 +356,6 @@ def test_status_reports_an_unreachable_server(tmp_path: Path) -> None:
     assert "none reserved and the server is unavailable" in output
 
 
-def test_status_reports_both_stash_files_instead_of_bailing_out(tmp_path: Path) -> None:
-    home = tmp_path / "home"
-    home.mkdir()
-    repo_path = tmp_path / "repo_cmk"
-    initialize_werks_project(
-        repo_path,
-        first_free=11_111,
-        werk_ids_server_url="http://127.0.0.1:1",
-    )
-    write_secret(home)
-    (home / ".cmk-werk-ids").write_text(json.dumps({"ids_by_project": {"cmk": [11_111]}}))
-    write_stash(home, [11_112])
-
-    # every other command bails out in this state; status still prints the whole picture
-    returncode, output = call_output("status", home=home, cwd=repo_path)
-
-    assert returncode == 1
-    assert "two stash files" in output
-    assert "exists next to the current stash file" in output
-
-
 def test_status_exits_zero_when_there_is_nothing_to_report(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
@@ -396,25 +375,6 @@ def test_status_exits_zero_when_there_is_nothing_to_report(tmp_path: Path) -> No
     assert "✓ none found" in output
 
 
-def test_status_exits_zero_for_a_setup_that_is_not_migrated_yet(tmp_path: Path) -> None:
-    home = tmp_path / "home"
-    home.mkdir()
-    repo_path = tmp_path / "repo_cmk"
-    initialize_werks_project(
-        repo_path,
-        first_free=11_111,
-        werk_ids_server_url="http://127.0.0.1:1",
-    )
-    (home / ".cmk-werk-ids").write_text(json.dumps({"ids_by_project": {"cmk": [11_111]}}))
-
-    returncode, output = call_output("status", "--json", home=home, cwd=repo_path)
-
-    document = json.loads(output)
-    assert returncode == 0
-    assert document["setup"] == {"state": "legacy", "active_stash": "legacy_stash"}
-    assert [problem["severity"] for problem in document["problems"]] == ["warning"]
-
-
 def test_status_json_is_machine_readable(tmp_path: Path) -> None:
     home = tmp_path / "home"
     home.mkdir()
@@ -432,7 +392,7 @@ def test_status_json_is_machine_readable(tmp_path: Path) -> None:
     # stdout must be nothing but the document, so `werk status --json | jq` works
     document = json.loads(output)
     assert returncode == 0
-    assert document["schema_version"] == 1
+    assert document["schema_version"] == 2
     assert document["setup"] == {"state": "server", "active_stash": "reserved_ids"}
     assert document["log"]["path"] == "$HOME/.local/state/cmk-werks/werk-ids.log"
     assert document["server"]["status"] == "unreachable"

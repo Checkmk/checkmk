@@ -19,7 +19,6 @@ from cmk.werks.tool.cli.id_pool import (
     load_or_update_stash,
     load_stash_from_file,
     make_paths_object,
-    migrate_werk_ids_file,
     Paths,
     ServerStatus,
     WerkIDsClient,
@@ -141,7 +140,6 @@ def test_load_stash_from_file_reads_stash_file(tmp_path: Path) -> None:
 
 def test_paths_object(tmp_path: Path) -> None:
     paths = make_paths_object(tmp_path)
-    assert paths.legacy_stash_file == tmp_path / ".cmk-werk-ids"
     assert paths.stash_file == tmp_path / ".local/state/cmk-werks/reserved-ids"
     assert paths.log_file == tmp_path / ".local/state/cmk-werks/werk-ids.log"
     assert paths.secret_file == tmp_path / ".config/cmk-werks/secret"
@@ -168,18 +166,6 @@ def test_write_secret_restricts_a_file_that_is_already_there(tmp_path: Path) -> 
 
     assert secret_file.read_text(encoding="utf-8") == "s3cret"
     assert secret_file.stat().st_mode & 0o777 == 0o600
-
-
-def test_active_stash_file_without_secret(tmp_path: Path) -> None:
-    paths = make_paths_object(tmp_path)
-    assert paths.active_stash_file == paths.legacy_stash_file
-
-
-def test_active_stash_file_with_secret(tmp_path: Path) -> None:
-    paths = make_paths_object(tmp_path)
-    paths.secret_file.parent.mkdir(parents=True, exist_ok=True)
-    paths.secret_file.write_text("secret", encoding="utf-8")
-    assert paths.active_stash_file == paths.stash_file
 
 
 def test_load_stash_from_file_secret_no_stash_returns_empty_stash(tmp_path: Path) -> None:
@@ -333,144 +319,6 @@ def test_ensure_stash_file_writable_bails_out_for_an_unwritable_stash_location(
         _ensure_stash_file_writable(paths)
 
     assert str(paths.stash_file) in capsys.readouterr().err
-
-
-def test_load_stash_from_file_bails_when_both_files_exist(tmp_path: Path) -> None:
-    # Outside of 'werk init', a legacy and a new stash file must not coexist: loading
-    # must exit instead of silently ignoring one of them.
-    paths = make_paths_object(tmp_path)
-    paths.stash_file.parent.mkdir(parents=True, exist_ok=True)
-    paths.secret_file.parent.mkdir(parents=True, exist_ok=True)
-    paths.secret_file.write_text("secret", encoding="utf-8")
-    paths.stash_file.write_text(Stash(ids=[5]).model_dump_json(by_alias=True), encoding="utf-8")
-    paths.legacy_stash_file.write_text(
-        '{"__version__": "2", "ids_by_project": {"cmk": [99]}}', encoding="utf-8"
-    )
-
-    with pytest.raises(SystemExit):
-        load_stash_from_file(paths)
-
-
-def test_load_stash_from_file_asks_to_delete_the_legacy_file_after_merging(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    paths = make_paths_object(tmp_path)
-    _write_secret(paths)
-    dump_stash_to_file(paths, Stash(ids=[5]))
-    paths.legacy_stash_file.write_text('{"ids_by_project": {"cmk": [99]}}', encoding="utf-8")
-
-    with pytest.raises(SystemExit):
-        load_stash_from_file(paths)
-
-    assert "then delete the legacy file" in capsys.readouterr().err
-
-
-# ---------------------------------------------------------------------------
-# Migration tests
-# ---------------------------------------------------------------------------
-
-
-def test_migrate_no_legacy_file_writes_empty_stash(tmp_path: Path) -> None:
-    paths = make_paths_object(tmp_path)
-    _write_secret(paths)
-    migrate_werk_ids_file(paths, null_logger(), _LAUNCHED_FROM)
-    assert paths.stash_file.exists()
-    assert Stash.model_validate_json(paths.stash_file.read_text(encoding="utf-8")).ids == []
-
-
-def test_migrate_empty_legacy_file_writes_empty_stash(tmp_path: Path) -> None:
-    paths = make_paths_object(tmp_path)
-    _write_secret(paths)
-    paths.legacy_stash_file.write_text("", encoding="utf-8")
-    migrate_werk_ids_file(paths, null_logger(), _LAUNCHED_FROM)
-    assert paths.stash_file.exists()
-    assert Stash.model_validate_json(paths.stash_file.read_text(encoding="utf-8")).ids == []
-    assert not paths.legacy_stash_file.exists()
-
-
-def test_migrate_json_legacy_file(tmp_path: Path) -> None:
-    # Only "cmk" project IDs are migrated; other projects (e.g. "cloudmk") are dropped.
-    paths = make_paths_object(tmp_path)
-    _write_secret(paths)
-    # Only the "cmk" project IDs are migrated; other projects (e.g. cloudmk) are dropped.
-    legacy_json = '{"__version__": "2", "ids_by_project": {"cmk": [10, 11], "cloudmk": [1000]}}'
-    paths.legacy_stash_file.write_text(legacy_json, encoding="utf-8")
-
-    migrate_werk_ids_file(paths, null_logger(), _LAUNCHED_FROM)
-
-    assert paths.stash_file.exists()
-    new_stash = Stash.model_validate_json(paths.stash_file.read_text(encoding="utf-8"))
-    assert sorted(new_stash.ids) == [10, 11]
-    assert not paths.legacy_stash_file.exists()
-
-
-def test_migrate_list_legacy_file(tmp_path: Path) -> None:
-    paths = make_paths_object(tmp_path)
-    _write_secret(paths)
-    paths.legacy_stash_file.write_text("[42, 43]", encoding="utf-8")
-
-    migrate_werk_ids_file(paths, null_logger(), _LAUNCHED_FROM)
-
-    new_stash = Stash.model_validate_json(paths.stash_file.read_text(encoding="utf-8"))
-    assert sorted(new_stash.ids) == [42, 43]
-    assert not paths.legacy_stash_file.exists()
-
-
-def test_migrate_werk_ids_file_merges_both_files(tmp_path: Path) -> None:
-    # When the new stash file already exists, legacy IDs are merged into it.
-    paths = make_paths_object(tmp_path)
-    _write_secret(paths)
-    paths.stash_file.parent.mkdir(parents=True, exist_ok=True)
-    paths.stash_file.write_text(Stash(ids=[1]).model_dump_json(by_alias=True), encoding="utf-8")
-    paths.legacy_stash_file.write_text(
-        '{"__version__": "2", "ids_by_project": {"cmk": [2]}}', encoding="utf-8"
-    )
-
-    migrate_werk_ids_file(paths, null_logger(), _LAUNCHED_FROM)
-
-    new_stash = Stash.model_validate_json(paths.stash_file.read_text(encoding="utf-8"))
-    assert sorted(new_stash.ids) == [1, 2]
-    assert not paths.legacy_stash_file.exists()
-
-
-def test_migrate_werk_ids_file_deduplicates_overlapping_ids(tmp_path: Path) -> None:
-    # IDs present in both the new stash and the legacy file must not be duplicated.
-    paths = make_paths_object(tmp_path)
-    _write_secret(paths)
-    paths.stash_file.parent.mkdir(parents=True, exist_ok=True)
-    paths.stash_file.write_text(Stash(ids=[1, 2]).model_dump_json(by_alias=True), encoding="utf-8")
-    paths.legacy_stash_file.write_text(
-        json.dumps({"ids_by_project": {"cmk": [2, 3]}}),
-        encoding="utf-8",
-    )
-
-    migrate_werk_ids_file(paths, null_logger(), _LAUNCHED_FROM)
-
-    new_stash = Stash.model_validate_json(paths.stash_file.read_text(encoding="utf-8"))
-    assert sorted(new_stash.ids) == [1, 2, 3]
-    assert not paths.legacy_stash_file.exists()
-
-
-def test_migrate_werk_ids_file_is_idempotent(tmp_path: Path) -> None:
-    # Running the migration repeatedly must merge old and new IDs once and then
-    # leave the result unchanged, without losing IDs.
-    paths = make_paths_object(tmp_path)
-    _write_secret(paths)
-    paths.stash_file.parent.mkdir(parents=True, exist_ok=True)
-    paths.stash_file.write_text(Stash(ids=[1]).model_dump_json(by_alias=True), encoding="utf-8")
-    paths.legacy_stash_file.write_text(
-        '{"__version__": "2", "ids_by_project": {"cmk": [2]}}', encoding="utf-8"
-    )
-
-    migrate_werk_ids_file(paths, null_logger(), _LAUNCHED_FROM)
-    after_first = paths.stash_file.read_text(encoding="utf-8")
-
-    migrate_werk_ids_file(paths, null_logger(), _LAUNCHED_FROM)
-    after_second = paths.stash_file.read_text(encoding="utf-8")
-
-    assert after_first == after_second
-    assert sorted(Stash.model_validate_json(after_second).ids) == [1, 2]
-    assert not paths.legacy_stash_file.exists()
 
 
 # ---------------------------------------------------------------------------

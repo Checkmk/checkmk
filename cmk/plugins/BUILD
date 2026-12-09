@@ -161,7 +161,6 @@ sh_library(
         "emailchecks/libexec/check_mail",
         "emailchecks/libexec/check_mail_loop",
         "emailchecks/libexec/check_mailboxes",
-        "extremecloud_iq/libexec/agent_extremecloud_iq",
         "fritzbox/libexec/agent_fritzbox",
         "hivemanager/libexec/agent_hivemanager",
         "hivemanager_ng/libexec/agent_hivemanager_ng",

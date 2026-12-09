@@ -15,8 +15,6 @@ Exit codes
 3  Wrong number of arguments.
 """
 
-from __future__ import annotations
-
 import sys
 import traceback
 from collections.abc import Callable

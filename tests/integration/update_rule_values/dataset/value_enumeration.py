@@ -24,8 +24,6 @@ cannot enumerate on this release is found before the release.
 
 # mypy: disable-error-code="explicit-any"
 
-from __future__ import annotations
-
 import ast
 import enum
 import traceback

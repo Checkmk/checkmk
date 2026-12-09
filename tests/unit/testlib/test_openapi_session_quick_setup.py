@@ -11,8 +11,6 @@ state are injected via lightweight stubs so that the tests run without a live
 Checkmk site.
 """
 
-from __future__ import annotations
-
 from http import HTTPStatus
 from unittest.mock import MagicMock
 

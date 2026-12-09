@@ -3075,6 +3075,7 @@
   "pkg:pypi/urllib3@1.26.20": "MIT",
   "pkg:pypi/urllib3@2.6.3": "MIT",
   "pkg:pypi/urllib3@2.7.0": "MIT",
+  "pkg:pypi/urllib3@2.8.0": "MIT",
   "pkg:pypi/uvicorn-worker@0.4.0": "BSD-3-Clause",
   "pkg:pypi/uvicorn@0.38.0": "BSD-3-Clause",
   "pkg:pypi/uvicorn@0.40.0": "BSD-3-Clause",

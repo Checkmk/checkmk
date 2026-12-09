@@ -1,6 +1,6 @@
-per-file test_mk_sap_hana*=file:/component_owners/plugins_databases/OWNERS_DEFINITION
+per-file test_mk_sap_hana*=file:/component_owners/plugins_sap_hana/OWNERS_DEFINITION
 per-file test_mk_sap_hana*=set noparent
-per-file test_mssql*=file:/component_owners/plugins_databases/OWNERS_DEFINITION
+per-file test_mssql*=file:/component_owners/plugins_sql/OWNERS_DEFINITION
 per-file test_mssql*=set noparent
 per-file test_ibm_mq.py=file:/component_owners/plugins_ibm_mq/OWNERS_DEFINITION
 per-file test_ibm_mq.py=set noparent

@@ -7,7 +7,7 @@ Anchors restate the hosts, `on_conflict: overwrite` makes the restatement conver
 
 <!-- prettier-ignore -->
 ```yaml
-#!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+#!/usr/bin/env -S uvx cmk-up
 #
 # SUP-30337 - the BI special agent is not instantiated for a cluster host
 #   cmk-up SUP-30337.yaml --keep
@@ -149,13 +149,13 @@ No phases; each host shows one case, the comment says what it shows.
 
 <!-- prettier-ignore -->
 ```yaml
-#!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
+#!/usr/bin/env -S uvx cmk-up
 #
-# hint: to run the development version, change the shebang to
-#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
 #
 # CMK-38969 / werk 22458 - what "reschedule" means, one host per answer
-#   cmk-up doc/example-playbooks/05-reschedule.yaml --keep
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/05-reschedule.yaml --keep
 # then: Monitor > All hosts > <host> > Services of host, and hover the reschedule icon
 
 sites:
@@ -196,7 +196,7 @@ sites:
 
 <!-- prettier-ignore -->
 ```yaml
-#!/usr/bin/env -S uvx --from "cmk-werk-zeug>=0.4.5" cmk-up
+#!/usr/bin/env -S uvx cmk-up
 #
 # cmk-up playbook from crash dcbc2498-4b07-11f1-8eb1-ad93ad433c9a (gui)
 # Tier 4: the site, the user and what the request carried; what the page showed is not in a report.

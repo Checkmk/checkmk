@@ -5,7 +5,7 @@ description: Writes executable cmk-up playbooks (YAML that builds Checkmk sites,
 
 # cmk-up playbooks
 
-cmk-up (package `cmk-werk-zeug`) reads a YAML playbook, installs versions,
+cmk-up (package `cmk-up`) reads a YAML playbook, installs versions,
 creates sites, fills them and reverts everything at the end unless `--keep`.
 A playbook is attached to a ticket; a colleague runs `./X.yaml` and gets the
 same setup.
@@ -13,16 +13,16 @@ same setup.
 Schema: [reference.md](reference.md). Patterns: [examples.md](examples.md).
 Read both before writing a playbook.
 
-`cmk-up` below means `uvx --from cmk-werk-zeug@latest cmk-up` (spell it out, no shell variable: zsh does not word-split).
+`cmk-up` below means `uvx cmk-up@latest` (spell it out, no shell variable: zsh does not word-split).
 
 ## Rules for every playbook
 
 - First lines, then `chmod +x`:
   ```
-  #!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up
+  #!/usr/bin/env -S uvx cmk-up
   #
-  # hint: to run the development version, change the shebang to
-  #  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up
+  # hint: to run the development version, run this file with the cmk-up of a
+  #  check_mk checkout: .venv/bin/cmk-up <this file>
   #
   ```
 - Header comment: `<KEY> - <the problem in one line>`, how to run it

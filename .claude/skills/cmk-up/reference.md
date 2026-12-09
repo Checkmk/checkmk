@@ -299,9 +299,10 @@ snippet's seeded `random` in, and the result stays reproducible. That also
 keeps it testable on its own, e.g. with doctests seeded by `random.Random(0)`:
 `python3 -m doctest -v hostgen.py`. An alias must be an identifier and may not
 hide a snippet name (`random`, `math`, the builtins above, ...). A failure in
-the file names it and the line. See the shipped example `cmk-up 10-imports`
-(`doc/example-playbooks/10-imports.yaml` and `hostgen.py` in the cmk-werk-zeug
-repo).
+the file names it and the line. See the shipped example
+`cmk-up 10-advanced-scripting`
+(`packages/cmk-dev/cmk_up/example-playbooks/10-advanced-scripting.yaml` and
+`hostgen.py` next to it).
 
 ### Phases
 
@@ -403,7 +404,7 @@ The error under `fail` names the value and the layer that set it.
 | `--from-crash SOURCE`                 | with `--enroll`: a crash directory, the support tarball, or a `crash.info`                                                                                                                                |
 | `--all`                               | `--enroll`: include what a fresh site ships                                                                                                                                                               |
 | `--user`, `--secret`                  | `--enroll`: REST credentials for every site, default `cmkadmin` / `cmk`                                                                                                                                   |
-| `--version`                           | print cmk-werk-zeug's version (`(local checkout)` when run from one) and quit                                                                                                                             |
+| `--version`                           | print cmk-up's version (`(local checkout)` when run from one) and quit                                                                                                                                    |
 | `--init [FILE]`                       | write a playbook to start from; default `scenario.yaml`                                                                                                                                                   |
 | `--rm sites\|all`, `--hauweg`         | wipe the machine, see below; `--hauweg` is `--rm=all`                                                                                                                                                     |
 

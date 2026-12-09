@@ -150,7 +150,6 @@ filegroup(
 sh_library(
     name = "active_checks",
     srcs = [
-        "activemq/libexec/agent_activemq",
         "alertmanager/libexec/agent_alertmanager",
         "allnet_ip_sensoric/libexec/agent_allnet_ip_sensoric",
         "appdynamics/libexec/agent_appdynamics",

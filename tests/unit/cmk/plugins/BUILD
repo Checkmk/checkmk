@@ -28,6 +28,7 @@ py_cmk_test(
         "//packages/cmk-plugins:azure_deprecated",
         "//packages/cmk-plugins:azure_v2",
         "//packages/cmk-plugins:docker",
+        "//packages/cmk-plugins:hp_msa",
         "//packages/cmk-plugins:proxmox_ve",
         "//tests/testlib/common",
         "//tests/testlib/unit:bakelet_testing",

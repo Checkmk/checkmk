@@ -160,7 +160,6 @@ sh_library(
         "emailchecks/libexec/check_mail",
         "emailchecks/libexec/check_mail_loop",
         "emailchecks/libexec/check_mailboxes",
-        "hp_msa/libexec/agent_hp_msa",
         "jira/libexec/agent_jira",
         "jolokia/libexec/agent_jolokia",
         "mobileiron/libexec/agent_mobileiron",

@@ -149,6 +149,7 @@ py_binary(
 py_binary(
     name = "lint_vulnerability_info",
     srcs = ["lint_vulnerability_info.py"],
+    imports = ["."],
     main = "lint_vulnerability_info.py",
     deps = [
         requirement("pyyaml"),
@@ -171,6 +172,7 @@ dependency_list(
 py_binary(
     name = "generate_bom_csv_py",
     srcs = ["generate_bom_csv.py"],
+    imports = ["."],
     visibility = ["//omd:__subpackages__"],
 )
 
@@ -208,6 +210,7 @@ py_binary(
         "checkmk_logo.svg",
         ":license_texts",
     ],
+    imports = ["."],
     deps = [
         requirement("reportlab"),
         requirement("svglib"),

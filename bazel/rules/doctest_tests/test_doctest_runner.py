@@ -11,9 +11,9 @@ from xml.etree import ElementTree
 
 import pytest
 
-FAILING = "bazel.rules.doctest_tests.failing_lib"
-BROKEN = "bazel.rules.doctest_tests.broken_lib"
-SKIPPING = "bazel.rules.doctest_tests.skipping_lib"
+FAILING = "failing_lib"
+BROKEN = "broken_lib"
+SKIPPING = "skipping_lib"
 
 
 def _run(runner: str, xml_file: Path, *args: str, **env: str) -> subprocess.CompletedProcess[str]:

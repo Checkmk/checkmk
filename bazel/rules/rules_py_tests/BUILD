@@ -10,6 +10,7 @@ py_cmk_test(
     name = "probe",
     size = "small",
     srcs = ["test_probe.py"],
+    imports = [".."],
     tags = ["manual"],
 )
 

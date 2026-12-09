@@ -62,6 +62,7 @@ py_cmk_test(
 
 py_requirements_test(
     name = "requirements-test",
+    imports = ["."],
     libs = [
         ":datamodel_codegen",
         ":formatter",

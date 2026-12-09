@@ -2,8 +2,8 @@ load("@aspect_rules_py//py:defs.bzl", "py_library")
 load("//bazel/rules:doctest.bzl", "py_doc_test")
 load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 
-# Imported as probe_lib, under an import root of its own, so that its module name differs from
-# the path that pytest names its tests after
+# Imported by their file names, with this directory as import root, so that their module names
+# differ from the paths that pytest names its tests after
 py_library(
     name = "probe_lib",
     srcs = ["probe_lib.py"],
@@ -13,21 +13,25 @@ py_library(
 py_library(
     name = "failing_lib",
     srcs = ["failing_lib.py"],
+    imports = ["."],
 )
 
 py_library(
     name = "broken_lib",
     srcs = ["broken_lib.py"],
+    imports = ["."],
 )
 
 py_library(
     name = "skipping_lib",
     srcs = ["skipping_lib.py"],
+    imports = ["."],
 )
 
 py_library(
     name = "empty_lib",
     srcs = ["empty_lib.py"],
+    imports = ["."],
 )
 
 # Only run by the test below
@@ -81,4 +85,5 @@ py_cmk_test(
         "PROBE": "$(rootpath :probe)",
         "UNCOLLECTABLE": "$(rootpath :uncollectable)",
     },
+    imports = ["."],
 )

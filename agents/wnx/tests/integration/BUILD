@@ -108,6 +108,7 @@ qemu_test(
     src = "integration_qemu.py",
     args = ["$(rootpath //agents/wnx:cmk_version_flag)"],
     data = ["//agents/wnx:cmk_version_flag"],
+    imports = [".."],
     stage = ":integration_qemu_stage",
     deps = ["//agents/wnx/tests/qemu:wnx_pytest_suite"],
 )

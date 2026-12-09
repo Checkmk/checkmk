@@ -11,6 +11,7 @@ py_binary(
     name = "probe",
     srcs = ["probe.py"],
     data = [":stdlib_bytecode"],
+    imports = [".."],
 )
 
 py_cmk_test(
@@ -19,4 +20,5 @@ py_cmk_test(
     srcs = ["test_py_stdlib_bytecode.py"],
     data = [":probe"],
     env = {"PROBE": "$(rootpath :probe)"},
+    imports = [".."],
 )

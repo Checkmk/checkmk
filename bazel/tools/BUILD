@@ -249,7 +249,6 @@ py_cmk_test(
         ["tests/*.py"],
         exclude = ["tests/test_mypy_runner.py"],
     ),
-    imports = ["."],
     deps = [
         ":dump_fastapi_openapi_spec",
         ":extract_os_packages",

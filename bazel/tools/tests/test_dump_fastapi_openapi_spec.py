@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import pytest
-from dump_fastapi_openapi_spec import typescript_view, validate_openapi_3_2
+from bazel.tools.dump_fastapi_openapi_spec import typescript_view, validate_openapi_3_2
 from openapi_spec_validator.validation.exceptions import OpenAPIValidationError
 
 UPDATE_REF = {"$ref": "#/components/schemas/Update"}

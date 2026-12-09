@@ -15,4 +15,5 @@ py_cmk_test(
     srcs = ["test_release.py"],
     data = ["release.sh"],
     env = {"RELEASE": "$(rootpath release.sh)"},
+    imports = [".."],
 )

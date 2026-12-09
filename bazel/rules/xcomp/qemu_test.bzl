@@ -12,12 +12,13 @@ load(
 # Copies a payload's stage into the guest and runs it there.
 _TIER = "//bazel/tools/windows_vm:tier"
 
-def _qemu_test_impl(name, visibility, src, args, data, deps, env_inherit, external, stage, timeout):
+def _qemu_test_impl(name, visibility, src, args, data, deps, env_inherit, external, imports, stage, timeout):
     # The runner on its own, compatible and not manual, so that `bazel lint`
     # and the repository's py-file checks see it.
     py_library(
         name = name + "_runner",
         srcs = [src],
+        imports = imports,
         visibility = ["//visibility:private"],
         deps = deps or [Label(_TIER)],
     )
@@ -35,6 +36,7 @@ def _qemu_test_impl(name, visibility, src, args, data, deps, env_inherit, extern
         env = test_vm_env() | ({"QEMU_STAGE": "$(rlocationpath %s)" % stage} if stage else {}),
         env_inherit = env_inherit,
         exec_properties = TEST_VM_EXEC_PROPERTIES,
+        imports = imports,
         tags = [
             # Needs /dev/kvm and a VM state created for the CPU it runs on
             # (here, or on the remote executor: bazel/rc/qemu-remote.rc).
@@ -84,6 +86,10 @@ targets in data.""",
             doc = """Depends on what Bazel does not track, such as a database or a
 file read by its path (qemu_windows.tier.read_file_named_in): tagged external, so
 that its result is never cached.""",
+            configurable = False,
+        ),
+        "imports": attr.string_list(
+            doc = "Import roots of the runner, relative to its package, as in py_library.",
             configurable = False,
         ),
         "src": attr.label(

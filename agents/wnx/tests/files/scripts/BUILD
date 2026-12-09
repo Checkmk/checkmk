@@ -4,6 +4,7 @@ py_binary(
     name = "combine-utf8",
     testonly = True,
     srcs = ["combine_utf.py"],
+    imports = ["../.."],
     main = "combine_utf.py",
     visibility = ["//visibility:public"],
 )

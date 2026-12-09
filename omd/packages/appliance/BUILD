@@ -102,6 +102,7 @@ py_cmk_test(
     size = "small",
     srcs = glob(["tests/*.py"]),
     data = ["post-install"],
+    imports = ["."],
 )
 
 # Lets shellcheck see these scripts. Nothing depends on this target.

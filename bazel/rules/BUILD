@@ -153,6 +153,7 @@ py_binary(
     name = "console_scripts_gen",
     srcs = ["console_scripts_gen.py"],
     data = ["//bazel/tools:python_stdlib_bytecode"],
+    imports = ["."],
     visibility = ["//visibility:public"],
 )
 
@@ -160,6 +161,7 @@ py_binary(
     name = "deb_installed_size",
     srcs = ["deb_installed_size.py"],
     data = ["//bazel/tools:python_stdlib_bytecode"],
+    imports = ["."],
     visibility = ["//visibility:public"],
 )
 
@@ -168,6 +170,7 @@ py_binary(
     name = "crlf_files",
     srcs = ["crlf_files.py"],
     data = ["//bazel/tools:python_stdlib_bytecode"],
+    imports = ["."],
 )
 
 py_cmk_test(
@@ -188,6 +191,7 @@ py_cmk_test(
 py_library(
     name = "py_compile_bytecode",
     srcs = ["py_compile_bytecode.py"],
+    imports = ["."],
 )
 
 # Lets shellcheck see these scripts. Nothing depends on this target.

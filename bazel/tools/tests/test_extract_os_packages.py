@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from extract_os_packages import main
+from bazel.tools.extract_os_packages import main
 
 MK_FILE = """\
 DISTRO_CODE = jammy

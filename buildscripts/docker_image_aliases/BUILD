@@ -7,11 +7,13 @@ package(default_visibility = ["//visibility:public"])
 py_binary(
     name = "resolve",
     srcs = ["resolve.py"],
+    imports = ["."],
 )
 
 py_binary(
     name = "register",
     srcs = ["register.py"],
+    imports = ["."],
     deps = [
         requirement("docker"),
         requirement("pyyaml"),

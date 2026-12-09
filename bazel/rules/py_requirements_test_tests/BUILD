@@ -5,12 +5,14 @@ load("//bazel/rules:py_requirements_test.bzl", "py_requirements_test")
 py_library(
     name = "probe_lib",
     srcs = ["probe_lib.py"],
+    imports = [".."],
 )
 
 # Only run by the test below
 py_requirements_test(
     name = "probe",
     size = "small",
+    imports = [".."],
     libs = [":probe_lib"],
     requirements_in = "probe_requirements.in",
     tags = ["manual"],
@@ -28,4 +30,5 @@ py_cmk_test(
         "PIP_PACKAGE_MAPPING": "$(rootpath //tests/code_quality/requirements:mapping)",
         "PROBE": "$(rootpath :probe)",
     },
+    imports = [".."],
 )

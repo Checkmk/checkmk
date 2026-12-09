@@ -100,6 +100,7 @@ pkg_tar(
 qemu_test(
     name = "regression-qemu",
     src = "regression_qemu.py",
+    imports = [".."],
     stage = ":regression_qemu_stage",
     deps = ["//agents/wnx/tests/qemu:wnx_pytest_suite"],
 )

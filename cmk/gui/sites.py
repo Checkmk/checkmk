@@ -201,12 +201,21 @@ def _redacted_site_states_for_logging() -> dict[SiteId, dict[str, object]]:
     }
 
 
+def _major_minor(version_str: str) -> tuple[int, int] | None:
+    try:
+        return (
+            int(version_str.split(".", 1)[0]),
+            int(version_str.split(".", 2)[1]),
+        )
+    except (ValueError, IndexError):
+        return None
+
+
 def _edition_from_livestatus(*, version_str: str, edition_str: str | None) -> Edition | None:
     # TODO The legacy edition names can be removed with Checkmk 2.6
-    version = Version.from_str(version_str)
-    if version.base is None:
+    if (major_minor := _major_minor(version_str)) is None:
         return None
-    if version.base.major > 2 or (version.base.major == 2 and version.base.minor >= 5):
+    if major_minor >= (2, 5):
         match edition_str:
             case Edition.COMMUNITY.long:
                 return Edition.COMMUNITY

@@ -28,13 +28,26 @@ TARGET_DIR="${TARGET_DIR:-/opt}"
 PREFIX=${TARGET_DIR}/${DIR_NAME}
 BUILD_DIR="${TARGET_DIR}/src"
 
-# As soon as the glibc version changes, we are rebuilding the toolchain.
+# GCC keeps copies of some glibc headers in include-fixed. Rebuild the toolchain
+# whenever the glibc headers change, or GCC mixes old and new definitions.
 # Yes, a mkheaders would be sufficient to fix the includes, but let's not overengineer here.
-# The glibc version usally does not change that often.
-GLIBC_VERSION=$(ldd --version | awk 'NR==1 {print $NF}')
-
-# Increase this to enforce a recreation of the build cache
-BUILD_ID="binutils_${BINUTILS_VERSION}-glibc_${GLIBC_VERSION}-1"
+# Key on the version of the package providing the headers: distro updates
+# (e.g. 2.36-9+deb12u14 -> 2.36-9+deb12u15) keep the upstream version that
+# "ldd --version" reports, but may still change the headers.
+glibc_headers_version() {
+    local version
+    if command -v dpkg-query >/dev/null 2>&1; then
+        version=$(dpkg-query -W -f='${Version}' libc6-dev) || return 1
+    else
+        version=$(rpm -q --qf '%{VERSION}-%{RELEASE}' glibc-devel) || return 1
+    fi
+    if [ -z "${version}" ]; then
+        log "ERROR: could not determine the version of the glibc headers" >&2
+        return 1
+    fi
+    # The version ends up in an artifact URL, keep it to safe characters
+    echo "${version}" | tr -c 'A-Za-z0-9._\n-' '_'
+}
 
 download_sources() {
     # Get the sources from nexus or upstream
@@ -157,6 +170,9 @@ test_packages() {
 }
 
 if [ "$1" != "link-only" ]; then
+    GLIBC_HEADERS_VERSION=$(glibc_headers_version)
+    # Increase the suffix to enforce a recreation of the build cache
+    BUILD_ID="binutils_${BINUTILS_VERSION}-glibc_${GLIBC_HEADERS_VERSION}-1"
     cached_build "${TARGET_DIR}" "${DIR_NAME}" "${BUILD_ID}" "${DISTRO}" "${BRANCH_VERSION}"
 fi
 set_symlinks

@@ -9,6 +9,7 @@ load(":repo_checks_reports.bzl", "lint_repo_checks_reports", "repo_checks_report
 py_library(
     name = "py_lib",
     srcs = ["fixture.py"],
+    imports = [".."],
     tags = ["manual"],
 )
 
@@ -27,6 +28,7 @@ filegroup(
 py_library(
     name = "no_lint",
     srcs = ["fixture.py"],
+    imports = [".."],
     tags = [
         "manual",
         "no-lint",
@@ -36,6 +38,7 @@ py_library(
 py_library(
     name = "no_extension_check",
     srcs = ["fixture.py"],
+    imports = [".."],
     tags = [
         "manual",
         "no-python-extension-checker",
@@ -58,6 +61,7 @@ genrule(
 py_library(
     name = "generated_srcs",
     srcs = [":generate"],
+    imports = [".."],
     tags = ["manual"],
 )
 
@@ -72,6 +76,7 @@ filegroup(
 py_library(
     name = "unused_dep",
     srcs = ["unused_dep.py"],
+    imports = [".."],
     tags = [
         "manual",
         "repo-checks-fixture",
@@ -84,6 +89,7 @@ py_cmk_test(
     name = "fixture_test",
     size = "small",
     srcs = ["fixture.py"],
+    imports = [".."],
     tags = ["manual"],
 )
 
@@ -125,4 +131,5 @@ py_cmk_test(
         "LINT_REPO_CHECKS_REPORTS": "$(rootpath :lint_reports)",
         "REPO_CHECKS_REPORTS": "$(rootpath :reports)",
     },
+    imports = [".."],
 )

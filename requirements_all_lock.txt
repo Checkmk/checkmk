@@ -1659,6 +1659,12 @@ iniconfig==2.3.1 \
     # via
     #   -r requirements_all.txt
     #   pytest
+invoke==3.0.3 \
+    --hash=sha256:437b6a622223824380bfb4e64f612711a6b648c795f565efc8625af66fb57f0c \
+    --hash=sha256:f11327165e5cbb89b2ad1d88d3292b5113332c43b8553b494da435d6ec6f5053
+    # via
+    #   -r requirements_all.txt
+    #   paramiko
 isodate==0.7.2 \
     --hash=sha256:28009937d8031054830160fce6d409ed342816b543597cece116d966c6d99e15 \
     --hash=sha256:4cd1aa0f43ca76f4a6c6c0292a85f40b35ec2e43e315b59f06e6d32171a953e6
@@ -3039,9 +3045,9 @@ packaging==26.3 \
 paho-mqtt==1.6.1 \
     --hash=sha256:2a8291c81623aec00372b5a85558a372c747cbca8e9934dfe218638b8eefc26f
     # via -r requirements_all.txt
-paramiko==3.5.0 \
-    --hash=sha256:1fedf06b085359051cd7d0d270cebe19e755a8a921cc2ddbfa647fb0cd7d68f9 \
-    --hash=sha256:ad11e540da4f55cedda52931f1a3f812a8238a7af7f62a60de538cd80bb28124
+paramiko==5.1.0 \
+    --hash=sha256:239b5f9b2a53006cd54f83cf8495ee742083708ead947882c8dd2786de79f39b \
+    --hash=sha256:d9fe6d67a9d0bbf3eb85b051d26ab850b678c02d060f32915b944e5ca6d0d9e1
     # via -r requirements_all.txt
 parso==0.8.7 \
     --hash=sha256:a8926eb2a1b915486941fdbd31e86a4baf88fe8c210f25f2f35ecec5b574ca1c \
@@ -4865,9 +4871,9 @@ types-paho-mqtt==1.6.0.20240321 \
     --hash=sha256:694eec160340f2a2b151237dcc3f107a63e1c4e5b8f9fcda0ba392049af9cbec \
     --hash=sha256:cd275c14f39363c2a0f8286ead9a46962e5421ebd477547b892ae016699f5a4a
     # via -r requirements_dev.txt
-types-paramiko==3.5.0.20240928 \
-    --hash=sha256:79dd9b2ee510b76a3b60d8ac1f3f348c45fcecf01347ca79e14db726bbfc442d \
-    --hash=sha256:cda0aff4905fe8efe4b5448331a80e943d42a796bd4beb77a3eed3485bc96a85
+types-paramiko==5.0.0.20261021 \
+    --hash=sha256:17c54761b448caa60cf31cdbb06944e24b841f218b2f301967c140c637ec21b2 \
+    --hash=sha256:b3e72859ebc6983b668a5aa4e986f1e748454c4dc0c427b671bb93898be1289f
     # via -r requirements_dev.txt
 types-pika-ts==1.3.0.20241203 \
     --hash=sha256:2c58793ddea7eabb4e604ef3b9f35e8d4db020c78a89aa2b3ba58bc3e8ff89bb \

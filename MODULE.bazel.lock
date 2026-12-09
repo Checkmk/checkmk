@@ -1597,7 +1597,7 @@
           "@@rules_python~//tools/publish/requirements_linux.txt": "d576e0d8542df61396a9b38deeaa183c24135ed5e8e73bb9622f298f2671811e",
           "@@rules_fuzzing~//fuzzing/requirements.txt": "ab04664be026b632a0d2a2446c4f65982b7654f5b6851d2f9d399a19b7242a5b",
           "@@rules_python~//tools/publish/requirements_windows.txt": "d18538a3982beab378fd5687f4db33162ee1ece69801f9a451661b1b64286b76",
-          "@@//requirements_all_lock.txt": "b28c6e151ccc369c6f443c1e81523ca8126ee6857d490fd50a7e112e7a7a2161",
+          "@@//requirements_all_lock.txt": "b6bb32e388bc5889d37b84a9000b3c0a0ec62b6f7b582c97398e3edf6f9c91a4",
           "@@rules_mypy~//mypy/private/requirements.txt": "f6c7c90744df0481ca13d433dd2790c62af0b6fef11cdd85ac5424bc87b39fac",
           "@@protobuf~//python/requirements.txt": "983be60d3cec4b319dcab6d48aeb3f5b2f7c3350f26b3a9e97486c37967c73c5",
           "@@rules_python~//tools/publish/requirements_darwin.txt": "095d4a4f3d639dce831cd493367631cd51b53665292ab20194bac2c0c6458fa8"
@@ -3698,6 +3698,25 @@
               "requirement": "iniconfig==2.3.1 --hash=sha256:67f4b9c50da0dedf52af349e7749a80a9057a5031199791b906c3bb3ae878960 --hash=sha256:9121e2c1fdb355232495be3194c8dfe87ccc2d5dee45947b78e68f499790d7a7"
             }
           },
+          "cmk_requirements_312_invoke": {
+            "bzlFile": "@@rules_python~//python/private/pypi:whl_library.bzl",
+            "ruleClassName": "whl_library",
+            "attributes": {
+              "dep_template": "@cmk_requirements//{name}:{target}",
+              "environment": {
+                "CC": "gcc-14"
+              },
+              "envsubst": [
+                "PIP_INDEX_URL"
+              ],
+              "extra_pip_args": [
+                "--index-url=${PIP_INDEX_URL:-https://pypi.org/simple}"
+              ],
+              "python_interpreter_target": "@@rules_python~~python~python_3_12_16_host//:python",
+              "repo": "cmk_requirements_312",
+              "requirement": "invoke==3.0.3 --hash=sha256:437b6a622223824380bfb4e64f612711a6b648c795f565efc8625af66fb57f0c --hash=sha256:f11327165e5cbb89b2ad1d88d3292b5113332c43b8553b494da435d6ec6f5053"
+            }
+          },
           "cmk_requirements_312_isodate": {
             "bzlFile": "@@rules_python~//python/private/pypi:whl_library.bzl",
             "ruleClassName": "whl_library",
@@ -5139,7 +5158,7 @@
               ],
               "python_interpreter_target": "@@rules_python~~python~python_3_12_16_host//:python",
               "repo": "cmk_requirements_312",
-              "requirement": "paramiko==3.5.0 --hash=sha256:1fedf06b085359051cd7d0d270cebe19e755a8a921cc2ddbfa647fb0cd7d68f9 --hash=sha256:ad11e540da4f55cedda52931f1a3f812a8238a7af7f62a60de538cd80bb28124"
+              "requirement": "paramiko==5.1.0 --hash=sha256:239b5f9b2a53006cd54f83cf8495ee742083708ead947882c8dd2786de79f39b --hash=sha256:d9fe6d67a9d0bbf3eb85b051d26ab850b678c02d060f32915b944e5ca6d0d9e1"
             }
           },
           "cmk_requirements_312_parso": {
@@ -8103,7 +8122,7 @@
               ],
               "python_interpreter_target": "@@rules_python~~python~python_3_12_16_host//:python",
               "repo": "cmk_requirements_312",
-              "requirement": "types-paramiko==3.5.0.20240928 --hash=sha256:79dd9b2ee510b76a3b60d8ac1f3f348c45fcecf01347ca79e14db726bbfc442d --hash=sha256:cda0aff4905fe8efe4b5448331a80e943d42a796bd4beb77a3eed3485bc96a85"
+              "requirement": "types-paramiko==5.0.0.20261021 --hash=sha256:17c54761b448caa60cf31cdbb06944e24b841f218b2f301967c140c637ec21b2 --hash=sha256:b3e72859ebc6983b668a5aa4e986f1e748454c4dc0c427b671bb93898be1289f"
             }
           },
           "cmk_requirements_312_types_pika_ts": {
@@ -11956,6 +11975,7 @@
                 "inflect": "{\"cmk_requirements_312_inflect\":[{\"version\":\"3.12\"}]}",
                 "influxdb_client": "{\"cmk_requirements_312_influxdb_client\":[{\"version\":\"3.12\"}]}",
                 "iniconfig": "{\"cmk_requirements_312_iniconfig\":[{\"version\":\"3.12\"}]}",
+                "invoke": "{\"cmk_requirements_312_invoke\":[{\"version\":\"3.12\"}]}",
                 "isodate": "{\"cmk_requirements_312_isodate\":[{\"version\":\"3.12\"}]}",
                 "isort": "{\"cmk_requirements_312_isort\":[{\"version\":\"3.12\"}]}",
                 "itsdangerous": "{\"cmk_requirements_312_itsdangerous\":[{\"version\":\"3.12\"}]}",
@@ -12338,6 +12358,7 @@
                 "inflect",
                 "influxdb_client",
                 "iniconfig",
+                "invoke",
                 "isodate",
                 "isort",
                 "itsdangerous",

@@ -20,8 +20,9 @@ py_binary(
     imports = ["."],
     main = "list_dependencies.py",
     visibility = [
-        # The Windows agent's python-3.cab builds its own BOM.
+        # The Windows agent's python-3.cab and the agent updater build their own BOMs.
         "//agents/modules/windows:__pkg__",
+        "//non-free/packages/cmk-update-agent:__pkg__",
         "//omd:__subpackages__",
     ],
     deps = [
@@ -44,8 +45,9 @@ py_binary(
     imports = ["."],
     main = "create_bom.py",
     visibility = [
-        # The Windows agent's python-3.cab builds its own BOM.
+        # The Windows agent's python-3.cab and the agent updater build their own BOMs.
         "//agents/modules/windows:__pkg__",
+        "//non-free/packages/cmk-update-agent:__pkg__",
         "//omd:__subpackages__",
     ],
     deps = [

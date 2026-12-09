@@ -39,8 +39,15 @@ EXIT_CODE_RELAY_MISSING = 2
 RELAY_PSEUDO_EDITION = "relay"
 # The BOM of the Windows agent's python-3.cab, the same for all editions.
 WINDOWS_AGENT_PYTHON_PSEUDO_EDITION = "windows-agent-python"
+# The BOM of the agent updater (cmk-update-agent), the same for all editions that
+# ship it.
+AGENT_UPDATER_PSEUDO_EDITION = "agent-updater"
 # Pseudo editions that only come with a JSON BOM.
-BOM_ONLY_PSEUDO_EDITIONS = (RELAY_PSEUDO_EDITION, WINDOWS_AGENT_PYTHON_PSEUDO_EDITION)
+BOM_ONLY_PSEUDO_EDITIONS = (
+    RELAY_PSEUDO_EDITION,
+    WINDOWS_AGENT_PYTHON_PSEUDO_EDITION,
+    AGENT_UPDATER_PSEUDO_EDITION,
+)
 
 UseCase = Literal["release", "daily", "weekly"]
 MetaFileExtension = Literal["json", "csv"]

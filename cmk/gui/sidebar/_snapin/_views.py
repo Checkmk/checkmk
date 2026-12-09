@@ -121,28 +121,7 @@ def default_view_menu_topics(user_permissions: UserPermissions) -> list[NavItemT
 
 
 def view_menu_items(user_permissions: UserPermissions) -> list[VisualMenuItem]:
-    # The page types that are implementing the PageRenderer API should also be
-    # part of the menu. Bring them into a visual like structure to make it easy to
-    # integrate them.
-    page_type_items: list[VisualMenuItem] = []
-    for page_type in pagetypes.all_page_types().values():
-        if not issubclass(page_type, pagetypes.PageRenderer):
-            continue
-
-        for page in page_type.load().pages(user_permissions):
-            if page._show_in_sidebar():  # noqa: SLF001
-                visual = page.to_visual()
-                visual["hidden"] = False  # Is currently not configurable for pagetypes
-                visual["icon"] = None  # Is currently not configurable for pagetypes
-                visual["main_menu_search_terms"] = []  # Is currently not configurable for pagetypes
-
-                visual_menu_type_name = page_type.type_name()
-                if is_menu_item_supported_visual(visual_menu_type_name):
-                    page_type_items.append(
-                        VisualMenuItem(visual_menu_type_name, VisualItem(page.name(), visual))
-                    )
-                else:
-                    raise TypeError(f"Unsupported visual menu type name: {visual_menu_type_name}")
+    page_type_items = _page_type_items(user_permissions)
 
     pages_to_show: list[tuple[str, Visual]] = []
     if user.may("general.parent_child_topology"):
@@ -181,3 +160,30 @@ def view_menu_items(user_permissions: UserPermissions) -> list[VisualMenuItem]:
     visuals_to_show += page_type_items
 
     return visuals_to_show
+
+
+def _page_type_items(user_permissions: UserPermissions) -> list[VisualMenuItem]:
+    # The page types that are implementing the PageRenderer API should also be
+    # part of the menu. Bring them into a visual like structure to make it easy to
+    # integrate them.
+    page_type_items: list[VisualMenuItem] = []
+    for page_type in pagetypes.all_page_types().values():
+        if not issubclass(page_type, pagetypes.PageRenderer):
+            continue
+
+        for page in page_type.load().pages(user_permissions):
+            if page._show_in_sidebar():  # noqa: SLF001
+                visual = page.to_visual()
+                visual["hidden"] = False  # Is currently not configurable for pagetypes
+                visual["icon"] = None  # Is currently not configurable for pagetypes
+                visual["main_menu_search_terms"] = []  # Is currently not configurable for pagetypes
+
+                visual_menu_type_name = page_type.type_name()
+                if is_menu_item_supported_visual(visual_menu_type_name):
+                    page_type_items.append(
+                        VisualMenuItem(visual_menu_type_name, VisualItem(page.name(), visual))
+                    )
+                else:
+                    raise TypeError(f"Unsupported visual menu type name: {visual_menu_type_name}")
+
+    return page_type_items

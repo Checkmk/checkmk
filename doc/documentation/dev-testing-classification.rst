@@ -12,10 +12,10 @@ Test levels
 =============  ===========================================  ==========================================  ================================================
 Level          What it covers                               Allowed setup                               Location
 =============  ===========================================  ==========================================  ================================================
-Unit           One function, method or class of one         None. No helper processes, no test-only     The package's ``tests/`` directory
+Unit           One function, method or class of one         None. No helper processes, no test-only     The package's test directory, see below
                package. Replace collaborators with          services.
                doubles only where needed.
-Component      One package with its real package-level      In-process fixtures. No site.               The package's ``tests/`` directory
+Component      One package with its real package-level      In-process fixtures. No site.               The package's test directory, see below
                collaborators wired together. May start
                the package's own processes, but nothing
                from another package.
@@ -38,10 +38,20 @@ almost always need a site.
 Where tests live
 ================
 
-* **Inside a package**, pick the simplest layout that fits:
-  ``tests/test_<module>.py`` for a simple package, ``tests/unit/`` and
-  ``tests/component/`` when the split helps. Code in ``cmk/`` that is not yet a
-  package keeps its tests in ``tests/unit/``, mirroring the module path.
+* **Inside a package**, the Python tests go into ``<package>_tests/`` right in
+  the package's directory, named after it with ``_`` for ``-``: ``cmk_ec_tests/``
+  for ``packages/cmk-ec``, also for the code of its subdirectories. Where two
+  packages have directories of the same name, the one with the longer path puts
+  the directories above ``packages/`` in front: ``omd_cmk_maps_tests/`` for
+  ``omd/packages/cmk-maps``, as ``packages/cmk-maps`` has ``cmk_maps_tests/``.
+  Their module names then differ from those of other packages' tests, as one
+  mypy run over all code needs. Older packages
+  still have a ``tests/`` directory instead, and so do tests in other languages,
+  such as cargo's integration tests. Pick the simplest layout that fits:
+  ``<package>_tests/test_<module>.py`` for a simple package,
+  ``<package>_tests/unit/`` and ``<package>_tests/component/`` when the split
+  helps. Code in ``cmk/`` that is not yet a package keeps its tests in
+  ``tests/unit/``, mirroring the module path.
 * **Package and integration tests mirror the source.** Write one test module
   per source module, grouped by package. When the code moves, its tests move
   with it.

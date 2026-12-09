@@ -128,7 +128,7 @@ If you have a better approach, please reach out!
 ```
 cmk/astrein/
   checkers/        one module or package per checker
-  framework.py     checker base class and the finding type
+  framework.py     checker base class, the finding type and is_test_directory()
   suppressions.py  parses # astrein: disable=<id> comments
   engine.py        runs the checkers and applies suppressions
   registry.py      discovers all checkers

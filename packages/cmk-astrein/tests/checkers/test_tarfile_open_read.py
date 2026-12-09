@@ -5,6 +5,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from cmk.astrein.checkers.tarfile_open_read import TarfileOpenReadChecker
 from cmk.astrein.engine import run_checkers
 from cmk.astrein.framework import CheckerError
@@ -66,14 +68,15 @@ def test_tarfile_allows_excluded_tests_path() -> None:
     )
 
 
-def test_tarfile_allows_excluded_package_tests_path() -> None:
-    assert (
-        _check_tarfile(
-            'tarfile.open("f")',
-            file_path=Path("/repo/packages/cmk-foo/tests/test_bar.py"),
-        )
-        == []
-    )
+@pytest.mark.parametrize(
+    "file_path",
+    [
+        Path("/repo/packages/cmk-foo/tests/test_bar.py"),
+        Path("/repo/packages/cmk-foo/cmk_foo_tests/test_bar.py"),
+    ],
+)
+def test_tarfile_allows_excluded_package_tests_path(file_path: Path) -> None:
+    assert _check_tarfile('tarfile.open("f")', file_path=file_path) == []
 
 
 def test_tarfile_allows_excluded_mkp_tool_path() -> None:

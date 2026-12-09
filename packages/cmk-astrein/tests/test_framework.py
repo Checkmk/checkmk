@@ -9,7 +9,7 @@ from typing import override
 
 import pytest
 
-from cmk.astrein.framework import ASTVisitorChecker
+from cmk.astrein.framework import ASTVisitorChecker, is_test_directory
 
 _REPO_ROOT = Path("/repo")
 
@@ -38,3 +38,23 @@ def test_skips_files_matching_excluded_glob(relative_path: str, expected_visited
     checker.check(ast.parse(""), [])
 
     assert checker.visited is expected_visited
+
+
+@pytest.mark.parametrize(
+    "relative_path",
+    [
+        "packages/cmk-ec/tests",
+        "packages/cmk-ec/cmk_ec_tests",
+        "omd/packages/cmk-maps/omd_cmk_maps_tests",
+    ],
+)
+def test_test_directories_are_tests_and_package_test_folders(relative_path: str) -> None:
+    parts = Path(relative_path).parts
+
+    assert is_test_directory(parts, len(parts) - 1)
+
+
+def test_test_directories_exclude_other_test_suffixes_in_packages() -> None:
+    parts = Path("packages/cmk-ec/cmk/ec/rules_tests").parts
+
+    assert not is_test_directory(parts, len(parts) - 1)

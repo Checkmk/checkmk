@@ -25,6 +25,15 @@ class CheckerError:
     checker_id: str
 
 
+def is_test_directory(parts: Sequence[str], index: int) -> bool:
+    """Whether parts[index] of a path holds tests: a tests/, or a <package>_tests/ right in the
+    directory of a package below a packages/ directory."""
+    name = parts[index]
+    return name == "tests" or (
+        name.endswith("_tests") and index >= 2 and parts[index - 2] == "packages"
+    )
+
+
 class ASTVisitorChecker(ast.NodeVisitor):
     checker_id: ClassVar[str]
     """Unique kebab-case id naming what is checked, for selection, suppressions and reports."""

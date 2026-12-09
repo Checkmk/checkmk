@@ -40,6 +40,17 @@ def test_rejects_formatter_construction(code: str) -> None:
     assert "CMKFormatter" in errors[0].message
 
 
+@pytest.mark.parametrize(
+    "file_path",
+    [
+        Path("/repo/packages/cmk-ec/tests/unit/test_log.py"),
+        Path("/repo/packages/cmk-ec/cmk_ec_tests/unit/test_log.py"),
+    ],
+)
+def test_skips_test_folders(file_path: Path) -> None:
+    assert _check('import logging\nlogging.Formatter("%(message)s")', file_path=file_path) == []
+
+
 def test_anchors_error_to_construction_call_so_inline_suppression_works() -> None:
     code = (
         "import logging\n"

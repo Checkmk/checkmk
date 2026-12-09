@@ -7,7 +7,7 @@ import ast
 from pathlib import PurePosixPath
 from typing import override
 
-from cmk.astrein.framework import ASTVisitorChecker
+from cmk.astrein.framework import ASTVisitorChecker, is_test_directory
 
 
 class TarfileOpenReadChecker(ASTVisitorChecker):
@@ -16,7 +16,7 @@ class TarfileOpenReadChecker(ASTVisitorChecker):
     checker_id = "tarfile-open-read"
     summary = "Forbids tarfile.open() in read mode"
 
-    _EXCLUDED_DIRS = frozenset({"mkp_tool", "tests", "testlib"})
+    _EXCLUDED_DIRS = frozenset({"mkp_tool", "testlib"})
 
     @override
     def visit_Call(self, node: ast.Call) -> None:
@@ -33,7 +33,10 @@ class TarfileOpenReadChecker(ASTVisitorChecker):
 
     def _is_excluded(self) -> bool:
         parts = PurePosixPath(self.file_path.relative_to(self.repo_root)).parts
-        return bool(self._EXCLUDED_DIRS & set(parts))
+        return any(
+            part in self._EXCLUDED_DIRS or is_test_directory(parts, i)
+            for i, part in enumerate(parts)
+        )
 
     @staticmethod
     def _is_tarfile_open(node: ast.Call) -> bool:

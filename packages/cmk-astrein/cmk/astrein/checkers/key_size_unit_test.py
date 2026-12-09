@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import override
 
-from cmk.astrein.framework import ASTVisitorChecker
+from cmk.astrein.framework import ASTVisitorChecker, is_test_directory
 
 
 @dataclass(frozen=True)
@@ -95,7 +95,7 @@ class KeySizeUnitTestChecker(ASTVisitorChecker):
     def _is_unit_test_file(self) -> bool:
         parts = PurePosixPath(self.file_path.relative_to(self.repo_root)).parts
         for i, part in enumerate(parts):
-            if part == "tests" and i + 1 < len(parts) and parts[i + 1] == "unit":
+            if is_test_directory(parts, i) and i + 1 < len(parts) and parts[i + 1] == "unit":
                 return True
         return False
 

@@ -5,6 +5,8 @@
 
 from pathlib import Path
 
+import pytest
+
 from cmk.astrein.checkers.key_size_unit_test import KeySizeUnitTestChecker
 from cmk.astrein.engine import run_checkers
 from cmk.astrein.framework import CheckerError
@@ -27,11 +29,15 @@ def test_matches_unit_test_files() -> None:
     assert len(errors) == 1
 
 
-def test_matches_nested_unit_test_path() -> None:
-    errors = _check(
-        "PrivateKey.generate_rsa()",
-        file_path=Path("/repo/non-free/packages/foo/tests/unit/test_bar.py"),
-    )
+@pytest.mark.parametrize(
+    "file_path",
+    [
+        Path("/repo/non-free/packages/foo/tests/unit/test_bar.py"),
+        Path("/repo/non-free/packages/foo/foo_tests/unit/test_bar.py"),
+    ],
+)
+def test_matches_nested_unit_test_path(file_path: Path) -> None:
+    errors = _check("PrivateKey.generate_rsa()", file_path=file_path)
     assert len(errors) == 1
 
 

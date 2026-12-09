@@ -23,7 +23,8 @@ Ask one question: **does the thing I measure need a running site?**
 - **No** (a library, a query engine, a GUI page rendered in-process against fakes, ...): write
   a **component suite** in `tests/performance/component/<feature>/`. Bazel runs it as part of
   `//tests/performance:bazel_performance`; CI: `tests/run_tests.sh test-performance-all`. A
-  package can keep its suite in `<package>/tests/performance/`, as the data backend does.
+  package can keep its suite in `<package>_tests/performance/` (`tests/performance/` in older
+  packages, as the data backend does).
 
 Measuring in-process is cheaper and less noisy. Measuring on a site covers the installed
 product. If the site's number is what matters, measure on the site.

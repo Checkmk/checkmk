@@ -8,7 +8,7 @@ import ast
 from pathlib import Path, PurePosixPath
 from typing import override
 
-from cmk.astrein.framework import ASTVisitorChecker
+from cmk.astrein.framework import ASTVisitorChecker, is_test_directory
 
 
 class ArgparseNargsChecker(ASTVisitorChecker):
@@ -50,7 +50,7 @@ class ArgparseNargsChecker(ASTVisitorChecker):
 
     def _compute_is_plugin_file(self) -> bool:
         parts = PurePosixPath(self.file_path.relative_to(self.repo_root)).parts
-        if "tests" in parts[:-1]:
+        if any(is_test_directory(parts, i) for i in range(len(parts) - 1)):
             return False
         return any(
             part == "cmk" and next_part == "plugins"

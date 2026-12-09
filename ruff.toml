@@ -179,9 +179,11 @@ banned-module-level-imports = [
 
 # Test code isn't checked for security problems.
 [lint.per-file-ignores]
+# A package's <package>_tests/; ruff's * also matches /, so this covers deeper ones, too.
+"**/packages/*/*_tests/**" = ["S"]
 "**/tests/**" = ["S"]
-"agents/windows/unit_tests_ps1/**" = ["S"]
 "bazel/rules/*_tests/**" = ["S"]
+"agents/windows/unit_tests_ps1/**" = ["S"]
 
 [lint.isort]
 # Same-package detection looks for __init__.py files next to the linted file.
@@ -189,7 +191,14 @@ banned-module-level-imports = [
 # which often lack the __init__.py of their package, so the import order would
 # differ between `bazel lint` and a plain `ruff check`.
 detect-same-package = false
-known-first-party = ["agents", "buildscripts", "cmk", "scripts", "tests"]
+known-first-party = [
+  "agents",
+  "buildscripts",
+  "cmk",
+  "scripts",
+  "tests",
+  "*_tests",      # the test folders of the packages
+]
 known-third-party = [
   "fastapi",      # avoid confusion with the cmk.fastapi package
   "requirements", # avoid confusion with our toplevel directory

@@ -19,6 +19,7 @@ from tests.qa_metrics.change_quality.detect_test import (
         "tests/unit/cmk/test_foo.py",
         "tests/composition/test_x.py",
         "test/test_legacy.py",
+        "packages/cmk-ec/cmk_ec_tests/unit/conftest.py",
         "cmk/plugins/foo/agent_based/test_check.py",
         "cmk/plugins/foo/agent_based/check_foo_test.py",
         "frontend/src/components/Button.test.tsx",
@@ -41,6 +42,7 @@ def test_is_test_path_positive(path: str) -> None:
         ".werks/15155.md",
         "README.md",
         "frontend/src/components/Button.tsx",
+        "packages/cmk-ec/cmk/ec/rules_tests/x.py",
         "lib/foo.go",
     ],
 )

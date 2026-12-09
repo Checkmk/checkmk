@@ -49,6 +49,7 @@ def test_reports_line_of_add_argument_call() -> None:
         Path("/repo/cmk/gui/foo.py"),
         Path("/repo/tests/unit/cmk/plugins/foo/test_agent_foo.py"),
         Path("/repo/packages/cmk-plugins/tests/cmk/plugins/foo/test_agent_foo.py"),
+        Path("/repo/packages/cmk-plugins/cmk_plugins_tests/cmk/plugins/foo/test_agent_foo.py"),
         Path("/repo/cmk/plugins/foo/tests/test_agent_foo.py"),
     ],
 )

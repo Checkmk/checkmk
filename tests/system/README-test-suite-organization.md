@@ -10,7 +10,7 @@ Organize tests by **feature, not by fixture**.
 - Bad: `gui_e2e` (everything using Playwright), `composition` (everything needing a remote site), ...
 - Good: `redfish`, `otel`, `piggyback`, `agent_bakery`, ...
 
-Classify by **scope**: package tests (one package, in that package's `tests/`) →
+Classify by **scope**: package tests (one package, in that package's `<package>_tests/`, `tests/` in older ones) →
 integration tests (several packages, no site, `tests/integration/`) → system
 tests (running site/browser/HTTP, `tests/system/<feature>/`).
 

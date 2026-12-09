@@ -8,15 +8,8 @@ py_library(
     srcs = ["conftest.py"],
     visibility = [":__subpackages__"],
     deps = [
-        "//cmk/gui:auth",
-        "//cmk/gui:config",
-        "//cmk/gui:core_toolkit",
-        "//cmk/gui/utils:middle",
-        "//cmk/gui/watolib",
         "//tests/testlib/unit",
-        requirement("flask"),
         requirement("pytest"),
-        requirement("pytest-mock"),
     ],
 )
 

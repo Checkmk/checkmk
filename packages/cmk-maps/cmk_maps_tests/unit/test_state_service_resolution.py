@@ -2604,6 +2604,23 @@ def test_a_map_link_shows_the_worst_state_of_the_linked_grid(
     assert mock_connection.get_dyngroup_state.await_args.args == ("host", "Filter: name ~ ^web\n")
 
 
+def test_a_map_link_takes_nothing_from_a_linked_grid_that_matches_nothing(
+    mock_connection: MagicMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(state_service, "_connections", {"mock": mock_connection})
+    map_service.register_map("alice", _gridded_map(object_filter="Filter: name ~ ^web"))
+    mock_connection.get_dyngroup_state = AsyncMock(
+        return_value=ObjectState(
+            object_id="", type="dyngroup", state="UP", hosts_summary=ServicesSummary()
+        )
+    )
+    overview = _map([_obj("link", "map", map_name="gridded")], name="overview")
+
+    result = asyncio.run(get_map_states(overview, map_owner="alice", links=FakeLinkGui()))
+
+    assert {s.object_id: s.state for s in result.states}["link"] == "PENDING"
+
+
 def test_a_map_link_counts_every_host_of_a_grid_without_a_filter(
     mock_connection: MagicMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:

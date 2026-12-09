@@ -204,11 +204,12 @@ def _counted_services(counts: Sequence[int]) -> ServicesSummary:
 
 
 def _worst_counted(pending: int, counts: Sequence[int], states: Mapping[int, str]) -> str:
-    """The worst state counted, *counts* by state. Requires a count."""
+    """The worst state counted, *counts* by state; with none counted the best,
+    as the tactical overview counts none as nothing wrong."""
     present = [states[state] for state, count in enumerate(counts) if count]
     if pending:
         present.append("PENDING")
-    return _worst_state(present)
+    return _worst_state(present) if present else states[0]
 
 
 def _worst_state(states: list[str]) -> str:
@@ -1147,9 +1148,10 @@ class LivestatusConnection(ConnectionBase):
             rows = await self._query(
                 f"GET services\n{lql_filter}{_state_count_stats(state_col, 4)}"
             )
-            counted = _summed(rows, 5)
-            if not any(counted):
+            # No site answered: unlike a match of none, that says nothing.
+            if not rows:
                 return ObjectState(object_id="", type="dyngroup", state="PENDING")
+            counted = _summed(rows, 5)
             pending, *counts = counted
             return ObjectState(
                 object_id="",
@@ -1165,11 +1167,14 @@ class LivestatusConnection(ConnectionBase):
     async def get_hosts_bundle_state(
         self, hostnames: list[str], *, only_hard: bool = False, with_services: bool = False
     ) -> ObjectState:
-        if not hostnames:
-            return ObjectState(object_id="", type="dyngroup", state="PENDING")
-        return await self._hosts_rollup(
-            one_of("name", hostnames), only_hard=only_hard, with_services=with_services
-        )
+        if hostnames:
+            state = await self._hosts_rollup(
+                one_of("name", hostnames), only_hard=only_hard, with_services=with_services
+            )
+            # Named hosts none of which exists are not known yet, rather than fine.
+            if state.hosts_summary != ServicesSummary():
+                return state
+        return ObjectState(object_id="", type="dyngroup", state="PENDING")
 
     async def _hosts_rollup(
         self, lql_filter: str, *, only_hard: bool, with_services: bool
@@ -1184,9 +1189,9 @@ class LivestatusConnection(ConnectionBase):
         rows = await self._query(
             f"GET hosts\n{lql_filter}{_state_count_stats(state_col, 3)}{service_sums}"
         )
-        pending, up, down, unreachable = _summed(rows, 4)
-        if not (pending or up or down or unreachable):
+        if not rows:
             return ObjectState(object_id="", type="dyngroup", state="PENDING")
+        pending, up, down, unreachable = _summed(rows, 4)
         return ObjectState(
             object_id="",
             type="dyngroup",

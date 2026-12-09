@@ -1406,8 +1406,10 @@ async def _grid_rollup(
             return failed
         _clear_failing(key)
         _grid_rollup_states.set(key, state)
-    # A grid that matches nothing has nothing to report, unlike a dyngroup.
-    if state.state == "PENDING":
+    # A grid that matches nothing, or only hosts not checked yet, has nothing to
+    # report, unlike a dyngroup.
+    counted = state.services_summary if object_types == "service" else state.hosts_summary
+    if state.state == "PENDING" or counted == ServicesSummary():
         return []
     return [state.model_copy(update={"object_id": object_id, "type": object_types})]
 

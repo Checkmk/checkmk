@@ -97,10 +97,44 @@ def test_dyngroup_adds_up_what_the_sites_counted(monkeypatch: pytest.MonkeyPatch
     assert "Columns:" not in queries[-1]
 
 
-def test_a_dyngroup_that_matches_nothing_is_pending(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_dyngroup_of_services_that_matches_nothing_counts_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     conn, _queries = _connection(monkeypatch, [[0, 0, 0, 0, 0]])
 
     state = asyncio.run(conn.get_dyngroup_state("service", "Filter: groups >= web\n"))
+
+    assert state == ObjectState(
+        object_id="", type="dyngroup", state="OK", services_summary=ServicesSummary()
+    )
+
+
+def test_a_dyngroup_of_hosts_that_matches_nothing_counts_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn, _queries = _connection(monkeypatch, [[0, 0, 0, 0]])
+
+    state = asyncio.run(conn.get_dyngroup_state("host", "Filter: groups >= web\n"))
+
+    assert state == ObjectState(
+        object_id="", type="dyngroup", state="UP", hosts_summary=ServicesSummary()
+    )
+
+
+def test_a_dyngroup_no_site_answers_for_is_pending(monkeypatch: pytest.MonkeyPatch) -> None:
+    conn, _queries = _connection(monkeypatch, [])
+
+    state = asyncio.run(conn.get_dyngroup_state("service", "Filter: groups >= web\n"))
+
+    assert state == ObjectState(object_id="", type="dyngroup", state="PENDING")
+
+
+def test_a_bundle_of_hosts_none_of_which_exists_is_pending(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    conn, _queries = _connection(monkeypatch, [[0, 0, 0, 0]])
+
+    state = asyncio.run(conn.get_hosts_bundle_state(["gone"]))
 
     assert state == ObjectState(object_id="", type="dyngroup", state="PENDING")
 

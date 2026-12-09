@@ -113,6 +113,17 @@ def test_load_stash_from_file_missing_bails_out(tmp_path: Path) -> None:
         load_stash_from_file(paths)
 
 
+def test_load_stash_from_file_without_a_secret_points_to_werk_init(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = make_paths_object(tmp_path)
+
+    with pytest.raises(SystemExit):
+        load_stash_from_file(paths)
+
+    assert "run 'werk init'" in capsys.readouterr().err
+
+
 def test_load_stash_from_file_no_secret_bails_out(tmp_path: Path) -> None:
     # stash_file present but no secret → bail_out (secret is required)
     paths = make_paths_object(tmp_path)

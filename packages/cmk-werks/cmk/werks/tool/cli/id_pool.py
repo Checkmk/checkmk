@@ -59,9 +59,7 @@ def write_secret(secret_file: Path, secret: str) -> None:
 
 def load_stash_from_file(paths: Paths) -> Stash:
     if not paths.secret_file.exists():
-        bail_out(
-            f"Could not load werk IDs: No such files {paths.secret_file} and {paths.stash_file}"
-        )
+        bail_out(f"Could not load werk IDs: No secret {paths.secret_file}, run 'werk init'")
     return (
         Stash.model_validate_json(paths.stash_file.read_text(encoding="utf-8"))
         if paths.stash_file.exists()

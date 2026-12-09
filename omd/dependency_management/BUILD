@@ -15,8 +15,9 @@ py_binary(
     imports = ["."],
     main = "list_dependencies.py",
     visibility = [
-        # The Windows agent's python-3.cab builds its own BOM.
+        # The Windows agent's python-3.cab and the agent updater build their own BOMs.
         "//agents/modules/windows:__pkg__",
+        "//non-free/packages/cmk-update-agent:__pkg__",
         "//omd:__subpackages__",
     ],
     deps = [
@@ -39,8 +40,9 @@ py_binary(
     imports = ["."],
     main = "create_bom.py",
     visibility = [
-        # The Windows agent's python-3.cab builds its own BOM.
+        # The Windows agent's python-3.cab and the agent updater build their own BOMs.
         "//agents/modules/windows:__pkg__",
+        "//non-free/packages/cmk-update-agent:__pkg__",
         "//omd:__subpackages__",
     ],
     deps = [
@@ -49,10 +51,23 @@ py_binary(
     ],
 )
 
+# The analyses of the vulnerabilities in the agent updater live next to it, and
+# apply where the site ships it. create_bom rejects analyses of components the
+# BOM does not contain.
+genrule(
+    name = "site_vulnerability_info",
+    srcs = ["vulnerability_info.yml"] + select({
+        "@cmk//edition:community": [],
+        "//conditions:default": ["//non-free/packages/cmk-update-agent:vulnerability_info.yml"],
+    }),
+    outs = ["site_vulnerability_info.yml"],
+    cmd = "cat $(SRCS) > $@",
+)
+
 bill_of_materials(
     name = "bill_of_materials",
     dependencies = ":list_of_dependencies",
-    vulnerability_info = "vulnerability_info.yml",
+    vulnerability_info = ":site_vulnerability_info",
 )
 
 py_pytest_main(

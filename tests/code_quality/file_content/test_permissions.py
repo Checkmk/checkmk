@@ -46,6 +46,7 @@ _PERMISSIONS = (
         "non-free/packages/cmk-update-agent/*",
         is_executable,
         (
+            "agent_updater_components.bzl",
             "chroot_version",
             "Dockerfile",
             "Makefile",
@@ -61,6 +62,7 @@ _PERMISSIONS = (
             "pyproject.toml",
             "ci.json",
             "dev-requirements.in",
+            "vulnerability_info.yml",
         ),
         (),
     ),

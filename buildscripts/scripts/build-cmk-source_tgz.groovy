@@ -34,7 +34,10 @@ void main() {
     // same for all distros, so they are built here and not with each distro package.
     def agent_boms = [
         "//agents/modules/windows:python_cab_bill_of_materials": "windows-agent-python",
-    ];
+    ] + (edition != "community" ? [
+        // The agent updater is not part of the community edition.
+        "//non-free/packages/cmk-update-agent:agent_updater_bill_of_materials": "agent-updater",
+    ] : [:]);
     // Kept out of the checkout, which `make dist` packs.
     def agent_boms_dir = "${WORKSPACE}/agent_boms";
 

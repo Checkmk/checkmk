@@ -69,8 +69,11 @@ _AZURE_HOST_LABEL = "cmk/cloud:azure"
 # "OpenTelemetry data routing via identity labels", see cmk/plugins/otel/rulesets/data_routing.py
 _METRICS_IDENTITY_ROUTING_RULESET = "metrics_identity_routing"
 
-_SERVICES_FORM_SPEC_ID = FormSpecId("configure_services_to_monitor")
 
+_SERVICES_FORM_SPEC_ID = FormSpecId("configure_services_to_monitor")
+# "Enable/disable sections (Telemetry)", see cmk/telemetry/disabled_sections_rule_value.py, which
+# also defines the section names in its value. cmk.gui cannot import it, it is not in all editions.
+_TELEMETRY_SECTIONS_RULESET = "telemetry_disabled_sections"
 
 FIRST_LEVEL_DICT_TITLES: dict[str, Title] = {
     "proxy": Title("HTTP proxy"),
@@ -351,7 +354,7 @@ def action(
                 custom_collect_params=azure_collect_params,
                 progress_logger=progress_logger,
                 tree=ctx.tree,
-                additional_rules=_otel_routing_rules,
+                additional_rules=_otel_rules,
                 additional_dcd_host_attributes=_otel_dcd_host_attributes,
             )
         case QuickSetupActionMode.EDIT:
@@ -362,38 +365,51 @@ def action(
 
 def prepare_bundle_sync(rule: Rule, *, tree: FolderTree) -> SyncBundle:
     """Enabling or disabling the OpenTelemetry resource types in the rule creates or deletes the
-    routing rule and sets or removes "OpenTelemetry data" on the DCD hosts, as the save does."""
+    routing rule and the sections rule and sets or removes "OpenTelemetry data" on the DCD hosts,
+    as the save does."""
     return complete.prepare_special_agent_bundle_sync(
         rule,
-        additional_rules=_otel_routing_rules,
-        owned_rulesets={_METRICS_IDENTITY_ROUTING_RULESET},
+        additional_rules=_otel_rules,
+        owned_rulesets={_METRICS_IDENTITY_ROUTING_RULESET, _TELEMETRY_SECTIONS_RULESET},
         additional_dcd_host_attributes=_otel_dcd_host_attributes,
         owned_dcd_host_attributes={"metrics_association"},
         tree=tree,
     )
 
 
-def _otel_routing_rules(
+def _otel_rules(
     params: Mapping[str, object], bundle_id: BundleId, site_id: SiteId, folder: Folder
 ) -> Sequence[CreateRule]:
-    """The rule that assigns the OpenTelemetry metrics to the Azure hosts by their identity
-    labels."""
+    """The rules for the OpenTelemetry metrics of the Azure hosts:
+    * The routing rule assigns the metrics to the hosts by their identity labels.
+    * The sections rule disables the generic services, which show the same metrics again, and
+      enables the Azure services, also if a rule below this one disables them."""
     if not _otel_enabled(params):
         return ()
+    condition = RuleConditionsSpec(
+        host_tags={},
+        host_label_groups=[("and", [("and", _AZURE_HOST_LABEL)])],
+        host_folder=folder.path(),
+    )
     return [
         complete.create_bundle_rule(
             params={"filters": ("all_identity_labels", None)},
             host_path=folder.path(),
             rulespec_name=_METRICS_IDENTITY_ROUTING_RULESET,
-            condition=RuleConditionsSpec(
-                host_tags={},
-                host_label_groups=[("and", [("and", _AZURE_HOST_LABEL)])],
-                host_folder=folder.path(),
-            ),
+            condition=condition,
             bundle_id=bundle_id,
             site_id=site_id,
             description="OpenTelemetry data routing",
-        )
+        ),
+        complete.create_bundle_rule(
+            params={"sections_disabled": ["generic"], "sections_enabled": ["azure"]},
+            host_path=folder.path(),
+            rulespec_name=_TELEMETRY_SECTIONS_RULESET,
+            condition=condition,
+            bundle_id=bundle_id,
+            site_id=site_id,
+            description="OpenTelemetry services",
+        ),
     ]
 
 

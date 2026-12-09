@@ -14,10 +14,9 @@ from cmk.gui.monitor.shared import FilterNode
 from cmk.gui.type_defs import FilterName, VisualContext
 from cmk.shared_typing.monitoring.page_link_button import MonitoringPageLinkButton
 
+from ._access import LEGACY_ALL_HOSTS_VIEW_NAME
 from .context_filters import translate_filters_for_link
 from .page_url import all_hosts_url
-
-_LEGACY_VIEW_NAME = "allhosts"
 
 
 class AllHostsLinkButton:
@@ -27,7 +26,7 @@ class AllHostsLinkButton:
     def __call__(self, view_name: str, context: VisualContext) -> None:
         """``context`` is the view's: its filters are taken over where the page can apply and show
         them."""
-        if view_name != _LEGACY_VIEW_NAME:
+        if view_name != LEGACY_ALL_HOSTS_VIEW_NAME:
             return
         html.vue_component(
             "cmk-monitoring-page-link-button",

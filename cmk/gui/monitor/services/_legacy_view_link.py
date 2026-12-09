@@ -12,6 +12,7 @@ from cmk.gui.monitor.legacy_context import build_link_url
 from cmk.gui.type_defs import FilterName, VisualContext
 from cmk.shared_typing.monitoring.page_link_button import MonitoringPageLinkButton
 
+from ._access import LEGACY_ALL_SERVICES_VIEW_NAME, LEGACY_HOST_VIEW_NAME
 from ._api._filters import ServiceFilterNode
 from .context_filters import (
     remove_host_picking_filters,
@@ -20,8 +21,6 @@ from .context_filters import (
 )
 from .page_url import all_services_url, host_services_url
 
-_LEGACY_VIEW_NAME = "host"
-_LEGACY_ALL_SERVICES_VIEW_NAME = "allservices"
 ALL_SERVICES_SURVEY_URL = "https://survey.checkmk.com/index.php/527348?lang=en"
 
 
@@ -32,7 +31,7 @@ class HostServicesLinkButton:
     def __call__(self, view_name: str, context: VisualContext) -> None:
         """``context`` is the view's: its filters are taken over where the page can apply and show
         them."""
-        if view_name != _LEGACY_VIEW_NAME:
+        if view_name != LEGACY_HOST_VIEW_NAME:
             return
         if not (host_name := request.var("host")) or not (site_id := request.var("site")):
             return
@@ -66,7 +65,7 @@ class AllServicesLinkButton:
     def __call__(self, view_name: str, context: VisualContext) -> None:
         """``context`` is the view's: its filters are taken over where the page can apply and show
         them."""
-        if view_name != _LEGACY_ALL_SERVICES_VIEW_NAME:
+        if view_name != LEGACY_ALL_SERVICES_VIEW_NAME:
             return
         html.vue_component(
             "cmk-monitoring-page-link-button",

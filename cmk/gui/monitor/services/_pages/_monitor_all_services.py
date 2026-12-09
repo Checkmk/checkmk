@@ -28,6 +28,10 @@ from cmk.gui.monitor.command import (
 )
 from cmk.gui.monitor.export import EXPORT_EVENT, MonitorExportMenu
 from cmk.gui.monitor.legacy_context import FilterTitleLookup, read_unapplied_filter_titles
+from cmk.gui.monitor.services._access import (
+    ALL_SERVICES_PERMISSION,
+    LEGACY_ALL_SERVICES_VIEW_NAME,
+)
 from cmk.gui.monitor.services._ai_explain import ai_explain
 from cmk.gui.monitor.services._api._limits import LIMIT_TIERS
 from cmk.gui.monitor.services._legacy_view_link import ALL_SERVICES_SURVEY_URL
@@ -58,9 +62,6 @@ from cmk.web.utils.icons import DynamicIconName
 from cmk.web.utils.urls import makeuri_contextless
 
 _PAGE_TITLE = _l("All services")
-
-_LEGACY_VIEW_NAME = "allservices"
-_LEGACY_VIEW_PERMISSION = f"view.{_LEGACY_VIEW_NAME}"
 
 
 def monitor_all_services_visual_spec() -> Visual:
@@ -101,7 +102,7 @@ class MonitorAllServicesPage(Page):
 
     @override
     def page(self, ctx: PageContext) -> None:
-        user.need_permission(_LEGACY_VIEW_PERMISSION)
+        user.need_permission(ALL_SERVICES_PERMISSION)
 
         breadcrumb = _make_breadcrumb(ctx)
 
@@ -193,7 +194,7 @@ class MonitorAllServicesPage(Page):
                     legacy_view_button=MonitoringPageLinkButton(
                         url=makeuri_contextless(
                             ctx.request,
-                            vars_=[("view_name", _LEGACY_VIEW_NAME)],
+                            vars_=[("view_name", LEGACY_ALL_SERVICES_VIEW_NAME)],
                             filename="view.py",
                         ),
                         title=_("Return to classic view"),

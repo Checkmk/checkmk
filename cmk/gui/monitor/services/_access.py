@@ -7,3 +7,6 @@ from typing import Final
 
 LEGACY_HOST_VIEW_NAME: Final = "host"
 HOST_SERVICES_PERMISSION: Final = f"view.{LEGACY_HOST_VIEW_NAME}"
+
+LEGACY_ALL_SERVICES_VIEW_NAME: Final = "allservices"
+ALL_SERVICES_PERMISSION: Final = f"view.{LEGACY_ALL_SERVICES_VIEW_NAME}"

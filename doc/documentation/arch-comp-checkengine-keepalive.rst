@@ -60,8 +60,8 @@ The ``do_keepalive()`` main loop
    a. A line ``*`` triggers a **config reload** of the latest config, unless the executor opts out, as ``CheckerExecutor`` does.
    b. Otherwise the line is a **command** parsed by the executor class.
 
-3. Read a **timeout** on the next line, then the **payload**, before the time limit starts.
-4. Invoke the executor (``__call__``) with the payload; it runs checks and writes results via ``KeepaliveSubmitter``.
+3. Read a **timeout** on the next line, then the **payload**, and let the executor ``unpack()`` it, e.g. decode or decrypt it, all before the time limit starts.
+4. Invoke the executor (``__call__``) with the unpacked job under the time limit; it runs checks and writes results via ``KeepaliveSubmitter``.
 5. Write the formatted result (status code + output) to the core's file descriptor.
 6. Run resource observers; restart the process if memory usage exceeds 500 % of its initial size.
 

@@ -8,7 +8,7 @@ loop Check cycle
    CMC -> loop : command line
    CMC -> loop : timeout
    CMC -> loop : payload
-   loop -> Executor : from_cmdline() + __call__(payload)
+   loop -> Executor : from_cmdline() + unpack(payload) + __call__(job)
    Executor --> loop : status + output
    loop -> CMC : formatted result
    loop -> Observer : check_resources()

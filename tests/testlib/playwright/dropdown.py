@@ -18,8 +18,8 @@ class DropdownOptions(StrEnum):
     """Represent the base type for the options of a dropdown menu."""
 
 
-class DropdownHelper[TDropdownOptions: DropdownOptions]:
-    """Represent a dropdown menu to choose between different options defined in a StrEnum type."""
+class DropdownHelper[TDropdownOptions: str]:
+    """Represent a dropdown menu to choose between different options."""
 
     def __init__(
         self,

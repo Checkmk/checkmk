@@ -359,7 +359,7 @@ def test_top_list_widgets_settings(
 
 
 def test_widget_filters(
-    linux_hosts: list[str], cloned_linux_hosts_dashboard: CustomDashboard
+    linux_hosts: list[str], cloned_linux_hosts_dashboard: CustomDashboard, test_site: Site
 ) -> None:
     """Test that applying filters for 'CPU utilization: Top 10' widget works correctly.
 
@@ -397,7 +397,7 @@ def test_widget_filters(
     widget_wizard.select_dropdown_option(
         "Filter widget by host site",
         widget_wizard.get_host_filter_combobox(site_filter),
-        SiteFilterDropdownOptions.LOCAL_SITE_GUI_E2E_CENTRAL,
+        SiteFilterDropdownOptions.local_site_with_name(test_site.id),
     )
     widget_wizard.select_service_metric(metric)
     widget_wizard.next_step_visualization_button.click()
@@ -421,7 +421,7 @@ def test_widget_filters(
     widget_wizard.select_dropdown_option(
         "Filter widget by host labels",
         widget_wizard.get_host_filter_combobox(host_name_filter),
-        linux_hosts[0],  # type: ignore[type-var]  # Host names are dynamic
+        linux_hosts[0],  # Host names are dynamic
     )
     widget_wizard.select_service_metric(metric)
     widget_wizard.next_step_visualization_button.click()

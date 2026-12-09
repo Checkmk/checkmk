@@ -108,7 +108,11 @@ class ServiceMetricDropdownOptions(DropdownOptions):
 
 
 class SiteFilterDropdownOptions(DropdownOptions):
-    LOCAL_SITE_GUI_E2E_CENTRAL = "Local site gui_e2e_central"
+    LOCAL_SITE = "Local site"
+
+    @staticmethod
+    def local_site_with_name(site_id: str) -> str:
+        return f"{SiteFilterDropdownOptions.LOCAL_SITE} {site_id}"
 
 
 class VisualizationType(StrEnum):
@@ -364,7 +368,7 @@ class MetricsAndGraphsWidgetWizard(BaseWidgetWizard):
             "button", name=visualization_type
         ).click()
 
-    def select_dropdown_option[T: DropdownOptions](
+    def select_dropdown_option[T: str](
         self,
         dropdown_name: str,
         dropdown: Locator,

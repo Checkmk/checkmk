@@ -270,12 +270,6 @@ def parse_arguments(argv: Sequence[str], ctx: Context) -> argparse.Namespace:
     )
     parser_preview.set_defaults(func=main_preview)
 
-    # MEISTERWERK (removed)
-    parser_meisterwerk = subparsers.add_parser(
-        "meisterwerk", help="[Removed] The meisterwerk service has been shut down"
-    )
-    parser_meisterwerk.set_defaults(func=main_meisterwerk_removed)
-
     # URL
     parser_url = subparsers.add_parser("url", help="Show the online URL of a Werk")
     parser_url.add_argument("id", type=int, help="Werk ID")
@@ -801,14 +795,6 @@ def main_new(ctx: Context, args: argparse.Namespace) -> None:
         "NOTE: It is your responsibility to verify the Werk quality.\n"
         "You can use the '/werk' Claude Code skill for automated checks.\n"
     )
-
-
-def main_meisterwerk_removed(_ctx: Context, _args: argparse.Namespace) -> None:
-    sys.stderr.write(
-        "ERROR: The 'meisterwerk' service has been shut down and this subcommand has been removed.\n"
-        "Please use the '/werk' skill in Claude Code instead.\n"
-    )
-    sys.exit(1)
 
 
 def get_werk_arg(ctx: Context, arg: WerkId | None) -> WerkId:

@@ -143,16 +143,20 @@ if [[ -r /dev/tty ]]; then
         [[ -f "${home}/.ssh/config" ]] && lines+=("whitelist-ro \${HOME}/.ssh/config")
     fi
 
-    if [[ -f "${home}/.cmk-werk-ids" ]] &&
-        confirm "Whitelist ~/.cmk-werk-ids (pre-reserved werk IDs) for Claude?"; then
+    if [[ -f "${home}/.config/cmk-werks/secret" ]] &&
+        confirm "Whitelist the werk ID secret and ~/.local/state/cmk-werks (reserved werk IDs) so Claude can run 'werk new'?"; then
         # ${HOME} stays literal on purpose: firejail expands it in claude.local.
         # shellcheck disable=SC2016
-        lines+=('whitelist-ro ${HOME}/.cmk-werk-ids')
+        lines+=(
+            'whitelist-ro ${HOME}/.config/cmk-werks/secret'
+            'whitelist ${HOME}/.local/state/cmk-werks'
+            'mkdir ${HOME}/.local/state/cmk-werks'
+        )
     fi
 
     if [[ ${#lines[@]} -gt 0 ]]; then
         write_local_lines "${lines[@]}"
-        echo "Whitelisted ${#lines[@]} credential path(s) in ${local_config}."
+        echo "Added ${#lines[@]} line(s) to ${local_config}."
     fi
 else
     echo "Non-interactive shell; skipping the optional credential whitelist prompts."

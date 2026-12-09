@@ -64,11 +64,13 @@ const emit = defineEmits<{
 
 const slots = defineSlots<{
   /** Controls of the embedding component at the end of the header. They call `setShown` with
-   * whether they show anything, so the header takes no room while they show nothing. */
+   * whether they show anything, so the header takes no room while they show nothing, and
+   * `highlight` with the names of the metrics to highlight, as hovering the legend does. */
   'header-actions'?(props: {
     metrics: Metric[]
     timeRange: RequestedTimeRange
     setShown: (shown: boolean) => void
+    highlight: (metricNames: string[]) => void
   }): unknown
 }>()
 
@@ -331,6 +333,10 @@ function setActionsShown(shown: boolean): void {
   actionsShown.value = shown
 }
 
+function highlightMetrics(names: string[]): void {
+  highlightedMetricNames.value = names
+}
+
 // The marker stands above the plot, in the gap below the header, which is widened to fit it.
 // With no header there is no gap and the frame clips it, so the figure reserves the room.
 const headerShown = computed(
@@ -373,6 +379,7 @@ onBeforeUnmount(() => {
           :metrics="metrics"
           :time-range="requestedTimeRange"
           :set-shown="setActionsShown"
+          :highlight="highlightMetrics"
         />
         <GraphBurgerMenu
           v-if="burgerMenuVisible"

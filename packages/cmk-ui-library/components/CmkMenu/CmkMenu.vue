@@ -28,7 +28,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from 'reka-ui'
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
 
 import CmkMenuLabel from './CmkMenuLabel.vue'
 import type { CmkMenuCategory, CmkMenuItem } from './types'
@@ -80,15 +80,19 @@ const {
 const emit = defineEmits<{
   /** The value of a selected value item. */
   select: [value: string]
+  /** The index of the item whose row is highlighted, or null for none. */
+  highlight: [index: number | null]
 }>()
 
 const floatingTarget = useFloatingTarget()
 const search = useTemplateRef('search')
+const list = useTemplateRef('list')
 
 const open = ref(false)
 const query = ref('')
 const category = ref(ALL_CATEGORIES)
 const keyboardFocusedKey = ref<number | null>(null)
+const highlightedKey = ref<number | null>(null)
 
 const entries = computed(() =>
   items.map((item, key) => ({
@@ -158,7 +162,43 @@ const sections = computed(() => {
 function onOpenChange(): void {
   query.value = ''
   category.value = ALL_CATEGORIES
+  highlightedKey.value = null
 }
+
+// Read from the rows rather than from focus: hover highlights a row without focusing it while
+// the search has focus. A row whose submenu is open counts as highlighted.
+function highlightedRowKey(container: HTMLElement): number | null {
+  const row =
+    container.querySelector<HTMLElement>('[data-cmk-menu-key][data-highlighted]') ??
+    container.querySelector<HTMLElement>('[data-cmk-menu-key][data-state="open"]')
+  return row ? Number(row.dataset.cmkMenuKey) : null
+}
+
+let rowObserver: MutationObserver | undefined
+watch(
+  () => list.value?.containerRef ?? null,
+  (container) => {
+    rowObserver?.disconnect()
+    highlightedKey.value = null
+    if (container) {
+      rowObserver = new MutationObserver(() => {
+        highlightedKey.value = highlightedRowKey(container)
+      })
+      rowObserver.observe(container, {
+        subtree: true,
+        childList: true,
+        attributeFilter: ['data-highlighted', 'data-state']
+      })
+    }
+  }
+)
+watch(highlightedKey, (key) => emit('highlight', key))
+onBeforeUnmount(() => {
+  rowObserver?.disconnect()
+  if (highlightedKey.value !== null) {
+    emit('highlight', null)
+  }
+})
 
 function focusSearch(event: Event): void {
   if (showSearch.value) {
@@ -246,7 +286,7 @@ function onItemFocus(key: number, event: FocusEvent): void {
           />
         </div>
         <CmkTooltipProvider>
-          <CmkScrollContainer :max-height="listMaxHeight">
+          <CmkScrollContainer ref="list" :max-height="listMaxHeight">
             <DropdownMenuGroup
               v-for="section in sections"
               :key="section.key"
@@ -259,6 +299,7 @@ function onItemFocus(key: number, event: FocusEvent): void {
                 <DropdownMenuItem
                   v-if="'value' in entry.item"
                   class="cmk-menu__item"
+                  :data-cmk-menu-key="entry.key"
                   :aria-label="accessibleName(entry)"
                   @select="emit('select', entry.item.value)"
                   @focus="onItemFocus(entry.key, $event)"
@@ -291,6 +332,7 @@ function onItemFocus(key: number, event: FocusEvent): void {
                 >
                   <a
                     class="cmk-menu__item"
+                    :data-cmk-menu-key="entry.key"
                     :href="entry.item.links[0].url"
                     :aria-label="accessibleName(entry)"
                     @focus="onItemFocus(entry.key, $event)"
@@ -321,6 +363,7 @@ function onItemFocus(key: number, event: FocusEvent): void {
                 <DropdownMenuSub v-else>
                   <DropdownMenuSubTrigger
                     class="cmk-menu__item"
+                    :data-cmk-menu-key="entry.key"
                     :aria-label="accessibleName(entry)"
                     @focus="onItemFocus(entry.key, $event)"
                     @blur="keyboardFocusedKey = null"

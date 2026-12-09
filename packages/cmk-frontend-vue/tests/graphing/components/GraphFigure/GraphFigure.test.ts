@@ -30,7 +30,8 @@ vi.mock('@/graphing/components/TimeSeriesGraph', () => ({
       'pinEnabled',
       'pinTime',
       'binUnit',
-      'minTimeRange'
+      'minTimeRange',
+      'highlightedMetricNames'
     ],
     emits: ['zoom', 'pan', 'reset', 'pinCreate', 'pinAction'],
     template: `<div data-testid="time-series-graph">
@@ -45,6 +46,7 @@ vi.mock('@/graphing/components/TimeSeriesGraph', () => ({
       <span data-testid="view-end">{{ view_time_range.end }}</span>
       <span data-testid="bin-unit">{{ binUnit }}</span>
       <span data-testid="min-time-range">{{ minTimeRange }}</span>
+      <span data-testid="highlighted">{{ highlightedMetricNames?.join(',') }}</span>
       <button
         data-testid="emit-pan"
         @click="$emit('pan', { timeRange: { start: 500, end: 900, step: 60 } })"
@@ -600,18 +602,24 @@ type ActionsProps = {
   metrics: { metadata: { name: string } }[]
   timeRange: object
   setShown: (shown: boolean) => void
+  highlight: (metricNames: string[]) => void
 }
 
-/** Header actions that tell the figure on mounting whether they show anything. */
-function headerActions(shown = true) {
+/** Header actions that tell the figure on mounting whether they show anything, and what to
+ * highlight. */
+function headerActions(shown = true, highlighted: string[] = []) {
   const actions = defineComponent({
     props: {
       metrics: { type: Array as PropType<ActionsProps['metrics']>, required: true },
       timeRange: { type: Object, required: true },
-      setShown: { type: Function as PropType<ActionsProps['setShown']>, required: true }
+      setShown: { type: Function as PropType<ActionsProps['setShown']>, required: true },
+      highlight: { type: Function as PropType<ActionsProps['highlight']>, required: true }
     },
     setup(props) {
-      onMounted(() => props.setShown(shown))
+      onMounted(() => {
+        props.setShown(shown)
+        props.highlight(highlighted)
+      })
       return () =>
         h('span', { 'data-testid': 'header-actions' }, [
           props.metrics.map((metric) => metric.metadata.name).join(','),
@@ -673,6 +681,14 @@ describe('the header actions of the embedding component', () => {
     expect(screen.getByTestId('header-actions')).toHaveTextContent(
       `cpu ${JSON.stringify({ start: 500, end: 500 + 4 * 3600 })}`
     )
+  })
+
+  test('highlight the metrics they name in the graph', async () => {
+    renderFigure({}, headerActions(true, ['cpu']))
+
+    await screen.findByTestId('time-series-graph')
+
+    await waitFor(() => expect(screen.getByTestId('highlighted')).toHaveTextContent('cpu'))
   })
 })
 

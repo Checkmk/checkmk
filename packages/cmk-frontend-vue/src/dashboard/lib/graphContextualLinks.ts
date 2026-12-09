@@ -11,11 +11,16 @@ import type { GraphLinks, GraphService, VisualContext } from '@/dashboard/types/
 import type { Metric, RequestedTimeRange } from '@/graphing'
 import type { TimeRangeVariables } from '@/graphing/GlobalTimePicker/timeRangeUrl'
 
+/** A line of a graph, with the links of the service it is drawn for. */
+export interface GraphLineMenuItem extends CmkMenuLinkItem {
+  metricName: string
+}
+
 export type GraphLinkOffer =
   | { type: 'none' }
   /** The links of the one service a graph is drawn for. */
   | { type: 'links'; entries: [ContextualLinkEntry, ...ContextualLinkEntry[]] }
-  | { type: 'menu'; items: CmkMenuLinkItem[] }
+  | { type: 'menu'; items: GraphLineMenuItem[] }
 
 /** What every link of a graph carries besides the filters of its service. */
 export interface GraphLinkSurroundings {
@@ -77,7 +82,7 @@ function menuLink(entry: ContextualLinkEntry, { filterTitle }: GraphLinkSurround
   }
 }
 
-function menuOrNone(items: CmkMenuLinkItem[]): GraphLinkOffer {
+function menuOrNone(items: GraphLineMenuItem[]): GraphLinkOffer {
   return items.length === 0 ? { type: 'none' } : { type: 'menu', items }
 }
 
@@ -97,7 +102,7 @@ function lineMenuOffer(
 ): GraphLinkOffer {
   const servicesByKey = new Map(resolved.services.map((service) => [serviceKey(service), service]))
   return menuOrNone(
-    metrics.flatMap(({ metadata }): CmkMenuLinkItem[] => {
+    metrics.flatMap(({ metadata }): GraphLineMenuItem[] => {
       const service = metadata.origin && servicesByKey.get(serviceKey(metadata.origin))
       if (!service) {
         return []
@@ -116,7 +121,8 @@ function lineMenuOffer(
             { text: service.service_description, truncateOrder: 2 },
             { text: metadata.title, bold: true, line: 2, truncateOrder: 3 }
           ],
-          links: [first, ...rest]
+          links: [first, ...rest],
+          metricName: metadata.name
         }
       ]
     })

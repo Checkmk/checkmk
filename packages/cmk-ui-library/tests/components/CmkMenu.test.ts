@@ -4,7 +4,7 @@
  * conditions defined in the file COPYING, which is part of this source code package.
  */
 import userEvent from '@testing-library/user-event'
-import { render, screen, within } from '@testing-library/vue'
+import { render, screen, waitFor, within } from '@testing-library/vue'
 import CmkMenu, { type CmkMenuItem, type CmkMenuLinkItem } from 'cmk-ui-library/components/CmkMenu'
 
 function anItem(host: string, links: CmkMenuLinkItem['links'] = [{ title: 'Host', url: '#' }]) {
@@ -414,4 +414,74 @@ test('a field trigger without text shows the label', () => {
   render(CmkMenu, { props: { items: [], label: 'Target page', triggerVariant: 'field' } })
 
   expect(screen.getByRole('button', { name: 'Target page' })).toHaveTextContent('Target page')
+})
+
+async function openWatchingHighlight(
+  items: CmkMenuItem[],
+  linksHeading?: string
+): Promise<{ onHighlight: ReturnType<typeof vi.fn>; unmount: () => void }> {
+  const onHighlight = vi.fn()
+  const { unmount } = render(CmkMenu, {
+    props: { items, label: 'Contextual links', linksHeading, onHighlight }
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'Contextual links' }))
+  await screen.findByRole('menu', { name: 'Contextual links' })
+  return { onHighlight, unmount }
+}
+
+test('hovering an item emits its index, also while the search has focus', async () => {
+  const { onHighlight } = await openWatchingHighlight(itemsFor(9))
+  expect(screen.getByRole('searchbox')).toHaveFocus()
+
+  await userEvent.hover(screen.getByRole('menuitem', { name: /^host3 / }))
+
+  await waitFor(() => expect(onHighlight).toHaveBeenLastCalledWith(3))
+})
+
+test('the arrow keys emit the index of the item they move to', async () => {
+  const { onHighlight } = await openWatchingHighlight(itemsFor(3))
+
+  await userEvent.keyboard('{ArrowDown}{ArrowDown}')
+
+  await waitFor(() => expect(onHighlight).toHaveBeenLastCalledWith(1))
+})
+
+test('an item whose submenu is open stays highlighted while its links are hovered', async () => {
+  const { onHighlight } = await openWatchingHighlight(itemsFor(3), 'Open')
+  await userEvent.click(screen.getByRole('menuitem', { name: /^host2 / }))
+
+  await userEvent.hover(await screen.findByRole('menuitem', { name: 'Host' }))
+
+  expect(screen.getByRole('menuitem', { name: /^host2 / })).not.toHaveFocus()
+  await waitFor(() => expect(onHighlight).toHaveBeenLastCalledWith(2))
+})
+
+test('closing the menu emits that no item is highlighted', async () => {
+  const { onHighlight } = await openWatchingHighlight(itemsFor(3))
+  await userEvent.hover(screen.getByRole('menuitem', { name: /^host1 / }))
+  await waitFor(() => expect(onHighlight).toHaveBeenLastCalledWith(1))
+
+  await userEvent.keyboard('{Escape}')
+
+  await waitFor(() => expect(onHighlight).toHaveBeenLastCalledWith(null))
+})
+
+test('filtering out the highlighted item emits that no item is highlighted', async () => {
+  const { onHighlight } = await openWatchingHighlight(itemsFor(9))
+  await userEvent.hover(screen.getByRole('menuitem', { name: /^host3 / }))
+  await waitFor(() => expect(onHighlight).toHaveBeenLastCalledWith(3))
+
+  await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'host5')
+
+  await waitFor(() => expect(onHighlight).toHaveBeenLastCalledWith(null))
+})
+
+test('unmounting an open menu emits that no item is highlighted', async () => {
+  const { onHighlight, unmount } = await openWatchingHighlight(itemsFor(3))
+  await userEvent.hover(screen.getByRole('menuitem', { name: /^host1 / }))
+  await waitFor(() => expect(onHighlight).toHaveBeenLastCalledWith(1))
+
+  unmount()
+
+  expect(onHighlight).toHaveBeenLastCalledWith(null)
 })

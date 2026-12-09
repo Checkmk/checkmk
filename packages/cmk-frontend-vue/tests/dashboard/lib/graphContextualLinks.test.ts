@@ -162,6 +162,18 @@ describe('graphLinkOffer', () => {
     expect(offer.type === 'menu' && offer.items.length).toBe(2)
   })
 
+  it('names the metric of each line, also past a line it leaves out', () => {
+    const metrics = [metric('a', H1_CPU), metric('mean', null), metric('b', H2_CPU)]
+
+    const offer = graphLinkOffer(
+      resolved([link('Service')], [H1_CPU, H2_CPU]),
+      metrics,
+      SURROUNDINGS
+    )
+
+    expect(offer.type === 'menu' && offer.items.map((item) => item.metricName)).toEqual(['a', 'b'])
+  })
+
   it('offers nothing without a link the viewer may follow', () => {
     expect(graphLinkOffer(resolved([], [H1_CPU, H2_CPU]), [], SURROUNDINGS)).toEqual({
       type: 'none'

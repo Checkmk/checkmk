@@ -75,6 +75,7 @@ const graphFigureStub = {
     :metrics="[]"
     :time-range="{ start: 1000, end: 2000 }"
     :set-shown="(shown) => (headerActionsShown = shown)"
+    :highlight="() => {}"
   /></div>`
 }
 

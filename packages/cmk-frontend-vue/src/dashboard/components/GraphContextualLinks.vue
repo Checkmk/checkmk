@@ -41,6 +41,7 @@ const props = defineProps<{
   timeRange: RequestedTimeRange
   followsDashboard: boolean
   setShown: (shown: boolean) => void
+  highlight: (metricNames: string[]) => void
 }>()
 
 const editing = useInjectDashboardEditing()
@@ -111,7 +112,22 @@ watch(
   (shown) => props.setShown(shown),
   { immediate: true }
 )
-onBeforeUnmount(() => props.setShown(false))
+// The index, as the menu keys its rows by it: after a refresh the line is the one of the row
+// still highlighted.
+const highlightedIndex = ref<number | null>(null)
+const highlightedMetricName = computed(() =>
+  offer.value.type === 'menu' && highlightedIndex.value !== null
+    ? (offer.value.items[highlightedIndex.value]?.metricName ?? null)
+    : null
+)
+watch(highlightedMetricName, (name) => props.highlight(name === null ? [] : [name]))
+
+onBeforeUnmount(() => {
+  props.setShown(false)
+  if (highlightedMetricName.value !== null) {
+    props.highlight([])
+  }
+})
 
 const menuLabel = _t('Contextual links')
 </script>
@@ -132,6 +148,7 @@ const menuLabel = _t('Contextual links')
     :items="offer.items"
     :label="menuLabel"
     :links-heading="_t('Open')"
+    @highlight="highlightedIndex = $event"
   />
   <ContextualLinkChooser v-else-if="offer.type === 'links'" :entries="offer.entries">
     <CmkButton size="small" :title="menuLabel" :aria-label="menuLabel">

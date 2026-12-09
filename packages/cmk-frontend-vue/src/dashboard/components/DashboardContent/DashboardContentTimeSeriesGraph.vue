@@ -451,7 +451,7 @@ onMounted(() => {
       >
         <template
           v-if="linkedContent"
-          #header-actions="{ metrics, timeRange: shownTimeRange, setShown }"
+          #header-actions="{ metrics, timeRange: shownTimeRange, setShown, highlight }"
         >
           <GraphContextualLinks
             :content="linkedContent"
@@ -461,6 +461,7 @@ onMounted(() => {
             :time-range="shownTimeRange"
             :follows-dashboard="followsDashboard"
             :set-shown="setShown"
+            :highlight="highlight"
           />
         </template>
       </GraphFigure>

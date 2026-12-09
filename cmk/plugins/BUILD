@@ -158,7 +158,6 @@ sh_library(
         "checkmk/libexec/check_notify_count",
         "couchbase/libexec/agent_couchbase",
         "datadog/libexec/agent_datadog",
-        "ddn_s2a/libexec/agent_ddn_s2a",
         "emailchecks/libexec/check_mail",
         "emailchecks/libexec/check_mail_loop",
         "emailchecks/libexec/check_mailboxes",

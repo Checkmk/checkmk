@@ -30,6 +30,7 @@ py_cmk_test(
         "//packages/cmk-plugins:docker",
         "//packages/cmk-plugins:hp_msa",
         "//packages/cmk-plugins:proxmox_ve",
+        "//packages/cmk-plugins:zerto",
         "//tests/testlib/common",
         "//tests/testlib/unit:bakelet_testing",
         requirement("exchangelib"),

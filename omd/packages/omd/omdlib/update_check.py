@@ -12,7 +12,12 @@ from pydantic import BaseModel, Field
 from omdlib.dialog import dialog_menu, dialog_yesno
 from omdlib.version_utils import exec_other_omd, omd_versions
 
-from cmk.ccc.version import Version, versions_compatible, VersionsIncompatible
+from cmk.ccc.version import (
+    Version,
+    versions_compatible,
+    VersionsCompatible,
+    VersionsIncompatible,
+)
 
 
 class ConfirmVersion(enum.StrEnum):
@@ -81,6 +86,24 @@ def _omd_to_check_mk_version(omd_version: str) -> Version:
     return Version.from_str(".".join(parts))
 
 
+def _omd_versions_compatible(
+    from_version: str, to_version: str
+) -> VersionsCompatible | VersionsIncompatible:
+    """
+    A version this Checkmk version doesn't know, e.g. one of a newer version scheme, is not
+    compatible:
+
+    >>> str(_omd_versions_compatible("3.0.0-alpha.1.ultimate", "2.5.0p1.ultimate"))
+    'Unknown version: Invalid version string "3.0.0-alpha.1"'
+    """
+    try:
+        cmk_from_version = _omd_to_check_mk_version(from_version)
+        cmk_to_version = _omd_to_check_mk_version(to_version)
+    except ValueError as e:
+        return VersionsIncompatible(f"Unknown version: {e}")
+    return versions_compatible(cmk_from_version, cmk_to_version)
+
+
 def _obtain_force_options(force: bool) -> dict[str, str]:
     if force:
         return {
@@ -145,10 +168,8 @@ def check_update_possible(
                 sys.exit("Aborted.")
         exec_other_omd(to_version)
 
-    cmk_from_version = _omd_to_check_mk_version(from_version)
-    cmk_to_version = _omd_to_check_mk_version(to_version)
     if resolution.ignore_versions_incompatible is IgnoreVersionsIncompatible.ABORT and isinstance(
-        compatibility := versions_compatible(cmk_from_version, cmk_to_version),
+        compatibility := _omd_versions_compatible(from_version, to_version),
         VersionsIncompatible,
     ):
         sys.exit(

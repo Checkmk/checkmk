@@ -611,7 +611,8 @@ def configuration_authentication() -> Mapping[str, DictElement]:
                     "under <b>Accounts</b>, and enter the account and the name of the role. The "
                     "agent then assumes the role in that account. The AWS CloudTrail log shows "
                     "these calls with the session name "
-                    "<tt>checkmk-&lt;site&gt;</tt>."
+                    "<tt>checkmk-&lt;site&gt;</tt>, or <tt>checkmk</tt> if the host is "
+                    "monitored through a Relay."
                 ),
                 elements=[
                     CascadingSingleChoiceElement(

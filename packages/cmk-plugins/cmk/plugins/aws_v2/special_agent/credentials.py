@@ -135,7 +135,8 @@ class SpokeAccounts:
 def role_session_name(site: str | None) -> str:
     """The RoleSessionName of every AssumeRole call. CloudTrail shows it to the customer.
 
-    Site IDs only use letters, digits and underscores, which AWS accepts here.
+    Site IDs only use letters, digits and underscores, which AWS accepts here. The Relay
+    sets no OMD_SITE, so the special agent there sends only "checkmk".
     """
     return f"checkmk-{site}" if site else "checkmk"
 

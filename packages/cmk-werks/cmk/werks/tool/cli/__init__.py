@@ -142,15 +142,6 @@ def parse_arguments(argv: Sequence[str], ctx: Context) -> argparse.Namespace:
     )
     parser_grep.set_defaults(func=main_grep)
 
-    # IDS (removed)
-    parser_ids = subparsers.add_parser("ids", help="[Removed] Please use 'status' instead")
-    # 'count', '--no-commit' and '--json' are only accepted so that invocations from the
-    # days of manual reservation run 'status' instead of failing with an argparse error
-    parser_ids.add_argument("count", nargs="?", type=int, help=argparse.SUPPRESS)
-    parser_ids.add_argument("-n", "--no-commit", action="store_true", help=argparse.SUPPRESS)
-    parser_ids.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
-    parser_ids.set_defaults(func=main_status)
-
     # LIST
     parser_list = subparsers.add_parser("list", help="List Werks")
     parser_list.add_argument(

@@ -23,8 +23,6 @@ from cmk.werks.tool.cli.status import (
     SCHEMA_VERSION,
     SERVER_NOT_CHECKED,
     ServerInfo,
-    SetupInfo,
-    SetupState,
     Severity,
     StashInfo,
     Status,
@@ -73,45 +71,7 @@ def _collect(
 
 
 # ---------------------------------------------------------------------------
-# The setup state
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    ("files", "expected"),
-    [
-        pytest.param(
-            lambda tmp_path: _paths(tmp_path, [20_251]),
-            SetupInfo(state=SetupState.SERVER, active_stash=Item.RESERVED_IDS),
-            id="secret and stash file",
-        ),
-        pytest.param(
-            lambda tmp_path: _paths(tmp_path, stash=False),
-            SetupInfo(state=SetupState.SERVER, active_stash=Item.RESERVED_IDS),
-            id="secret, nothing reserved yet",
-        ),
-        pytest.param(
-            lambda tmp_path: _paths(tmp_path, [20_251], secret_mode=None),
-            SetupInfo(state=SetupState.ORPHANED_STASH, active_stash=None),
-            id="stash file without a secret",
-        ),
-        pytest.param(
-            lambda tmp_path: _paths(tmp_path, secret_mode=None, stash=False),
-            SetupInfo(state=SetupState.UNINITIALIZED, active_stash=None),
-            id="nothing at all",
-        ),
-    ],
-)
-def test_the_setup_state_follows_the_files_that_exist(
-    tmp_path: Path, files: Callable[[Path], Paths], expected: SetupInfo
-) -> None:
-    status = _collect(tmp_path, files(tmp_path))
-
-    assert status.setup == expected
-
-
-# ---------------------------------------------------------------------------
-# One problem per state
+# The secret
 # ---------------------------------------------------------------------------
 
 
@@ -132,7 +92,7 @@ def test_a_stash_file_without_a_secret_is_an_error(tmp_path: Path) -> None:
         Problem(
             item=Item.SECRET,
             severity=Severity.ERROR,
-            problem="missing, so the reserved IDs are not used",
+            problem="missing, so no werk IDs can be reserved or used",
             fix="werk init",
         )
     ]
@@ -141,24 +101,9 @@ def test_a_stash_file_without_a_secret_is_an_error(tmp_path: Path) -> None:
     assert status.server.status == SERVER_NOT_CHECKED
 
 
-def test_a_setup_without_any_file_is_an_error(tmp_path: Path) -> None:
-    status = _collect(tmp_path, _paths(tmp_path, secret_mode=None, stash=False), server_status=None)
-
-    assert status.problems == [
-        Problem(
-            item=Item.SECRET,
-            severity=Severity.ERROR,
-            problem="missing, no werk IDs are set up",
-            fix="werk init",
-        )
-    ]
-
-
-def test_a_state_without_a_stash_in_use_reports_nothing_about_reserved_ids(
-    tmp_path: Path,
-) -> None:
-    # The state says why no IDs are available; a second problem about them would only
-    # repeat it.
+def test_without_a_secret_nothing_is_reported_about_reserved_ids(tmp_path: Path) -> None:
+    # The secret problem says why no IDs are available; a second problem about them would
+    # only repeat it.
     status = _collect(
         tmp_path,
         _paths(tmp_path, secret_mode=None),
@@ -326,7 +271,6 @@ def test_any_group_or_other_access_to_the_secret_is_a_problem(tmp_path: Path, mo
 
 def _status(
     *,
-    setup: SetupInfo | None = None,
     server_status: str = "ok",
     secret: FileInfo | None = None,
     reserved_ids: StashInfo | None = None,
@@ -334,7 +278,6 @@ def _status(
     problems: Sequence[Problem] = (),
 ) -> Status:
     return Status(
-        setup=setup or SetupInfo(state=SetupState.SERVER, active_stash=Item.RESERVED_IDS),
         server=ServerInfo(url="http://werk-ids.test", status=server_status),
         secret=secret or FileInfo(path=Path("/h/secret"), exists=True, mode="0600"),
         reserved_ids=reserved_ids
@@ -387,23 +330,6 @@ def test_render_marks_a_log_that_is_not_there_yet_as_absent() -> None:
     assert "- log" in " ".join(output.split())
 
 
-def test_render_explains_the_setup_state() -> None:
-    output = _rendered(
-        _NO_HOME, _status(setup=SetupInfo(state=SetupState.ORPHANED_STASH, active_stash=None))
-    )
-
-    assert "setup" in output
-    assert "the secret they belong to is gone" in output
-
-
-def test_render_says_when_the_stash_is_not_in_use() -> None:
-    output = _rendered(
-        _NO_HOME, _status(setup=SetupInfo(state=SetupState.ORPHANED_STASH, active_stash=None))
-    )
-
-    assert "3 reserved, next 20251 (not in use)" in output
-
-
 def test_render_lists_problems_with_their_fix() -> None:
     output = _rendered(
         _NO_HOME,
@@ -433,8 +359,7 @@ def test_render_lists_problems_with_their_fix() -> None:
     assert "none found" not in output
 
 
-def test_render_marks_the_setup_row_after_the_state_alone() -> None:
-    # A problem elsewhere must not make the setup look broken.
+def test_render_marks_only_the_row_of_the_problem() -> None:
     output = _rendered(
         _NO_HOME,
         _status(
@@ -449,7 +374,7 @@ def test_render_marks_the_setup_row_after_the_state_alone() -> None:
         ),
     )
 
-    assert "✓   setup" in output
+    assert "✓   secret" in output
     assert "✗   reserved ids" in output
 
 
@@ -522,22 +447,11 @@ def test_json_values_are_typed_not_prose() -> None:
     }
 
 
-def test_json_states_are_machine_readable_tokens() -> None:
-    document = json.loads(
-        render_json(
-            _NO_HOME, _status(setup=SetupInfo(state=SetupState.ORPHANED_STASH, active_stash=None))
-        )
-    )
-
-    assert document["setup"] == {"state": "orphaned_stash", "active_stash": None}
-
-
 def test_json_keeps_a_fixed_shape() -> None:
     document = json.loads(render_json(_NO_HOME, _status()))
 
     assert set(document) == {
         "schema_version",
-        "setup",
         "server",
         "secret",
         "reserved_ids",

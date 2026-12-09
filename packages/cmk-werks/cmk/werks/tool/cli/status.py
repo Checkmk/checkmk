@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import json
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -20,7 +20,7 @@ from .werk import WerkId
 SERVER_NOT_CHECKED = "not_checked"
 
 # Bump whenever the JSON document changes shape, so consumers can branch on it.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 class Item(StrEnum):
@@ -32,18 +32,6 @@ class Item(StrEnum):
 
 class Severity(StrEnum):
     ERROR = "error"
-
-
-class SetupState(StrEnum):
-    SERVER = "server"
-    ORPHANED_STASH = "orphaned_stash"
-    UNINITIALIZED = "uninitialized"
-
-
-@dataclass(frozen=True, kw_only=True)
-class SetupInfo:
-    state: SetupState
-    active_stash: Item | None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -78,7 +66,6 @@ class Problem:
 
 @dataclass(frozen=True, kw_only=True)
 class Status:
-    setup: SetupInfo
     server: ServerInfo
     secret: FileInfo
     reserved_ids: StashInfo
@@ -136,44 +123,14 @@ def _stash_info(path: Path, reserved: Sequence[WerkId]) -> StashInfo:
     )
 
 
-def _setup_state(paths: Paths) -> SetupState:
-    secret = paths.secret_file.exists()
-    stash = paths.stash_file.exists()
-    if secret:
-        return SetupState.SERVER
-    return SetupState.ORPHANED_STASH if stash else SetupState.UNINITIALIZED
-
-
-def _active_stash(state: SetupState) -> Item | None:
-    return Item.RESERVED_IDS if state is SetupState.SERVER else None
-
-
-# Exactly one problem per state, attached to the file it is about. The state decides which
-# files are expected to be there, so nothing else looks at their existence.
-_SETUP_PROBLEMS: Mapping[SetupState, Problem | None] = {
-    SetupState.SERVER: None,
-    SetupState.ORPHANED_STASH: Problem(
-        item=Item.SECRET,
-        severity=Severity.ERROR,
-        problem="missing, so the reserved IDs are not used",
-        fix="werk init",
-    ),
-    SetupState.UNINITIALIZED: Problem(
-        item=Item.SECRET,
-        severity=Severity.ERROR,
-        problem="missing, no werk IDs are set up",
-        fix="werk init",
-    ),
-}
-
-
-def _setup_problems(state: SetupState) -> Iterator[Problem]:
-    if (problem := _SETUP_PROBLEMS[state]) is not None:
-        yield problem
-
-
 def _secret_problems(home: Path, paths: Paths) -> Iterator[Problem]:
     if not paths.secret_file.exists():
+        yield Problem(
+            item=Item.SECRET,
+            severity=Severity.ERROR,
+            problem="missing, so no werk IDs can be reserved or used",
+            fix="werk init",
+        )
         return
     if _is_readable_by_others(mode := _mode(paths.secret_file)):
         yield Problem(
@@ -205,14 +162,13 @@ def _server_problems(server_url: str, server_status: ServerStatus | None) -> Ite
 
 
 def _reserved_id_problems(
-    active_stash: Item,
     reserved: Sequence[WerkId],
     server_status: ServerStatus | None,
     werk_exists: Callable[[WerkId], bool],
 ) -> Iterator[Problem]:
     if not reserved and server_status is not ServerStatus.OK:
         yield Problem(
-            item=active_stash,
+            item=Item.RESERVED_IDS,
             severity=Severity.ERROR,
             problem="none reserved and the server is unavailable",
             fix="reconnect to the VPN, then 'werk new'",
@@ -221,7 +177,7 @@ def _reserved_id_problems(
     for werk_id in reserved:
         if werk_exists(werk_id):
             yield Problem(
-                item=active_stash,
+                item=Item.RESERVED_IDS,
                 severity=Severity.ERROR,
                 problem=f"werk {werk_id} already exists on disk",
                 fix=f"remove {werk_id} from the stash",
@@ -236,11 +192,8 @@ def collect_status(
     server_status: ServerStatus | None,
     werk_exists: Callable[[WerkId], bool],
 ) -> Status:
-    state = _setup_state(paths)
-    active_stash = _active_stash(state)
     stash_ids = _stash_ids(paths)
     return Status(
-        setup=SetupInfo(state=state, active_stash=active_stash),
         server=ServerInfo(
             url=server_url,
             status=SERVER_NOT_CHECKED if server_status is None else server_status.value,
@@ -249,16 +202,13 @@ def collect_status(
         reserved_ids=_stash_info(paths.stash_file, stash_ids),
         log=_file_info(paths.log_file),
         problems=[
-            # The state decides which files are expected to be there, so the existence of
-            # each one is reported here and nowhere else.
-            *_setup_problems(state),
             *_secret_problems(home, paths),
             *_server_problems(server_url, server_status),
-            # Without a stash in use there are no IDs to judge, and the state above already
-            # says why.
+            # Without a secret the reserved IDs are not used, and the secret problem
+            # already says why.
             *(
-                _reserved_id_problems(active_stash, stash_ids, server_status, werk_exists)
-                if active_stash is not None
+                _reserved_id_problems(stash_ids, server_status, werk_exists)
+                if paths.secret_file.exists()
                 else ()
             ),
         ],
@@ -273,12 +223,6 @@ def render_json(home: Path, status: Status) -> str:
         default=lambda path: str(_replace_home(home, path)),
     )
 
-
-_SETUP_NOTES = {
-    SetupState.SERVER: "the werk ID server hands out IDs",
-    SetupState.ORPHANED_STASH: "IDs are reserved, but the secret they belong to is gone",
-    SetupState.UNINITIALIZED: "nothing is set up yet",
-}
 
 _SERVER_NOTES = {
     SERVER_NOT_CHECKED: "not checked, no secret",
@@ -316,22 +260,10 @@ def _item_marker(status: Status, item: Item, *, exists: bool = True) -> str:
     return _severity_marker(severities) or (_OK_MARKER if exists else _ABSENT_MARKER)
 
 
-def _state_marker(state: SetupState) -> str:
-    # Only the state itself, so this row does not turn red for a problem that is about the
-    # server or a single reserved ID.
-    problem = _SETUP_PROBLEMS[state]
-    return _OK_MARKER if problem is None else _SEVERITY_MARKERS[problem.severity]
-
-
 def _reserved_summary(stash: StashInfo) -> str:
     if stash.next_id is None:
         return "no IDs reserved"
     return f"{stash.count} reserved, next {WerkId(stash.next_id)}"
-
-
-def _stash_detail(status: Status, stash: StashInfo, item: Item) -> str:
-    in_use = "in use" if status.setup.active_stash is item else "not in use"
-    return f"{_reserved_summary(stash)} ({in_use})"
 
 
 def _table(title: str, *columns: str) -> Table:
@@ -344,15 +276,6 @@ def _table(title: str, *columns: str) -> Table:
 
 def _werk_ids_table(home: Path, status: Status) -> Table:
     table = _table("WERK IDS", "ITEM", "DETAIL", "LOCATION", "MODE")
-    # The state is the row that explains the others: which files are expected to be there,
-    # and which stash the IDs come from.
-    table.add_row(
-        _state_marker(status.setup.state),
-        "setup",
-        _SETUP_NOTES[status.setup.state],
-        "",
-        "",
-    )
     table.add_row(
         _item_marker(status, Item.SERVER),
         _ITEM_LABELS[Item.SERVER],
@@ -370,7 +293,7 @@ def _werk_ids_table(home: Path, status: Status) -> Table:
     table.add_row(
         _item_marker(status, Item.RESERVED_IDS, exists=status.reserved_ids.exists),
         _ITEM_LABELS[Item.RESERVED_IDS],
-        _stash_detail(status, status.reserved_ids, Item.RESERVED_IDS),
+        _reserved_summary(status.reserved_ids),
         str(_replace_home(home, status.reserved_ids.path)),
         status.reserved_ids.mode or "",
     )

@@ -116,6 +116,36 @@ Exit code 1 means new or stale offenders, exit code 2 means that a `bazel query`
 To fix a new offender, add the file to a matching target, for example an `sh_library` next to the script, and check it with `bazel lint` on that target.
 To fix a listed offender, do the same and remove its line from the list in the same commit.
 
+## mypy-module-names
+
+Checks that one mypy run over all code could tell each module by its name.
+mypy names a file after its path below the nearest import root: an entry of `MYPYPATH` or of the `mypy_path` in `mypy.ini`, or the current directory.
+A per-target run sees the import roots of its target and its deps, one run over all code sees all of them.
+There, two files with the same module name collide, and so do a module and a package of the same name, such as `tests/utils.py` and `tests/utils/`.
+The `tests/` directories of the packages all give names below a top-level `tests`, so a package's tests go into `<package>_tests/` (see `doc/documentation/dev-testing-classification.rst`).
+A test folder that is an import root, by the `imports` of its target, gives bare names such as `conftest`.
+
+The checker takes the files and the import roots from `bazel query`: the `.py` and `.pyi` files in `srcs` of the `py_library`, `py_binary` and `py_test` targets that are not tagged `no-mypy`, and the `imports` of all of them.
+A `filegroup` in `srcs` counts with its own `srcs` and an `alias` with its `actual` target, also nested, and a `select()` with all its branches.
+It names the files with the code and the version of mypy that the type checks use, in a tree of empty files that holds only these files, as a Bazel action sees only its inputs.
+A generated file counts at its path in the source tree, which gives it the same name, as the mypy aspect adds the output directory of each import root.
+Files whose names only the analysis of their rule knows, such as the outputs of `_python_types`, stay unseen.
+
+The collisions at the time the check was introduced are listed in `mypy_module_names_known_offenders.txt`, a module name and a path per line, a package without an `__init__.py` as its directory with a trailing slash.
+The list may only shrink.
+The check fails on a pair that is not listed, so also on a new file with a listed name, on a listed pair that is gone, and on a file that mypy refuses to name.
+
+### Usage
+
+```console
+bazel run //packages/cmk-repo-checks:mypy_module_names
+# all current offenders, in the format of the known-offenders file
+# (files that mypy can't name as comments, with exit code 1):
+bazel run //packages/cmk-repo-checks:mypy_module_names -- --print-offenders
+```
+
+The "Bazel sanity check" stage of the change validation runs it on every change, with the exit codes of bazel-lint-coverage.
+
 ## Development
 
 ```console

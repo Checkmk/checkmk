@@ -1,4 +1,6 @@
 load("@aspect_rules_py//py:defs.bzl", "py_library")
+load("@cmk_requirements//:requirements.bzl", "requirement")
+load("@mypy_requirements//:requirements.bzl", mypy_requirement = "requirement")
 load("@rules_python//python:defs.bzl", "py_binary")
 load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 
@@ -40,9 +42,34 @@ py_binary(
     deps = [":library"],
 )
 
+# Runs `bazel query` itself, like bazel_lint_coverage, in the same stage. It has a library of its
+# own, so that only it carries the mypy of the type checks.
+py_library(
+    name = "mypy_module_names_library",
+    srcs = ["cmk/repo_checks/mypy_module_names.py"],
+    imports = ["."],
+    deps = [
+        ":library",
+        mypy_requirement("mypy"),
+        # mypy needs it, but its lock leaves it to the product's version, see //bazel/tools.
+        requirement("typing-extensions"),
+    ],
+)
+
+py_binary(
+    name = "mypy_module_names",
+    srcs = ["cmk/repo_checks/mypy_module_names.py"],
+    imports = ["."],
+    main = "cmk/repo_checks/mypy_module_names.py",
+    deps = [":mypy_module_names_library"],
+)
+
 py_cmk_test(
     name = "test",
     size = "small",
     srcs = glob(["tests/test_*.py"]),
-    deps = [":library"],
+    deps = [
+        ":library",
+        ":mypy_module_names_library",
+    ],
 )

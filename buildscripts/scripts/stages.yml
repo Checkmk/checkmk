@@ -145,6 +145,11 @@ STAGES:
       # packages/cmk-repo-checks/bazel_lint_coverage_known_offenders.txt, which may
       # only shrink.
       #
+      # The mypy-module-names check requires each module name to belong to one file
+      # in one mypy run over all code. Existing offenders are listed in
+      # packages/cmk-repo-checks/mypy_module_names_known_offenders.txt, which may
+      # only shrink, too.
+      #
       # The py-extension check scans all git-tracked files (the aspect only sees
       # declared srcs) and is unguarded on purpose: adding a plain file matches
       # no CHANGED_* guard. Its summary is appended to results.txt; a missing
@@ -162,6 +167,8 @@ STAGES:
               >> ${RESULTS}/results.txt || make_rc=$?
           ./scripts/check_requirements_test_coverage.sh >> ${RESULTS}/results.txt || make_rc=$?
           bazel run //packages/cmk-repo-checks:bazel_lint_coverage \
+              >> ${RESULTS}/results.txt || make_rc=$?
+          bazel run //packages/cmk-repo-checks:mypy_module_names \
               >> ${RESULTS}/results.txt || make_rc=$?
           ./tests/agent-plugin-unit/bootstrap.sh --check-sources >> ${RESULTS}/results.txt || make_rc=$?
           ./scripts/check_no_py_test.sh \

@@ -162,7 +162,6 @@ sh_library(
         "jolokia/libexec/agent_jolokia",
         "mobileiron/libexec/agent_mobileiron",
         "mqtt/libexec/agent_mqtt",
-        "salesforce/libexec/agent_salesforce",
         "sftp/libexec/check_sftp",
         "siemens_plc/libexec/agent_siemens_plc",
         "smb/libexec/agent_smb_share",

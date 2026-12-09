@@ -663,7 +663,8 @@ def make_base_config(loaded_context: Mapping[str, Any]) -> BaseConfig:  # type: 
     This is the cheap part of the post-loading actions: it derives nothing below
     the configuration, and touches no caches.
     """
-    return BaseConfig(**{f.name: loaded_context[f.name] for f in dataclasses.fields(BaseConfig)})
+    field_names = {f.name for f in dataclasses.fields(BaseConfig)}
+    return BaseConfig(**{k: v for k, v in loaded_context.items() if k in field_names})
 
 
 def perform_post_config_loading_actions(  # type: ignore[explicit-any]

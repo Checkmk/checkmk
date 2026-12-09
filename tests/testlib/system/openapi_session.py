@@ -760,6 +760,14 @@ class UserRoleAPI(BaseAPI):
         if response.status_code != HTTPStatus.OK:
             raise UnexpectedResponse.from_response(response)
 
+    def get_permissions(self, role_id: str) -> list[str]:
+        """The permissions the role has, granted explicitly or by default."""
+        response = self.session.get(f"/objects/user_role/{role_id}")
+        if response.status_code != HTTPStatus.OK:
+            raise UnexpectedResponse.from_response(response)
+        permissions: list[str] = response.json()["extensions"]["permissions"]
+        return permissions
+
     def edit_permissions(self, role_id: str, permissions: dict[str, str]) -> None:
         response = self.session.put(
             f"/objects/user_role/{role_id}",

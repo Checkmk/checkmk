@@ -23,7 +23,6 @@ from cmk.werks.tool.cli.status import (
     SCHEMA_VERSION,
     SERVER_NOT_CHECKED,
     ServerInfo,
-    Severity,
     StashInfo,
     Status,
 )
@@ -79,7 +78,6 @@ def test_a_healthy_setup_has_no_problems(tmp_path: Path) -> None:
     status = _collect(tmp_path, _paths(tmp_path, [20_251, 20_252]))
 
     assert status.problems == []
-    assert status.has_errors is False
     assert status.reserved_ids.count == 2
     assert status.reserved_ids.next_id == 20_251
     assert status.reserved_ids.exists is True
@@ -91,7 +89,6 @@ def test_a_stash_file_without_a_secret_is_an_error(tmp_path: Path) -> None:
     assert status.problems == [
         Problem(
             item=Item.SECRET,
-            severity=Severity.ERROR,
             problem="missing, so no werk IDs can be reserved or used",
             fix="werk init",
         )
@@ -132,7 +129,6 @@ def test_no_reserved_ids_and_unreachable_server_is_a_problem(tmp_path: Path) -> 
     assert status.problems == [
         Problem(
             item=Item.RESERVED_IDS,
-            severity=Severity.ERROR,
             problem="none reserved and the server is unavailable",
             fix="reconnect to the VPN, then 'werk new'",
         )
@@ -152,7 +148,6 @@ def test_rejected_secret_is_a_problem(tmp_path: Path) -> None:
     assert status.problems == [
         Problem(
             item=Item.SERVER,
-            severity=Severity.ERROR,
             problem="rejected your secret",
             fix="werk init",
         )
@@ -165,7 +160,6 @@ def test_server_error_is_a_problem(tmp_path: Path) -> None:
     assert status.problems == [
         Problem(
             item=Item.SERVER,
-            severity=Severity.ERROR,
             problem="answered with an error",
             fix="check http://werk-ids.test",
         )
@@ -182,7 +176,6 @@ def test_stale_reservation_is_a_problem(tmp_path: Path) -> None:
     assert status.problems == [
         Problem(
             item=Item.RESERVED_IDS,
-            severity=Severity.ERROR,
             problem="werk 20252 already exists on disk",
             fix="remove 20252 from the stash",
         )
@@ -240,7 +233,6 @@ def test_secret_readable_by_others_is_a_problem(tmp_path: Path) -> None:
     assert status.problems == [
         Problem(
             item=Item.SECRET,
-            severity=Severity.ERROR,
             problem="readable by others (0644)",
             fix="chmod 600 $HOME/.config/cmk-werks/secret",
         )
@@ -337,13 +329,11 @@ def test_render_lists_problems_with_their_fix() -> None:
             problems=[
                 Problem(
                     item=Item.SECRET,
-                    severity=Severity.ERROR,
                     problem="readable by others (0644)",
                     fix="chmod 600 x",
                 ),
                 Problem(
                     item=Item.SERVER,
-                    severity=Severity.ERROR,
                     problem="rejected your secret",
                     fix="werk init",
                 ),
@@ -366,7 +356,6 @@ def test_render_marks_only_the_row_of_the_problem() -> None:
             problems=[
                 Problem(
                     item=Item.RESERVED_IDS,
-                    severity=Severity.ERROR,
                     problem="none reserved and the server is unavailable",
                     fix="reconnect to the VPN, then 'werk new'",
                 )
@@ -466,8 +455,8 @@ def test_json_problem_items_reference_the_section_keys() -> None:
             _NO_HOME,
             _status(
                 problems=[
-                    Problem(item=Item.RESERVED_IDS, severity=Severity.ERROR, problem="p", fix="f"),
-                    Problem(item=Item.SECRET, severity=Severity.ERROR, problem="p", fix="f"),
+                    Problem(item=Item.RESERVED_IDS, problem="p", fix="f"),
+                    Problem(item=Item.SECRET, problem="p", fix="f"),
                 ]
             ),
         )
@@ -477,7 +466,6 @@ def test_json_problem_items_reference_the_section_keys() -> None:
         assert problem["item"] in document, f"{problem['item']} is not a section key"
     assert document["problems"][0] == {
         "item": "reserved_ids",
-        "severity": "error",
         "problem": "p",
         "fix": "f",
     }
@@ -500,13 +488,5 @@ def test_json_has_no_problems_when_healthy() -> None:
 def test_json_contains_no_ansi_escapes() -> None:
     assert "\x1b" not in render_json(
         _NO_HOME,
-        _status(
-            problems=[Problem(item=Item.SECRET, severity=Severity.ERROR, problem="p", fix="f")]
-        ),
+        _status(problems=[Problem(item=Item.SECRET, problem="p", fix="f")]),
     )
-
-
-def test_a_problem_counts_as_an_error() -> None:
-    error = Problem(item=Item.SECRET, severity=Severity.ERROR, problem="missing", fix="werk init")
-
-    assert _status(problems=[error]).has_errors is True

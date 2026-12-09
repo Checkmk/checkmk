@@ -20,7 +20,7 @@ from .werk import WerkId
 SERVER_NOT_CHECKED = "not_checked"
 
 # Bump whenever the JSON document changes shape, so consumers can branch on it.
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 
 class Item(StrEnum):
@@ -28,10 +28,6 @@ class Item(StrEnum):
     SECRET = "secret"
     RESERVED_IDS = "reserved_ids"
     LOG = "log"
-
-
-class Severity(StrEnum):
-    ERROR = "error"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -59,7 +55,6 @@ class StashInfo:
 @dataclass(frozen=True, kw_only=True)
 class Problem:
     item: Item
-    severity: Severity
     problem: str
     fix: str = ""
 
@@ -71,10 +66,6 @@ class Status:
     reserved_ids: StashInfo
     log: FileInfo
     problems: Sequence[Problem]
-
-    @property
-    def has_errors(self) -> bool:
-        return any(problem.severity is Severity.ERROR for problem in self.problems)
 
 
 def _mode(path: Path) -> str | None:
@@ -127,7 +118,6 @@ def _secret_problems(home: Path, paths: Paths) -> Iterator[Problem]:
     if not paths.secret_file.exists():
         yield Problem(
             item=Item.SECRET,
-            severity=Severity.ERROR,
             problem="missing, so no werk IDs can be reserved or used",
             fix="werk init",
         )
@@ -135,7 +125,6 @@ def _secret_problems(home: Path, paths: Paths) -> Iterator[Problem]:
     if _is_readable_by_others(mode := _mode(paths.secret_file)):
         yield Problem(
             item=Item.SECRET,
-            severity=Severity.ERROR,
             problem=f"readable by others ({mode})",
             fix=f"chmod 600 {_replace_home(home, paths.secret_file)}",
         )
@@ -146,14 +135,12 @@ def _server_problems(server_url: str, server_status: ServerStatus | None) -> Ite
         case ServerStatus.UNAUTHORIZED:
             yield Problem(
                 item=Item.SERVER,
-                severity=Severity.ERROR,
                 problem="rejected your secret",
                 fix="werk init",
             )
         case ServerStatus.ERROR:
             yield Problem(
                 item=Item.SERVER,
-                severity=Severity.ERROR,
                 problem="answered with an error",
                 fix=f"check {server_url}",
             )
@@ -169,7 +156,6 @@ def _reserved_id_problems(
     if not reserved and server_status is not ServerStatus.OK:
         yield Problem(
             item=Item.RESERVED_IDS,
-            severity=Severity.ERROR,
             problem="none reserved and the server is unavailable",
             fix="reconnect to the VPN, then 'werk new'",
         )
@@ -178,7 +164,6 @@ def _reserved_id_problems(
         if werk_exists(werk_id):
             yield Problem(
                 item=Item.RESERVED_IDS,
-                severity=Severity.ERROR,
                 problem=f"werk {werk_id} already exists on disk",
                 fix=f"remove {werk_id} from the stash",
             )
@@ -239,10 +224,7 @@ _ITEM_LABELS = {
     Item.LOG: "log",
 }
 
-_SEVERITY_MARKERS = {
-    Severity.ERROR: "[red]✗[/]",
-}
-
+_ERROR_MARKER = "[red]✗[/]"
 
 _OK_MARKER = "[green]✓[/]"
 
@@ -251,13 +233,10 @@ _OK_MARKER = "[green]✓[/]"
 _ABSENT_MARKER = "[dim]-[/]"
 
 
-def _severity_marker(severities: Iterable[Severity]) -> str | None:
-    return _SEVERITY_MARKERS[Severity.ERROR] if Severity.ERROR in set(severities) else None
-
-
 def _item_marker(status: Status, item: Item, *, exists: bool = True) -> str:
-    severities = (problem.severity for problem in status.problems if problem.item == item)
-    return _severity_marker(severities) or (_OK_MARKER if exists else _ABSENT_MARKER)
+    if any(problem.item == item for problem in status.problems):
+        return _ERROR_MARKER
+    return _OK_MARKER if exists else _ABSENT_MARKER
 
 
 def _reserved_summary(stash: StashInfo) -> str:
@@ -313,7 +292,7 @@ def _problems_table(status: Status) -> Table:
     table = _table("PROBLEMS", "ITEM", "PROBLEM", "FIX")
     for problem in status.problems:
         table.add_row(
-            _SEVERITY_MARKERS[problem.severity],
+            _ERROR_MARKER,
             _ITEM_LABELS[problem.item],
             problem.problem,
             problem.fix,

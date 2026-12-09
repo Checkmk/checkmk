@@ -392,7 +392,7 @@ def test_status_json_is_machine_readable(tmp_path: Path) -> None:
     # stdout must be nothing but the document, so `werk status --json | jq` works
     document = json.loads(output)
     assert returncode == 0
-    assert document["schema_version"] == 3
+    assert document["schema_version"] == 4
     assert document["log"]["path"] == "$HOME/.local/state/cmk-werks/werk-ids.log"
     assert document["server"]["status"] == "unreachable"
     assert document["reserved_ids"]["count"] == 1

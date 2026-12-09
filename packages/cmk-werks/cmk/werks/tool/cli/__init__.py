@@ -840,7 +840,7 @@ def main_status(ctx: Context, args: argparse.Namespace) -> None:
         render_status(
             home, status, Console(width=None if sys.stdout.isatty() else _REDIRECTED_WIDTH)
         )
-    if status.has_errors:
+    if status.problems:
         sys.exit(1)
 
 

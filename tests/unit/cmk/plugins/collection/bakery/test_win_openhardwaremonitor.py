@@ -8,8 +8,7 @@ from unittest.mock import patch
 
 import pytest
 
-from cmk.bakery.v2 import OS, SystemBinary
-from cmk.ccc.exceptions import MKGeneralException
+from cmk.bakery.v2 import BakeError, OS, SystemBinary
 from cmk.plugins.collection.bakery.win_openhardwaremonitor import (
     bakery_plugin_win_openhardwaremonitor,
     get_win_openhardwaremonitor_files,
@@ -36,7 +35,7 @@ def test_win_openhardwaremonitor_files_missing_raises() -> None:
             "cmk.plugins.collection.bakery.win_openhardwaremonitor.os.path.exists",
             return_value=False,
         ),
-        pytest.raises(MKGeneralException, match="OpenHardwareMonitor files are missing"),
+        pytest.raises(BakeError, match="OpenHardwareMonitor files are missing"),
     ):
         list(
             get_win_openhardwaremonitor_files(
@@ -54,7 +53,7 @@ def test_win_openhardwaremonitor_files_dll_missing_raises() -> None:
             "cmk.plugins.collection.bakery.win_openhardwaremonitor.os.path.exists",
             side_effect=fake_exists,
         ),
-        pytest.raises(MKGeneralException, match="OpenHardwareMonitor files are missing"),
+        pytest.raises(BakeError, match="OpenHardwareMonitor files are missing"),
     ):
         list(
             get_win_openhardwaremonitor_files(

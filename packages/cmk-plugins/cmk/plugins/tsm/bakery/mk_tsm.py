@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from cmk.bakery.v2 import BakeryPlugin, OS, Plugin, PluginConfig, Secret
+from cmk.bakery.v2 import BakeError, BakeryPlugin, OS, Plugin, PluginConfig, Secret
 
 
 class _Auth(BaseModel):
@@ -31,7 +31,7 @@ def get_mk_tsm_files(conf: _Config) -> Iterator[Plugin | PluginConfig]:
         return
 
     if conf.auth is None:
-        raise ValueError("Missing 'auth' configuration")
+        raise BakeError("Missing 'auth' configuration")
 
     for base_os in (OS.LINUX, OS.AIX, OS.SOLARIS):
         yield Plugin(base_os=base_os, source=Path("mk_tsm"), interval=conf.deployment[1])

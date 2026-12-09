@@ -13,6 +13,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict
 
 from cmk.bakery.v2 import (
+    BakeError,
     BakeryPlugin,
     DebStep,
     FileGenerator,
@@ -229,7 +230,7 @@ def _deploys(confm: BakedConfig) -> bool:
     """Whether the merged rules ask for the plug-in, saying so when they do not."""
     match confm.deploy_rev2:
         case None:
-            raise ValueError(
+            raise BakeError(
                 "The rules for the unified Oracle plug-in do not say whether to deploy it. "
                 "Please enable or disable it explicitly."
             )
@@ -270,7 +271,7 @@ def _get_oracle_yaml_lines(config: BakedConfig) -> Iterable[str]:
 
 def _get_oracle_dict(config: BakedConfig) -> OracleMain:
     if not (auth := _get_oracle_authentication(config.auth)):
-        raise ValueError(
+        raise BakeError(
             "The rules for the unified Oracle plug-in name no credentials. "
             "Please configure the authentication of the default connection."
         )

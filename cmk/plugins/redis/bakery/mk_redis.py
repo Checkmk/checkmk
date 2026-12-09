@@ -11,8 +11,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from cmk.bakery.v2 import BakeryPlugin, FileGenerator, OS, Plugin, PluginConfig, Secret
-from cmk.ccc.exceptions import MKGeneralException
+from cmk.bakery.v2 import BakeError, BakeryPlugin, FileGenerator, OS, Plugin, PluginConfig, Secret
 
 
 class _Tcp(BaseModel):
@@ -76,7 +75,7 @@ def _check_distinct_suffixes(instances: Iterable[str]) -> None:
     for instance in instances:
         suffix = _variable_suffix(instance)
         if suffix in seen:
-            raise MKGeneralException(
+            raise BakeError(
                 f'The Redis instances "{seen[suffix]}" and "{instance}" cannot be told '
                 "apart in the agent configuration, where every character that is invalid "
                 'in a variable name becomes "_". Please rename one of them.'

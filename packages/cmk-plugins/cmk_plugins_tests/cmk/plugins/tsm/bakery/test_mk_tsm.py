@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from cmk.bakery.v2 import OS, Plugin, PluginConfig, Secret
+from cmk.bakery.v2 import BakeError, OS, Plugin, PluginConfig, Secret
 from cmk.plugins.tsm.bakery.mk_tsm import bakery_plugin_mk_tsm
 
 _CONFIG_LINES = ["# Credentials for dsmadmc:", "TSM_USER=admin", "TSM_PASSWORD=mysecret"]
@@ -94,5 +94,5 @@ def test_deployment_defaults_to_do_not_deploy() -> None:
 
 def test_missing_auth() -> None:
     conf = bakery_plugin_mk_tsm.parameter_parser({"deployment": ("sync", None)})
-    with pytest.raises(ValueError, match="Missing 'auth' configuration"):
+    with pytest.raises(BakeError, match="Missing 'auth' configuration"):
         list(bakery_plugin_mk_tsm.files_function(conf))

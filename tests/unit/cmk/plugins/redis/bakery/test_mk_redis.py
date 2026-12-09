@@ -7,8 +7,7 @@ from pathlib import Path
 import pytest
 from pytest_mock import MockerFixture
 
-from cmk.bakery.v2 import OS, Plugin, PluginConfig, Secret
-from cmk.ccc.exceptions import MKGeneralException
+from cmk.bakery.v2 import BakeError, OS, Plugin, PluginConfig, Secret
 from cmk.plugins.redis.bakery.mk_redis import bakery_plugin_mk_redis
 from tests.testlib.unit.bakelet_testing import APIBakeletTestSet, run_v2_bakelet_test
 
@@ -135,5 +134,5 @@ def test_mk_redis_rejects_instance_names_that_share_a_variable_name() -> None:
         ),
     }
 
-    with pytest.raises(MKGeneralException, match="cache-a"):
+    with pytest.raises(BakeError, match="cache-a"):
         list(bakery_plugin_mk_redis.files_function(bakery_plugin_mk_redis.parameter_parser(conf)))

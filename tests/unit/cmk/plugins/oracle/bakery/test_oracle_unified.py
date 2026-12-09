@@ -10,6 +10,7 @@ from typing import Literal
 import pytest
 
 from cmk.bakery.v2 import (
+    BakeError,
     BakeWarning,
     OS,
     Plugin,
@@ -754,13 +755,13 @@ def _config_with_excluded_sections(
 
 def test_the_bakery_says_so_when_no_rule_asked_for_a_deployment() -> None:
     config = BakedConfig.model_validate({"auth": {"auth_type": ("wallet", None)}})
-    with pytest.raises(ValueError, match="whether to deploy"):
+    with pytest.raises(BakeError, match="whether to deploy"):
         _process(config)
 
 
 def test_the_bakery_says_so_when_no_rule_named_credentials() -> None:
     config = BakedConfig.model_validate({"deploy_rev2": DEPLOY})
-    with pytest.raises(ValueError, match="no credentials"):
+    with pytest.raises(BakeError, match="no credentials"):
         _process(config)
 
 

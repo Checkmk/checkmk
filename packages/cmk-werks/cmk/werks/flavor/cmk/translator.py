@@ -4,9 +4,10 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from functools import partial
 
-from cmk.ccc.version import parse_check_mk_version
+from cmk.ccc.version import Version
 from cmk.werks.tool.models import Compatibility, Level
 
 from .models import Class, WerkV3
@@ -23,13 +24,28 @@ _COMPATIBLE_SORTING_VALUE = {
 }
 
 
+@dataclass(frozen=True)
+class NewestFirst:
+    """Sort key that orders newer versions before older ones"""
+
+    version: Version
+
+    @classmethod
+    def from_str(cls, raw: str) -> NewestFirst:
+        # A release candidate counts as its release: Version refuses to compare the two.
+        return cls(Version.from_str(Version.from_str(raw).version_without_rc))
+
+    def __lt__(self, other: NewestFirst) -> bool:
+        return other.version < self.version
+
+
 def get_sort_key_by_version_and_component(
     translator: WerkTranslator,
     current_version: str | None,
     werk: WerkV3,
-) -> tuple[str | int, ...]:
+) -> tuple[NewestFirst | str | int, ...]:
     return (
-        -parse_check_mk_version(resolve_version(current_version, werk.version)),
+        NewestFirst.from_str(resolve_version(current_version, werk.version)),
         translator.translate_component(werk.component),
         _CLASS_SORTING_VALUE.get(werk.class_, 99),
         -werk.level.value,

@@ -56,6 +56,12 @@ def test_werks_are_sorted_newest_version_first() -> None:
     assert [werk.id for werk in sort_by_version_and_component(werks)] == [2, 1]
 
 
+def test_a_release_is_sorted_before_its_daily_builds() -> None:
+    werks = [_werk(1, version="3.0.2-daily.20261126"), _werk(2, version="3.0.2")]
+
+    assert [werk.id for werk in sort_by_version_and_component(werks)] == [2, 1]
+
+
 def test_werks_of_one_version_are_sorted_by_component_title() -> None:
     werks = [
         _werk(1, version="2.5.0", component="core"),

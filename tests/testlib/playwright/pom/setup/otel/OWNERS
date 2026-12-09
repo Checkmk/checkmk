@@ -8,6 +8,20 @@ per-file open_telemetry_collector_prometheus_scraping.py=file:/component_owners/
 per-file open_telemetry_collector_prometheus_scraping.py=set noparent
 per-file open_telemetry_collector_receiver.py=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
 per-file open_telemetry_collector_receiver.py=set noparent
+per-file add_alert.py=file:/component_owners/telemetry/OWNERS_DEFINITION
+per-file add_alert.py=set noparent
+per-file add_custom_service.py=file:/component_owners/telemetry/OWNERS_DEFINITION
+per-file add_custom_service.py=set noparent
+per-file alerts.py=file:/component_owners/telemetry/OWNERS_DEFINITION
+per-file alerts.py=set noparent
+per-file custom_services.py=file:/component_owners/telemetry/OWNERS_DEFINITION
+per-file custom_services.py=set noparent
+per-file otel_quick_setup.py=file:/component_owners/telemetry/OWNERS_DEFINITION
+per-file otel_quick_setup.py=set noparent
+per-file prometheus_quick_setup.py=file:/component_owners/telemetry/OWNERS_DEFINITION
+per-file prometheus_quick_setup.py=set noparent
+per-file telemetry_metrics_query_form.py=file:/component_owners/telemetry/OWNERS_DEFINITION
+per-file telemetry_metrics_query_form.py=set noparent
 
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead

@@ -1,6 +1,25 @@
+load("@@//:package_versions.bzl", "PYTHON_VERSION_WINDOWS")
+load("@@//agents/modules/windows:python_cab_libraries.bzl", "python_cab_library_metadata")
+load("@@//bazel/rules:dependency_info.bzl", "dependency_info")
+
 # The python-build-standalone x86_64-pc-windows-msvc install_only interpreter
 # (PSF-2.0 and the licenses of its bundled libraries), unpacked by Bazel at fetch
 # time. Used by //agents/modules/windows:python_3_cab and :python_test_cab.
+
+# What the cab ships of this archive, for the BOM. The libraries CPython is
+# built with are declared in python_cab_libraries.bzl, next to the test that
+# checks them against the built cab.
+dependency_info(
+    name = "interpreter",
+    cpe_format_str = "cpe:2.3:a:python:python:%s:*:*:*:*:*:*:*",
+    license_kind = "@package_metadata//licenses/spdx:PSF-2.0",
+    # No license_text: this is the same component as //omd/packages/Python,
+    # which carries the text, and two texts for one purl fail the merge.
+    package_name = "python",
+    version = PYTHON_VERSION_WINDOWS,
+)
+
+_LIBRARY_METADATA = python_cab_library_metadata(name = "library")
 
 filegroup(
     name = "files",
@@ -42,5 +61,6 @@ filegroup(
             "tcl/**",
         ],
     ),
+    package_metadata = [":interpreter"] + _LIBRARY_METADATA,
     visibility = ["//visibility:public"],
 )

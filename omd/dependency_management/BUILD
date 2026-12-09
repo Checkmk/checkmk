@@ -14,7 +14,11 @@ py_binary(
     ],
     imports = ["."],
     main = "list_dependencies.py",
-    visibility = ["//omd:__subpackages__"],
+    visibility = [
+        # The Windows agent's python-3.cab builds its own BOM.
+        "//agents/modules/windows:__pkg__",
+        "//omd:__subpackages__",
+    ],
     deps = [
         requirement("pydantic"),
         requirement("pyyaml"),
@@ -34,7 +38,11 @@ py_binary(
     ],
     imports = ["."],
     main = "create_bom.py",
-    visibility = ["//omd:__subpackages__"],
+    visibility = [
+        # The Windows agent's python-3.cab builds its own BOM.
+        "//agents/modules/windows:__pkg__",
+        "//omd:__subpackages__",
+    ],
     deps = [
         requirement("pydantic"),
         requirement("pyyaml"),
@@ -83,6 +91,27 @@ py_pytest_main(
         "omd/dependency_management/test_manual_dependency_manifest.py",
     ],
     deps = [requirement("pytest")],
+)
+
+py_test(
+    name = "test_list_dependencies",
+    size = "small",
+    srcs = [
+        "cyclonedx.py",
+        "list_dependencies.py",
+        "pnpm_parser.py",
+        "test_list_dependencies.py",
+    ],
+    args = ["--import-mode=importlib"],
+    imports = ["."],
+    pytest_main = True,
+    deps = [
+        requirement("coverage"),
+        requirement("pydantic"),
+        requirement("pytest"),
+        requirement("pyyaml"),
+        requirement("toml"),
+    ],
 )
 
 py_test(
@@ -146,6 +175,7 @@ dependency_list(
         "//:Cargo.lock",
         "//:pnpm-lock.yaml",
         "//:runtime-requirements.txt",
+        "//agents/modules/windows:python_cab_embedded",
         "//agents/modules/windows:windows-requirements.txt",
         "manual_dependency_manifest.yml",
     ],

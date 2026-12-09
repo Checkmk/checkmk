@@ -637,22 +637,23 @@ def test_bom_csv_synchronous(package_path: str) -> None:
     )
     license_csv_reader = csv.DictReader(license_file)
 
-    openssl_version: str | None = None
-    # we have multiple certifis (agent updater 2x and in a site)
+    # we have multiple OpenSSLs (site, Windows agent's Python and the one
+    # cryptography links there) and certifis (agent updater 2x and in a site)
+    openssl_versions: set[str] = set()
     certifi_versions: set[str] = set()
 
     for component in bom_json["components"]:
         if component["name"] == "openssl" and "cpe" in component:
-            openssl_version = component["version"]
+            openssl_versions.add(component["version"])
         if component.get("purl", "").startswith("pkg:pypi/certifi@"):
             certifi_versions.add(component["version"])
 
-    assert openssl_version is not None
+    assert openssl_versions
     assert certifi_versions
 
     for row in license_csv_reader:
         if row["Name"] == "openssl":
-            assert row["Version"] == openssl_version
+            assert row["Version"] in openssl_versions
         if row["Name"] == "Python module: certifi":
             assert row["Version"] in certifi_versions
 

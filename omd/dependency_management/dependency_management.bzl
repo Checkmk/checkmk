@@ -59,19 +59,22 @@ def dependency_list(name, sbom_target, manifest_srcs):
         tool = "//omd/dependency_management:list_dependencies_bin",
     )
 
-def bill_of_materials(name, dependencies, vulnerability_info):
+def bill_of_materials(name, dependencies, vulnerability_info, root_name = "Checkmk"):
     """Generates a CycloneDX bill of materials from a dependency list.
 
     Args:
         name: name of the generated target; output is {name}.json
         dependencies: label of the dependency list produced by dependency_list()
         vulnerability_info: yaml with info about vulnerabilities
+        root_name: name of the BOM's root component, the product it describes
     """
     args = [
         "--dependencies",
         "$(location " + dependencies + ")",
         "--out",
         "$(location " + name + ".json)",
+        "--name",
+        root_name,
     ]
     srcs = [dependencies]
 

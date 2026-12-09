@@ -378,7 +378,7 @@
     },
     "//bazel/extensions:python_cab_repositories.bzl%repos": {
       "general": {
-        "bzlTransitiveDigest": "mNLhtkwR+U9U0ymuIAhNRsxFLYuY4ggHoJ18Ts+JRjQ=",
+        "bzlTransitiveDigest": "LiVi28Caqu3/0roP2y9/JALmD1A/j3EGxmTl41fTJmo=",
         "usagesDigest": "fEM6cB4g0MZpAh1UyMDhjyj4X6uEQ1d76ZFjA/osKq4=",
         "recordedFileInputs": {},
         "recordedDirentsInputs": {},
@@ -405,6 +405,17 @@
               "urls": [
                 "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.13.18+20261201-x86_64-pc-windows-msvc-install_only.tar.gz",
                 "https://artifacts.lan.tribe29.com/repository/upstream-archives/cpython-3.13.18+20261201-x86_64-pc-windows-msvc-install_only.tar.gz"
+              ]
+            }
+          },
+          "python_cab_pbs_downloads": {
+            "repoRuleId": "@@bazel_tools//tools/build_defs/repo:http.bzl%http_file",
+            "attributes": {
+              "downloaded_file_path": "downloads.json",
+              "sha256": "6adca32f25bdab014b821141fc60dc398ea522e64b98e6daaf157dfcf59445c3",
+              "urls": [
+                "https://raw.githubusercontent.com/astral-sh/python-build-standalone/20261201/pythonbuild/downloads.json",
+                "https://artifacts.lan.tribe29.com/repository/upstream-archives/python-build-standalone-20261201-downloads.json"
               ]
             }
           }

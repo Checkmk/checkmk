@@ -30,6 +30,7 @@ class _Args:
     dep_list: Path
     vulnerability_info: Path | None
     out: Path
+    name: str
 
 
 class VulnInfo(BaseModel):
@@ -55,11 +56,13 @@ def _parse_args() -> _Args:
     parser.add_argument("--dependencies", type=Path, required=True)
     parser.add_argument("--vulnerability_info", type=Path)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--name", default="Checkmk", help="name of the BOM's root component")
     args = parser.parse_args()
     return _Args(
         dep_list=args.dependencies,
         out=args.out,
         vulnerability_info=args.vulnerability_info,
+        name=args.name,
     )
 
 
@@ -127,7 +130,7 @@ def _main() -> None:
         (Path(__file__).parent / "manually_researched_licenses.json").read_bytes()
     )
 
-    bom = Bom()
+    bom = Bom(args.name)
     bom.components = [
         determine_license(automatically_researched_licenses, manually_researched_licenses, c)
         for c in unify_components(components)

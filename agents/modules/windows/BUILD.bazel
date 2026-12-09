@@ -1,4 +1,6 @@
 load("@aspect_rules_py//py:defs.bzl", "py_test")
+load("@bazel_skylib//rules:run_binary.bzl", "run_binary")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@cmk_requirements//:requirements.bzl", "requirement")
 load("@rules_python//python:defs.bzl", "py_binary", "py_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
@@ -9,7 +11,9 @@ load("@windows_test_python_wheels//:requirements.bzl", test_whl_requirements = "
 load("//:bazel_variables.bzl", "UV_PIP_COMPILE_ARGS")
 load("//:package_versions.bzl", "PYTHON_VERSION_WINDOWS")
 load("//bazel/rules:requirements.bzl", "compile_requirements_in")
+load("//omd/dependency_management:dependency_management.bzl", "bill_of_materials", "dependency_list")
 load(":python_cab.bzl", "python_cab", "python_test_cab", "python_version_major_minor")
+load(":python_cab_libraries.bzl", "PYTHON_CAB_LIBRARIES")
 
 exports_files([
     "windows-constraints.txt",
@@ -133,6 +137,86 @@ python_cab(
     wheels = all_whl_requirements,
 )
 
+py_library(
+    name = "python_cab_embedded_lib",
+    srcs = ["python_cab_embedded.py"],
+    imports = ["."],
+)
+
+py_binary(
+    name = "list_python_cab_embedded",
+    srcs = ["list_python_cab_embedded.py"],
+    main = "list_python_cab_embedded.py",
+    deps = [
+        ":python_cab_embedded_lib",
+        "@cabarchive",
+    ],
+)
+
+# What the cab's packages bring along: the packages pip vendors and the
+# components of the wheels' PEP 770 SBOMs (cryptography's Rust crates and
+# statically linked OpenSSL). They change with every bump of pip or a wheel, so
+# they are read from the built cab instead of being declared.
+run_binary(
+    name = "python_cab_embedded",
+    srcs = [":python_3_cab"],
+    outs = ["python_cab_embedded.json"],
+    args = [
+        "--cab",
+        "$(location :python_3_cab)",
+        "--out",
+        "$(location python_cab_embedded.json)",
+    ],
+    tool = ":list_python_cab_embedded",
+    visibility = ["//omd/dependency_management:__pkg__"],
+)
+
+py_test(
+    name = "test_python_cab_embedded",
+    srcs = ["test_python_cab_embedded.py"],
+    args = ["--import-mode=importlib"],
+    pytest_main = True,
+    deps = [
+        ":python_cab_embedded_lib",
+        requirement("coverage"),
+        requirement("pytest"),
+    ],
+)
+
+# The cab's components, from the package metadata above and the metadata the
+# wheel repositories carry: both the site's BOM (through //omd:deps_packages_base,
+# which contains the cab) and the cab's own BOM below are built from it.
+dependency_list(
+    name = "python_cab_dependencies",
+    manifest_srcs = [
+        ":python_cab_embedded",
+        # Only for the artifact hashes of the wheels: the aspect finds the
+        # wheels themselves in the build graph.
+        "windows-requirements.txt",
+    ],
+    sbom_target = ":python_3_cab",
+)
+
+# A BOM of the cab alone, published as
+# check-mk-windows-agent-python-<version>-bill-of-materials.json: the agents'
+# third-party code reaches monitored hosts, where scanners report it, and in
+# the site's BOM it is mixed with what only runs on the site.
+bill_of_materials(
+    name = "python_cab_bill_of_materials",
+    dependencies = ":python_cab_dependencies",
+    root_name = "Checkmk Windows agent Python",
+    # vulnerability_info.yml describes the site's components, and create_bom
+    # rejects entries for components the BOM does not contain.
+    vulnerability_info = None,
+)
+
+# What cab_contents_test checks the cab against.
+write_file(
+    name = "python_cab_libraries_json",
+    out = "python_cab_libraries.json",
+    content = [json.encode(PYTHON_CAB_LIBRARIES)],
+)
+
 # What the cab tests check both cabs for.
 py_library(
     name = "cab_members",
@@ -146,11 +230,21 @@ py_test(
     name = "cab_contents_test",
     srcs = ["cab_contents_test.py"],
     args = ["--import-mode=importlib"],
-    data = [":python_3_cab"],
-    env = {"PYTHON_CAB": "$(rootpath :python_3_cab)"},
+    data = [
+        ":python_3_cab",
+        ":python_cab_libraries_json",
+        "@python_cab_pbs_downloads//file",
+    ],
+    env = {
+        "PBS_DOWNLOADS": "$(rootpath @python_cab_pbs_downloads//file)",
+        "PYTHON_CAB": "$(rootpath :python_3_cab)",
+        "PYTHON_CAB_LIBRARIES": "$(rootpath :python_cab_libraries_json)",
+        "PYTHON_VERSION_WINDOWS": PYTHON_VERSION_WINDOWS,
+    },
     pytest_main = True,
     deps = [
         ":cab_members",
+        ":python_cab_embedded_lib",
         "@cabarchive",
         requirement("coverage"),
         requirement("pytest"),

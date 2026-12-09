@@ -5,6 +5,7 @@ python_cab = use_extension("//bazel/extensions:python_cab_repositories.bzl", "re
 use_repo(
     python_cab,
     "cabarchive",
+    "python_cab_pbs_downloads",
     "python_windows_standalone",
 )
 

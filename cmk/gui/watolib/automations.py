@@ -783,11 +783,15 @@ def _compatible_with_central_site(
     ):
         return cmk_version.VersionsIncompatible("Central or remote site are below 2.0.0p1.")
 
+    try:
+        central_v = cmk_version.Version.from_str(central_version)
+        remote_v = cmk_version.Version.from_str(remote_version)
+    except ValueError as e:
+        # A newer version scheme (e.g. 3.0.0-beta.1) we can't parse can't be compatible.
+        return cmk_version.VersionsIncompatible(str(e))
+
     if not isinstance(
-        version_compatibility := cmk_version.versions_compatible(
-            cmk_version.Version.from_str(central_version),
-            cmk_version.Version.from_str(remote_version),
-        ),
+        version_compatibility := cmk_version.versions_compatible(central_v, remote_v),
         cmk_version.VersionsCompatible,
     ):
         return version_compatibility

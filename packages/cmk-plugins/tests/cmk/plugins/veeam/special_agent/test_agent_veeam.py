@@ -2647,7 +2647,7 @@ def _mock_login(
 
 
 def _jobs_request_revision(api: responses.RequestsMock) -> str:
-    (call,) = [c for c in api.calls if (c.request.url or "").startswith(f"{URL}/api/v1/jobs")]
+    (call,) = (c for c in api.calls if (c.request.url or "").startswith(f"{URL}/api/v1/jobs"))
     return str(call.request.headers["x-api-version"])
 
 

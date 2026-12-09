@@ -723,7 +723,7 @@ def test_roles_that_could_change_nagvis_maps_without_editing_foreign_maps_are_na
 
     _migrated(admin, "office", _HOST)
 
-    (warning,) = [w for w in _warnings(caplog) if "could edit or delete NagVis maps" in w]
+    (warning,) = (w for w in _warnings(caplog) if "could edit or delete NagVis maps" in w)
     assert warning.startswith("These roles could edit or delete NagVis maps")
     assert ": guest." in warning
 

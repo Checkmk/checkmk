@@ -125,13 +125,20 @@ There, two files with the same module name collide, and so do a module and a pac
 The `tests/` directories of the packages all give names below a top-level `tests`, so a package's tests go into `<package>_tests/` (see `doc/documentation/dev-testing-classification.rst`).
 A test folder that is an import root, by the `imports` of its target, gives bare names such as `conftest`.
 
+One run can also give a file another name than the runs of its own targets do.
+The name is shorter if another target makes a directory of the file an import root.
+It is longer if the file's own targets lack the import root of its package, so that their runs stop at a directory that is not a valid package name, such as `cmk-repo-checks`, and name the file only from the packages with an `__init__.py` right above it, often by its bare file name.
+In one run, an import by the other name would find the file twice, and relative imports and the sections of `mypy.ini` would see the other name.
+
 The checker takes the files and the import roots from `bazel query`: the `.py` and `.pyi` files in `srcs` of the `py_library`, `py_binary` and `py_test` targets that are not tagged `no-mypy`, and the `imports` of all of them.
 A `filegroup` in `srcs` counts with its own `srcs` and an `alias` with its `actual` target, also nested, and a `select()` with all its branches.
 It names the files with the code and the version of mypy that the type checks use, in a tree of empty files that holds only these files, as a Bazel action sees only its inputs.
+It names the files of each target a second time, with the `imports` of the target and of all its transitive `deps`, also behind `alias` rules, as the target's own run does.
 A generated file counts at its path in the source tree, which gives it the same name, as the mypy aspect adds the output directory of each import root.
 Files whose names only the analysis of their rule knows, such as the outputs of `_python_types`, stay unseen.
 
 The collisions at the time the check was introduced are listed in `mypy_module_names_known_offenders.txt`, a module name and a path per line, a package without an `__init__.py` as its directory with a trailing slash.
+A file with another name in one run is listed after `renamed`, with its name there, so that a listed collision doesn't hide a renaming of the same file, nor the other way round.
 The list may only shrink.
 The check fails on a pair that is not listed, so also on a new file with a listed name, on a listed pair that is gone, and on a file that mypy refuses to name.
 

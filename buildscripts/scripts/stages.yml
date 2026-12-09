@@ -146,7 +146,8 @@ STAGES:
       # only shrink.
       #
       # The mypy-module-names check requires each module name to belong to one file
-      # in one mypy run over all code. Existing offenders are listed in
+      # in one mypy run over all code, and each file to have the name there that the
+      # runs of its own targets give it. Existing offenders are listed in
       # packages/cmk-repo-checks/mypy_module_names_known_offenders.txt, which may
       # only shrink, too.
       #

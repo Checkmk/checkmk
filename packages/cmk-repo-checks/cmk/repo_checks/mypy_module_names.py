@@ -17,6 +17,11 @@ inputs. It fails on module names of several files, or of a module and a package,
 known offenders, and on known offenders that are gone, so the list can only shrink. Files whose
 names only the analysis of their rule knows, like the outputs of _python_types, stay unseen.
 
+It also names the sources of each target with the import roots of the target and all its
+transitive deps, as its own run does, and fails on files that one run names differently, unless
+they are known offenders: there, an import by the other name would find the file twice, and
+relative imports and the sections of mypy.ini would see the other name.
+
 Run it from the repository root:
     bazel run //packages/cmk-repo-checks:mypy_module_names
 """
@@ -54,6 +59,12 @@ HINT: Final = (
     " doc/documentation/dev-testing-classification.rst). A test folder that is an import root"
     " gives its modules bare names: drop the imports of its target, and import them by their full"
     " name."
+)
+RENAMED_HINT: Final = (
+    "Give each file the same module name in all runs. A name that is shorter in one run comes from"
+    " another target that makes a directory of the file an import root: drop these imports. A"
+    " longer one comes from an import root that the file's own targets lack: add it to their"
+    " imports."
 )
 
 type ModuleName = str
@@ -178,6 +189,26 @@ def import_roots(rules: Mapping[str, Rule]) -> dict[RepoPath, list[str]]:
     return {root: sorted(labels) for root, labels in sorted(roots.items())}
 
 
+def target_import_roots(rules: Mapping[str, Rule]) -> dict[str, frozenset[RepoPath]]:
+    """The import roots of each Python rule in its own mypy run.
+
+    Those of the rule itself and of its transitive deps.
+    """
+
+    @functools.cache
+    def roots(label: str) -> frozenset[RepoPath]:
+        rule = rules.get(label)
+        if rule is None or rule.rule_class not in ("alias", *PYTHON_RULE_CLASSES):
+            return frozenset()
+        return frozenset(import_roots({label: rule})).union(*map(roots, rule.deps))
+
+    return {
+        label: roots(label)
+        for label, rule in rules.items()
+        if rule.rule_class in PYTHON_RULE_CLASSES
+    }
+
+
 @contextlib.contextmanager
 def _unset_environment_variable(name: str) -> Iterator[None]:
     """Unset the variable, and give it back its old value, or none, afterwards."""
@@ -229,6 +260,29 @@ def module_names(
     return names, refused
 
 
+def target_module_names(
+    sources: Mapping[str, Collection[RepoPath]],
+    roots: Mapping[str, frozenset[RepoPath]],
+    mypy_ini: Path,
+) -> dict[str, dict[RepoPath, Name]]:
+    """The module names of the sources of each target in its own run, with its import roots.
+
+    Targets with the same import roots share one tree of their sources. A Bazel action has the
+    files of the deps instead of those of the other targets. Their __init__ files only matter
+    where mypy stops at a directory that isn't a valid package name.
+    """
+    paths_by_roots: dict[frozenset[RepoPath], set[RepoPath]] = defaultdict(set)
+    for label, paths in sources.items():
+        paths_by_roots[roots[label]].update(paths)
+    names_by_roots = {r: module_names(p, r, mypy_ini)[0] for r, p in paths_by_roots.items()}
+    return {
+        label: {
+            p: names_by_roots[roots[label]][p] for p in paths if p in names_by_roots[roots[label]]
+        }
+        for label, paths in sources.items()
+    }
+
+
 def collisions(names: Mapping[RepoPath, Name]) -> dict[ModuleName, dict[RepoPath, RepoPath]]:
     """The module names of several files, or of a module and a package, with their import roots.
 
@@ -263,16 +317,48 @@ def collisions(names: Mapping[RepoPath, Name]) -> dict[ModuleName, dict[RepoPath
 
 
 @dataclass(frozen=True)
+class Renaming:
+    # The name in one run over all code.
+    name: Name
+    # The other names in the runs of the file's own targets, with these targets.
+    other_names: Mapping[ModuleName, Sequence[str]]
+
+
+def renamings(
+    names: Mapping[RepoPath, Name], target_names: Mapping[str, Mapping[RepoPath, Name]]
+) -> dict[RepoPath, Renaming]:
+    """The files that one run over all code names differently than the runs of their targets."""
+    other_names: dict[RepoPath, dict[ModuleName, list[str]]] = defaultdict(
+        lambda: defaultdict(list)
+    )
+    for label, own_names in sorted(target_names.items()):
+        for path, name in own_names.items():
+            if path in names and name.module != names[path].module:
+                other_names[path][name.module].append(label)
+    return {
+        path: Renaming(name=names[path], other_names=dict(others))
+        for path, others in sorted(other_names.items())
+    }
+
+
+@dataclass(frozen=True)
 class Result:
     new_collisions: Mapping[ModuleName, Sequence[RepoPath]]
+    new_renamed: Sequence[RepoPath]
     stale_known_offenders: Sequence[str]
     offenders: Sequence[str]
 
 
 def evaluate(
-    collided: Mapping[ModuleName, Mapping[RepoPath, RepoPath]], known_offenders: set[str]
+    collided: Mapping[ModuleName, Mapping[RepoPath, RepoPath]],
+    renamed: Mapping[RepoPath, Renaming],
+    known_offenders: set[str],
 ) -> Result:
-    """Compare the collisions with the known offenders, lines of a module name and a path."""
+    """Compare the collisions and the renamed files with the known offenders.
+
+    Both are lines of a module name in one run over all code and a path, those of a renamed file
+    after "renamed", so that each kind is known on its own.
+    """
     offenders = [
         f"{module} {path}" for module, roots in sorted(collided.items()) for path in sorted(roots)
     ]
@@ -281,10 +367,15 @@ def evaluate(
         for module, roots in sorted(collided.items())
         if (new_paths := [p for p in sorted(roots) if f"{module} {p}" not in known_offenders])
     }
+    renamed_offenders = {
+        path: f"renamed {r.name.module} {path}" for path, r in sorted(renamed.items())
+    }
+    all_offenders = sorted({*offenders, *renamed_offenders.values()})
     return Result(
         new_collisions=new,
-        stale_known_offenders=sorted(known_offenders - set(offenders)),
-        offenders=offenders,
+        new_renamed=[p for p, line in renamed_offenders.items() if line not in known_offenders],
+        stale_known_offenders=sorted(known_offenders - set(all_offenders)),
+        offenders=all_offenders,
     )
 
 
@@ -302,6 +393,7 @@ def _import_root(root: RepoPath, roots: Mapping[RepoPath, Sequence[str]]) -> str
 def format_report(
     result: Result,
     collided: Mapping[ModuleName, Mapping[RepoPath, RepoPath]],
+    renamed: Mapping[RepoPath, Renaming],
     refused: Mapping[RepoPath, str],
     roots: Mapping[RepoPath, Sequence[str]],
 ) -> str:
@@ -321,6 +413,23 @@ def format_report(
             if others := sorted(set(files) - set(paths)):
                 lines.append(f"      also {_listed(others)}")
         lines.append(HINT)
+    if result.new_renamed:
+        lines.append(
+            f"Found {len(result.new_renamed)} file(s) that one mypy run over all code names"
+            " differently than the runs of their own targets:"
+        )
+        for path in result.new_renamed:
+            renaming = renamed[path]
+            lines.append(f" -- {path}")
+            lines.append(
+                f"      {renaming.name.module} in one run"
+                f" ({_import_root(renaming.name.root, roots)})"
+            )
+            lines.extend(
+                f"      {module} in {', '.join(labels)}"
+                for module, labels in renaming.other_names.items()
+            )
+        lines.append(RENAMED_HINT)
     if result.stale_known_offenders:
         lines.append(
             f"Found {len(result.stale_known_offenders)} known offender(s) that are gone now."
@@ -343,17 +452,19 @@ def check(
     roots = import_roots(rules)
     names, refused = module_names(paths, roots, repo_root / MYPY_INI)
     collided = collisions(names)
+    target_names = target_module_names(sources, target_import_roots(rules), repo_root / MYPY_INI)
+    renamed = renamings(names, target_names)
     known_offenders = parse_known_offenders(
         (repo_root / KNOWN_OFFENDERS_FILE).read_text(encoding="utf-8")
     )
-    result = evaluate(collided, known_offenders)
+    result = evaluate(collided, renamed, known_offenders)
     if print_offenders:
         unnamed = [
             f"# mypy can't name {path}: {reason}" for path, reason in sorted(refused.items())
         ]
         return (1 if refused else 0), "".join(f"{line}\n" for line in [*result.offenders, *unnamed])
-    failed = refused or result.new_collisions or result.stale_known_offenders
-    return (1 if failed else 0), format_report(result, collided, refused, roots) + "\n"
+    failed = refused or result.new_collisions or result.new_renamed or result.stale_known_offenders
+    return (1 if failed else 0), format_report(result, collided, renamed, refused, roots) + "\n"
 
 
 def _query(repo_root: Path, expression: str) -> dict[str, Rule]:
@@ -373,7 +484,11 @@ def _query(repo_root: Path, expression: str) -> dict[str, Rule]:
 
 
 def _query_rules(repo_root: Path) -> dict[str, Rule]:
-    expression = f"let t = {PYTHON_RULES} in $t + labels(srcs, $t)"
+    expression = (
+        f"let t = {PYTHON_RULES} in $t + labels(srcs, $t)"
+        # The aliases among the deps, without loading external packages: all of the repository.
+        ' + kind("^alias rule$", //...)'
+    )
     rules = _query(repo_root, expression)
     if not rules:
         raise QueryError(f"bazel query returned no rules:\n{expression}")

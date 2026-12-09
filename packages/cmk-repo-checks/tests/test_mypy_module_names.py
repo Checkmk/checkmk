@@ -21,8 +21,12 @@ from cmk.repo_checks.mypy_module_names import (
     module_names,
     Name,
     parse_rules,
+    Renaming,
+    renamings,
     Rule,
     source_groups,
+    target_import_roots,
+    target_module_names,
     target_sources,
 )
 
@@ -238,6 +242,26 @@ def test_import_roots_skip_other_rules() -> None:
     assert import_roots(rules) == {}
 
 
+def test_target_import_roots_include_those_of_the_deps() -> None:
+    rules = {
+        "//a:test": _rule("py_test", imports=(".",), deps=("//b:lib", "@pip//c:pkg")),
+        "//b:lib": _rule(imports=(".",), deps=("//c:lib",)),
+        "//c:lib": _rule(imports=("src",)),
+    }
+
+    assert target_import_roots(rules)["//a:test"] == {"a", "b", "c/src"}
+
+
+def test_target_import_roots_follow_aliases() -> None:
+    rules = {
+        "//a:test": _rule("py_test", deps=("//b:lib",)),
+        "//b:lib": _rule("alias", deps=("//b/lib:lib",)),
+        "//b/lib:lib": _rule(imports=(".",)),
+    }
+
+    assert target_import_roots(rules)["//a:test"] == {"b/lib"}
+
+
 def test_file_gets_its_path_below_its_import_root_as_name(tmp_path: Path) -> None:
     names, refused = module_names(["a/tests/conftest.py"], ["a"], _mypy_ini(tmp_path))
 
@@ -321,6 +345,19 @@ def test_mypy_refuses_a_package_without_a_valid_name(tmp_path: Path) -> None:
     assert list(refused) == ["a/my-pkg/__init__.py"]
 
 
+def test_targets_name_their_sources_with_their_own_import_roots(tmp_path: Path) -> None:
+    names = target_module_names(
+        {"//a:lib": ["a/sub/x.py"], "//a/sub:lib": ["a/sub/x.py"]},
+        {"//a:lib": frozenset({"a"}), "//a/sub:lib": frozenset({"a/sub"})},
+        _mypy_ini(tmp_path),
+    )
+
+    assert names == {
+        "//a:lib": {"a/sub/x.py": Name(module="sub.x", root="a")},
+        "//a/sub:lib": {"a/sub/x.py": Name(module="x", root="a/sub")},
+    }
+
+
 def test_module_name_of_several_files_collides() -> None:
     names = {
         "a/tests/conftest.py": Name("tests.conftest", "a"),
@@ -375,28 +412,80 @@ def test_namespace_package_of_several_roots_does_not_collide() -> None:
     assert collisions(names) == {}
 
 
+def test_file_with_another_name_in_a_target_of_its_own_is_renamed() -> None:
+    names = {"a/sub/x.py": Name("x", "a/sub")}
+    target_names = {
+        "//a:lib": {"a/sub/x.py": Name("sub.x", "a")},
+        "//a/sub:lib": {"a/sub/x.py": Name("x", "a/sub")},
+    }
+
+    assert renamings(names, target_names) == {
+        "a/sub/x.py": Renaming(name=Name("x", "a/sub"), other_names={"sub.x": ["//a:lib"]})
+    }
+
+
+def test_file_with_the_same_name_in_its_targets_is_not_renamed() -> None:
+    names = {"a/x.py": Name("x", "a")}
+
+    assert renamings(names, {"//a:lib": {"a/x.py": Name("x", "a")}}) == {}
+
+
 _COLLIDED = {"tests.conftest": {"a/tests/conftest.py": "a", "b/tests/conftest.py": "b"}}
 _COLLIDED_KNOWN = {"tests.conftest a/tests/conftest.py", "tests.conftest b/tests/conftest.py"}
 
 
 def test_unknown_file_of_a_collision_is_a_new_offender() -> None:
-    result = evaluate(_COLLIDED, known_offenders={"tests.conftest a/tests/conftest.py"})
+    result = evaluate(_COLLIDED, {}, known_offenders={"tests.conftest a/tests/conftest.py"})
 
     assert result.new_collisions == {"tests.conftest": ["b/tests/conftest.py"]}
     assert result.stale_known_offenders == []
 
 
 def test_known_collision_passes() -> None:
-    result = evaluate(_COLLIDED, known_offenders=_COLLIDED_KNOWN)
+    result = evaluate(_COLLIDED, {}, known_offenders=_COLLIDED_KNOWN)
 
     assert result.new_collisions == {}
     assert result.stale_known_offenders == []
 
 
 def test_gone_known_offender_is_stale() -> None:
-    result = evaluate({}, known_offenders={"tests.conftest a/tests/conftest.py"})
+    result = evaluate({}, {}, known_offenders={"tests.conftest a/tests/conftest.py"})
 
     assert result.stale_known_offenders == ["tests.conftest a/tests/conftest.py"]
+
+
+_RENAMED = {"a/sub/x.py": Renaming(name=Name("x", "a/sub"), other_names={"sub.x": ["//a:lib"]})}
+
+
+def test_unknown_renamed_file_is_a_new_offender() -> None:
+    result = evaluate({}, _RENAMED, known_offenders=set())
+
+    assert result.new_renamed == ["a/sub/x.py"]
+
+
+def test_known_renamed_file_passes() -> None:
+    result = evaluate({}, _RENAMED, known_offenders={"renamed x a/sub/x.py"})
+
+    assert result.new_renamed == []
+    assert result.stale_known_offenders == []
+
+
+def test_known_collision_of_a_file_does_not_hide_its_renaming() -> None:
+    collided = {"x": {"a/sub/x.py": "a/sub", "b/x.py": "b"}}
+    known = {"x a/sub/x.py", "x b/x.py"}
+
+    result = evaluate(collided, _RENAMED, known_offenders=known)
+
+    assert result.new_renamed == ["a/sub/x.py"]
+
+
+def test_known_renaming_of_a_file_does_not_hide_its_collision() -> None:
+    collided = {"x": {"a/sub/x.py": "a/sub", "b/x.py": "b"}}
+    known = {"renamed x a/sub/x.py", "x b/x.py"}
+
+    result = evaluate(collided, _RENAMED, known_offenders=known)
+
+    assert result.new_collisions == {"x": ["a/sub/x.py"]}
 
 
 def test_report_names_new_offender_with_its_import_root_and_the_others() -> None:
@@ -405,7 +494,8 @@ def test_report_names_new_offender_with_its_import_root_and_the_others() -> None
 
     roots = {"a": ["//a:test"]}
 
-    lines = format_report(evaluate(collided, known), collided, {}, roots).splitlines()
+    report = format_report(evaluate(collided, {}, known), collided, {}, refused={}, roots=roots)
+    lines = report.splitlines()
 
     assert lines[1:4] == [
         " -- tests.conftest",
@@ -418,7 +508,8 @@ def test_report_names_at_most_three_rules_that_add_an_import_root() -> None:
     collided = {"tests.conftest": {"a/tests/conftest.py": "a", "b/tests/conftest.py": "b"}}
     roots = {"a": [f"//a:t{i}" for i in range(5)]}
 
-    lines = format_report(evaluate(collided, set()), collided, {}, roots).splitlines()
+    report = format_report(evaluate(collided, {}, set()), collided, {}, refused={}, roots=roots)
+    lines = report.splitlines()
 
     assert (
         "      a/tests/conftest.py (import root a, from //a:t0, //a:t1, //a:t2 and 2 more)" in lines
@@ -426,13 +517,29 @@ def test_report_names_at_most_three_rules_that_add_an_import_root() -> None:
 
 
 def test_report_names_files_mypy_refuses() -> None:
-    report = format_report(evaluate({}, set()), {}, {"a/my-pkg/x.py": "bad name"}, {})
+    refused = {"a/my-pkg/x.py": "bad name"}
+
+    report = format_report(evaluate({}, {}, set()), {}, {}, refused=refused, roots={})
 
     assert " -- a/my-pkg/x.py: bad name" in report.splitlines()
 
 
+def test_report_names_renamed_file_with_its_names() -> None:
+    roots = {"a/sub": ["//a/sub:lib"]}
+
+    report = format_report(evaluate({}, _RENAMED, set()), {}, _RENAMED, refused={}, roots=roots)
+
+    assert report.splitlines()[1:4] == [
+        " -- a/sub/x.py",
+        "      x in one run (import root a/sub, from //a/sub:lib)",
+        "      sub.x in //a:lib",
+    ]
+
+
 def test_report_without_new_offenders_counts_the_known_ones() -> None:
-    report = format_report(evaluate(_COLLIDED, _COLLIDED_KNOWN), _COLLIDED, {}, {})
+    known = _COLLIDED_KNOWN
+
+    report = format_report(evaluate(_COLLIDED, {}, known), _COLLIDED, {}, refused={}, roots={})
 
     assert report == "mypy module names: no new offenders (2 known offenders left)."
 
@@ -463,6 +570,19 @@ def test_check_passes_with_known_collisions(tmp_path: Path) -> None:
     exit_code, _ = check(_TWO_CONFTESTS, _repo(tmp_path, known))
 
     assert exit_code == 0
+
+
+def test_check_fails_on_a_new_renamed_file(tmp_path: Path) -> None:
+    rules = {
+        "//a:lib": _rule(srcs=("//a:sub/x.py",), imports=(".",)),
+        # Makes a/sub an import root in one run over all code.
+        "//a/sub:lib": _rule(srcs=("//a/sub:y.py",), imports=(".",)),
+    }
+
+    exit_code, output = check(rules, _repo(tmp_path))
+
+    assert exit_code == 1
+    assert " -- a/sub/x.py" in output.splitlines()
 
 
 def test_check_fails_on_a_stale_known_offender(tmp_path: Path) -> None:
@@ -594,3 +714,28 @@ def test_main_queries_the_actual_rules_of_aliases_in_srcs(
     assert exit_code == 1
     lines = capsys.readouterr().out.splitlines()
     assert "      b/tests/conftest.py (import root b, from //b:test)" in lines
+
+
+def test_main_queries_the_aliases_among_the_deps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    alias = {
+        "name": "//a:lib",
+        "ruleClass": "alias",
+        "attribute": [{"name": "actual", "stringValue": "//a/sub:lib"}],
+    }
+    query_output = [
+        _query_line("//a:test", "py_test", srcs=["//a:sub/test_x.py"], deps=["//a:lib"]),
+        _query_line("//a/sub:lib", "py_library", srcs=["//a/sub:y.py"], imports=["."]),
+    ]
+    # Only the aliases of the whole repository hold one that no srcs name.
+    answers = {
+        'kind("^alias rule$", //...)': [*query_output, json.dumps({"type": "RULE", "rule": alias})],
+        "let t =": query_output,
+    }
+    _bazel_on_path(tmp_path, monkeypatch, answers)
+    monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(_repo(tmp_path)))
+
+    exit_code = main([])
+
+    assert exit_code == 0, capsys.readouterr().out

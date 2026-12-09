@@ -1,6 +1,7 @@
-# Module names that more than one file or package has in one mypy run over all code, checked by
+# Module names in one mypy run over all code that several files or packages share, or, after
+# "renamed", that differ from the names in the runs of the files' own targets, checked by
 # //packages/cmk-repo-checks:mypy_module_names. This list may only shrink: give a new file a name
-# of its own instead.
+# of its own, the same in all runs.
 
 # The tests/ directories of packages, which get the name <package>_tests/ instead.
 tests packages/cmk-inventory/tests/__init__.py
@@ -105,3 +106,9 @@ tests.system.conftest non-free/tests/system/conftest.py
 tests.system.conftest tests/system/conftest.py
 tests.system.update.conftest non-free/tests/system/update/conftest.py
 tests.system.update.conftest tests/system/update/conftest.py
+
+# Files that one run names differently than the runs of their own targets.
+renamed scripts.werk_ids_server packages/cmk-werks/scripts/werk_ids_server.py
+renamed tests.component.test_deploy_bundle non-free/packages/cmk-dev-ai/tests/component/test_deploy_bundle.py
+renamed tests.image.test_image non-free/packages/cmk-ai-router/tests/image/test_image.py
+renamed tests.lab.http.server non-free/packages/cmk-relay-engine/tests/lab/http/server.py

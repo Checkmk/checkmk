@@ -16,7 +16,6 @@ from cmk.ccc.site import omd_site
 
 from cmk.utils.agent_registration import (
     connection_mode_from_host_config,
-    get_uuid_link_manager,
     HostAgentConnectionMode,
 )
 from cmk.utils.hostaddress import HostName
@@ -38,6 +37,7 @@ from cmk.gui.openapi.restful_objects.registry import EndpointRegistry
 from cmk.gui.openapi.utils import ProblemException, serve_json
 from cmk.gui.permissions import Permission, permission_registry
 from cmk.gui.utils import permission_verification as permissions
+from cmk.gui.watolib.agent_registration import link_uuid_of_existing_host, UUIDAlreadyLinkedError
 from cmk.gui.watolib.hosts_and_folders import Host
 
 permission_registry.register(
@@ -73,10 +73,11 @@ permission_registry.register(
     "cmk/register",
     method="put",
     tag_group="Checkmk Internal",
-    additional_status_codes=[403, 404, 405],
+    additional_status_codes=[403, 404, 405, 409],
     status_descriptions={
         403: "You do not have the permissions to register this host.",
         405: "This host cannot be registered on this site.",
+        409: "The UUID is already linked to a host.",
     },
     path_params=[
         {
@@ -210,12 +211,12 @@ def _link_with_uuid(
     uuid: UUID,
     connection_mode: HostAgentConnectionMode,
 ) -> None:
-    uuid_link_manager = get_uuid_link_manager()
-    uuid_link_manager.create_link(
-        host_name,
-        uuid,
-        push_configured=connection_mode is HostAgentConnectionMode.PUSH,
-    )
+    try:
+        link_uuid_of_existing_host(
+            host_name, uuid, push_configured=connection_mode is HostAgentConnectionMode.PUSH
+        )
+    except UUIDAlreadyLinkedError as exc:
+        raise ProblemException(status=409, title="UUID already linked", detail=str(exc)) from exc
 
 
 @Endpoint(
@@ -227,9 +228,10 @@ def _link_with_uuid(
     "cmk/link_uuid",
     method="put",
     tag_group="Checkmk Internal",
-    additional_status_codes=[401],
+    additional_status_codes=[401, 409],
     status_descriptions={
         401: "You do not have the permissions to edit this host.",
+        409: "The UUID is already linked to a host.",
     },
     path_params=[HOST_NAME],
     request_schema=LinkHostUUID,

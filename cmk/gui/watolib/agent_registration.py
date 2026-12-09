@@ -5,6 +5,8 @@
 
 import json
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from uuid import UUID
 
 from livestatus import SiteId
 
@@ -12,6 +14,7 @@ from cmk.ccc.exceptions import MKGeneralException
 
 from cmk.utils.agent_registration import get_uuid_link_manager
 from cmk.utils.hostaddress import HostName
+from cmk.utils.log.security_event import log_security_event, SecurityEvent
 
 from cmk.gui.config import active_config
 from cmk.gui.http import request
@@ -64,3 +67,40 @@ class AutomationRemoveTLSRegistration(AutomationCommand[Sequence[HostName]]):
 
 def _remove_tls_registration(host_names: Sequence[HostName]) -> None:
     get_uuid_link_manager().unlink(host_names)
+
+
+class UUIDAlreadyLinkedError(Exception):
+    pass
+
+
+@dataclass
+class LinkedUUIDRefusedEvent(SecurityEvent):
+    def __init__(
+        self, *, host_name: HostName | None, uuid: UUID, linked_host_name: HostName
+    ) -> None:
+        super().__init__(
+            "registration of a linked UUID refused",
+            {
+                "host_name": None if host_name is None else str(host_name),
+                "uuid": str(uuid),
+                "linked_host_name": str(linked_host_name),
+            },
+            SecurityEvent.Domain.auth,
+        )
+
+
+def link_uuid_of_existing_host(host_name: HostName, uuid: UUID, *, push_configured: bool) -> None:
+    """The callers hold the configuration lock of the site, so the check and the link don't race
+    with another registration."""
+    verify_uuid_is_not_linked(uuid, host_name=host_name)
+    get_uuid_link_manager().create_link(host_name, uuid, push_configured=push_configured)
+
+
+def verify_uuid_is_not_linked(uuid: UUID, *, host_name: HostName | None) -> None:
+    if (linked_host_name := get_uuid_link_manager().linked_host_name(uuid)) is not None:
+        log_security_event(
+            LinkedUUIDRefusedEvent(
+                host_name=host_name, uuid=uuid, linked_host_name=linked_host_name
+            )
+        )
+        raise UUIDAlreadyLinkedError(f"The UUID {uuid} is already linked to a host.")

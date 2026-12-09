@@ -16,10 +16,10 @@ Uses COM objects to interact with Windows Update.
 Requires administrative privileges to run.
 
 Date: 2025-02-19
-Version: 2.5.0p24
+Version: 2.5.0p25
 #>
 
-$CMK_VERSION = "2.5.0p24"
+$CMK_VERSION = "2.5.0p25"
 
 # Output UTF-16 BOM
 [Console]::OutputEncoding = [System.Text.Encoding]::Unicode

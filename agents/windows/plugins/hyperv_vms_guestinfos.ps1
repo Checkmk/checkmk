@@ -1,4 +1,4 @@
-$CMK_VERSION = "2.5.0p24"
+$CMK_VERSION = "2.5.0p25"
 ####
 ## Hyper-V VM state
 ####

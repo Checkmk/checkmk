@@ -13,7 +13,7 @@ import os.path
 import socket
 import sys
 
-__version__ = "2.5.0p24"
+__version__ = "2.5.0p25"
 
 
 try:

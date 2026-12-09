@@ -33,6 +33,7 @@ export function discoverPyDocTestsForTarget(wsPath: string, target: string): Dis
       if (e.isDirectory()) {
         if (e.name === '__pycache__' || e.name.startsWith('.')) continue
         if (e.name === 'tests' || e.name === 'test') continue
+        if (e.name.endsWith('_tests') && path.basename(path.dirname(dir)) === 'packages') continue
         walk(full)
       } else if (e.isFile() && /\.py$/.test(e.name)) {
         if (/^test_/.test(e.name) || e.name === 'conftest.py') continue

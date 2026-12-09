@@ -3,11 +3,15 @@
  * This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
  * conditions defined in the file COPYING, which is part of this source code package.
  */
-import { describe, expect, it } from 'vitest'
+import * as fs from 'fs'
+import * as os from 'os'
+import * as path from 'path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { parseVersion, versionAtLeast } from '../../../src/core/version'
 import {
   buildMypyIniContent,
+  discoverMypyTargets,
   parseMypyIni,
   selectDmypyPidsToKill
 } from '../../../src/profiles/python/mypyConfig'
@@ -200,6 +204,36 @@ describe('parseMypyIni', () => {
     expect(buildMypyIniContent('1.20.0', parseMypyIni(ini)).replace(/# Generated:.*\n/, '')).toBe(
       buildMypyIniContent('1.20.0', toml).replace(/# Generated:.*\n/, '')
     )
+  })
+})
+
+describe('discoverMypyTargets', () => {
+  let wsPath: string
+
+  beforeEach(() => {
+    wsPath = fs.mkdtempSync(path.join(os.tmpdir(), 'cmk-mypy-targets-'))
+    fs.mkdirSync(path.join(wsPath, 'packages/cmk-ec/cmk'), { recursive: true })
+  })
+
+  afterEach(() => {
+    fs.rmSync(wsPath, { recursive: true, force: true })
+  })
+
+  it('adds the <package>_tests directory of a package', () => {
+    fs.mkdirSync(path.join(wsPath, 'packages/cmk-ec/cmk_ec_tests'))
+
+    const targets = discoverMypyTargets(wsPath)
+
+    expect(targets).toContain('packages/cmk-ec/cmk_ec_tests')
+  })
+
+  it('adds the <package>_tests directory also as a regular package', () => {
+    fs.mkdirSync(path.join(wsPath, 'packages/cmk-ec/cmk_ec_tests'))
+    fs.writeFileSync(path.join(wsPath, 'packages/cmk-ec/cmk_ec_tests/__init__.py'), '')
+
+    const targets = discoverMypyTargets(wsPath)
+
+    expect(targets).toContain('packages/cmk-ec/cmk_ec_tests')
   })
 })
 

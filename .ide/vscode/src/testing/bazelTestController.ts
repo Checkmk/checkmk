@@ -26,6 +26,7 @@ import {
 } from './runners/cc'
 import { discoverPyDocTestsForTarget, reportPyDocTestRun } from './runners/pydoctest'
 import {
+  PYTEST_FILE_REGEX,
   buildPyTestArgs,
   discoverPyTestsForTarget,
   findPyTestLine,
@@ -653,7 +654,6 @@ export function registerBazelTestController(): vscode.Disposable[] {
   if (!onDemand) {
     void triggerDiscovery('eager discovery (cmk.bazelTests.onDemand=false)')
   } else {
-    const PYTHON_TEST_FILE = /(?:^|\/)test_[^/]+\.py$|_test\.py$|\/tests?\//
     const RUST_FILE = /\.rs$/
     const CC_FILE = /\.(cc|cpp|cxx)$/
     const isUnderDiscoveryRoot = (fsPath: string): boolean => {
@@ -664,7 +664,7 @@ export function registerBazelTestController(): vscode.Disposable[] {
     const matchesTestFile = (doc: vscode.TextDocument): boolean => {
       if (doc.uri.scheme !== 'file') return false
       const fsPath = doc.uri.fsPath
-      if (doc.languageId === 'python' && PYTHON_TEST_FILE.test(fsPath)) return true
+      if (doc.languageId === 'python' && PYTEST_FILE_REGEX.test(fsPath)) return true
       if (VITEST_FILE_REGEX.test(fsPath)) return true
       if ((RUST_FILE.test(fsPath) || CC_FILE.test(fsPath)) && isUnderDiscoveryRoot(fsPath)) {
         return true

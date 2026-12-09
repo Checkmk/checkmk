@@ -104,6 +104,7 @@ export function discoverMypyTargets(wsPath: string): string[] {
       if (fs.existsSync(testsAbs) && !fs.existsSync(path.join(testsAbs, '__init__.py'))) {
         targets.push(testsRel)
       }
+      tryAdd(`${baseDir}/${name}/${name.replaceAll('-', '_')}_tests`)
     }
   }
 

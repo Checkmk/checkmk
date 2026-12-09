@@ -31,6 +31,8 @@
         "**/doc/treasures/**",
         "**/tests/data/**",
         "**/tests/fixtures/**",
+        "**/packages/*/*_tests/data/**",
+        "**/packages/*/*_tests/fixtures/**",
         "**/qa-test-data/**",
         "**/packages/**/.venv/",
         ".venv/",

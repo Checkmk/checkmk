@@ -162,7 +162,6 @@ sh_library(
         "emailchecks/libexec/check_mail_loop",
         "emailchecks/libexec/check_mailboxes",
         "fritzbox/libexec/agent_fritzbox",
-        "hivemanager/libexec/agent_hivemanager",
         "hivemanager_ng/libexec/agent_hivemanager_ng",
         "hp_msa/libexec/agent_hp_msa",
         "hpe_3par/libexec/agent_three_par",

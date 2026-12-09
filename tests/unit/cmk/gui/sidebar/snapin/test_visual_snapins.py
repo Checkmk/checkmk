@@ -112,9 +112,9 @@ def test_view_menu_items_collects_views_and_dashboards(
     assert by_type["dashboards"].item.name == "main"
 
 
-def test_view_menu_items_includes_the_hardcoded_pages(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The topology and the all-hosts page are not visuals but must still show up in the
-    Monitor menu, so they are wrapped into a visual-like structure."""
+def test_view_menu_items_includes_the_pages(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Registered pages and the All hosts and All services pages are not visuals but must
+    still show up in the Monitor menu, so they are wrapped into a visual-like structure."""
     with monkeypatch.context() as m:
         m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_views", dict)
         m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
@@ -123,7 +123,7 @@ def test_view_menu_items_includes_the_hardcoded_pages(monkeypatch: pytest.Monkey
     assert "pages" in {item.type for item in items}
 
 
-def test_view_menu_items_skips_the_hardcoded_pages_without_the_permission(
+def test_view_menu_items_skips_the_pages_without_the_permission(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     with monkeypatch.context() as m:

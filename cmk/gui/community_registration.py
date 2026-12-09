@@ -165,6 +165,7 @@ def register(
     common_registration(
         edition=edition,
         main_menu_registry=main_menu_registry,
+        main_menu_page_registry=ctx.main_menu_page_registry,
         job_registry=job_registry,
         permission_section_registry=permission_section_registry,
         permission_registry=permission_registry,

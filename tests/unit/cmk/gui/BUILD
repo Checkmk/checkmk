@@ -301,12 +301,13 @@ py_cmk_test(
 )
 
 # Views & visuals test suite: views, visuals, painter, data_source, sidebar,
-# dashboard, welcome.
+# dashboard, nodevis, welcome.
 py_cmk_test(
     name = "views_tests",
     srcs = glob([
         "dashboard/**/*.py",
         "data_source/**/*.py",
+        "nodevis/**/*.py",
         "painter/**/*.py",
         "sidebar/**/*.py",
         "views/**/*.py",

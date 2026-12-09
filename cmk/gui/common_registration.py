@@ -48,6 +48,7 @@ from cmk.gui.form_specs import registration as vue_registration
 from cmk.gui.graphing import registration as graphing_registration
 from cmk.gui.graphing.openapi import register as register_graphing_openapi_endpoints
 from cmk.gui.main_menu import MainMenuRegistry
+from cmk.gui.main_menu_pages import MainMenuPageRegistry
 from cmk.gui.monitor.command import downtime_recurrences, monitor_commands
 from cmk.gui.monitor.hosts import registration as monitor_hosts_registration
 from cmk.gui.monitor.router import monitor_result_url
@@ -135,6 +136,7 @@ def register(
     *,
     edition: Edition,
     main_menu_registry: MainMenuRegistry,
+    main_menu_page_registry: MainMenuPageRegistry,
     job_registry: BackgroundJobRegistry,
     permission_section_registry: PermissionSectionRegistry,
     permission_registry: PermissionRegistry,
@@ -337,7 +339,13 @@ def register(
         command_group_registry=command_group_registry,
         cron_job_registry=cron_job_registry,
     )
-    nodevis.register(page_registry, filter_registry, icon_and_action_registry, cron_job_registry)
+    nodevis.register(
+        page_registry,
+        filter_registry,
+        icon_and_action_registry,
+        cron_job_registry,
+        main_menu_page_registry,
+    )
     notifications.register(page_registry, permission_section_registry)
     user_message.register(
         page_registry,

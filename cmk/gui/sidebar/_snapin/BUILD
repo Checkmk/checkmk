@@ -54,7 +54,6 @@ py_library(
         "//cmk/gui/monitor/hosts",
         "//cmk/gui/monitor/legacy_context",
         "//cmk/gui/monitor/services",
-        "//cmk/gui/nodevis:topology",
         "//cmk/gui/pagetypes",
         "//cmk/gui/search:matchers",
         "//cmk/gui/search:quicksearch",

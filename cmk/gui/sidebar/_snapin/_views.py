@@ -21,7 +21,6 @@ from cmk.gui.monitor.hosts._pages._monitor_all_hosts import monitor_all_hosts_vi
 from cmk.gui.monitor.services._pages._monitor_all_services import (
     monitor_all_services_visual_spec,
 )
-from cmk.gui.nodevis.topology import ParentChildTopologyPage
 from cmk.gui.pages import PageContext, PageEndpoint, PageRegistry
 from cmk.gui.permissions import all_permissions
 from cmk.gui.type_defs import Visual
@@ -124,9 +123,6 @@ def view_menu_items(user_permissions: UserPermissions) -> list[VisualMenuItem]:
     page_type_items = _page_type_items(user_permissions)
 
     pages_to_show: list[tuple[str, Visual]] = []
-    if user.may("general.parent_child_topology"):
-        network_topology_visual_spec = ParentChildTopologyPage.visual_spec()
-        pages_to_show.append((network_topology_visual_spec["name"], network_topology_visual_spec))
 
     # TODO: The sidebar should not know the All hosts and All services pages, their
     # permissions or the default monitoring views setting. Goal: the pages replace the
@@ -143,7 +139,7 @@ def view_menu_items(user_permissions: UserPermissions) -> list[VisualMenuItem]:
             pages_to_show.append((all_services_visual_spec["name"], all_services_visual_spec))
             views = {name: view for name, view in views.items() if name != "allservices"}
 
-    # Pages a feature plugin registered, rather than hardcoded above: this module is
+    # Pages that registered their entry, rather than being imported here: this module is
     # edition-independent and must not import the non-free plugins themselves.
     for main_menu_page in main_menu_page_registry.values():
         if main_menu_page.is_permitted(user.may):

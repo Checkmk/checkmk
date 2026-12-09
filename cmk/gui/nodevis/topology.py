@@ -44,6 +44,7 @@ from cmk.gui.i18n import _, _l
 from cmk.gui.log import logger
 from cmk.gui.logged_in import user
 from cmk.gui.main_menu import main_menu_registry
+from cmk.gui.main_menu_pages import MainMenuPage, MainMenuPageRegistry
 from cmk.gui.nodevis import frontend_texts
 from cmk.gui.nodevis.filters import FilterTopologyMaxNodes, FilterTopologyMeshDepth
 from cmk.gui.nodevis.type_defs import (
@@ -112,8 +113,16 @@ def register(
     filter_registry: FilterRegistry,
     icon_and_action_registry: IconRegistry,
     cron_job_registry: CronJobRegistry,
+    main_menu_page_registry: MainMenuPageRegistry,
 ) -> None:
     page_registry.register(PageEndpoint("parent_child_topology", ParentChildTopologyPage()))
+    main_menu_page_registry.register(
+        MainMenuPage(
+            "parent_child_topology",
+            ParentChildTopologyPage.visual_spec,
+            is_permitted=lambda may: may("general.parent_child_topology"),
+        )
+    )
     page_registry.register(PageEndpoint("network_topology", NetworkTopologyPage()))
     page_registry.register(
         PageEndpoint("ajax_initial_topology_filters", AjaxInitialTopologyFilters())

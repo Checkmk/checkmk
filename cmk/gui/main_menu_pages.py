@@ -6,12 +6,13 @@
 """Plain GUI pages that want an entry in a main menu.
 
 Views, dashboards and pagetypes reach a main menu through their own stores. A
-plain `Page` has no store, so the shipped ones hardcode themselves in the
-sidebar snap-in that builds the menu - which is edition-independent and must
-therefore not import a non-free feature plugin.
+plain `Page` has no store, so its entry is described by a `MainMenuPage`.
 
-A feature plugin registers here instead. Edition gating comes for free: a
-plugin only loads in the editions that ship it.
+A page registers its entry here from where the page itself is registered, so
+the sidebar snap-in that builds the menu does not import the page. That
+snap-in is edition-independent, so a non-free feature plugin registers its
+entry the same way. Edition gating comes for free: a plugin only loads in the
+editions that ship it.
 """
 
 from collections.abc import Callable

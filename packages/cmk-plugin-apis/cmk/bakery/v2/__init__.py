@@ -101,6 +101,7 @@ A plug-in raises a :class:`BakeError` if the hosts must not get an agent package
 given configuration.
 Checkmk then bakes no agent package for these hosts, and the agent bakery shows the message
 to the user.
+Every other exception counts as a bug in the plug-in and creates a crash report.
 
 """
 

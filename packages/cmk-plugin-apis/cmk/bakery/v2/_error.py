@@ -16,6 +16,10 @@ class BakeError(Exception):
     Yield a :class:`BakeWarning` instead if the hosts can get an agent package that lacks
     the artifacts in question.
 
+    Every other exception of a plug-in counts as a bug in the plug-in. Checkmk bakes no
+    agent package for these hosts either. It creates a crash report and asks the user to
+    submit it.
+
     Args:
         message: The message for the user, as a string literal in English. It tells the
             user how to fix the configuration. Checkmk looks up the translation of this

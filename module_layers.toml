@@ -542,6 +542,7 @@ allows = [
   "cmk.bakery.shared",
   "cmk.base.api.bakery",
   "cmk.config",
+  "cmk.crash",
   "cmk.crypto.certificate",
   "cmk.discover_plugins",
   "cmk.robotmk.bakery",

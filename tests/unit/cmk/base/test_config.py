@@ -8,7 +8,6 @@
 # mypy: disable-error-code="type-arg"
 
 import dataclasses
-import itertools
 import re
 import shutil
 import socket
@@ -190,9 +189,7 @@ def test_all_configured_hosts(monkeypatch: MonkeyPatch) -> None:
         HostName("real2"),
         HostName("real3"),
     }
-    assert set(
-        itertools.chain(hosts_config.clusters, hosts_config.hosts, hosts_config.shadow_hosts)
-    ) == {
+    assert {*hosts_config.clusters, *hosts_config.hosts, *hosts_config.shadow_hosts} == {
         HostName("cluster1"),
         HostName("cluster2"),
         HostName("cluster3"),

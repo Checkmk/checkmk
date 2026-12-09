@@ -152,7 +152,7 @@ class Commands:
         self._options: Sequence[Option] = [
             *(command.selector for command in commands),
             *ENGINE_OPTIONS,
-            *(option for command in commands for option in command.options),
+            *(*command.options for command in commands),
         ]
         _check_arguments(self._options)
 
@@ -163,7 +163,7 @@ class Commands:
         return getopt.getopt(
             list(args),
             "".join(short_getopt_spec(option) for option in self._options),
-            [spec for option in self._options for spec in long_getopt_specs(option)],
+            [*long_getopt_specs(option) for option in self._options],
         )
 
     def help(self) -> str:

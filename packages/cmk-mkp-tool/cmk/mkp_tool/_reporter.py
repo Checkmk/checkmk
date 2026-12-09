@@ -5,7 +5,6 @@
 import os
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
-from itertools import chain
 from pathlib import Path
 from stat import filemode
 from typing import TypedDict
@@ -100,14 +99,17 @@ def files_inventory(
     files_and_packages = sorted(
         (
             (part, file, package_map[part].get(file) if part else None)
-            for part, files in chain(
-                _all_local_files(path_config).items(),
-                (
+            for part, files in (
+                *it
+                for it in (
+                    _all_local_files(path_config).items(),
                     (
-                        PackagePart.EC_RULE_PACKS,
-                        all_rule_pack_files(path_config.get_path(PackagePart.EC_RULE_PACKS)),
+                        (
+                            PackagePart.EC_RULE_PACKS,
+                            all_rule_pack_files(path_config.get_path(PackagePart.EC_RULE_PACKS)),
+                        ),
                     ),
-                ),
+                )
             )
             for file in files
         ),

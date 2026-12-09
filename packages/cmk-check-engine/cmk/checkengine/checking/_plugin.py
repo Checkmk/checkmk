@@ -121,9 +121,7 @@ def merge_enforced_services(
             check_plugin_name=sid[0],
             item=sid[1],
             description=entries[0].description,
-            parameters=TimespecificParameters(
-                [ps for entry in entries for ps in entry.parameters.entries]
-            ),
+            parameters=TimespecificParameters([*entry.parameters.entries for entry in entries]),
             # For consistency we also merge `discovered_{parameters,labels}`.
             # At the time of writing, they are always empty for enforced services.
             discovered_parameters=merge_parameters([e.discovered_parameters for e in entries], {}),

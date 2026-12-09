@@ -393,7 +393,7 @@ def _visual(**overrides: object) -> Visual:
 
 def _single_entry(visuals: list[VisualMenuItem]) -> NavItemTopicEntry:
     topics = make_main_menu(visuals, UserPermissions({}, {}, {}, []))
-    entries = [entry for topic in topics for entry in topic.entries]
+    entries = [*topic.entries for topic in topics]
     assert len(entries) == 1
     return entries[0]
 
@@ -487,7 +487,7 @@ def test_make_main_menu_skips_visuals_not_meant_for_the_menu(overrides: dict[str
         UserPermissions({}, {}, {}, []),
     )
 
-    assert [entry for topic in topics for entry in topic.entries] == []
+    assert [*topic.entries for topic in topics] == []
 
 
 def test_make_main_menu_falls_back_to_the_other_topic() -> None:

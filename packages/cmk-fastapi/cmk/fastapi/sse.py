@@ -3,14 +3,12 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from typing import Annotated, get_args, get_origin, TYPE_CHECKING
+from typing import Annotated, get_args, get_origin
+lazy from typing import TypeForm
 
 from fastapi.sse import ServerSentEvent
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
-
-if TYPE_CHECKING:
-    from typing import TypeForm
 
 
 class SentEvent[M: BaseModel](ServerSentEvent):  # type: ignore[explicit-any]

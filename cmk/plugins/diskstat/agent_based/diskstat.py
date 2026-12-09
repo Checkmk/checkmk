@@ -545,12 +545,7 @@ def get_disk_for_item(
 def _merge_cluster_sections[ItemData](
     cluster_section: Mapping[str, Mapping[str, ItemData] | None],
 ) -> Mapping[str, ItemData] | None:
-    return {
-        k: v
-        for section in cluster_section.values()
-        if section is not None
-        for k, v in section.items()
-    } or None
+    return {**section for section in cluster_section.values() if section is not None} or None
 
 
 def cluster_check_diskstat(

@@ -142,7 +142,7 @@ class _FilterNumberRange(Filter):
             title=title,
             sort_index=800,
             info=inv_info,
-            htmlvars=[var for bound_vars in self._bound_vars for var in bound_vars],
+            htmlvars=[*bound_vars for bound_vars in self._bound_vars],
             link_columns=[],
             group=FilterGroup.INVENTORY,
         )

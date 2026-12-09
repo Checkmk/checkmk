@@ -3,7 +3,6 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-import itertools
 from collections.abc import Callable, Container, Mapping, Sequence
 from dataclasses import dataclass
 
@@ -168,9 +167,7 @@ def _matches_any_service(
 
 
 def _claimed_names(plugins: Sequence[ApiGraph]) -> frozenset[MetricName]:
-    return frozenset(
-        name for plugin in plugins for _part, names in _matchable_parts(plugin) for name in names
-    )
+    return frozenset(*names for plugin in plugins for _part, names in _matchable_parts(plugin))
 
 
 def _fallback_names(
@@ -193,7 +190,7 @@ def build_matched_graphs(
 ) -> Sequence[Graph]:
     names_by_service = fetch_metric_names()
     services = list(names_by_service)
-    available = frozenset(itertools.chain.from_iterable(names_by_service.values()))
+    available = frozenset(*it for it in names_by_service.values())
 
     if isinstance(request, RequestedMetric):
         plugins: Sequence[ApiGraph] = []

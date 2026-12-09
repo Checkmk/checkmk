@@ -9,15 +9,14 @@ import json
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, UTC
 from pathlib import Path
-from typing import Literal, TYPE_CHECKING
+from typing import Literal
 
 from cryptography import x509 as pyca_x509
 
 from .hash import HashAlgorithm
 
-if TYPE_CHECKING:
-    # cmk.crypto.certificate imports this module at runtime, so this import must stay type-only.
-    from .certificate import Certificate  # py-import-cycles: ignore
+# cmk.crypto.certificate imports this module at runtime, so this import must stay type-only.
+lazy from .certificate import Certificate  # py-import-cycles: ignore
 
 IssuedCertificatesComponent = Literal["agents", "relays", "messaging", "sites", "data_backend"]
 

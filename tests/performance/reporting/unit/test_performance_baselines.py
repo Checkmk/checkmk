@@ -47,7 +47,7 @@ def _baselines(
         scenario_names=(
             scenario_names
             if scenario_names is not None
-            else sorted({name for _, samples in jobs.values() for name in samples})
+            else sorted({*samples for _, samples in jobs.values()})
         ),
         cpu_usage_metric=CPU,
         memory_usage_metric=MEMORY,

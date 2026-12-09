@@ -10,7 +10,6 @@ common/site_stand_in.py, shared with the dataset generator."""
 # ruff: noqa: ARG001  # Unused fixtures are needed for setup side effects
 
 from collections.abc import Iterator
-from typing import TYPE_CHECKING
 
 import pytest
 
@@ -19,9 +18,7 @@ from cmk.checkengine.plugin_backend import load_all_plugins
 from cmk.checkengine.plugins import AgentBasedPlugins
 from tests.integration.update_rule_values.common import site_stand_in
 from tests.testlib.unit import fake_site
-
-if TYPE_CHECKING:
-    from cmk.gui.config import Config
+lazy from cmk.gui.config import Config
 
 # Before anything imports the GUI: some of it binds the site's paths at import time.
 fake_site.fake_paths()

@@ -109,10 +109,9 @@ def socket_names(root: Path) -> set[str]:
         if any(_SOCKET_MOUNT.search(line) for line in _code_lines(path.read_text(), "#"))
     }
     functions = {
-        name: body
+        **_shell_functions((root / run_tests).read_text())
         for run_tests in RUN_TESTS
         if (root / run_tests).exists()
-        for name, body in _shell_functions((root / run_tests).read_text()).items()
     }
     return scripts | _socket_targets(functions, scripts)
 
@@ -157,11 +156,8 @@ def find_problems(root: Path, allowed: frozenset[str]) -> list[str]:
         f"{STAGES}: runs {name}, which mounts the docker socket"
         for name in sorted(_mentioned(stage_lines, sockets))
     ] + [
-        problem
+        *_problems(path.relative_to(root).as_posix(), path.read_text(), allowed, sockets)
         for path in sorted((root / SCAN_DIR).rglob("*.groovy"))
-        for problem in _problems(
-            path.relative_to(root).as_posix(), path.read_text(), allowed, sockets
-        )
     ]
 
 

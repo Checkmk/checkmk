@@ -3,7 +3,6 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from itertools import chain
 from logging import Logger
 from pathlib import Path
 from typing import override
@@ -32,9 +31,8 @@ class RemoveOrphanedGraphUserFiles(UpdateAction):
         removed = 0
         for user_dir in user_directories(profile_dir):
             # "graph_pin.mk" is still in use, so do not widen these patterns to "graph_*".
-            for path in chain(
-                user_dir.glob("graph_size.mk"),
-                user_dir.glob("graph_range_*.mk"),
+            for path in (
+                *it for it in (user_dir.glob("graph_size.mk"), user_dir.glob("graph_range_*.mk"))
             ):
                 try:
                     path.unlink()

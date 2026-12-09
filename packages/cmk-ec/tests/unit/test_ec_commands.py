@@ -317,7 +317,7 @@ def _fill_event_pipe(settings: ec.Settings) -> bytes:
 
 def _clock_running_out_after_the_start() -> Callable[[], float]:
     """A clock running out any timeout once asked again, i.e. once CREATE waits for room"""
-    times = itertools.chain([0.0], itertools.repeat(math.inf))
+    times = (*it for it in ([0.0], itertools.repeat(math.inf)))
     return lambda: next(times)
 
 

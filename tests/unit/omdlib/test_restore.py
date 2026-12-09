@@ -7,7 +7,7 @@ import os
 import stat
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from itertools import chain, groupby
+from itertools import groupby
 from pathlib import Path
 
 import pytest
@@ -121,7 +121,9 @@ def _merge_directories(dirs_one: Iterable[Directory], dirs_two: Iterable[Directo
     def by_name(dir_: Directory) -> str:
         return dir_.name
 
-    for name, dirs in groupby(sorted(chain(dirs_one, dirs_two), key=by_name), key=by_name):
+    for name, dirs in groupby(
+        sorted((*it for it in (dirs_one, dirs_two)), key=by_name), key=by_name
+    ):
         # The purpose of the `dir_list` variable is to work around
         # https://github.com/astral-sh/ruff/issues/26624
         dir_list = list(dirs)

@@ -3,7 +3,6 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-import itertools
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
@@ -98,8 +97,7 @@ class Graph:
     def metrics(self) -> Sequence[MetricProtocol]:
         return list(
             dict.fromkeys(
-                metric
-                for quantity in itertools.chain(self.quantities(), self._bound_quantities())
-                for metric in fetch_leaves(quantity)
+                *fetch_leaves(quantity)
+                for quantity in (*it for it in (self.quantities(), self._bound_quantities()))
             )
         )

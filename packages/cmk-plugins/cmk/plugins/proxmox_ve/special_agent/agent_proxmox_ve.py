@@ -215,10 +215,9 @@ def agent_proxmox_ve_main(args: argparse.Namespace) -> int:
         # look up scheduled backups and extract assigned VMIDs
         "scheduled_vmids": sorted(
             {
-                vmid
+                *backup["vmid"].split(",")
                 for backup in data["cluster"]["backup"]
                 if "vmid" in backup and backup["enabled"] == "1"
-                for vmid in backup["vmid"].split(",")
             }
         ),  #
         # add data of actually logged VMs

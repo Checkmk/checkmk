@@ -8,7 +8,6 @@ import asyncio
 import logging
 import time
 from collections.abc import Callable
-from typing import TYPE_CHECKING
 
 from cmk.maps.backend.connections.base import topology_problem_rank
 from cmk.maps.backend.connections.livestatus import LivestatusConnection
@@ -18,9 +17,7 @@ from cmk.maps.backend.schemas.connection import ConnectionConfig
 from cmk.maps.backend.services import connection_forms, state_service
 from cmk.maps.backend.services.state_service import register_connection as _register
 from cmk.maps.shared.defaults import default_connections
-
-if TYPE_CHECKING:
-    from cmk.maps.backend.connections.base import ConnectionBase
+lazy from cmk.maps.backend.connections.base import ConnectionBase
 
 logger = logging.getLogger(__name__)
 

@@ -50,10 +50,9 @@ import time
 from collections.abc import Callable, Mapping
 from optparse import OptionParser
 from pathlib import Path
-from typing import Any, Final, TYPE_CHECKING
+from typing import Any, Final
 
-if TYPE_CHECKING:
-    from tinkerforge.ip_connection import IPConnection  # type: ignore[import-not-found]
+lazy from tinkerforge.ip_connection import IPConnection  # type: ignore[import-not-found]
 
 DEFAULT_SETTINGS = {
     "host": "localhost",

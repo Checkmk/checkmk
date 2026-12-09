@@ -49,7 +49,7 @@ _MAPS_VARS = (
 )
 
 # Unique marker for "not present in any .mk file" (distinct from a configured value).
-_ABSENT = object()
+_ABSENT = sentinel("_ABSENT")
 
 
 def _maps_wato_dir() -> Path:

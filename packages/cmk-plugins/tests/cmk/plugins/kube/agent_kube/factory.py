@@ -383,8 +383,8 @@ def composed_entities_builder(
     pods: Sequence[api.Pod] = (),
     nodes: Sequence[api.Node] = (),
 ) -> agent.ComposedEntities:
-    controllers: Iterator[api.DaemonSet | api.StatefulSet | api.Deployment] = itertools.chain(
-        daemonsets, statefulsets, deployments
+    controllers: Iterator[api.DaemonSet | api.StatefulSet | api.Deployment] = (
+        *it for it in (daemonsets, statefulsets, deployments)
     )
     if not pods:
         pods = [

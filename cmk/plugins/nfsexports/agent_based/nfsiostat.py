@@ -75,7 +75,7 @@ def parse_nfsiostat(string_table: StringTable) -> Section:
     # on our list is not in brackets.
     matches = re.findall(
         rf"(\S+:\S+) mounted on \S+:.*?{NUMBER_SEPARATOR.join([NUMBER] * 2)}.*?read:.*?{NUMBERS}.*?write:.*?{NUMBERS}",
-        " ".join(word for line in string_table for word in line),
+        " ".join(*line for line in string_table),
         flags=re.DOTALL,
     )
     # Note we skip elements 6 and 13 (non-% retransmission)

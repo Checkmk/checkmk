@@ -39,11 +39,7 @@ def guess_piggybacked_hosts_time_settings(
         matcher,
         labels_of_host,
         source_host_names=sorted(
-            {
-                source
-                for address in identifiers
-                for source in get_current_piggyback_sources_of_host(omd_root, address)
-            }
+            {*get_current_piggyback_sources_of_host(omd_root, address) for address in identifiers}
         ),
     )
 
@@ -56,12 +52,11 @@ def make_piggyback_time_settings(
 ) -> PiggybackTimeSettings:
     return [
         *(
-            setting
+            *parse_flattened_piggyback_time_settings(source_host_name, rule)
             for source_host_name in source_host_names
             for rule in matcher.get_host_values_all(
                 source_host_name, loaded_config.piggybacked_host_files, labels_of_host
             )[:1]  # first match rule
-            for setting in parse_flattened_piggyback_time_settings(source_host_name, rule)
         ),
         (None, "max_cache_age", loaded_config.piggyback_max_cachefile_age),
     ]

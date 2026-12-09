@@ -382,11 +382,10 @@ class LambdaProvisionedConcurrency(AWSSection):
         self, function_name: str
     ) -> Sequence[Mapping[str, str]]:
         return [
-            config
+            *self._get_response_content(page, "ProvisionedConcurrencyConfigs")
             for page in self._client.get_paginator("list_provisioned_concurrency_configs").paginate(
                 FunctionName=function_name
             )
-            for config in self._get_response_content(page, "ProvisionedConcurrencyConfigs")
         ]
 
     @override

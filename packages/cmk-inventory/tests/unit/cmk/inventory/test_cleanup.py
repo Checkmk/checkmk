@@ -154,7 +154,7 @@ class FakeArchiveStore:
         return self._files_by_host.get(host_name, [])
 
     def list_all_files(self) -> Sequence[Path]:
-        return [f for files in self._files_by_host.values() for f in files]
+        return [*files for files in self._files_by_host.values()]
 
     def remove_file(self, file_path: Path) -> None:
         self.removed.append(file_path)

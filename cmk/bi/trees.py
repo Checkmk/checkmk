@@ -394,9 +394,8 @@ class BICompiledRule(ABCBICompiledNode):
         bi_searcher: ABCBISearcher,
     ) -> list[ABCBICompiledNode]:
         self.nodes = [
-            res
+            *node.compile_postprocess(bi_branch_root, services_of_host, bi_searcher)
             for node in self.nodes
-            for res in node.compile_postprocess(bi_branch_root, services_of_host, bi_searcher)
         ]
         # Clear required elements cache, since the number of nodes might have changed.
         # This raises AttributeError if required_elements was never accessed on this
@@ -407,11 +406,11 @@ class BICompiledRule(ABCBICompiledNode):
     @cached_property
     @override
     def required_elements(self) -> set[RequiredBIElement]:
-        return {result for node in self.nodes for result in node.required_elements}
+        return {*node.required_elements for node in self.nodes}
 
     @override
     def services_of_host(self, host_name: HostName) -> set[ServiceName]:
-        return {result for node in self.nodes for result in node.services_of_host(host_name)}
+        return {*node.services_of_host(host_name) for node in self.nodes}
 
     def get_required_hosts(self) -> set[BIHostSpec]:
         return {

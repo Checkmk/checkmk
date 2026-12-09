@@ -149,8 +149,8 @@ def extract_secrets(
     ]
 
     return ExtractedSecrets(
-        adhoc={k: v for res in preprocessing_results for k, v in res.found_secrets.items()},
-        referenced_ids={name for res in preprocessing_results for name in res.surrogates.values()},
+        adhoc={**res.found_secrets for res in preprocessing_results},
+        referenced_ids={*res.surrogates.values() for res in preprocessing_results},
     )
 
 
@@ -179,8 +179,8 @@ def process_configuration_to_parameters(
     ]
     return ReplacementResult(
         value={k: res.value for k, res in d_results},
-        found_secrets={k: v for _, res in d_results for k, v in res.found_secrets.items()},
-        surrogates={k: v for _, res in d_results for k, v in res.surrogates.items()},
+        found_secrets={**res.found_secrets for _, res in d_results},
+        surrogates={**res.surrogates for _, res in d_results},
     )
 
 
@@ -201,8 +201,8 @@ def _processed_config_value(
             ]
             return ReplacementResult(
                 value=[res.value for res in results],
-                found_secrets={k: v for res in results for k, v in res.found_secrets.items()},
-                surrogates={k: v for res in results for k, v in res.surrogates.items()},
+                found_secrets={**res.found_secrets for res in results},
+                surrogates={**res.surrogates for res in results},
             )
         case tuple(
             (
@@ -263,8 +263,8 @@ def _processed_config_value(
             ]
             return ReplacementResult(
                 value=tuple(res.value for res in results),
-                found_secrets={k: v for res in results for k, v in res.found_secrets.items()},
-                surrogates={k: v for res in results for k, v in res.surrogates.items()},
+                found_secrets={**res.found_secrets for res in results},
+                surrogates={**res.surrogates for res in results},
             )
         case dict():
             return process_configuration_to_parameters(

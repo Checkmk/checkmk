@@ -4,7 +4,6 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import contextlib
-import itertools
 import time
 from collections.abc import Iterator
 from typing import Final
@@ -113,9 +112,7 @@ def test_simple_rbn_host_notification(host: HostName, site: Site) -> None:
 def test_simple_rbn_service_notification(host: HostName, site: Site) -> None:
     # cmc only has 'Check_MK' and 'Check_MK Discovery'.
     service: Final = "PING" if site.core_name() == "nagios" else "Check_MK"
-    assert service in itertools.chain.from_iterable(
-        site.live.query("GET services\nColumns: description\n")
-    )
+    assert service in (*it for it in site.live.query("GET services\nColumns: description\n"))
 
     # Trigger a check cycle
     site.send_host_check_result(host, 1, "FAKE DOWN", expected_state=1)

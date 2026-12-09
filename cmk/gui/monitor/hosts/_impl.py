@@ -177,12 +177,7 @@ class LiveStatusHostRepository:
                 Hosts.in_check_period,
                 Hosts.is_flapping,
                 Hosts.staleness,
-                *(
-                    column
-                    for field, columns in _OPTIONAL_COLUMNS.items()
-                    if field in wanted
-                    for column in columns
-                ),
+                *(*columns for field, columns in _OPTIONAL_COLUMNS.items() if field in wanted),
             ],
             _build_query_filter(query, fields, self._folders, self._sites),
             extra_headers=extra_headers,

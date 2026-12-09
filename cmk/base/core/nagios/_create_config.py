@@ -6,7 +6,6 @@
 """Code for support of Nagios (and compatible) cores"""
 
 import base64
-import itertools
 import socket
 import sys
 from collections import Counter
@@ -275,7 +274,7 @@ def _create_core_config(
         hostnames=sorted(
             {
                 hn
-                for hn in itertools.chain(hosts_config.hosts, hosts_config.clusters)
+                for hn in (*it for it in (hosts_config.hosts, hosts_config.clusters))
                 if config_cache.is_active(hn) and config_cache.is_online(hn)
             }
         ),

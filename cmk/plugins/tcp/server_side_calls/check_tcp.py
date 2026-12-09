@@ -73,7 +73,7 @@ def _make_arguments(params: Parameters, host_address: str) -> list[str]:
         *(_add_optional_option("-r", params.refuse_state)),
         *(_add_optional_flag("--escape", params.escape_send_string)),
         *(_add_optional_option("-s", params.send_string)),
-        *(o for s in params.expect for o in _add_optional_option("-e", s)),
+        *(*_add_optional_option("-e", s) for s in params.expect),
         *(_add_optional_flag("-A", params.expect_all)),
         *(_add_optional_flag("--jail", params.jail)),
         *(_add_optional_option("-M", params.mismatch_state)),

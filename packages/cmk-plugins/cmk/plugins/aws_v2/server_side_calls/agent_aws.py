@@ -149,14 +149,10 @@ def _account_args(login: AccessKeyLogin | DefaultCredentials | NamedProfile | No
         return []
     accounts = login.accounts[1]
     if isinstance(accounts, AccountList):
-        args = [arg for account_id in accounts.account_ids for arg in ("--account", account_id)]
+        args = [*("--account", account_id) for account_id in accounts.account_ids]
     elif isinstance(accounts, OrganizationAccounts):
         args = ["--organization"]
-        args += [
-            arg
-            for account_id in accounts.excluded_account_ids
-            for arg in ("--exclude-account", account_id)
-        ]
+        args += [*("--exclude-account", account_id) for account_id in accounts.excluded_account_ids]
         if list_role := accounts.account_list_role:
             args += ["--account-list-role-arn", list_role.arn]
             if list_role.external_id:
@@ -188,10 +184,9 @@ def _proxy_args(details: ProxyDetails) -> list[str]:
 def _tag_args(tags: Sequence[Tag], prefix: str) -> list[str]:
     # The agent pairs the n-th key with the n-th value, so the key is repeated for every value.
     return [
-        arg
+        *(f"--{prefix}-tag-key", tag.key, f"--{prefix}-tag-value", value)
         for tag in tags
         for value in tag.values
-        for arg in (f"--{prefix}-tag-key", tag.key, f"--{prefix}-tag-value", value)
     ]
 
 
@@ -208,7 +203,7 @@ def _service_args(formspec_name: str, selection: ServiceSelection, is_global: bo
         name_option = (
             "--cloudwatch-alarm" if service == "cloudwatch_alarms" else f"--{service}-name"
         )
-        args += [arg for name in options.names for arg in (name_option, name)]
+        args += [*(name_option, name) for name in options.names]
     if kind == "tags":
         args += _tag_args(options.tags, service)
     if service == "s3" and options.requests:

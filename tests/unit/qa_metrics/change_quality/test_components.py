@@ -272,9 +272,7 @@ def _ownership(owners_by_path: Mapping[str, Sequence[str]]) -> ComponentOwnershi
     """Ownership as the fetch returns it, without fetching."""
     return ComponentOwnership(
         owners_by_path={Path(path): owners for path, owners in owners_by_path.items()},
-        component_ids=frozenset(
-            component for owners in owners_by_path.values() for component in owners
-        ),
+        component_ids=frozenset(*owners for owners in owners_by_path.values()),
     )
 
 

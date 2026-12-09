@@ -123,11 +123,7 @@ def test_the_filter_form_round_trips_the_merged_context() -> None:
     view = _view_opened_with("searchhost", {"hst1": "on", "filled_in": "filter"})
     listed = _filter_form_filters(view)
 
-    submitted_vars = {
-        var: value
-        for filter_ in listed
-        for var, value in view.context.get(filter_.ident, {}).items()
-    }
+    submitted_vars = {**view.context.get(filter_.ident, {}) for filter_ in listed}
     request.del_vars("hst")
     for var, value in submitted_vars.items():
         request.set_var(var, value)

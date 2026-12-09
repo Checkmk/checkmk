@@ -426,9 +426,7 @@ class EC2Summary(AWSSection):
         else:
             response = self._client.describe_instances(InstanceIds=self._names)  # type: ignore[attr-defined]
             instances = [
-                inst
-                for res in self._get_response_content(response, "Reservations")
-                for inst in res["Instances"]
+                *res["Instances"] for res in self._get_response_content(response, "Reservations")
             ]
         return instances
 
@@ -455,11 +453,7 @@ class EC2Summary(AWSSection):
             # specified on a single call is 200
             response = self._client.describe_instances(Filters=chunk)  # type: ignore[attr-defined]
             instances.extend(
-                [
-                    inst
-                    for res in self._get_response_content(response, "Reservations")
-                    for inst in res["Instances"]
-                ]
+                [*res["Instances"] for res in self._get_response_content(response, "Reservations")]
             )
         return instances
 
@@ -469,7 +463,7 @@ class EC2Summary(AWSSection):
         if col_reservations is None:
             response = self._client.describe_instances()  # type: ignore[attr-defined]
             col_reservations = self._get_response_content(response, "Reservations")
-        return [inst for res in col_reservations for inst in res["Instances"]]
+        return [*res["Instances"] for res in col_reservations]
 
     @override
     def _compute_content(

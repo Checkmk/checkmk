@@ -72,9 +72,8 @@ class ELBv2Limits(AWSSectionLimits):
         values from 'describe_load_balancers'.
         """
         load_balancers = [
-            load_balancer
+            *self._get_response_content(page, "LoadBalancers")
             for page in self._client.get_paginator("describe_load_balancers").paginate()
-            for load_balancer in self._get_response_content(page, "LoadBalancers")
         ]
 
         for load_balancer in load_balancers:

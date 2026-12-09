@@ -237,7 +237,7 @@ def _carries_site(target: Visual, filter_names: Sequence[FilterName]) -> bool:
 def _columns(
     carried: Mapping[FilterName, _CarriedFilter], filter_names: Sequence[FilterName]
 ) -> list[ColumnName]:
-    return [column for name in filter_names for column in carried[name].drilldown.columns]
+    return [*carried[name].drilldown.columns for name in filter_names]
 
 
 def _object_columns(object_infos: Sequence[InfoName]) -> list[ColumnName]:

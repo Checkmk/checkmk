@@ -18,9 +18,7 @@ __all__ = ["make_plugin_store"]
 
 def make_plugin_store(plugins: AgentBasedPlugins) -> SNMPPluginStore:
     parsed_sections_relevant_for_inventory = {
-        section_name
-        for plugin in plugins.inventory_plugins.values()
-        for section_name in plugin.sections
+        *plugin.sections for plugin in plugins.inventory_plugins.values()
     }
     return SNMPPluginStore(
         {

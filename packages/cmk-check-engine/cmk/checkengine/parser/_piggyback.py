@@ -119,10 +119,9 @@ class PiggybackParser(Parser[AgentRawData, AgentRawDataSection]):
         logger.debug("Get piggybacked data")
         if not (
             sources := [
-                line
+                *self._raw_data(origin, self.omd_root)
                 for origin in (self.hostname, self.address)
                 if origin
-                for line in self._raw_data(origin, self.omd_root)
             ]
         ):
             return AgentRawData(b"")

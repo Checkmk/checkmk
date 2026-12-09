@@ -241,7 +241,7 @@ def test_removed_is_not_a_source_state() -> None:
     §2.1. It is spelled as a `DiscoveryState` member anyway, which is what makes the 15-value
     enum a mixture of one verb and fourteen nouns (§10.12).
     """
-    producible = {arg for literal in get_args(Transition) for arg in get_args(literal)}
+    producible = {*get_args(literal) for literal in get_args(Transition)}
     assert DiscoveryState.REMOVED not in producible
     assert DiscoveryState.MONITORED in producible, "sanity: row states are spelled the same here"
 
@@ -767,7 +767,7 @@ def test_pre_gate_is_total_over_the_action_enum() -> None:
 
 def test_command_targets_cover_the_permission_table() -> None:
     """Every target a command can be spelled as demands exactly one permission (§5.1)."""
-    spellings = {target for targets in COMMAND_TARGETS.values() for target in targets}
+    spellings = {*targets for targets in COMMAND_TARGETS.values()}
     assert spellings == set(PERMISSION_BY_TARGET)
 
 

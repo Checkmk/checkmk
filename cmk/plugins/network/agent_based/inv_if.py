@@ -126,11 +126,7 @@ def _process_sub_table(sub_table: Sequence[str | Sequence[int]]) -> Iterable[Int
 
 def parse_inv_if(string_table: Sequence[StringByteTable]) -> SectionInvIf:
     return SectionInvIf(
-        [
-            iface_and_last_change
-            for interface_data in string_table[0]
-            for iface_and_last_change in _process_sub_table(interface_data)
-        ],
+        [*_process_sub_table(interface_data) for interface_data in string_table[0]],
         len(string_table[0]),
     )
 

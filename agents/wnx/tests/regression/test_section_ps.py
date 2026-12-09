@@ -8,7 +8,7 @@
 
 import os
 import re
-from itertools import chain, repeat
+from itertools import repeat
 
 import pytest
 
@@ -79,7 +79,7 @@ def expected_output_engine():
     # string_normal
     # string_for_systemtime
     # ***************************************
-    return chain([re.escape(r"<<<ps:sep(9)>>>")], repeat(re_str))
+    return (*it for it in ([re.escape(r"<<<ps:sep(9)>>>")], repeat(re_str)))
 
 
 @pytest.mark.usefixtures("full_path_config")

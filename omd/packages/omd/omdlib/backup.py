@@ -152,7 +152,7 @@ def ensure_mkbackup_lock_dir_rights() -> None:
 def _snapshot_sidecar_excludes(relative_paths: Iterable[str]) -> list[str]:
     # A snapshot is a complete database on its own. The live sidecar files
     # are from a different instant and would be replayed onto it on restore.
-    return [pattern for path in relative_paths for pattern in (f"{path}-*", f"{path}.*")]
+    return [*(f"{path}-*", f"{path}.*") for path in relative_paths]
 
 
 def _backup_site_to_tarfile(

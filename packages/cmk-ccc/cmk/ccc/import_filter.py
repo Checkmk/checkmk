@@ -82,12 +82,11 @@ def files_to_block(
     of every site Python process.
     """
     return frozenset(
-        file
+        *_recorded_files(dist_info)
         for dist_info in _cmk_dist_infos(search_paths)
         if _Gates.of(_entry_point_groups(dist_info)).is_closed(
             disabled_license_options=disabled_license_options, disabled_flags=disabled_flags
         )
-        for file in _recorded_files(dist_info)
     )
 
 
@@ -109,7 +108,7 @@ def _cmk_dist_infos(search_paths: Iterable[str]) -> Iterator[str]:
 def _entry_point_groups(dist_info: str) -> frozenset[str]:
     """The section names of ``entry_points.txt``, an INI file with one section per group."""
     try:
-        with open(os.path.join(dist_info, "entry_points.txt"), encoding="utf-8") as f:
+        with open(os.path.join(dist_info, "entry_points.txt")) as f:
             lines = [line.strip() for line in f]
     except FileNotFoundError:
         return frozenset()
@@ -121,7 +120,7 @@ def _entry_point_groups(dist_info: str) -> frozenset[str]:
 def _recorded_files(dist_info: str) -> list[str]:
     """The files listed in ``RECORD``, located like ``importlib.metadata.PackagePath.locate``."""
     try:
-        with open(os.path.join(dist_info, "RECORD"), encoding="utf-8", newline="") as f:
+        with open(os.path.join(dist_info, "RECORD"), newline="") as f:
             rows = list(csv.reader(f))
     except FileNotFoundError:
         return []

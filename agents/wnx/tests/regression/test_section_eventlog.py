@@ -11,7 +11,7 @@ import os
 import platform
 import re
 import winreg
-from itertools import chain, repeat
+from itertools import repeat
 
 import pytest
 import win32evtlog  # type: ignore[import-untyped]
@@ -157,15 +157,18 @@ def expected_output_application_events_engine():
     )
     if not Globals.alone:
         re_str += r"|" + re.escape(r"<<<systemtime>>>") + r"|\d+"
-    return chain(
-        [re.escape(r"<<<%s>>>" % Globals.section)],
-        [logtitle(l) for l in logs[:split_index]],
-        [
-            r"W \w{3} \d{2} \d{2}\:\d{2}:\d{2} 0\.%d %s %s"
-            % (i, Globals.testsource.replace(" ", "_"), Globals.testdescription)
-            for i in Globals.testids
-        ],
-        repeat(re_str),
+    return (
+        *it
+        for it in (
+            [re.escape(r"<<<%s>>>" % Globals.section)],
+            [logtitle(l) for l in logs[:split_index]],
+            [
+                r"W \w{3} \d{2} \d{2}\:\d{2}:\d{2} 0\.%d %s %s"
+                % (i, Globals.testsource.replace(" ", "_"), Globals.testdescription)
+                for i in Globals.testids
+            ],
+            repeat(re_str),
+        )
     )
 
 

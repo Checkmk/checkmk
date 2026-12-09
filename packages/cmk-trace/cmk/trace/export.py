@@ -5,18 +5,16 @@
 
 import logging
 from collections.abc import Mapping
-from typing import TYPE_CHECKING
 
 from opentelemetry.sdk.trace import export as sdk_export
 from opentelemetry.sdk.trace import TracerProvider
 
-from ._config import LocalTarget, TraceSendConfig
+# cmk.trace is the only package allowed to import the OTLP gRPC exporter (TID251).
+# Only for the annotations: exporter_from_config() imports the exporter at runtime, because it
+# pulls in grpc and protobuf, which only processes with tracing enabled need
+lazy from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter  # noqa: TID251, TID253
 
-if TYPE_CHECKING:
-    # cmk.trace is the only package allowed to import the OTLP gRPC exporter (TID251).
-    # Only for the annotations: exporter_from_config() imports the exporter at runtime, because it
-    # pulls in grpc and protobuf, which only processes with tracing enabled need
-    from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter  # noqa: TID251
+from ._config import LocalTarget, TraceSendConfig
 
 # Re-export 3rd party names to avoid direct dependencies in the code
 BatchSpanProcessor = sdk_export.BatchSpanProcessor

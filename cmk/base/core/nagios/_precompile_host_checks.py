@@ -12,7 +12,6 @@ in adhoc mode (about 75%).
 """
 
 import enum
-import itertools
 import os
 import py_compile
 import re
@@ -121,7 +120,7 @@ def precompile_hostchecks(
     for hostname in {
         # Inconsistent with `create_config` above.
         hn
-        for hn in itertools.chain(hosts_config.hosts, hosts_config.clusters)
+        for hn in (*it for it in (hosts_config.hosts, hosts_config.clusters))
         if config_cache.is_active(hn) and config_cache.is_online(hn)
     }:
         try:
@@ -270,11 +269,11 @@ def _make_needed_plugins_locations(
 
     needed_agent_based_sections = agent_based_register.filter_relevant_raw_sections(
         consumers=needed_agent_based_plugins,
-        sections=itertools.chain(plugins.agent_sections.values(), plugins.snmp_sections.values()),
+        sections=(*it for it in (plugins.agent_sections.values(), plugins.snmp_sections.values())),
     ).values()
 
     return _get_needed_agent_based_locations(
-        itertools.chain(needed_agent_based_sections, needed_agent_based_plugins)
+        *it for it in (needed_agent_based_sections, needed_agent_based_plugins)
     )
 
 

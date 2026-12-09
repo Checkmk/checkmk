@@ -100,14 +100,13 @@ class ActiveCheckResult:
             state=worst_service_state(*(s.state for s in subresults), default=0),
             summary=", ".join(cls._add_marker(s.summary, s.state) for s in subresults if s.summary),
             details=tuple(
-                detail
-                for s in subresults
-                for detail in [
+                *[
                     *s.details[:-1],
                     *(cls._add_marker(d, s.state) for d in s.details[-1:]),
                 ]
+                for s in subresults
             ),
-            metrics=tuple(m for s in subresults for m in s.metrics),
+            metrics=tuple(*s.metrics for s in subresults),
         )
 
     @staticmethod

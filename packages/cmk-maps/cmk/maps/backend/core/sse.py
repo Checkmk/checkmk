@@ -13,12 +13,10 @@ import asyncio
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from cmk.fastapi.sse import SentEvent
-    from cmk.maps.backend.integrations.checkmk import FolderScope
-    from cmk.maps.backend.schemas.stream import StreamMessage
+lazy from cmk.fastapi.sse import SentEvent
+lazy from cmk.maps.backend.integrations.checkmk import FolderScope
+lazy from cmk.maps.backend.schemas.stream import StreamMessage
 
 logger = logging.getLogger(__name__)
 

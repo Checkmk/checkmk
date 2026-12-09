@@ -29,7 +29,10 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from textwrap import wrap
-from typing import Literal, NewType, overload, override, Protocol, TYPE_CHECKING, TypedDict
+from typing import Literal, NewType, overload, override, Protocol, TypedDict
+
+# Only for the annotations, reportlab is restricted to this module, see Document.__init__()
+lazy from reportlab.lib.utils import ImageReader  # noqa: TID251, TID253
 
 import cmk.utils.paths
 from cmk.gui.exceptions import MKInternalError
@@ -37,10 +40,6 @@ from cmk.gui.http import ContentDispositionType, response
 from cmk.gui.i18n import _
 from cmk.gui.type_defs import RGBColor, RowShading, SizeMM, SizePT
 from cmk.gui.utils.images import CMKImage, ImageType
-
-if TYPE_CHECKING:
-    # Only for the annotations, reportlab is restricted to this module, see Document.__init__()
-    from reportlab.lib.utils import ImageReader  # noqa: TID251
 
 # Points per mm, the same value as reportlab.lib.units.mm
 mm = 72.0 / 2.54 * 0.1

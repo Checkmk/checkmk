@@ -13,7 +13,7 @@ import shutil
 import sys
 import time
 from collections.abc import Iterator
-from itertools import chain, repeat
+from itertools import repeat
 
 import pytest
 
@@ -162,7 +162,7 @@ def expected_output_engine():
             [r"%s" % ("" if Globals.alone else r"|" + re.escape(r"<<<systemtime>>>") + r"|\d+")]
         )
 
-    return chain(main_label, plugin_fixed, plugin_variadic)
+    return (*it for it in (main_label, plugin_fixed, plugin_variadic))
 
 
 @pytest.fixture(name="plugin_dir", params=["plugins", "local"])

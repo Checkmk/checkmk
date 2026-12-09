@@ -42,7 +42,7 @@ AttrSyncConnectionsValue = Literal["all", "disabled"] | list[str]
 
 # Distinguishes "key not on disk" from an explicit ``user_sync = None``
 # (the legacy "Disable automatic user synchronization" choice).
-_MISSING = object()
+_MISSING = sentinel("_MISSING")
 
 
 class MigrateUserSyncToAuthConnections(UpdateAction):

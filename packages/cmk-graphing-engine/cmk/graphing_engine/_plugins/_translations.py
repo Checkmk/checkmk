@@ -128,9 +128,8 @@ def reverse_translated_names(
     return frozenset(
         {canonical_name}
         | {
-            name
+            *_reverse_names(canonical_name, translation.translations)
             for translation in registered_translations
-            for name in _reverse_names(canonical_name, translation.translations)
         }
     )
 

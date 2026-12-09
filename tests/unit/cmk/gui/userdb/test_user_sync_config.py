@@ -5,16 +5,14 @@
 
 """Tests for the ``user_attribute_sync_connections`` resolution."""
 
-from typing import Literal, TYPE_CHECKING
+from typing import Literal
 
 import pytest
 
 from cmk.ccc.site import omd_site
 from cmk.gui.config import active_config
 from cmk.gui.userdb import user_sync_config, UserSyncConfig
-
-if TYPE_CHECKING:
-    from tests.testlib.unit.gui.web_test_app import SetConfig
+lazy from tests.testlib.unit.gui.web_test_app import SetConfig
 
 
 @pytest.mark.parametrize(

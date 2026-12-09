@@ -4,7 +4,6 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-import itertools
 from logging import Logger
 from typing import override
 
@@ -74,7 +73,7 @@ class PreUpdateAgentBasedPlugins(PreUpdateAction):
                     {"service_count": len(messages), "host": host},
                 )
 
-            all_messages = list(itertools.chain(*hosts.values()))
+            all_messages = [*it for it in hosts.values()]
 
             logger.error(
                 "%(plugin)s: %(message)s. ", {"plugin": plugin, "message": all_messages[0]}

@@ -92,7 +92,7 @@ def test_format_var_for_export_strip_nested_dict() -> None:
     assert orig_var == var
 
 
-NOT_MODIFIED = object()
+NOT_MODIFIED = sentinel("NOT_MODIFIED")
 
 
 @pytest.mark.parametrize(

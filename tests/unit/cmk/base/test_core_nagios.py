@@ -8,7 +8,6 @@
 
 import importlib
 import io
-import itertools
 import os
 import socket
 from collections import Counter
@@ -132,7 +131,7 @@ def test_format_nagios_object() -> None:
 }
 
 """
-        % tuple(itertools.chain(*sorted(spec.items(), key=lambda x: x[0])))
+        % tuple(*it for it in sorted(spec.items(), key=lambda x: x[0]))
     )
 
 

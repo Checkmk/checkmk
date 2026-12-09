@@ -202,7 +202,7 @@ def _deserialize_legacy_attributes(raw_pairs: Mapping[SDKey, SDValue]) -> Immuta
 
 
 def _deserialize_legacy_table(raw_rows: Sequence[Mapping[SDKey, SDValue]]) -> ImmutableTable:
-    key_columns = sorted({k for r in raw_rows for k in r})
+    key_columns = sorted({*r for r in raw_rows})
     rows_by_ident: dict[SDRowIdent, dict[SDKey, SDValue]] = {}
     for row in raw_rows:
         rows_by_ident.setdefault(make_row_ident(key_columns, row), {}).update(row)

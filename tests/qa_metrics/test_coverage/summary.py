@@ -138,7 +138,7 @@ def write_csv(
         "total_functions",
     ]
 
-    with open(csv_output, "w", newline="", encoding="utf-8") as csvfile:
+    with open(csv_output, "w", newline="") as csvfile:
         writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
         writer.writeheader()
 

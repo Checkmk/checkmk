@@ -7,7 +7,6 @@
 
 
 import dataclasses
-import itertools
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal
@@ -63,7 +62,7 @@ def get_plugin_parameters(
 
     config = discovery_config(host_name, ruleset_name, ruleset_type)
     if isinstance(config, Sequence):
-        return [Parameters(d) for d in itertools.chain(config, (default_parameters,))]
+        return [Parameters(d) for d in (*it for it in (config, (default_parameters,)))]
 
     if ruleset_type == "merged":
         return Parameters({**default_parameters, **config})

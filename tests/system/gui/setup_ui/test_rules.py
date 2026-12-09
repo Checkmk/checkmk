@@ -87,13 +87,13 @@ def _write_rules_to_disk(site: Site) -> Iterator[None]:
                 rules_filename,
             )
             makedirs(rules_dirpath.as_posix())
-            with open(rules_filepath, "w", encoding="UTF-8") as rules_file:
+            with open(rules_filepath, "w") as rules_file:
                 json.dump(export_rules, rules_file, indent=2)
 
 
 def _get_tasks() -> dict[str, list[dict[str, str]]]:
     tasks_file_path = Path(__file__).parent / "customize_rules.json"
-    with open(tasks_file_path, encoding="UTF-8") as tasks_file:
+    with open(tasks_file_path) as tasks_file:
         logger.info('Importing tasks file "%s"...', tasks_file_path)
         tasks: dict[str, list[dict[str, str]]] = json.load(tasks_file)
     return tasks

@@ -250,10 +250,9 @@ def _check_links(bom_info: Bom) -> None:
     """make sure all licenses in the BOM have a link in the global LINKS"""
 
     licenses = {
-        expression
+        *_split_expression(license_)
         for license_ in {_license_from_bom(component) for component in bom_info["components"]}
         if license_ is not None
-        for expression in _split_expression(license_)
     }
     if missing_links := (licenses - set(LINKS)):
         for missing_link in missing_links:

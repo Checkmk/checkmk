@@ -458,9 +458,7 @@ class CMKFetcher(FetcherFunction):
         secrets_config = self.secrets_config_relay if relay_id else self.secrets_config_site
         logger.debug("Fetching data")
         return [
-            fetched
-            for current_host_name, current_ip_family, current_ip_stack_config, current_ip_address in hosts
-            for fetched in _fetch_all(
+            *_fetch_all(
                 self.make_trigger(relay_id),
                 SourceBuilder(
                     self.plugins,
@@ -518,6 +516,7 @@ class CMKFetcher(FetcherFunction):
                 simulation=self.simulation_mode,
                 debug=self.debug,
             )
+            for current_host_name, current_ip_family, current_ip_stack_config, current_ip_address in hosts
         ]
 
 

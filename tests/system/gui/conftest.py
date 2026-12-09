@@ -333,9 +333,7 @@ def _create_hosts_using_data_from_agent_dump(test_site: Site) -> Iterator:
                 ), f"Error copying '{dump_path}' file"
                 dump_path_to_host_name_dict[dump_path.name].append(host_name)
 
-        created_hosts_list = [
-            value for sublist in dump_path_to_host_name_dict.values() for value in sublist
-        ]
+        created_hosts_list = [*sublist for sublist in dump_path_to_host_name_dict.values()]
         hosts_dict = [
             {
                 "host_name": host_name,

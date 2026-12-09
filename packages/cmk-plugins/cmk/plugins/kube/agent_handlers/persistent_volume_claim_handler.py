@@ -77,9 +77,7 @@ def pod_attached_persistent_volume_claim_names(pod: api.Pod) -> Iterator[str]:
 
 
 def attached_pvc_names_from_pods(pods: Sequence[api.Pod]) -> Sequence[str]:
-    return list(
-        {pvc_name for pod in pods for pvc_name in pod_attached_persistent_volume_claim_names(pod)}
-    )
+    return list({*pod_attached_persistent_volume_claim_names(pod) for pod in pods})
 
 
 def filter_kubelet_volume_metrics(

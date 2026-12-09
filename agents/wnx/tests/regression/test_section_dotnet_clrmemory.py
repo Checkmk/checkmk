@@ -8,7 +8,7 @@
 
 import os
 import re
-from itertools import chain, repeat
+from itertools import repeat
 
 import pytest
 
@@ -61,7 +61,7 @@ def expected_output_engine():
     ).replace(",", "\\|")
     if not Globals.alone:
         re_str += r"|" + re.escape(r"<<<systemtime>>>") + r"|\d+"
-    return chain(base, repeat(re_str))
+    return (*it for it in (base, repeat(re_str)))
 
 
 @pytest.mark.usefixtures("testconfig")

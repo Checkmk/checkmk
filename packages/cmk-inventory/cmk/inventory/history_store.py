@@ -182,7 +182,7 @@ def cache_delta_of_newest_archived_trees(
 
     second_last_tree = archive_store.load(second_last)
     last_tree = archive_store.load(last)
-    if unreadable := [t for tree in (last_tree, second_last_tree) for t in tree.iter_error()]:
+    if unreadable := [*tree.iter_error() for tree in (last_tree, second_last_tree)]:
         return Error(unreadable[0])
 
     entry = HistoryEntry.from_delta_tree(
@@ -276,12 +276,8 @@ class HistoryStore:
             case HistoryArchivePath():
                 current_tree = self._lookup_tree(host_name, path.current)
                 previous_tree = self._lookup_tree(host_name, path.previous)
-                if unreadable := [
-                    tree_path
-                    for tree in (current_tree, previous_tree)
-                    for tree_path in tree.iter_error()
-                ]:
-                    return Error([p for t in unreadable for p in (t.path, t.legacy)])
+                if unreadable := [*tree.iter_error() for tree in (current_tree, previous_tree)]:
+                    return Error([*(t.path, t.legacy) for t in unreadable])
 
                 entry = HistoryEntry.from_delta_tree(
                     previous_timestamp=path.previous_timestamp,

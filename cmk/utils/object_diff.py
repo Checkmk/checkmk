@@ -19,7 +19,7 @@ __all__ = [
 PATH_COMPONENT = str | int
 PATH_COMPONENTS = Sequence[PATH_COMPONENT]
 DIFF_ITEM = tuple[PATH_COMPONENTS, str]
-MISSING = object()
+MISSING = sentinel("MISSING")
 
 
 @dataclass(frozen=True, slots=True)

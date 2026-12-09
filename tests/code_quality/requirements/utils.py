@@ -97,11 +97,10 @@ def _is_type_checking_guard(node: ast.If) -> bool:
 def _type_checking_only_nodes(tree: ast.AST) -> set[ast.AST]:
     """Return all nodes in the body of `if TYPE_CHECKING:` blocks (not the else branch)."""
     return {
-        child
+        *ast.walk(stmt)
         for node in ast.walk(tree)
         if isinstance(node, ast.If) and _is_type_checking_guard(node)
         for stmt in node.body
-        for child in ast.walk(stmt)
     }
 
 

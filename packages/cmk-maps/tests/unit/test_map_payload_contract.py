@@ -59,7 +59,7 @@ def _literal_values(annotation: object) -> set[object]:
     if origin is typing.Literal:
         return set(typing.get_args(annotation))
     if origin in (types.UnionType, typing.Union, typing.Annotated, typing.NotRequired):
-        return {v for arg in typing.get_args(annotation) for v in _literal_values(arg)}
+        return {*_literal_values(arg) for arg in typing.get_args(annotation)}
     return set()
 
 
@@ -117,7 +117,7 @@ def test_view_types_cover_every_daemon_view() -> None:
     """``MapViewType`` must name exactly the discriminators the daemon accepts."""
     daemon_views = typing.get_args(typing.get_args(daemon.MapView)[0])
     discriminators = {
-        v for view in daemon_views for v in _literal_values(view.model_fields["type"].annotation)
+        *_literal_values(view.model_fields["type"].annotation) for view in daemon_views
     }
     assert discriminators
     assert _literal_values(wire.MapViewType) == discriminators

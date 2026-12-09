@@ -4,7 +4,6 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from collections.abc import Mapping, Sequence
-from itertools import chain
 
 from cmk.agent_based.v2 import (
     any_of,
@@ -29,8 +28,7 @@ Section = Mapping[str, float]
 
 def parse_gude_temp(string_table: Sequence[StringTable]) -> Section:
     return {
-        f"Sensor {index}": float(reading) / 10
-        for index, reading in chain.from_iterable(string_table)
+        f"Sensor {index}": float(reading) / 10 for index, reading in (*it for it in string_table)
     }
 
 

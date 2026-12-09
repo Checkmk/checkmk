@@ -14,7 +14,6 @@ from collections.abc import Awaitable, Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import TYPE_CHECKING
 
 from cmk.maps.backend.connections.base import (
     FolderTreeData,
@@ -67,6 +66,7 @@ from cmk.maps.shared.map_payload import (
 )
 from cmk.maps.shared.states import CRITICAL_STATES, SEVERITY_RANK, severity_rank
 from cmk.maps.shared.templates import reads_labels
+lazy from cmk.maps.backend.connections.base import ConnectionBase
 
 _NUMBER_RUNS = re.compile(r"(\d+)")
 
@@ -121,9 +121,6 @@ class _LinkCache:
                 {"map": map_name},
             )
 
-
-if TYPE_CHECKING:
-    from cmk.maps.backend.connections.base import ConnectionBase
 
 logger = logging.getLogger(__name__)
 
@@ -640,7 +637,7 @@ async def _per_grid(
             return await query(cfg, grid, connection, scope)
 
     per_grid = await asyncio.gather(*(ask(grid) for grid in grids))
-    return [state for states in per_grid for state in states]
+    return [*states for states in per_grid]
 
 
 async def grid_states(

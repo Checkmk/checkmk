@@ -2601,13 +2601,12 @@ def test_check_multiple_interfaces_group_multiple_nodes() -> None:
     }
     node_names = ["node1", "node2", "node3"]
     ifaces = [
-        interface
-        for idx, node_name in enumerate(node_names)
-        for interface in _create_interfaces_with_counters(
+        *_create_interfaces_with_counters(
             0,
             admin_status=str(idx + 1),
             node=node_name,
         )
+        for idx, node_name in enumerate(node_names)
     ]
     list(
         interfaces.check_multiple_interfaces(
@@ -2617,14 +2616,13 @@ def test_check_multiple_interfaces_group_multiple_nodes() -> None:
         )
     )
     ifaces = [
-        interface
-        for idx, node_name in enumerate(node_names)
-        for interface in _create_interfaces_with_counters(
+        *_create_interfaces_with_counters(
             4000000,
             5.0,
             admin_status=str(idx + 1),
             node=node_name,
         )
+        for idx, node_name in enumerate(node_names)
     ]
     assert list(
         interfaces.check_multiple_interfaces(

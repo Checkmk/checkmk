@@ -12,10 +12,11 @@ from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from typing import NotRequired, TYPE_CHECKING, TypedDict
+from typing import NotRequired, TypedDict
 
 from cmk.maps.backend.schemas.state import ObjectDetails, ObjectState, ServicesSummary
 from cmk.maps.shared.map_payload import GridObjectType
+lazy from cmk.maps.backend.integrations.checkmk import FolderScope
 
 type GridMemberKey = tuple[str, str | None]
 
@@ -23,10 +24,6 @@ type GridMemberKey = tuple[str, str | None]
 def grid_member_name(key: GridMemberKey) -> str:
     """What a grid sorts its members by: host and service run together, as NagVis does."""
     return key[0] + (key[1] or "")
-
-
-if TYPE_CHECKING:
-    from cmk.maps.backend.integrations.checkmk import FolderScope
 
 
 class QueryRefusedError(Exception):

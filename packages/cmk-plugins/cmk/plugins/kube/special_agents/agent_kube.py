@@ -20,7 +20,6 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass
-from itertools import chain
 from pathlib import Path
 from typing import override
 
@@ -661,7 +660,7 @@ def determine_pods_to_host(
             monitored_namespaces,
         )
         if MonitoredObject.cronjobs_pods not in monitored_objects:
-            cronjob_pod_uids = {uid for cronjob in api_cron_jobs for uid in cronjob.pod_uids}
+            cronjob_pod_uids = {*cronjob.pod_uids for cronjob in api_cron_jobs}
             monitored_pods = [pod for pod in monitored_pods if pod.uid not in cronjob_pod_uids]
         piggybacks.extend(
             Piggyback(
@@ -920,17 +919,20 @@ def _write_sections_based_on_api_data(
             )
             if MonitoredObject.pvcs in arguments.monitored_objects:
                 deployment_namespace = kube_object_namespace_name(api_deployment)
-                sections = chain(
-                    sections,
-                    create_pvc_sections(
-                        piggyback_name=deployment_piggyback_name,
-                        attached_pvc_names=attached_pvc_names_from_pods(api_deployment.pods),
-                        api_pvcs=namespace_grouped_api_pvcs.get(deployment_namespace, {}),
-                        api_pvs=api_persistent_volumes,
-                        attached_volumes=namespaced_grouped_attached_volumes.get(
-                            deployment_namespace, {}
+                sections = (
+                    *it
+                    for it in (
+                        sections,
+                        create_pvc_sections(
+                            piggyback_name=deployment_piggyback_name,
+                            attached_pvc_names=attached_pvc_names_from_pods(api_deployment.pods),
+                            api_pvcs=namespace_grouped_api_pvcs.get(deployment_namespace, {}),
+                            api_pvs=api_persistent_volumes,
+                            attached_volumes=namespaced_grouped_attached_volumes.get(
+                                deployment_namespace, {}
+                            ),
                         ),
-                    ),
+                    )
                 )
             common.write_sections(sections)
 
@@ -952,11 +954,14 @@ def _write_sections_based_on_api_data(
                     namespace_name(api_namespace), api_data.resource_quotas
                 )
             ) is not None:
-                namespace_sections = chain(
-                    namespace_sections,
-                    namespace_handler.create_resource_quota_api_sections(
-                        api_resource_quota, piggyback_name=namespace_piggyback_name
-                    ),
+                namespace_sections = (
+                    *it
+                    for it in (
+                        namespace_sections,
+                        namespace_handler.create_resource_quota_api_sections(
+                            api_resource_quota, piggyback_name=namespace_piggyback_name
+                        ),
+                    )
                 )
             common.write_sections(namespace_sections)
 
@@ -973,17 +978,20 @@ def _write_sections_based_on_api_data(
             )
             if MonitoredObject.pvcs in arguments.monitored_objects:
                 daemonset_namespace = kube_object_namespace_name(api_daemonset)
-                daemonset_sections = chain(
-                    daemonset_sections,
-                    create_pvc_sections(
-                        piggyback_name=daemonset_piggyback_name,
-                        attached_pvc_names=attached_pvc_names_from_pods(api_daemonset.pods),
-                        api_pvcs=namespace_grouped_api_pvcs.get(daemonset_namespace, {}),
-                        api_pvs=api_persistent_volumes,
-                        attached_volumes=namespaced_grouped_attached_volumes.get(
-                            daemonset_namespace, {}
+                daemonset_sections = (
+                    *it
+                    for it in (
+                        daemonset_sections,
+                        create_pvc_sections(
+                            piggyback_name=daemonset_piggyback_name,
+                            attached_pvc_names=attached_pvc_names_from_pods(api_daemonset.pods),
+                            api_pvcs=namespace_grouped_api_pvcs.get(daemonset_namespace, {}),
+                            api_pvs=api_persistent_volumes,
+                            attached_volumes=namespaced_grouped_attached_volumes.get(
+                                daemonset_namespace, {}
+                            ),
                         ),
-                    ),
+                    )
                 )
             common.write_sections(daemonset_sections)
 
@@ -1000,17 +1008,20 @@ def _write_sections_based_on_api_data(
             )
             if MonitoredObject.pvcs in arguments.monitored_objects:
                 statefulset_namespace = kube_object_namespace_name(api_statefulset)
-                statefulset_sections = chain(
-                    statefulset_sections,
-                    create_pvc_sections(
-                        piggyback_name=statefulset_piggyback_name,
-                        attached_pvc_names=attached_pvc_names_from_pods(api_statefulset.pods),
-                        api_pvcs=namespace_grouped_api_pvcs.get(statefulset_namespace, {}),
-                        api_pvs=api_persistent_volumes,
-                        attached_volumes=namespaced_grouped_attached_volumes.get(
-                            statefulset_namespace, {}
+                statefulset_sections = (
+                    *it
+                    for it in (
+                        statefulset_sections,
+                        create_pvc_sections(
+                            piggyback_name=statefulset_piggyback_name,
+                            attached_pvc_names=attached_pvc_names_from_pods(api_statefulset.pods),
+                            api_pvcs=namespace_grouped_api_pvcs.get(statefulset_namespace, {}),
+                            api_pvs=api_persistent_volumes,
+                            attached_volumes=namespaced_grouped_attached_volumes.get(
+                                statefulset_namespace, {}
+                            ),
                         ),
-                    ),
+                    )
                 )
             common.write_sections(statefulset_sections)
 
@@ -1067,19 +1078,24 @@ def _write_sections_based_on_api_data(
             )
 
             if MonitoredObject.pvcs in arguments.monitored_objects:
-                sections = chain(
-                    sections,
-                    create_pvc_sections(
-                        piggyback_name=pod_piggyback_name,
-                        attached_pvc_names=list(pod_attached_persistent_volume_claim_names(pod)),
-                        api_pvcs=namespace_grouped_api_pvcs.get(
-                            kube_object_namespace_name(pod), {}
+                sections = (
+                    *it
+                    for it in (
+                        sections,
+                        create_pvc_sections(
+                            piggyback_name=pod_piggyback_name,
+                            attached_pvc_names=list(
+                                pod_attached_persistent_volume_claim_names(pod)
+                            ),
+                            api_pvcs=namespace_grouped_api_pvcs.get(
+                                kube_object_namespace_name(pod), {}
+                            ),
+                            api_pvs=api_persistent_volumes,
+                            attached_volumes=namespaced_grouped_attached_volumes.get(
+                                kube_object_namespace_name(pod), {}
+                            ),
                         ),
-                        api_pvs=api_persistent_volumes,
-                        attached_volumes=namespaced_grouped_attached_volumes.get(
-                            kube_object_namespace_name(pod), {}
-                        ),
-                    ),
+                    )
                 )
             common.write_sections(sections)
 

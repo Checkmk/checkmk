@@ -75,11 +75,7 @@ def fixture_suite(pytester: pytest.Pytester) -> list[str]:
 def test_every_test_runs_in_exactly_one_shard(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, suite: list[str], total: int
 ) -> None:
-    executed = [
-        nodeid
-        for index in range(total)
-        for nodeid in _run_shard(pytester, monkeypatch, total, index).executed
-    ]
+    executed = [*_run_shard(pytester, monkeypatch, total, index).executed for index in range(total)]
 
     assert sorted(executed) == suite
 
@@ -100,4 +96,4 @@ def test_a_filtered_sharded_run_passes_in_every_shard(
     ]
 
     assert [run.exit_code for run in runs] == [pytest.ExitCode.OK] * 3
-    assert [nodeid for run in runs for nodeid in run.executed] == ["test_module_1.py::test_7"]
+    assert [*run.executed for run in runs] == ["test_module_1.py::test_7"]

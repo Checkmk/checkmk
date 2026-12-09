@@ -11,7 +11,6 @@
 import time
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from itertools import chain
 from typing import Any
 
 from cmk.agent_based.v2 import (
@@ -44,7 +43,7 @@ def parse_kentix_motion(string_table: Sequence[StringTable]) -> Section:
             value=int(value),
             maximum=int(maximum),
         )
-        for index, value, maximum in chain.from_iterable(string_table)
+        for index, value, maximum in (*it for it in string_table)
     }
 
 

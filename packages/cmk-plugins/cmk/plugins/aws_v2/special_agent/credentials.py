@@ -351,11 +351,7 @@ class AwsCredentials:
                 )
             with CLIENT_LOCK:
                 client = session.client("organizations", config=self._client_config)
-            return [
-                account
-                for page in client.get_paginator("list_accounts").paginate()
-                for account in page["Accounts"]
-            ]
+            return [*page["Accounts"] for page in client.get_paginator("list_accounts").paginate()]
         except Exception as e:
             raise AwsAccessError(
                 f"Cannot list the accounts in the organization: {describe_credential_failure(e)}"

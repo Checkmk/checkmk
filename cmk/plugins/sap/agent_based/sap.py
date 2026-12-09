@@ -257,9 +257,7 @@ def get_patterns_by_group_name(patterns: SAPRules) -> Mapping[str, GroupPatterns
 def discover_sap_value_groups(
     params: Sequence[Mapping[str, Any]], section: Section
 ) -> DiscoveryResult:
-    groups: SAPRules = [
-        pattern for parameter_set in params for pattern in parameter_set["grouping_patterns"]
-    ]
+    groups: SAPRules = [*parameter_set["grouping_patterns"] for parameter_set in params]
     patterns_by_group = get_patterns_by_group_name(groups)
 
     yield from (

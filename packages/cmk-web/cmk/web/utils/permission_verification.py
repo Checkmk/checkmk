@@ -19,7 +19,6 @@ With this, we can ensure we always have some understanding of the required and u
 """
 
 import abc
-import itertools
 from collections.abc import Iterable, Sequence
 from typing import override, Protocol
 
@@ -110,7 +109,7 @@ class MultiPerm(BasePerm, abc.ABC):
 
     @override
     def iter_perms(self) -> Iterable[Perm]:
-        return itertools.chain(*[perm.iter_perms() for perm in self.perms])
+        return (*it for it in [perm.iter_perms() for perm in self.perms])
 
     @override
     def __contains__(self, item: object) -> bool:

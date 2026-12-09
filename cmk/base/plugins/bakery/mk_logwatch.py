@@ -155,9 +155,7 @@ def _get_mk_logwatch_config(applicable_values: list[LogwatchConfig]) -> Iterable
         for rule_value in applicable_values
         if "file_section" in rule_value
     )
-    cluster_sections = [
-        x for rule_value in applicable_values for x in rule_value.get("cluster_section", [])
-    ]
+    cluster_sections = [*rule_value.get("cluster_section", []) for rule_value in applicable_values]
 
     yield from _get_global_option_lines(global_options.items())
     yield from _get_file_section_lines(file_sections)

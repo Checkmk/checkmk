@@ -11,7 +11,6 @@ developers for analyzing the crashes."""
 import abc
 import base64
 import inspect
-import itertools
 import json
 import pprint
 import sys
@@ -210,11 +209,12 @@ def _get_generic_crash_info[TDetails](
     """Produces the crash info data structure from the current exception context."""
     exc_type, exc_value, _ = sys.exc_info()
 
-    tb_list = list(
-        itertools.chain.from_iterable(
-            [traceback.extract_tb(exc.__traceback__) for exc in _follow_exception_chain(exc_value)]
-        )
-    )
+    tb_list = [
+        *it
+        for it in [
+            traceback.extract_tb(exc.__traceback__) for exc in _follow_exception_chain(exc_value)
+        ]
+    ]
 
     return build_crash_info(
         type_name=type_name,

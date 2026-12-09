@@ -63,11 +63,10 @@ def update_seen_batches(
     # Watch out: we cannot write an empty set to the value_store :-(
     seen_batches = value_store.get("seen_batches", ())
     value_store["seen_batches"] = tuple(
-        batch_id
+        *logfile_data["lines"]
         for node_section in cluster_section.values()
         for logfile in logfiles
         if (logfile_data := node_section.logfiles.get(logfile)) is not None
-        for batch_id in logfile_data["lines"]
     )
     return seen_batches
 
@@ -77,10 +76,7 @@ def extract_unseen_lines(
     seen_batches: Container[str],
 ) -> list[str]:
     return [
-        line
-        for batch, lines in sorted(batches_of_lines.items())
-        if batch not in seen_batches
-        for line in lines
+        *lines for batch, lines in sorted(batches_of_lines.items()) if batch not in seen_batches
     ]
 
 

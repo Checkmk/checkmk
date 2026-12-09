@@ -28,11 +28,8 @@ from datetime import datetime, UTC
 from functools import lru_cache
 from http import HTTPStatus
 from pathlib import Path
-from typing import cast, Literal, NamedTuple, override, Protocol, TYPE_CHECKING
+from typing import cast, Literal, NamedTuple, override, Protocol
 from urllib.parse import urlsplit
-
-if TYPE_CHECKING:
-    from cmk.livestatus_client import SiteConfiguration
 
 import httpx2
 
@@ -102,6 +99,7 @@ from cmk.maps.shared.states import (
 )
 from cmk.maps.shared.validators import is_loopback_host, normalize_host
 from cmk.utils.misc import pnp_cleanup
+lazy from cmk.livestatus_client import SiteConfiguration
 
 logger = logging.getLogger(__name__)
 

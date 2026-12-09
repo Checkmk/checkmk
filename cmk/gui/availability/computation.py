@@ -226,7 +226,7 @@ def filter_groups_of_entries(
     if not group_filters:
         return
 
-    groups_of_spans = {group for span in spans for group in span[grouping]}
+    groups_of_spans = {*span[grouping] for span in spans}
     group_rows: Rows = [{grouping: [group]} for group in groups_of_spans]
     for group_filter in group_filters:
         group_rows = group_filter.filter_table(context, group_rows)

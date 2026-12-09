@@ -200,10 +200,9 @@ def contextual_link_options(link_type: object) -> ContextualLinkOptions:
     if not isinstance(spec, TypeAliasType):
         raise TypeError(f"Not a contextual link type: {link_type!r}")
     accepted = [
-        filter_id
+        *_literals(member, "filter_id")
         for filter_type in get_args(link_type)
         for member in _members(filter_type)
-        for filter_id in _literals(member, "filter_id")
     ]
     modes = _MODES_ADAPTER.validate_python(
         [mode for arm in _members(spec) for mode in _literals(arm, "type") if mode != "none"]

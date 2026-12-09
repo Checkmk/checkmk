@@ -4,7 +4,8 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from collections.abc import AsyncIterator
-from typing import Annotated, Literal, TYPE_CHECKING
+from typing import Annotated, Literal
+lazy from typing import TypeForm
 
 import pytest
 from fastapi.sse import EventSourceResponse, ServerSentEvent
@@ -13,9 +14,6 @@ from pydantic import BaseModel, Field
 
 from cmk.fastapi import FastAPI
 from cmk.fastapi.sse import EventStream, SentEvent
-
-if TYPE_CHECKING:
-    from typing import TypeForm
 
 
 class Greeting(BaseModel):

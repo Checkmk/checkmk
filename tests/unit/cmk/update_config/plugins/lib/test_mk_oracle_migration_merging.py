@@ -27,7 +27,7 @@ def _merge(rules: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
     See the Matchtype.DICT branch of boil_down_agent_rules in
     non-free/packages/cmk-bakery/cmk/bakery/base/config.py.
     """
-    return {key: value for rule in rules[::-1] for key, value in rule.items()}
+    return {**rule for rule in rules[::-1]}
 
 
 _GENERAL: Mapping[str, Any] = {

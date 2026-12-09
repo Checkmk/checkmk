@@ -7,7 +7,6 @@
 import subprocess
 import time
 from types import MappingProxyType
-from typing import TYPE_CHECKING
 
 from cmk.dev_deploy.core import output
 from cmk.dev_deploy.core.timeouts import SERVICE_RELOAD, SERVICE_RESTART
@@ -20,9 +19,7 @@ from cmk.dev_deploy.types import (
     ServiceAction,
     ServiceResult,
 )
-
-if TYPE_CHECKING:
-    from cmk.dev_deploy.types import BazelTargetSet, ChangeSet, SiteInfo
+lazy from cmk.dev_deploy.types import BazelTargetSet, ChangeSet, SiteInfo
 
 # Maps deployer state names to the change categories they handle.
 # Used by restart gating to filter which changes trigger service restarts.
@@ -126,9 +123,7 @@ def resolve_services(
             files_to_check = changes.files
 
         built_by_install_spec = frozenset(
-            f
-            for cat in DEPLOYER_CATEGORIES["install_spec"]
-            for f in changes.categories.get(cat, ())
+            *changes.categories.get(cat, ()) for cat in DEPLOYER_CATEGORIES["install_spec"]
         )
 
         # Three-tier matching for each changed file

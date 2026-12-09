@@ -18,7 +18,7 @@ from datetime import datetime, UTC
 from hashlib import sha256
 from http import HTTPStatus
 from pathlib import Path
-from typing import Any, Literal, NotRequired, override, TYPE_CHECKING, TypedDict
+from typing import Any, Literal, NotRequired, override, TypedDict
 from wsgiref.types import StartResponse, WSGIApplication, WSGIEnvironment
 
 from apispec.yaml_utils import dict_to_yaml
@@ -85,11 +85,9 @@ from cmk.gui.wsgi.applications.utils import AbstractWSGIApp
 from cmk.gui.wsgi.wrappers import ParameterDict
 from cmk.livestatus_client import LivestatusTestingError
 from cmk.utils import paths
-
-if TYPE_CHECKING:
-    from cmk.gui.http import HTTPMethod
-    from cmk.gui.openapi.restful_objects.type_defs import EndpointTarget
-    from cmk.gui.wsgi.type_defs import WSGIResponse
+lazy from cmk.gui.http import HTTPMethod
+lazy from cmk.gui.openapi.restful_objects.type_defs import EndpointTarget
+lazy from cmk.gui.wsgi.type_defs import WSGIResponse
 
 tracer = trace.get_tracer()
 

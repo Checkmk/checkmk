@@ -52,7 +52,7 @@ def _fetch_points(
     consolidation_function: Consolidation,
 ) -> Sequence[float | None]:
     response = site.openapi.graph.fetch_data(internal, window, consolidation_function)
-    return [value for points in data_points_of_every_metric(response) for value in points]
+    return [*points for points in data_points_of_every_metric(response)]
 
 
 class _Bucket(NamedTuple):

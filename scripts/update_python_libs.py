@@ -136,7 +136,7 @@ def _main() -> None:
     if args.packages:
         subprocess.check_call(
             ["bazel", "run", "//:lock_python_requirements", "--"]
-            + [arg for p in args.packages for arg in ("--upgrade-package", p)]
+            + [*("--upgrade-package", p) for p in args.packages]
         )
     else:
         requirements_txt_path.write_text("")

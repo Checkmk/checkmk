@@ -18,7 +18,6 @@
 # virtualmachine  LinuxV
 # virtualmachine  OpenSUSE_I
 
-from itertools import chain
 
 from cmk.agent_based.v2 import (
     AgentSection,
@@ -149,7 +148,11 @@ def check_esx_vsphere_objects_count(
     for distribution in params["distribution"]:
         ruled_vms = distribution["vm_names"]
         hosts = sorted(
-            {vm.hostsystem for vm in chain(virtualmachines, templates) if vm.name in ruled_vms}
+            {
+                vm.hostsystem
+                for vm in (*it for it in (virtualmachines, templates))
+                if vm.name in ruled_vms
+            }
         )
         count = len(hosts)
         if count < distribution["hosts_count"]:

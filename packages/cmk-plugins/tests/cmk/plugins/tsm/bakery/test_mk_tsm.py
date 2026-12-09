@@ -25,9 +25,7 @@ def test_deploy_sync_explicit_password() -> None:
         }
     )
     assert list(bakery_plugin_mk_tsm.files_function(conf)) == [
-        artifact
-        for base_os in (OS.LINUX, OS.AIX, OS.SOLARIS)
-        for artifact in (
+        *(
             Plugin(base_os=base_os, source=Path("mk_tsm"), interval=None),
             PluginConfig(
                 base_os=base_os,
@@ -36,6 +34,7 @@ def test_deploy_sync_explicit_password() -> None:
                 include_header=True,
             ),
         )
+        for base_os in (OS.LINUX, OS.AIX, OS.SOLARIS)
     ]
 
 

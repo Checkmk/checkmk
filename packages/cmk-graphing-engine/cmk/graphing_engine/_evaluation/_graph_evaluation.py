@@ -238,9 +238,12 @@ def _drawn_time_range(
     stacks: Sequence[EvaluatedStack], lines: Sequence[EvaluatedLine], *, fallback: TimeRange
 ) -> TimeRange:
     return next(
-        itertools.chain(
-            (member.time_series.time_range for stack in stacks for member in stack.members),
-            (line.curve.time_series.time_range for line in lines),
+        (
+            *it
+            for it in (
+                (member.time_series.time_range for stack in stacks for member in stack.members),
+                (line.curve.time_series.time_range for line in lines),
+            )
         ),
         fallback,
     )
@@ -335,9 +338,7 @@ def evaluate_graphs(
 ) -> Sequence[EvaluatedGraph]:
     metrics = list(
         dict.fromkeys(
-            metric
-            for graph in graphs
-            for metric in (*graph.metrics(), *title_metrics(graph.title, graph.metrics()))
+            *(*graph.metrics(), *title_metrics(graph.title, graph.metrics())) for graph in graphs
         )
     )
     fetched = fetch_data(metrics, time_range=time_range)

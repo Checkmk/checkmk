@@ -458,7 +458,7 @@ def main() -> None:
         if args.write_file == "-":
             json.dump(obj=obj, fp=sys.stdout, indent=2)
         else:
-            with open(Path(args.write_file), "w", encoding="UTF-8") as f:
+            with open(Path(args.write_file), "w") as f:
                 json.dump(obj=obj, fp=f, indent=2)
     else:
         print(f"Found {len(stages)} stage commands to run locally")

@@ -524,7 +524,7 @@ def schedule_hostgroup_host_downtime(
     if include_all_services:
         _schedule_service_downtime_for_hosts_services(
             connection=connection,
-            host_entries=[host for entry in result for host in entry["members"]],
+            host_entries=[*entry["members"] for entry in result],
             start_time=start_time,
             end_time=end_time,
             recur=recur,

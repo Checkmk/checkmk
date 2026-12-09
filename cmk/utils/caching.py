@@ -8,7 +8,6 @@
 """Managing in-memory caches through the execution time of cmk"""
 
 import collections
-import itertools
 import sys
 from collections.abc import Callable, Iterator
 from typing import Any, override
@@ -45,7 +44,7 @@ def _total_size(o: object) -> int:
     all_handlers: dict[type[Any], Callable[[Any], Iterator[object]]] = {  # type: ignore[explicit-any]
         tuple: iter,
         list: iter,
-        dict: lambda d: itertools.chain.from_iterable(d.items()),
+        dict: lambda d: (*it for it in d.items()),
         set: iter,
         frozenset: iter,
     }

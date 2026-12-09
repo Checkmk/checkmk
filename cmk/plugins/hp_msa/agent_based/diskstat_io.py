@@ -64,9 +64,7 @@ def _cluster_check_diskstat_io(
 ) -> CheckResult:
     present_sections = [section for section in section.values() if section is not None]
     if item == "SUMMARY":
-        disk = diskstat.summarize_disks(
-            item for node_section in present_sections for item in node_section.items()
-        )
+        disk = diskstat.summarize_disks(*node_section.items() for node_section in present_sections)
     else:
         disk = diskstat.combine_disks(
             node_section[item] for node_section in present_sections if item in node_section

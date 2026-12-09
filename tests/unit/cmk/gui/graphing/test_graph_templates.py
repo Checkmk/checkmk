@@ -121,7 +121,7 @@ def test_template_lifecycle_discover_and_update() -> None:
         window_of=requested_window,
         diagnostics=FetchDiagnostics(),
     )
-    evaluated = [one for graph in graphs for one in evaluate(graph).graphs]
+    evaluated = [*evaluate(graph).graphs for graph in graphs]
 
     assert len(evaluated) == len(graphs)
     # The update fetches the series for the range it is given.

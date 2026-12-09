@@ -13,7 +13,6 @@ from collections import deque
 from collections.abc import Generator, Iterable, MutableSequence, Sequence
 from dataclasses import dataclass, field
 from http import HTTPStatus
-from itertools import chain
 from pathlib import Path
 from types import TracebackType
 from typing import Literal, NamedTuple, override
@@ -611,18 +610,17 @@ class Crawler:
         self.site.save_results()
         self._write_report_file()
 
-        error_messages = list(
-            chain.from_iterable(
-                (
-                    [
-                        f"[{url} - found on {error.referer_url}] {error.message}"
-                        for error in result.errors
-                    ]
-                    for url, result in self.results.items()
-                    if result.errors
-                )
+        error_messages = [
+            *it
+            for it in (
+                [
+                    f"[{url} - found on {error.referer_url}] {error.message}"
+                    for error in result.errors
+                ]
+                for url, result in self.results.items()
+                if result.errors
             )
-        )
+        ]
         if error_messages:
             joined_error_messages = "\n".join(error_messages)
             raise Exception(

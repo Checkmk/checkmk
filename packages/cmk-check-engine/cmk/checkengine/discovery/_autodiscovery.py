@@ -5,7 +5,6 @@
 
 
 import dataclasses
-import itertools
 import logging
 import time
 from collections.abc import Callable, Container, Iterable, Mapping, Sequence
@@ -299,14 +298,17 @@ def automation_discovery(
             host_labels.new,
             (
                 s.service
-                for s in itertools.chain(
-                    services.get("vanished", ()), services.get("clustered_vanished", ())
+                for s in (
+                    *it
+                    for it in (services.get("vanished", ()), services.get("clustered_vanished", ()))
                 )
                 if s.service.newer.id() not in final_services
             ),
             (
                 s.service
-                for s in itertools.chain(services.get("new", ()), services.get("clustered_new", ()))
+                for s in (
+                    *it for it in (services.get("new", ()), services.get("clustered_new", ()))
+                )
                 if s.service.newer.id() in final_services
             ),
         )

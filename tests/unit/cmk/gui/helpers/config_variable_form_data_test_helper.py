@@ -155,7 +155,7 @@ def factory_default_disk_value(config_variable: ConfigVariable) -> object:
     return domain.default_globals().get(config_variable.ident(), NoFactoryDefault())
 
 
-_REUSE_LOWER_EDITION = object()
+_REUSE_LOWER_EDITION = sentinel("_REUSE_LOWER_EDITION")
 
 
 @dataclass(frozen=True)
@@ -438,7 +438,7 @@ class AbsentDefault:
     EditionDependentDefault)."""
 
 
-_ABSENT_PATH = object()
+_ABSENT_PATH = sentinel("_ABSENT_PATH")
 
 
 def revealed_defaults_mismatches(

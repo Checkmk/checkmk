@@ -47,7 +47,7 @@ def load_global_config() -> GlobalConfig:
     if not path.exists():
         path = cloud_config_dir / "global-config.json"
     try:
-        with open(path, encoding="utf-8") as file:
+        with open(path) as file:
             return GlobalConfig.model_validate_json(file.read())
     except Exception as e:
         if edition(paths.omd_root) is not Edition.CLOUD:

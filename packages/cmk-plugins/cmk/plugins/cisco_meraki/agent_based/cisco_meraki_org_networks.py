@@ -5,7 +5,6 @@
 #
 # Original author: thl-cmk[at]outlook[dot]com
 
-import itertools
 import json
 from collections.abc import Sequence
 
@@ -40,7 +39,7 @@ def parse_meraki_networks(string_table: StringTable) -> Section:
     match string_table:
         case [[payload]] if payload:
             nested_org_networks = (org_networks.values() for org_networks in json.loads(payload))
-            flattened_networks = itertools.chain.from_iterable(nested_org_networks)
+            flattened_networks = (*it for it in nested_org_networks)
             return [Network.model_validate(data) for data in flattened_networks]
         case _:
             return []

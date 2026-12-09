@@ -146,7 +146,7 @@ def _drawn_vertical_extent(
     regions: Sequence[EvaluatedRegion],
 ) -> tuple[float | None, float | None]:
     drawn = [
-        *(bottom for stack in stacks for bottom in _present_bottoms(stack, len(times))),
+        *(*_present_bottoms(stack, len(times)) for stack in stacks),
         *(area.top for stack in stacks for area in stack.areas),
         *(line.values for line in lines),
         *(
@@ -156,7 +156,7 @@ def _drawn_vertical_extent(
             if series is not None
         ),
     ]
-    values = [value for series in drawn for value in _values_drawn_on(visible, times, series)]
+    values = [*_values_drawn_on(visible, times, series) for series in drawn]
     if not values:
         return None, None
     return min(values), max(values)

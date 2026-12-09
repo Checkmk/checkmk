@@ -55,7 +55,7 @@ NO_LIST_ARGS = [NO_LIST_KEY_ID if arg == "AKIAHUB" else arg for arg in LOGIN_ARG
 
 
 def _account_args(accounts: list[str]) -> list[str]:
-    return [arg for account in accounts for arg in ("--account", account)]
+    return [*("--account", account) for account in accounts]
 
 
 def _sections_by_host(output: str) -> dict[str | None, list[str]]:
@@ -369,9 +369,7 @@ def test_failed_listing_with_every_known_account_excluded_names_the_listing_erro
     monkeypatch.setenv("AWS_ENDPOINT_URL", fake_sts.url)
     agent_aws_main(parse_arguments([*LOGIN_ARGS, "--organization"]))
     capsys.readouterr()
-    excluded = [
-        arg for account in ACTIVE_ORGANIZATION_ACCOUNTS for arg in ("--exclude-account", account)
-    ]
+    excluded = [*("--exclude-account", account) for account in ACTIVE_ORGANIZATION_ACCOUNTS]
 
     agent_aws_main(parse_arguments([*NO_LIST_ARGS, "--organization", *excluded]))
 
@@ -388,9 +386,7 @@ def test_organization_without_an_account_to_monitor_is_a_run_error(
     fake_sts: FakeSts, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("AWS_ENDPOINT_URL", fake_sts.url)
-    excluded = [
-        arg for account in ACTIVE_ORGANIZATION_ACCOUNTS for arg in ("--exclude-account", account)
-    ]
+    excluded = [*("--exclude-account", account) for account in ACTIVE_ORGANIZATION_ACCOUNTS]
 
     agent_aws_main(parse_arguments([*LOGIN_ARGS, "--organization", *excluded]))
 

@@ -5,7 +5,6 @@
 
 
 import ipaddress
-import itertools
 import re
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -46,7 +45,7 @@ class Hosts:
 
     @cached_property
     def all_configured_hosts(self) -> Sequence[HostName]:
-        return tuple(itertools.chain(self.hosts, self.clusters, self.shadow_hosts))
+        return (*self.hosts, *self.clusters, *self.shadow_hosts)
 
 
 class HostAddress(str):

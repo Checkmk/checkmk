@@ -9,7 +9,6 @@ on ttys while being compatible when the command is not attached to a TTY"""
 import errno
 import fcntl
 import io
-import itertools
 import struct
 import sys
 import termios
@@ -147,7 +146,7 @@ def print_table(
     lengths = _column_lengths(headers, rows)
     dashes = ["-" * l for l in lengths]
     fmt = _row_template(lengths, colors, indent)
-    for row in itertools.chain([headers, dashes], rows):
+    for row in (*it for it in ([headers, dashes], rows)):
         sys.stdout.write(fmt % tuple(row))
 
 

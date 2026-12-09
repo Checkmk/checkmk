@@ -6,7 +6,6 @@
 # mypy: disable-error-code="explicit-any"
 
 import argparse
-import itertools
 import json
 import logging
 import re
@@ -150,7 +149,8 @@ class BackupTask:
             storage.write(
                 f"erroneous-{task['upid']}.log",
                 "\n".join(
-                    itertools.chain(
+                    *it
+                    for it in (
                         (line["t"] for line in logs),
                         ("PARSE-ERROR: %d: %s" % (linenr, text) for linenr, text in errors),
                     )

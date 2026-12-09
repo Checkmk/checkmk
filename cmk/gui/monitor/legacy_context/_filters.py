@@ -426,7 +426,7 @@ def all_of(nodes: Sequence[FilterJSON]) -> FilterJSON | None:
     legacy filters can mean the same condition, e.g. a service not in downtime, and a page can
     show it only once."""
     children: list[FilterJSON] = []
-    for child in (child for node in nodes for child in get_top_level_nodes(node)):
+    for child in (*get_top_level_nodes(node) for node in nodes):
         if child not in children:
             children.append(child)
     if len(children) < 2:

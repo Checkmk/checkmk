@@ -358,12 +358,7 @@ def _fetch_services(
             Services.cache_interval,
             Services.host_state,
             Services.host_has_been_checked,
-            *(
-                column
-                for field, columns in _OPTIONAL_COLUMNS.items()
-                if field in fields
-                for column in columns
-            ),
+            *(*columns for field, columns in _OPTIONAL_COLUMNS.items() if field in fields),
         ],
         filter_expr=filter_expr,
         extra_headers=extra_headers,

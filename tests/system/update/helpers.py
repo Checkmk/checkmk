@@ -190,7 +190,7 @@ def create_password(site: Site) -> None:
 
 def inject_rules(site: Site) -> None:
     try:
-        with open(RULES_DIR / "ignore.txt", encoding="UTF-8") as ignore_list_file:
+        with open(RULES_DIR / "ignore.txt") as ignore_list_file:
             ignore_list = [_ for _ in ignore_list_file.read().splitlines() if _]
     except FileNotFoundError:
         ignore_list = []
@@ -201,7 +201,7 @@ def inject_rules(site: Site) -> None:
         if edition_from_env().is_community_edition() and rules_file_name.startswith("cmc_"):
             continue
         rules_file_path = RULES_DIR / rules_file_name
-        with open(rules_file_path, encoding="UTF-8") as ruleset_file:
+        with open(rules_file_path) as ruleset_file:
             logger.info('Importing rules file "%s"...', rules_file_path)
             rules = json.load(ruleset_file)
             for rule in rules:

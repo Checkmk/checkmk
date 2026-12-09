@@ -557,7 +557,7 @@ def _catalog_values(spec: Any, report: Report) -> Values:
     def topic_elements(topic: Any) -> dict[str, Any]:
         if isinstance(topic.elements, dict):
             return topic.elements
-        return {key: e for group in topic.elements for key, e in group.elements.items()}
+        return {**group.elements for group in topic.elements}
 
     topics = {
         topic_name: _dictionary_values(_dictionary_elements(topic_elements(topic), report))
@@ -643,7 +643,7 @@ def _valuespec_candidates(vs: valuespec.ValueSpec[Any], report: Report) -> Value
     if isinstance(vs, valuespec.Tuple):
         return _tuple_values([_valuespec_values(e, report) for e in vs._elements])  # noqa: SLF001
     if isinstance(vs, valuespec.Alternative):
-        return [v for e in vs._elements for v in _valuespec_values(e, report)]  # noqa: SLF001
+        return [*_valuespec_values(e, report) for e in vs._elements]  # noqa: SLF001
     if isinstance(vs, valuespec.CascadingDropdown):
         return _cascading_values(
             [

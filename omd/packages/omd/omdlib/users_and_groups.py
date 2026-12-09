@@ -9,13 +9,11 @@ import pwd
 import shlex
 import subprocess
 from collections.abc import Callable, Sequence
-from typing import IO, Literal, overload, TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from omdlib.contexts import SiteContext
-    from omdlib.version_info import VersionInfo
+from typing import IO, Literal, overload
 
 from omdlib.site_paths import SitePaths
+lazy from omdlib.contexts import SiteContext
+lazy from omdlib.version_info import VersionInfo
 
 from cmk.ccc import tty
 from cmk.ccc.exceptions import MKTerminate

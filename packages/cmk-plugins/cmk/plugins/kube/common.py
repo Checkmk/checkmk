@@ -97,9 +97,7 @@ class Selector(Generic[T_co]):  # noqa: UP046 # TODO: Fix the interesting varian
     def get_section(
         self, piggyback: Piggyback, section_name: SectionName
     ) -> Iterator[WriteableSection]:
-        metrics = [
-            m for pod_name in piggyback.pod_names for m in self.metrics_map.get(pod_name, [])
-        ]
+        metrics = [*self.metrics_map.get(pod_name, []) for pod_name in piggyback.pod_names]
         if metrics:
             yield WriteableSection(
                 piggyback_name=piggyback.piggyback,

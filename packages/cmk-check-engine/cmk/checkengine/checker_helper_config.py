@@ -6,7 +6,6 @@
 # mypy: disable-error-code="explicit-any"
 
 
-import itertools
 import pickle
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -126,7 +125,7 @@ class PackedConfigGenerator:
         # These functions purpose is to filter out hosts which are monitored on different sites
         active_hosts = frozenset(
             hn
-            for hn in itertools.chain(self._hosts_config.hosts, self._hosts_config.clusters)
+            for hn in (*it for it in (self._hosts_config.hosts, self._hosts_config.clusters))
             if self._is_active(hn) and self._is_online(hn)
         )
 

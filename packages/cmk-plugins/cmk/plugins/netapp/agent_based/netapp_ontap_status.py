@@ -38,9 +38,7 @@ def format_alert(alert: models.AlertModel) -> str:
 
 
 def parse_netapp_api_status(string_table: StringTable) -> Section:
-    return [
-        alert for line in string_table for alert in [models.AlertModel.model_validate_json(line[0])]
-    ]
+    return [models.AlertModel.model_validate_json(line[0]) for line in string_table]
 
 
 agent_section_netapp_ontap_status = AgentSection(

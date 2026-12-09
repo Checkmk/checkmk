@@ -8,7 +8,6 @@
 from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from itertools import chain
 from typing import Any
 
 from cmk.agent_based.v2 import AgentSection, StringTable
@@ -49,8 +48,8 @@ def _parse_docker_container_diskstat_plugin(
             "timestamp": raw["time"],
         }
 
-    for major_minor, docker_key_name, docker_op, value in chain(
-        *[__parse_docker_api(raw, m) for m in metrics_to_be_considered]
+    for major_minor, docker_key_name, docker_op, value in (
+        *it for it in [__parse_docker_api(raw, m) for m in metrics_to_be_considered]
     ):
         diskstat_key = MAPPING.get((docker_key_name, docker_op.lower()))
         if diskstat_key is not None:

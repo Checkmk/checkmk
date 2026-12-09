@@ -90,10 +90,9 @@ def drawn_metric_names_of_graph(
 ) -> Sequence[MetricName]:
     return list(
         dict.fromkeys(
-            name
+            *metric_names_in_quantity(quantity)
             for quantity in (*graph.compound_lines, *graph.simple_lines)
             if not is_scalar(quantity)
-            for name in metric_names_in_quantity(quantity)
         )
     )
 

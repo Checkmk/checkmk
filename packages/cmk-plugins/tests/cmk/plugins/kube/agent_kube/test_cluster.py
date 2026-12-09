@@ -297,11 +297,8 @@ def test_cluster_usage_resources(
         limits=api.ResourceRequirement(), requests=api.ResourceRequirement()
     )
     pods = [
-        pod
+        *APIPodFactory.batch(count, spec=PodSpecFactory.build(node=node, resources=unset_resources))
         for node, count, _ in node_podcount_roles
-        for pod in APIPodFactory.batch(
-            count, spec=PodSpecFactory.build(node=node, resources=unset_resources)
-        )
     ]
     nodes = [
         APINodeFactory.build(
@@ -349,9 +346,8 @@ def test_cluster_allocatable_pods(
     capacity = 111  # can not be different in pratice, but better for testing
     total = sum(1 for *_, roles in node_podcount_roles if excluded_node_role not in roles)
     pods = [
-        pod
+        *APIPodFactory.batch(count, spec=PodSpecFactory.build(node=node))
         for node, count, _ in node_podcount_roles
-        for pod in APIPodFactory.batch(count, spec=PodSpecFactory.build(node=node))
     ]
     nodes = [
         APINodeFactory.build(
@@ -403,13 +399,12 @@ def test_create_correct_number_pod_names_for_cluster_host(
 ) -> None:
     # Initialize API data
     pods = [
-        pod
-        for node, count, _ in node_podcount_roles
-        for pod in APIPodFactory.batch(
+        *APIPodFactory.batch(
             count,
             spec=PodSpecFactory.build(node=node),
             status=PodStatusFactory.build(phase=phase_all_pods),
         )
+        for node, count, _ in node_podcount_roles
     ]
     nodes = [
         APINodeFactory.build(

@@ -5,7 +5,6 @@
 
 import re
 from collections.abc import Sequence
-from itertools import chain
 from pathlib import Path
 
 HEADER = [
@@ -108,7 +107,9 @@ class Checker:
             result.append(lines.pop(0) == line)
         for line in self.next_lines:
             result.append(lines.pop(len(header)) == line)
-        return all(chain(result, (regex.match(line) for regex, line in zip(header, lines))))
+        return all(
+            *it for it in (result, (regex.match(line) for regex, line in zip(header, lines)))
+        )
 
 
 CHECKER = {

@@ -133,9 +133,7 @@ def _cluster_check(
         metrics_node=clusterization_parameters.get("metrics_node"),
     )
     yield from summarizer()
-    yield from (
-        failure for failures in node_results.parse_failures.values() for failure in failures
-    )
+    yield from (*failures for failures in node_results.parse_failures.values())
     return None
 
 
@@ -367,9 +365,7 @@ class NodeCheckExecutor:
     def _iter_node_kwargs(self, cluster_kwargs: _Kwargs) -> Iterable[tuple[HostName, _Kwargs]]:
         """create kwargs for every nodes check function"""
         section_names = set(cluster_kwargs) - _NON_SECTION_KEYS
-        all_nodes: set[HostName] = {
-            node for section_name in section_names for node in cluster_kwargs[section_name]
-        }
+        all_nodes: set[HostName] = {*cluster_kwargs[section_name] for section_name in section_names}
         yield from (
             (node, kwargs)
             for node, kwargs in self._extract_node_kwargs(sorted(all_nodes), cluster_kwargs)

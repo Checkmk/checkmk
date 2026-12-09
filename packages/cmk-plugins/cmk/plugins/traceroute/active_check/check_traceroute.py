@@ -283,7 +283,7 @@ class _TracerouteRoutertrace:
         )
         router_lines = traceroute_stdout.splitlines()[1:]
         return Route(
-            {router for line in router_lines for router in self._extract_routers_from_line(line)},
+            {*self._extract_routers_from_line(line) for line in router_lines},
             len(router_lines),
             traceroute_stdout,
         )

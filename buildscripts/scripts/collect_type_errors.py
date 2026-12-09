@@ -9,7 +9,6 @@ import sys
 import xml.etree.ElementTree as ET
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
-from itertools import chain
 from pathlib import Path
 
 
@@ -145,7 +144,7 @@ def make_testsuite(
         )
         tests = 1
     else:
-        for error in chain([first], errors):
+        for error in (*it for it in ([first], errors)):
             tests += 1
             failures += 1
             tc = ET.SubElement(

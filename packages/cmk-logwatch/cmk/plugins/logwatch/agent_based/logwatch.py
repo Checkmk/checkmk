@@ -136,7 +136,7 @@ def _discovery_make_groups(
                 group.items.add(item)
                 group.patterns.update(pattern_set)
 
-    return list(groups.values()), not_forwarded_logs - {i for g in groups.values() for i in g.items}
+    return list(groups.values()), not_forwarded_logs - {*g.items for g in groups.values()}
 
 
 def check_logwatch_node(
@@ -355,12 +355,11 @@ def check_logwatch_groups(
     seen_batches = logwatch.update_seen_batches(value_store, section, matching_files)
 
     loglines = [
-        line
+        *logwatch.extract_unseen_lines(item_data["lines"], seen_batches)
         # node name ignored (only used in regular logwatch check)
         for node_data in section.values()
         for logfile_name, item_data in node_data.logfiles.items()
         if logfile_name in matching_files
-        for line in logwatch.extract_unseen_lines(item_data["lines"], seen_batches)
     ]
 
     yield from check_logwatch_generic(

@@ -95,7 +95,7 @@ def check_db2_bp_hitratios(item: str, section: Section) -> CheckResult:
         raise IgnoreResultsError("Login into database failed")
 
     if not _has_header(db):
-        message = " ".join(word for line in db for word in line)
+        message = " ".join(*line for line in db)
         yield Result(state=State.UNKNOWN, summary=f"Cannot read buffer pool hit ratios: {message}")
         return
 

@@ -32,12 +32,7 @@ def discovery_mssql_counters_locks_per_batch(section: Section) -> DiscoveryResul
     ...   print(result)
     Service(item='MSSQL_VEEAMSQL2012')
     """
-    db_names = (
-        db_name  #
-        for (obj, instance), counters in section.items()
-        if ":" in obj
-        for db_name in (obj.split(":")[0],)
-    )
+    db_names = (obj.split(":")[0] for (obj, instance), counters in section.items() if ":" in obj)
 
     yield from (
         Service(item=item_name)

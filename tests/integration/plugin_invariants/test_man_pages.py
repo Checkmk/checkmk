@@ -143,7 +143,7 @@ def test_no_subtree_and_entries_on_same_level(catalog: man_pages.ManPageCatalog)
 
 
 def test_missing_catalog_entries_of_man_pages(all_pages: Mapping[str, man_pages.ManPage]) -> None:
-    found_catalog_entries_from_man_pages = {e for page in all_pages.values() for e in page.catalog}
+    found_catalog_entries_from_man_pages = {*page.catalog for page in all_pages.values()}
     missing_catalog_entries = found_catalog_entries_from_man_pages - set(man_pages.CATALOG_TITLES)
     assert not missing_catalog_entries
 

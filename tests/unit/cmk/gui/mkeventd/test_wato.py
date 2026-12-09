@@ -933,7 +933,7 @@ def _rule_pack_list_rows(
 
 def _drop_vars(row: TableRow, index: str) -> dict[str, str]:
     """The query variables of dropping the row dragged with its handle at the position"""
-    [dragger] = [a for cell in row.values() for a in cell.select("a.element_dragger")]
+    [dragger] = [*cell.select("a.element_dragger") for cell in row.values()]
     arguments = json.loads(str(dragger["data-cmk_call_ts_arguments"]))
     base_url = arguments["drop_handler_arguments"]["base_url"]
     return dict(parse_qsl(urlsplit(base_url).query)) | {"_index": index}
@@ -1291,13 +1291,13 @@ def _follow(link_vars: Mapping[str, str]) -> None:
 
 def _button_link_vars(row: TableRow, title: str) -> dict[str, str]:
     """The query variables of the link of the button"""
-    [button] = [button for cell in row.values() for button in cell.select(f'a[title="{title}"]')]
+    [button] = [*cell.select(f'a[title="{title}"]') for cell in row.values()]
     return dict(parse_qsl(urlsplit(str(button["href"])).query))
 
 
 def _confirmed_link_vars(row: TableRow, title: str) -> dict[str, str]:
     """The query variables of the link of the button, which asks for a confirmation first"""
-    [button] = [button for cell in row.values() for button in cell.select(f'a[title="{title}"]')]
+    [button] = [*cell.select(f'a[title="{title}"]') for cell in row.values()]
     assert button["data-cmk_on_click"] == "confirm_link"
     url = json.loads(str(button["data-cmk_on_click_arguments"]))["url"]
     return dict(parse_qsl(urlsplit(url).query))

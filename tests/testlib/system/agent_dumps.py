@@ -177,7 +177,7 @@ def inject_dumps(
 def read_disk_dump(host_name: str, dump_dir: Path) -> str:
     """Return the content of an agent dump from the dumps' folder."""
     dump_file_path = f"{dump_dir}/{host_name}"
-    with open(dump_file_path, encoding="utf-8") as dump_file:
+    with open(dump_file_path) as dump_file:
         return dump_file.read()
 
 

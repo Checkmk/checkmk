@@ -18,7 +18,6 @@ import traceback
 from collections.abc import Callable, Generator, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from itertools import chain
 from pathlib import Path
 from typing import Literal
 
@@ -248,23 +247,26 @@ def ensure_site_is_stopped(logger: logging.Logger) -> None:
 def _load_plugins(
     edition: Edition, logger: logging.Logger, *, debug: bool
 ) -> Iterable[UpdateAction]:
-    for plugin, exc in chain(
-        load_plugins_with_exceptions("cmk.update_config.plugins.actions"),
-        (
-            []
-            if edition is Edition.COMMUNITY
-            else load_plugins_with_exceptions("cmk.update_config.nonfree.pro.plugins.actions")
-        ),
-        (
-            load_plugins_with_exceptions("cmk.update_config.nonfree.ultimate.plugins.actions")
-            if edition in (Edition.ULTIMATE, Edition.ULTIMATEMT)
-            else []
-        ),
-        (
-            load_plugins_with_exceptions("cmk.update_config.nonfree.cloud.plugins.actions")
-            if edition is Edition.CLOUD
-            else []
-        ),
+    for plugin, exc in (
+        *it
+        for it in (
+            load_plugins_with_exceptions("cmk.update_config.plugins.actions"),
+            (
+                []
+                if edition is Edition.COMMUNITY
+                else load_plugins_with_exceptions("cmk.update_config.nonfree.pro.plugins.actions")
+            ),
+            (
+                load_plugins_with_exceptions("cmk.update_config.nonfree.ultimate.plugins.actions")
+                if edition in (Edition.ULTIMATE, Edition.ULTIMATEMT)
+                else []
+            ),
+            (
+                load_plugins_with_exceptions("cmk.update_config.nonfree.cloud.plugins.actions")
+                if edition is Edition.CLOUD
+                else []
+            ),
+        )
     ):
         logger.error(
             "Error in action plug-in %(plugin)s: %(exc)s\n", {"plugin": plugin, "exc": exc}
@@ -275,23 +277,30 @@ def _load_plugins(
 
 
 def _load_pre_plugins(edition: Edition, *, debug: bool) -> Iterable[PreUpdateAction]:
-    for plugin, exc in chain(
-        load_plugins_with_exceptions("cmk.update_config.plugins.pre_actions"),
-        (
-            []
-            if edition is Edition.COMMUNITY
-            else load_plugins_with_exceptions("cmk.update_config.nonfree.pro.plugins.pre_actions")
-        ),
-        (
-            load_plugins_with_exceptions("cmk.update_config.nonfree.ultimate.plugins.pre_actions")
-            if edition in (Edition.ULTIMATE, Edition.ULTIMATEMT)
-            else []
-        ),
-        (
-            load_plugins_with_exceptions("cmk.update_config.nonfree.cloud.plugins.pre_actions")
-            if edition is Edition.CLOUD
-            else []
-        ),
+    for plugin, exc in (
+        *it
+        for it in (
+            load_plugins_with_exceptions("cmk.update_config.plugins.pre_actions"),
+            (
+                []
+                if edition is Edition.COMMUNITY
+                else load_plugins_with_exceptions(
+                    "cmk.update_config.nonfree.pro.plugins.pre_actions"
+                )
+            ),
+            (
+                load_plugins_with_exceptions(
+                    "cmk.update_config.nonfree.ultimate.plugins.pre_actions"
+                )
+                if edition in (Edition.ULTIMATE, Edition.ULTIMATEMT)
+                else []
+            ),
+            (
+                load_plugins_with_exceptions("cmk.update_config.nonfree.cloud.plugins.pre_actions")
+                if edition is Edition.CLOUD
+                else []
+            ),
+        )
     ):
         sys.stderr.write(f"Error in pre action plug-in {plugin}: {exc}\n")
         if debug:

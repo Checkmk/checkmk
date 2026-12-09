@@ -75,9 +75,7 @@ _SERVICE_STATS_QUERY = "\n".join(
         "Stats: host_state != 0",
         "StatsAnd: 3",
         *(
-            line
-            for state in (1, 3, 2)
-            for line in [
+            *[
                 f"Stats: state = {state}",
                 "Stats: scheduled_downtime_depth = 0",
                 "Stats: host_scheduled_downtime_depth = 0",
@@ -85,6 +83,7 @@ _SERVICE_STATS_QUERY = "\n".join(
                 "Stats: host_has_been_checked = 1",
                 "StatsAnd: 5",
             ]
+            for state in (1, 3, 2)
         ),
         "Filter: host_custom_variable_names < _REALNAME",
     ]

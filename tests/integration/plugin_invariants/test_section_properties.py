@@ -41,7 +41,7 @@ def test_detect_spec_dedup(
         ).setdefault(id(snmp_section.detect_spec), []).append(str(snmp_section.name))
 
     offenders: set[tuple[str, ...]] = {
-        tuple(sorted([s for sections in values.values() for s in sections]))
+        tuple(sorted([*sections for sections in values.values()]))
         for spec, values in plugins_by_detect_spec.items()
         if len(values) > 1 and spec not in skipped_specs
     }
@@ -190,8 +190,8 @@ def test_section_detection_uses_sysdescr_or_sysobjid(
 
     # If these fail: Nice! Update the test!
     assert not newly_fixed
-    assert not {v for values in known_offenders.values() for v in values} - {
-        v for values in current_offenders.values() for v in values
+    assert not {*values for values in known_offenders.values()} - {
+        *values for values in current_offenders.values()
     }
 
     # If THIS fails, you have added a case where a plugin does not first check

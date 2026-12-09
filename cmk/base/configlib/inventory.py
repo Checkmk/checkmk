@@ -77,24 +77,22 @@ def make_inventory_config(
 
     def retention_intervals(host_name: HostName) -> Sequence[RawIntervalFromConfig]:
         return [
-            raw
+            *entry
             for entry in matcher.get_host_values_all(
                 host_name,
                 loaded_config.inv_retention_intervals,
                 label_manager.labels_of_host,
             )
-            for raw in entry
         ]
 
     def label_picker_configs(host_name: HostName) -> Sequence[LabelPickerConfig]:
         return [
-            config
+            *entry["configs"]
             for entry in matcher.get_host_values_all(
                 host_name,
                 loaded_config.inv_label_picker_configs,
                 label_manager.labels_of_host,
             )
-            for config in entry["configs"]
         ]
 
     return InventoryConfig(

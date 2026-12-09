@@ -43,6 +43,6 @@ def test_make_main_menu_visual_without_search_terms() -> None:
         UserPermissions({}, {}, {}, []),
     )
 
-    entries = [entry for topic in topics for entry in topic.entries]
+    entries = [*topic.entries for topic in topics]
     assert [entry.id for entry in entries] == ["some_view"]
     assert entries[0].main_menu_search_terms == []

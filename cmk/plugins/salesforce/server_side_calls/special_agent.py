@@ -17,12 +17,11 @@ class _Params(BaseModel, frozen=True):
 
 def command_function(params: _Params, host_config: HostConfig) -> Iterable[SpecialAgentCommand]:  # noqa: ARG001
     args = [
-        item
-        for instance in params.instances
-        for item in [
+        *[
             "--section_url",
             f"salesforce_instances,https://api.status.salesforce.com/v1/instances/{instance}/status",
         ]
+        for instance in params.instances
     ]
     yield SpecialAgentCommand(command_arguments=args)
 

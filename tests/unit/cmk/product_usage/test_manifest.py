@@ -143,11 +143,7 @@ def test_every_field_has_description_and_example(manifest: BuildManifest) -> Non
 
     undocumented = [
         *_undocumented_fields(properties["data"], "data"),
-        *(
-            field
-            for name, definition in definitions.items()
-            for field in _undocumented_fields(definition, name)
-        ),
+        *(*_undocumented_fields(definition, name) for name, definition in definitions.items()),
     ]
 
     assert undocumented == []

@@ -681,12 +681,7 @@ def test_oracle_without_host_omits_hostname() -> None:
 def test_oracle_without_host_keeps_other_connection_keys() -> None:
     config = oracle_config_no_host.model_copy(deep=True)
     config.connection = StoredConnectionConf(host=None, port=1234, timeout=None)
-    lines = [
-        line
-        for entry in _process(config)
-        if isinstance(entry, PluginConfig)
-        for line in entry.lines
-    ]
+    lines = [*entry.lines for entry in _process(config) if isinstance(entry, PluginConfig)]
     assert "      port: 1234" in lines
     assert not any(line.strip().startswith("hostname:") for line in lines)
 

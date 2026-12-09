@@ -40,7 +40,7 @@ def get_mrpe_windows_config(conf: Sequence[Sequence[MrpeConfig]]) -> WindowsConf
 
 
 def _merge_rule_values(conf: Sequence[Sequence[MrpeConfig]]) -> list[MrpeConfig]:
-    return [mrpe_config for rule_value in conf for mrpe_config in rule_value]
+    return [*rule_value for rule_value in conf]
 
 
 def _formatted_mrpe_line(mrpe_config: MrpeConfig) -> str:

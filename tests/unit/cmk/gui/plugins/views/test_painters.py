@@ -245,9 +245,8 @@ def _embedded_service_graphs(
         )
 
     return [
-        graph
+        *json.loads(html.unescape(match.group(1)))["graphs"]
         for match in re.finditer(r'<cmk-graph-group data="([^"]*)"', str(content))
-        for graph in json.loads(html.unescape(match.group(1)))["graphs"]
     ]
 
 

@@ -117,7 +117,7 @@ class Dict2CatalogConverter:
 
     def convert_catalog_to_flat_config(self, config: object) -> dict[str, Any]:
         assert isinstance(config, dict)
-        return {k: v for values in config.values() for k, v in values.items()}
+        return {**values for values in config.values()}
 
 
 def create_flat_catalog_from_dictionary(

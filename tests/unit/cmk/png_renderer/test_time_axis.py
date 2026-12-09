@@ -68,12 +68,11 @@ def test_labels_a_within_month_range_as_centered_day_of_month() -> None:
     day_boundaries = range(1667862000, 1668510000, 86400)
 
     assert _ticks(1667826000, 1668517200) == [
-        tick
-        for day, boundary in enumerate(day_boundaries, start=8)
-        for tick in (
+        *(
             TimeAxisTick(position=boundary, text=None, line_width=2),
             TimeAxisTick(position=boundary + 43200, text=f"{day:02d}", line_width=0),
         )
+        for day, boundary in enumerate(day_boundaries, start=8)
     ]
 
 

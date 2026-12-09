@@ -11,7 +11,6 @@
 
 import functools
 import inspect
-import itertools
 from collections.abc import Generator, Mapping, Sequence
 from typing import Any
 
@@ -157,7 +156,7 @@ def _validate_detect_spec(detect_spec: SNMPDetectBaseType) -> None:
     ):
         raise TypeError("value of 'detect' keyword must be a list of lists of 3-tuples")
 
-    for atom in itertools.chain(*detect_spec):
+    for atom in (*it for it in detect_spec):
         if not isinstance(atom, tuple) or len(atom) != 3:  # type: ignore[redundant-expr]
             raise TypeError("value of 'detect' keyword must be a list of lists of 3-tuples")
         oid_string, expression, expected_match = atom
@@ -385,9 +384,7 @@ def validate_section_supersedes(all_supersedes: dict[SectionName, set[SectionNam
     """
 
     for name, explicitly in all_supersedes.items():
-        transitively = {
-            n for section_name in explicitly for n in all_supersedes.get(section_name, ())
-        }
+        transitively = {*all_supersedes.get(section_name, ()) for section_name in explicitly}
         implicitly = transitively - explicitly
         if name in implicitly:
             raise ValueError(

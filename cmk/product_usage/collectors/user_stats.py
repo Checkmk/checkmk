@@ -78,7 +78,7 @@ def _roles(user: Mapping[str, object]) -> list[str]:
 def _group_data(users: list[_UserInfo], now: int) -> UserGroupData:
     return UserGroupData(
         total=len(users),
-        by_role=dict(Counter(role for user in users for role in user.roles)),
+        by_role=dict(Counter(*user.roles for user in users)),
         by_connector_type=dict(Counter(user.connector_type for user in users)),
         active=ActiveUsers(
             {

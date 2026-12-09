@@ -8,7 +8,6 @@
 
 from collections.abc import Callable, Generator
 from datetime import datetime
-from typing import TYPE_CHECKING
 
 import pytest
 
@@ -48,9 +47,7 @@ from cmk.gui.utils.htpasswd import Htpasswd
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.valuespec import Dictionary
 from tests.testlib.unit.gui.common_fixtures import set_config_context
-
-if TYPE_CHECKING:
-    from tests.testlib.unit.gui.web_test_app import SetConfig, SingleRequest, WebTestAppForCMK
+lazy from tests.testlib.unit.gui.web_test_app import SetConfig, SingleRequest, WebTestAppForCMK
 
 
 @pytest.fixture(name="user_id")

@@ -8,7 +8,6 @@
 # mypy: disable-error-code="type-arg"
 
 import datetime
-import itertools
 import time
 from collections.abc import Sequence
 from typing import NamedTuple
@@ -561,7 +560,7 @@ PS_DISCOVERED_ITEMS = [
 
 
 def test_inventory_common() -> None:
-    info = list(itertools.chain.from_iterable(generate_inputs()))
+    info = [*it for it in generate_inputs()]
     assert sorted(
         {
             s.item: s

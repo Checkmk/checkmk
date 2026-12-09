@@ -173,7 +173,7 @@ def test_compare_trees_lists_the_keys_of_changed_rows(
     current_tree.add(path=(), key_columns=[SDKey("id")], rows=[current_row])
 
     delta_tree = compare_trees(immutable_tree(current_tree), immutable_tree(previous_tree))
-    assert {k for r in delta_tree.table.rows for k in r} == expected_keys
+    assert {*r for r in delta_tree.table.rows} == expected_keys
 
 
 def test_compare_trees_reports_new_removed_and_changed_pairs() -> None:

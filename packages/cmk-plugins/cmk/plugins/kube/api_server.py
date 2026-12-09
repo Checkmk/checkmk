@@ -8,7 +8,6 @@
 # mypy: disable-error-code="no-untyped-call"
 
 import contextlib
-import itertools
 import json
 import logging
 import re
@@ -525,9 +524,7 @@ def parse_api_data(
         persistent_volume_claims=persistent_volume_claims,
         persistent_volumes=_parse_obj_as(list[api.PersistentVolume], raw_persistent_volumes),
         kubelet_open_metrics=[
-            kubelet_metric_sample
-            for dump in kubelet_open_metrics_dumps
-            for kubelet_metric_sample in parse_open_metric_samples(dump)
+            *parse_open_metric_samples(dump) for dump in kubelet_open_metrics_dumps
         ],
         resource_quotas=resource_quotas,
         cluster_details=cluster_details,
@@ -552,16 +549,22 @@ def create_api_data_v2(
         query_kubelet_endpoints,
     )
     object_to_owners = parse_object_to_owners(
-        workload_resources_client=itertools.chain(
-            raw_api_data.raw_daemonsets,
-            raw_api_data.raw_replica_sets,
-            raw_api_data.raw_cron_jobs,
-            raw_api_data.raw_jobs,
+        workload_resources_client=(
+            *it
+            for it in (
+                raw_api_data.raw_daemonsets,
+                raw_api_data.raw_replica_sets,
+                raw_api_data.raw_cron_jobs,
+                raw_api_data.raw_jobs,
+            )
         ),
-        workload_resources_json=itertools.chain(
-            raw_api_data.raw_statefulsets["items"],
-            raw_api_data.raw_deployments["items"],
-            raw_api_data.raw_pods["items"],
+        workload_resources_json=(
+            *it
+            for it in (
+                raw_api_data.raw_statefulsets["items"],
+                raw_api_data.raw_deployments["items"],
+                raw_api_data.raw_pods["items"],
+            )
         ),
     )
     controller_graph = ControllerGraph(raw_api_data.raw_pods, object_to_owners=object_to_owners)

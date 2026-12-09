@@ -181,10 +181,9 @@ def get_frontend_supervised_prefixes() -> frozenset[str]:
     sources, so those get hot-reloaded too.
     """
     return frozenset(
-        prefix
+        *(spec.package + "/", *spec.input_prefixes)
         for spec in get_install_specs()
         if spec.frontend_supervised
-        for prefix in (spec.package + "/", *spec.input_prefixes)
     )
 
 

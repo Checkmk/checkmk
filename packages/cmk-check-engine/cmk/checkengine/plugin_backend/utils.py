@@ -186,9 +186,7 @@ def filter_relevant_raw_sections(
     sections: Iterable[SectionPlugin],
 ) -> Mapping[SectionName, SectionPlugin]:
     """Return the raw sections potentially relevant for the given check or inventory plugins"""
-    parsed_section_names = {
-        section_name for plugin in consumers for section_name in plugin.sections
-    }
+    parsed_section_names = {*plugin.sections for plugin in consumers}
 
     return {
         section.name: section
@@ -209,10 +207,9 @@ def sections_needing_redetection(
     for section in sections:
         sections_by_parsed_name[section.parsed_section_name].add(section.name)
     return {
-        section_name
+        *section_names
         for section_names in sections_by_parsed_name.values()
         if len(section_names) > 1
-        for section_name in section_names
     }
 
 

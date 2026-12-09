@@ -337,11 +337,10 @@ def get_all_permissions(quick_setup: QuickSetup) -> list[str] | None:
     action_sources = [stage() for stage in quick_setup.stages] + [quick_setup]
     permissions = list(
         {
-            perm
+            *action.permissions
             for source in action_sources
             for action in source.actions
             if action.permissions
-            for perm in action.permissions
         }
     )
     return permissions or None

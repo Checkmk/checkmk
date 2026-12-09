@@ -405,14 +405,15 @@ class SQLiteHistory(History):
                 f"""INSERT INTO
                     history ({", ".join(TABLE_COLUMNS[1:])})
                         VALUES ({", ".join(itertools.repeat("?", len(TABLE_COLUMNS[1:])))});""",  # noqa: S608
-                tuple(
-                    itertools.chain(
-                        (time.time(), what, who, addinfo),
-                        [
-                            event.get(colname.removeprefix("event_"), defval)
-                            for colname, defval in self._event_columns
-                        ],
-                    )
+                (
+                    time.time(),
+                    what,
+                    who,
+                    addinfo,
+                    *(
+                        event.get(colname.removeprefix("event_"), defval)
+                        for colname, defval in self._event_columns
+                    ),
                 ),
             )
 

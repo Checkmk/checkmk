@@ -77,7 +77,7 @@ def _instance_classes(type_: TypeForm[object]) -> tuple[type, ...]:
     """
     resolved = resolve_type(type_)
     if isinstance(resolved, types.UnionType):
-        return tuple(cls for member in get_args(resolved) for cls in _instance_classes(member))
+        return tuple(*_instance_classes(member) for member in get_args(resolved))
     return (get_origin(resolved) or resolved,)
 
 

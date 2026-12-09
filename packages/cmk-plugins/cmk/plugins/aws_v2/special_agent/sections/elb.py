@@ -59,9 +59,8 @@ class ELBLimits(AWSSectionLimits):
         values from 'describe_load_balancers'.
         """
         load_balancers = [
-            load_balancer
+            *self._get_response_content(page, "LoadBalancerDescriptions")
             for page in self._client.get_paginator("describe_load_balancers").paginate()
-            for load_balancer in self._get_response_content(page, "LoadBalancerDescriptions")
         ]
 
         response = self._client.describe_account_limits()  # type: ignore[attr-defined]
@@ -231,9 +230,8 @@ class ELBSummaryGeneric(AWSSection):
             page_iterator = self._client.get_paginator("describe_load_balancers").paginate()
 
         return [
-            load_balancer
+            *self._get_response_content(page, self._describe_load_balancers_key)
             for page in page_iterator
-            for load_balancer in self._get_response_content(page, self._describe_load_balancers_key)
         ]
 
     def _matches_tag_conditions(self, tagging: Tags) -> bool:

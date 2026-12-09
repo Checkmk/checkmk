@@ -36,7 +36,7 @@ def _make_changeset(**category_files: tuple[str, ...]) -> ChangeSet:
         _make_changeset(RUST=("packages/check-cert/src/main.rs",))
     """
     categories = {ChangeCategory[cat]: files for cat, files in category_files.items()}
-    all_files = tuple(sorted(f for files in categories.values() for f in files))
+    all_files = tuple(sorted(*files for files in categories.values()))
     return ChangeSet(build_commit=_COMMIT, files=all_files, categories=categories)
 
 

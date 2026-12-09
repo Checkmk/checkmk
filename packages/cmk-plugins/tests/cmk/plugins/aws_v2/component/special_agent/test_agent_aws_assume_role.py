@@ -71,7 +71,7 @@ def test_one_assume_role_serves_every_region(
 ) -> None:
     monkeypatch.setenv("AWS_ENDPOINT_URL", fake_sts.url)
     regions = ["eu-central-1", "eu-west-1", "us-east-2"]
-    region_args = [arg for region in regions for arg in ("--region", region)]
+    region_args = [*("--region", region) for region in regions]
     args = [
         "--hostname",
         "aws-host",

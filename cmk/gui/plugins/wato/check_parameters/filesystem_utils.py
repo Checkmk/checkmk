@@ -525,7 +525,7 @@ def vs_filesystem(
         ]
 
     dictionary_valuespec_elements = [
-        elem for elems in [FILESYSTEM_ELEMENTS_SELECTOR[e]() for e in elements] for elem in elems
+        *elems for elems in [FILESYSTEM_ELEMENTS_SELECTOR[e]() for e in elements]
     ] + extra_elements
 
     if ignored_keys is None:

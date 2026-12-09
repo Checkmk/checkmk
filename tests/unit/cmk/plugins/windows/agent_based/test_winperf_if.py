@@ -907,7 +907,7 @@ def _entry(
 
 
 def _flatten(data: Sequence[_Block]) -> _Block:
-    return [element for block in data for element in block]
+    return [*block for block in data]
 
 
 @pytest.mark.parametrize(

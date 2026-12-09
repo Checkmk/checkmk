@@ -301,7 +301,7 @@ def goto_werksdir() -> None:
 
 def get_last_werk() -> WerkId:
     try:
-        with open(".last", encoding="utf-8") as f_last:
+        with open(".last") as f_last:
             return WerkId(int(f_last.read()))
     except Exception as e:
         raise RuntimeError("No last Werk known. Please specify id.") from e
@@ -325,7 +325,7 @@ def load_werks(ctx: Context) -> dict[WerkId, Werk]:
 
 def save_last_werkid(wid: WerkId) -> None:
     try:
-        with open(".last", "w", encoding="utf-8") as f:
+        with open(".last", "w") as f:
             f.write(f"{wid}\n")
     except OSError:
         pass

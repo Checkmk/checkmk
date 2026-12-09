@@ -148,7 +148,7 @@ def _check_workloads(workloads: Sequence[Workload]) -> CheckResult:
             continue
         by_state.setdefault(state, []).append(workload)
 
-    problems = [w for state, ws in by_state.items() if state is not State.OK for w in ws]
+    problems = [*ws for state, ws in by_state.items() if state is not State.OK]
     for state, label in _PROBLEM_LABELS.items():
         if not (affected := by_state.get(state)):
             continue

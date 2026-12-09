@@ -33,7 +33,7 @@ def get_fileinfo_windows_config(conf: Sequence[Sequence[str]]) -> WindowsConfigG
 
 
 def _merge_rule_values(conf: Sequence[Sequence[str]]) -> list[str]:
-    return [pattern for rule_value in conf for pattern in rule_value]
+    return [*rule_value for rule_value in conf]
 
 
 register.bakery_plugin(

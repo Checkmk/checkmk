@@ -4,7 +4,6 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from collections.abc import Iterable, Mapping
-from itertools import chain
 
 from cmk.ccc.site import SiteId
 from cmk.gui.i18n import _, _u
@@ -65,13 +64,11 @@ def render_title_with_macros_string(
 def get_title_macros(
     single_infos: SingleInfos, additional_title_macros: Iterable[str] = ()
 ) -> list[str]:
-    return list(
-        chain(
-            ["$DEFAULT_TITLE$ " + _u("(default title of the element)")],
-            _get_title_macros_from_single_infos(single_infos),
-            additional_title_macros,
-        )
-    )
+    return [
+        "$DEFAULT_TITLE$ " + _u("(default title of the element)"),
+        *_get_title_macros_from_single_infos(single_infos),
+        *additional_title_macros,
+    ]
 
 
 def title_help_text_for_macros(

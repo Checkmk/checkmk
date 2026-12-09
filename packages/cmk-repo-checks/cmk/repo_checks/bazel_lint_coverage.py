@@ -199,7 +199,7 @@ def evaluate(
     for path, file_class in sorted(candidates.items()):
         if path not in covered[file_class.name]:
             offenders.setdefault(file_class.name, []).append(path)
-    all_offenders = {p for paths in offenders.values() for p in paths}
+    all_offenders = {*paths for paths in offenders.values()}
     new = {
         name: new_paths
         for name, paths in offenders.items()

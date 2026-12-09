@@ -34,9 +34,7 @@ def _registered_coverage() -> tuple[frozenset[str], frozenset[str]]:
     deploys it.
     """
     install_dirs = frozenset(
-        prefix
-        for spec in get_install_specs()
-        for prefix in (spec.package + "/", *spec.input_prefixes)
+        *(spec.package + "/", *spec.input_prefixes) for spec in get_install_specs()
     )
     wheel_dirs = frozenset(get_wheel_prefixes())
 

@@ -197,7 +197,7 @@ class OracleDatabase:
 
         for name, content in (self.sql_files | self.cfg_files).items():
             if not os.path.exists(path := self.ORAENV / name):
-                with open(path, "w", encoding="UTF-8") as oraenv_file:
+                with open(path, "w") as oraenv_file:
                     oraenv_file.write(content)
 
     def _pull_image(self) -> docker.models.images.Image:
@@ -318,7 +318,7 @@ class OracleDatabase:
         logger.info(
             "Patching the Oracle plugin: Detect free edition + Use default TNS_ADMIN path..."
         )
-        with open(plugin_source_path, encoding="UTF-8") as plugin_file:
+        with open(plugin_source_path) as plugin_file:
             plugin_script = plugin_file.read()
         # detect free edition
         plugin_script = plugin_script.replace(r"_pmon_'", r"_pmon_|^db_pmon_'")
@@ -328,7 +328,7 @@ class OracleDatabase:
             r"TNS_ADMIN=${TNS_ADMIN:-${ORACLE_HOME}/network/admin}",
         )
         plugin_temp_path = self.temp_dir / self.cmk_plugin.name
-        with open(plugin_temp_path, "w", encoding="UTF-8") as plugin_file:
+        with open(plugin_temp_path, "w") as plugin_file:
             plugin_file.write(plugin_script)
 
         logger.info('Creating agent plugin target folder "%s"...', self.cmk_plugin_dir)
@@ -379,7 +379,7 @@ class OracleDatabase:
 
     def use_credentials(self) -> None:
         logger.info("Enabling credential-based authentication...")
-        with open(path := self.ORAENV / "sqlnet.ora", "w", encoding="UTF-8") as oraenv_file:
+        with open(path := self.ORAENV / "sqlnet.ora", "w") as oraenv_file:
             oraenv_file.write("NAMES.DIRECTORY_PATH= (TNSNAMES, EZCONNECT)")
         assert copy_to_container(self.container, path, self.tns_admin_dir), (
             f'Failed to copy "{path}"!'
@@ -392,7 +392,7 @@ class OracleDatabase:
 
     def use_wallet(self) -> None:
         logger.info("Enabling wallet authentication...")
-        with open(path := self.ORAENV / "sqlnet.ora", "w", encoding="UTF-8") as oraenv_file:
+        with open(path := self.ORAENV / "sqlnet.ora", "w") as oraenv_file:
             oraenv_file.write(
                 "\n".join(
                     [
@@ -484,7 +484,7 @@ class OracleDatabase:
         }.items():
             path = self.ORAENV / name
             if not os.path.exists(path):
-                with open(path, "w", encoding="UTF-8") as cfg_file:
+                with open(path, "w") as cfg_file:
                     cfg_file.write(content)
             assert copy_to_container(self.container, path, self.cmk_cfg_dir), (
                 f'Failed to copy "{name}"!'
@@ -494,7 +494,7 @@ class OracleDatabase:
 
     def use_new_plugin_credentials(self) -> None:
         logger.info("Enabling credential-based authentication for mk-oracle...")
-        with open(path := self.ORAENV / "sqlnet.ora", "w", encoding="UTF-8") as oraenv_file:
+        with open(path := self.ORAENV / "sqlnet.ora", "w") as oraenv_file:
             oraenv_file.write("NAMES.DIRECTORY_PATH= (TNSNAMES, EZCONNECT)")
         assert copy_to_container(self.container, path, self.tns_admin_dir), (
             f'Failed to copy "{path}"!'
@@ -508,7 +508,7 @@ class OracleDatabase:
 
     def use_new_plugin_wallet(self) -> None:
         logger.info("Enabling wallet authentication for mk-oracle...")
-        with open(path := self.ORAENV / "sqlnet.ora", "w", encoding="UTF-8") as oraenv_file:
+        with open(path := self.ORAENV / "sqlnet.ora", "w") as oraenv_file:
             oraenv_file.write(
                 "\n".join(
                     [

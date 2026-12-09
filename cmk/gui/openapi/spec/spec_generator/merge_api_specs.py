@@ -116,7 +116,7 @@ def merge_specs(specs: Mapping[str, Mapping[str, object]]) -> dict[str, object]:
             )
 
     ordered = [(edition, specs[edition]) for edition in sorted(specs)]
-    metadata_keys = {key for _, spec in ordered for key in spec} - {
+    metadata_keys = {*spec for _, spec in ordered} - {
         "paths",
         "components",
         "tags",

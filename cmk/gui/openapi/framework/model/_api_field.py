@@ -16,7 +16,7 @@ from typing import Any, overload
 
 from cmk.gui.openapi.framework.model.omitted import ApiOmitted
 
-_NOT_SET = object()
+_NOT_SET = sentinel("_NOT_SET")
 
 
 # `default` and `default_factory` are optional and mutually exclusive (just like dataclasses.field)

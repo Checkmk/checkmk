@@ -112,12 +112,11 @@ def link_columns(
     `valued`. Not the site, which comes with every row."""
     return sorted(
         {
-            column
+            *drilldown.columns
             for link in links
             for filter_config in link.filters or []
             if filter_config["filter_id"] not in valued
             and (drilldown := filter_drilldown(filter_config["filter_id"])) is not None
-            for column in drilldown.columns
         }
         - {"site"}
     )

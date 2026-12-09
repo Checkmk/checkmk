@@ -96,8 +96,8 @@ def merge_cluster_autochecks(
     return [
         AutocheckEntry(
             *id_,
-            parameters={k: v for e in entries for k, v in e.parameters.items()},
-            service_labels={k: v for e in entries for k, v in e.service_labels.items()},
+            parameters={**e.parameters for e in entries},
+            service_labels={**e.service_labels for e in entries},
         )
         for id_, entries in entries_by_id.items()
     ]

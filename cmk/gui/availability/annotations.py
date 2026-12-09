@@ -5,7 +5,6 @@
 
 # mypy: disable-error-code="explicit-any"
 
-import itertools
 import time
 from collections.abc import Callable
 from typing import Any, cast, NamedTuple
@@ -132,11 +131,9 @@ def get_relevant_annotations(
 def get_annotation_date_render_function(
     annotations: list[tuple[SiteHostSvc, AVAnnotationEntry]], avoptions: AVOptions
 ) -> Callable[[float | None], str]:
-    timestamps = list(
-        itertools.chain.from_iterable(
-            [(a[1]["from"], a[1]["until"]) for a in annotations] + [avoptions["range"][0]]
-        )
-    )
+    timestamps = [
+        *it for it in [(a[1]["from"], a[1]["until"]) for a in annotations] + [avoptions["range"][0]]
+    ]
 
     multi_day = len({time.localtime(t)[:3] for t in timestamps}) > 1
     if multi_day:

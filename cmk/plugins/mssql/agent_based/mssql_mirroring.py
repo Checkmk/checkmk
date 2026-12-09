@@ -203,7 +203,7 @@ def cluster_check_mssql_mirroring(
         )
         return
 
-    yield from (result for result_set in results.values() for result in result_set)
+    yield from (*result_set for result_set in results.values())
 
 
 check_plugin_mssql_mirroring = CheckPlugin(

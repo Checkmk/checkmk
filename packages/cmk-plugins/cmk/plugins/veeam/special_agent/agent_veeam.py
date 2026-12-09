@@ -817,7 +817,7 @@ def fetch_restore_points(limit: int = 500) -> FetchStrategy:
 
         piggyback: dict[str, str] = {}
         for host, machine_objects in machines.items():
-            machine_points = [point for obj in machine_objects for point in points.get(obj.id, [])]
+            machine_points = [*points.get(obj.id, []) for obj in machine_objects]
             newest = _newest(machine_points)
             # The object holding the newest point, so that its type matches the point
             owner = next(

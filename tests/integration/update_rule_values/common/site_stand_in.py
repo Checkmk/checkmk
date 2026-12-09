@@ -14,7 +14,6 @@ import os
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager, ExitStack
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pytest
 
@@ -25,10 +24,9 @@ from cmk.checkengine.plugins import AgentBasedPlugins, CheckPluginName
 from cmk.utils.redis import disable_redis
 from tests.testlib.unit import fake_site
 
-if TYPE_CHECKING:
-    # Nothing of the GUI is imported before fake_paths ran: some of it binds
-    # the site's paths at import time.
-    from cmk.gui.config import Config
+# Nothing of the GUI is imported before fake_paths ran: some of it binds
+# the site's paths at import time.
+lazy from cmk.gui.config import Config
 
 CHECK_INFORMATION: str = "cmk.gui.watolib.rulespecs.get_check_information_cached"
 SECTION_INFORMATION: str = "cmk.gui.wato._check_mk_configuration.get_section_information_cached"

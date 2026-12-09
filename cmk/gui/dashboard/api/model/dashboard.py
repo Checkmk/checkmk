@@ -478,14 +478,13 @@ class RelativeGridDashboardRequest(BaseDashboardRequest):
     ) -> None:
         """Run additional validation that depends on the API context (or rather the config)."""
         errors = [
-            error
-            for widget_id, widget in self.widgets.items()
-            for error in widget.iter_validation_errors(
+            *widget.iter_validation_errors(
                 ("body", "widgets", widget_id),
                 context=context,
                 embedded_views=embedded_views,
                 stored_widget=stored_widgets.get(widget_id),
             )
+            for widget_id, widget in self.widgets.items()
         ]
         errors.extend(self._iter_contextual_link_errors(context, stored_widgets))
         errors.extend(

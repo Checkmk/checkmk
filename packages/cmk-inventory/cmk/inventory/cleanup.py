@@ -280,7 +280,7 @@ def _collect_abandoned_archive_files_by_host(
 ) -> Mapping[str, Mapping[Path, Sequence[_File]]]:
     abandoned_folders_and_files_by_host: dict[str, dict[Path, list[_File]]] = {}
     for file_path in set(archive_store.list_all_files()).difference(
-        fp for fps in file_paths_by_host.values() for fp in fps.archive_file_paths
+        *fps.archive_file_paths for fps in file_paths_by_host.values()
     ):
         if (timestamp := _compute_timestamp_from_archive_file_name(file_path)) is not None:
             abandoned_folders_and_files_by_host.setdefault(file_path.parent.name, {}).setdefault(
@@ -295,7 +295,7 @@ def _collect_abandoned_delta_cache_files_by_host(
 ) -> Mapping[str, Mapping[Path, Sequence[_File]]]:
     abandoned_folders_and_files_by_host: dict[str, dict[Path, list[_File]]] = {}
     for file_path in set(delta_cache_store.list_all_files()).difference(
-        fp for fps in file_paths_by_host.values() for fp in fps.delta_cache_file_paths
+        *fps.delta_cache_file_paths for fps in file_paths_by_host.values()
     ):
         if (timestamps := _compute_timestamps_from_delta_cache_file_name(file_path)) is not None:
             abandoned_folders_and_files_by_host.setdefault(file_path.parent.name, {}).setdefault(
@@ -326,7 +326,7 @@ def _collect_remaining_abandoned_files(
         _File(path=file_path, timestamp=timestamp)
         for file_path in (
             set(tree_store.list_all_files())
-            .difference(fp for fps in file_paths_by_host.values() for fp in fps.tree_file_paths)
+            .difference(*fps.tree_file_paths for fps in file_paths_by_host.values())
             .difference(f.path for fs in abandoned_tree_files_by_host.values() for f in fs)
         )
         if (timestamp := tree_store.file_timestamp(file_path)) is not None
@@ -428,7 +428,7 @@ def _compute_classified_history_files(
     }
     bundles.update({k: f for k, f in delta_cache_files_by_ts.items() if k not in bundles})
 
-    handled_ts = {ts for p_ts, c_ts in bundles for ts in (p_ts, c_ts)}
+    handled_ts = {*(p_ts, c_ts) for p_ts, c_ts in bundles}
     return _ClassifiedHistoryFiles(
         delta_cache_from_inventory_tree=delta_cache_from_inventory_tree,
         bundles=list(bundles.values()),

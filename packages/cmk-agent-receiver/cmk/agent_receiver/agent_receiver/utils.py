@@ -103,7 +103,7 @@ class R4R:
         config = get_config()
         for status in R4RStatus:
             if (path := config.r4r_dir / status.name / f"{uuid}.json").exists():
-                with open(path, encoding="utf-8") as file:
+                with open(path) as file:
                     request = RequestForRegistration.model_validate_json(file.read())
                 # access time is used to determine when to remove registration request file
                 with suppress(OSError):

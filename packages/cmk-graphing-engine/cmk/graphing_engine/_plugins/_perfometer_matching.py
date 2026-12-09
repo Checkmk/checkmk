@@ -35,12 +35,8 @@ def _indexed(position: int, name: str, plugin: ApiPerfometer) -> _IndexedPerfome
         position=position,
         name=name,
         plugin=plugin,
-        metric_names=frozenset(
-            metric_name
-            for quantity in quantities
-            for metric_name in metric_names_in_quantity(quantity)
-        ),
-        scalars=[scalar for quantity in quantities for scalar in scalars_in_quantity(quantity)],
+        metric_names=frozenset(*metric_names_in_quantity(quantity) for quantity in quantities),
+        scalars=[*scalars_in_quantity(quantity) for quantity in quantities],
     )
 
 

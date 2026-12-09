@@ -898,9 +898,7 @@ def _sensors_plugin() -> CheckPlugin:
 
 def _sensors_providers(sections: Mapping[HostName, _SensorsSection]) -> Mapping[HostKey, Provider]:
     return {
-        host_key: provider
-        for host_name, section in sections.items()
-        for host_key, provider in make_providers(
+        **make_providers(
             {HostKey(host_name, SourceType.HOST): HostSections({_SENSORS_SECTION: [["raw"]]})},
             {
                 _SENSORS_SECTION: SectionPlugin(
@@ -911,7 +909,8 @@ def _sensors_providers(sections: Mapping[HostName, _SensorsSection]) -> Mapping[
             },
             error_handling=lambda *_args, **_kw: "error",
             debug=False,
-        ).items()
+        )
+        for host_name, section in sections.items()
     }
 
 

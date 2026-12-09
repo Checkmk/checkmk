@@ -74,9 +74,7 @@ def _parameter_valuespec_jvm_memory() -> Dictionary:
             + _("Other keywords for this rule: %(keywords)s") % {"keywords": "Tomcat, Jolokia, JMX"}
         ),
         elements=[
-            element
-            for mem_type in ("heap", "nonheap", "total")
-            for element in _get_memory_level_elements(mem_type)
+            *_get_memory_level_elements(mem_type) for mem_type in ("heap", "nonheap", "total")
         ],
     )
 

@@ -2052,6 +2052,9 @@ allows = [
 [components."cmk.ai_router"]
 allows = []
 
+[components."cmk.ai_router_dev"]
+allows = ["cmk.ai_router"]
+
 [components."cmk.reviewmk"]
 allows = []
 

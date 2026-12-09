@@ -1,0 +1,21 @@
+type = "Component"
+display_name = "Rust Stack"
+has_support_component = false
+members_required = 2
+tier = 2
+description = """
+The shared Rust infrastructure of the repository on all supported branches: the
+workspace manifest and lock files (Cargo.toml, Cargo.lock), the shared Cargo and
+rustfmt configuration, and the Bazel module setup of the Rust crates.
+
+Belongs here:
+- Mechanisms to validate crate updates and to integrate them safely
+- Routine updates of the third-party crates in the lock files
+- Vulnerability findings in these crates, and delegating updates a component blocks
+- Keeping the Rust part of the BOMs correct, so that Dependency-Track sees what ships
+
+Goes elsewhere:
+- The Rust products (agent controller, mk-sql, mk-oracle, check-cert, check-http, ...)
+  and the Cargo.toml of their crates → the components owning them
+- Build-specific parts of a binary, such as a vendored OpenSSL → the component owning the binary
+"""

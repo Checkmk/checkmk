@@ -3,9 +3,9 @@ set noparent  # don't inherit owners information from parent folders
 file:/component_owners/developer_testing/OWNERS_DEFINITION
 file:/component_owners/system_testing/OWNERS_DEFINITION
 
-per-file Cargo.lock=file:/component_owners/dependencies_rust/OWNERS_DEFINITION
+per-file Cargo.lock=file:/component_owners/rust_stack/OWNERS_DEFINITION
 per-file Cargo.lock=set noparent
-per-file Cargo.toml=file:/component_owners/dependencies_rust/OWNERS_DEFINITION
+per-file Cargo.toml=file:/component_owners/rust_stack/OWNERS_DEFINITION
 per-file Cargo.toml=set noparent
 
 # Please

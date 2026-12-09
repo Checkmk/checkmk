@@ -247,9 +247,12 @@ function moveFocus(event: KeyboardEvent): void {
   display: flex;
   z-index: var(--z-index-modal);
   flex-direction: column;
+  box-sizing: border-box;
   min-width: 180px;
   max-width: 400px;
+  max-height: max(200px, var(--reka-popper-available-height, 500px));
   padding: var(--dimension-2);
+  overflow-y: auto;
   background: var(--ux-theme-1);
   border: 1px solid var(--ux-theme-6);
   border-radius: var(--border-radius);

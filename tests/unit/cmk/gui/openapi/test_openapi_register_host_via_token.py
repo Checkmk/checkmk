@@ -10,7 +10,7 @@ revoked once both uses are consumed.
 """
 
 import datetime as dt
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from dateutil.relativedelta import relativedelta
@@ -19,6 +19,13 @@ from cmk.ccc.hostaddress import HostName
 from cmk.ccc.user import UserId
 from cmk.gui.token_auth import AgentRegistrationToken, AuthToken, get_token_store
 from cmk.gui.token_auth._store import TokenRevoked
+from cmk.utils.agent_registration import UUIDLinkManager
+from cmk.utils.paths import (
+    data_source_push_agent_dir,
+    r4r_discoverable_dir,
+    received_outputs_dir,
+    uuid_lookup_dir,
+)
 from tests.testlib.unit.rest_api_client import ClientRegistry
 
 
@@ -29,6 +36,18 @@ def _issue_token(host_name: str) -> AuthToken:
         now=dt.datetime.now(dt.UTC),
         valid_for=relativedelta(days=1),
     )
+
+
+def _links() -> dict[UUID, HostName]:
+    return {
+        link.uuid: link.hostname
+        for link in UUIDLinkManager(
+            received_outputs_dir=received_outputs_dir,
+            data_source_dir=data_source_push_agent_dir,
+            r4r_discoverable_dir=r4r_discoverable_dir,
+            uuid_lookup_dir=uuid_lookup_dir,
+        )
+    }
 
 
 @pytest.mark.usefixtures("with_host")
@@ -70,6 +89,25 @@ class TestRegisterHostViaToken:
         resp.assert_status_code(200)
         with pytest.raises(TokenRevoked):
             get_token_store().verify(f"0:{token.token_id}", now=dt.datetime.now(dt.UTC))
+
+    def test_a_linked_uuid_is_refused_without_consuming_a_use(
+        self, clients: ClientRegistry
+    ) -> None:
+        """CMK-43608: a UUID that is linked to a host is refused and the token stays usable"""
+        uuid = uuid4()
+        other_token = _issue_token("example.com")
+        clients.HostConfig.register_via_token("example.com", f"0:{other_token.token_id}", str(uuid))
+        token = _issue_token("heute")
+
+        resp = clients.HostConfig.register_via_token(
+            "heute", f"0:{token.token_id}", str(uuid), expect_ok=False
+        )
+
+        resp.assert_status_code(409)
+        assert _links() == {uuid: HostName("example.com")}
+        stored = get_token_store().verify(f"0:{token.token_id}", now=dt.datetime.now(dt.UTC))
+        assert isinstance(stored.details, AgentRegistrationToken)
+        assert stored.details.host_registration_completed_at is None
 
     def test_revoked_token_is_rejected(self, clients: ClientRegistry) -> None:
         token = _issue_token("heute")

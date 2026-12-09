@@ -7,7 +7,6 @@ from datetime import datetime, UTC
 from typing import Annotated
 from uuid import UUID
 
-import cmk.utils.paths
 from cmk.ccc.hostaddress import HostName
 from cmk.gui.openapi.framework import (
     ApiContext,
@@ -24,7 +23,8 @@ from cmk.gui.openapi.restful_objects.constructors import object_action_href
 from cmk.gui.openapi.shared_endpoint_families.host_config import HOST_CONFIG_FAMILY
 from cmk.gui.openapi.utils import ProblemException
 from cmk.gui.token_auth import AgentRegistrationToken, get_token_store, TokenUseAlreadyConsumed
-from cmk.utils.agent_registration import HostAgentConnectionMode, UUIDLinkManager
+from cmk.gui.watolib.agent_registration import link_uuid_of_existing_host, UUIDAlreadyLinkedError
+from cmk.utils.agent_registration import HostAgentConnectionMode
 
 from .models.request_models import RegisterHost
 from .models.response_models import ConnectionMode
@@ -94,17 +94,12 @@ def _link_with_uuid(
     uuid: UUID,
     connection_mode: HostAgentConnectionMode,
 ) -> None:
-    uuid_link_manager = UUIDLinkManager(
-        received_outputs_dir=cmk.utils.paths.received_outputs_dir,
-        data_source_dir=cmk.utils.paths.data_source_push_agent_dir,
-        r4r_discoverable_dir=cmk.utils.paths.r4r_discoverable_dir,
-        uuid_lookup_dir=cmk.utils.paths.uuid_lookup_dir,
-    )
-    uuid_link_manager.create_link(
-        host_name,
-        uuid,
-        push_configured=connection_mode is HostAgentConnectionMode.PUSH,
-    )
+    try:
+        link_uuid_of_existing_host(
+            host_name, uuid, push_configured=connection_mode is HostAgentConnectionMode.PUSH
+        )
+    except UUIDAlreadyLinkedError as exc:
+        raise ProblemException(status=409, title="UUID already linked", detail=str(exc)) from exc
 
 
 ENDPOINT_REGISTER_HOST_VIA_TOKEN = VersionedEndpoint(
@@ -117,6 +112,10 @@ ENDPOINT_REGISTER_HOST_VIA_TOKEN = VersionedEndpoint(
     ),
     permissions=EndpointPermissions(),
     doc=EndpointDoc(family=HOST_CONFIG_FAMILY.name, group="Checkmk Internal"),
-    versions={APIVersion.INTERNAL: EndpointHandler(handler=register_host_via_token_v1)},
+    versions={
+        APIVersion.INTERNAL: EndpointHandler(
+            handler=register_host_via_token_v1, additional_status_codes=[409]
+        )
+    },
     allowed_tokens={"agent_registration"},
 )

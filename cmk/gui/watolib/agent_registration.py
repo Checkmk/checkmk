@@ -5,6 +5,8 @@
 
 import json
 from collections.abc import Sequence
+from dataclasses import dataclass
+from uuid import UUID
 
 import cmk.utils.paths
 from cmk.ccc.exceptions import MKGeneralException
@@ -18,6 +20,7 @@ from cmk.gui.watolib.automations import (
 )
 from cmk.utils.agent_registration import UUIDLinkManager
 from cmk.utils.automation_config import LocalAutomationConfig, RemoteAutomationConfig
+from cmk.utils.log.security_event import log_security_event, SecurityEvent
 
 
 def remove_tls_registration(
@@ -69,9 +72,50 @@ class AutomationRemoveTLSRegistration(AutomationCommand[Sequence[HostName]]):
 
 
 def _remove_tls_registration(host_names: Sequence[HostName]) -> None:
-    UUIDLinkManager(
+    _uuid_link_manager().unlink(host_names)
+
+
+class UUIDAlreadyLinkedError(Exception):
+    pass
+
+
+@dataclass
+class LinkedUUIDRefusedEvent(SecurityEvent):
+    def __init__(
+        self, *, host_name: HostName | None, uuid: UUID, linked_host_name: HostName
+    ) -> None:
+        super().__init__(
+            "registration of a linked UUID refused",
+            {
+                "host_name": None if host_name is None else str(host_name),
+                "uuid": str(uuid),
+                "linked_host_name": str(linked_host_name),
+            },
+            SecurityEvent.Domain.auth,
+        )
+
+
+def link_uuid_of_existing_host(host_name: HostName, uuid: UUID, *, push_configured: bool) -> None:
+    """The callers hold the configuration lock of the site, so the check and the link don't race
+    with another registration."""
+    verify_uuid_is_not_linked(uuid, host_name=host_name)
+    _uuid_link_manager().create_link(host_name, uuid, push_configured=push_configured)
+
+
+def verify_uuid_is_not_linked(uuid: UUID, *, host_name: HostName | None) -> None:
+    if (linked_host_name := _uuid_link_manager().linked_host_name(uuid)) is not None:
+        log_security_event(
+            LinkedUUIDRefusedEvent(
+                host_name=host_name, uuid=uuid, linked_host_name=linked_host_name
+            )
+        )
+        raise UUIDAlreadyLinkedError(f"The UUID {uuid} is already linked to a host.")
+
+
+def _uuid_link_manager() -> UUIDLinkManager:
+    return UUIDLinkManager(
         received_outputs_dir=cmk.utils.paths.received_outputs_dir,
         data_source_dir=cmk.utils.paths.data_source_push_agent_dir,
         r4r_discoverable_dir=cmk.utils.paths.r4r_discoverable_dir,
         uuid_lookup_dir=cmk.utils.paths.uuid_lookup_dir,
-    ).unlink(host_names)
+    )

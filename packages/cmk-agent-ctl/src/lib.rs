@@ -80,14 +80,19 @@ pub fn run_requested_mode(cli: cli::Cli, paths: environment::PathResolver) -> An
                 runtime_config.updater_registration(reg_opts.automatic_updates);
             let config = config::RegisterExistingConfig::new(runtime_config, reg_opts)?;
             let connection = registration::register_existing(&config, &paths.registry_path)?;
+            let registry = config::Registry::from_file(&paths.registry_path)?;
             updater::after_connection_changes(
                 &paths,
                 &[connection],
                 &updater_registration,
                 updater::PythonUpdater::find(&paths, &config.connection_config.client_config)
                     .as_ref(),
-                &config::Registry::from_file(&paths.registry_path)?,
-            )
+                &registry,
+            )?;
+            if let Some(report) = Updater::new(&paths).missing_source(&registry) {
+                println!("{report}");
+            }
+            Ok(())
         }
         cli::Mode::RegisterNew(reg_new_opts) => {
             let updater_registration =
@@ -100,14 +105,19 @@ pub fn run_requested_mode(cli: cli::Cli, paths: environment::PathResolver) -> An
                 reg_new_opts.agent_labels_raw.into_iter().collect(),
             )?;
             let connection = registration::register_new(&config, &paths.registry_path)?;
+            let registry = config::Registry::from_file(&paths.registry_path)?;
             updater::after_connection_changes(
                 &paths,
                 &[connection],
                 &updater_registration,
                 updater::PythonUpdater::find(&paths, &config.connection_config.client_config)
                     .as_ref(),
-                &config::Registry::from_file(&paths.registry_path)?,
-            )
+                &registry,
+            )?;
+            if let Some(report) = Updater::new(&paths).missing_source(&registry) {
+                println!("{report}");
+            }
+            Ok(())
         }
         cli::Mode::ProxyRegister(reg_opts) => registration::proxy_register(
             &config::RegisterExistingConfig::new(runtime_config, reg_opts)?,

@@ -1851,6 +1851,8 @@ impl Updater {
     /// list as a notice and leaves the service OK, so without the error a host
     /// that can never update would look healthy on the site.
     ///
+    /// A missing update source is an error for the same reason.
+    ///
     /// The entry reports the failure, it does not raise it. `status` marks
     /// every problem it finds and exits 0, failing only when the report
     /// itself cannot be built; `update` is what exits 1 on a broken config.
@@ -1861,7 +1863,7 @@ impl Updater {
             ConfigLoadOutcome::Loaded(_) if self.signature_keys().is_empty() => {
                 Some(self.no_signature_keys_error())
             }
-            ConfigLoadOutcome::Loaded(_) => None,
+            ConfigLoadOutcome::Loaded(_) => self.missing_source(registry),
         };
         Some(section::AgentUpdates::new(
             &self.state,
@@ -1870,6 +1872,18 @@ impl Updater {
             self.update_url(registry),
             config_error.as_deref(),
         ))
+    }
+
+    /// Why a host configured for agent updates and registered with a site
+    /// gets none: no update source is recorded.
+    pub fn missing_source(&self, registry: &Registry) -> Option<String> {
+        self.loaded_config()?;
+        if self.state.source.is_some()
+            || (registry.is_push_empty() && registry.is_standard_pull_empty())
+        {
+            return None;
+        }
+        Some(source::report_obstacle(&Obstacle::NoSource, registry))
     }
 
     /// The receiver URL of the recorded update source.
@@ -3041,11 +3055,59 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
     #[test]
     fn test_agent_updates_of_a_healthy_configuration_reports_no_error() {
         let registry = registry_with_one_connection();
+        let updater = updater_with_source(some_config(), some_agent_info());
+
+        assert_eq!(
+            entry_of(updater, &registry)["error"],
+            serde_json::Value::Null
+        );
+    }
+
+    /// CMK-43254: the site's check leaves a service OK without an update
+    /// source, so the entry has to carry it as an error, naming the refusal.
+    #[test]
+    fn test_agent_updates_without_an_update_source_name_the_refusal() {
+        let registry = TestRegistry::new().add_connection(
+            &ConnectionMode::Pull,
+            "server/site",
+            crate::config::TrustedConnectionWithRemote {
+                agent_update_authorization:
+                    agent_receiver_api::AgentUpdateAuthorization::NotPermitted,
+                ..crate::config::TrustedConnectionWithRemote::from(uuid::Uuid::new_v4())
+            },
+        );
+        let updater = updater(some_config(), some_agent_info());
+
+        assert_eq!(
+            entry_of(updater, &registry)["error"],
+            format!(
+                "No agent update is possible for this host: no update source is recorded.\n{}",
+                source::not_permitted_message(&"server/site".parse().unwrap())
+            )
+        );
+    }
+
+    /// A host that is registered with no site has nothing to register again.
+    #[test]
+    fn test_agent_updates_of_an_unregistered_host_report_no_missing_source() {
+        let registry = TestRegistry::new();
         let updater = updater(some_config(), some_agent_info());
 
         assert_eq!(
             entry_of(updater, &registry)["error"],
             serde_json::Value::Null
+        );
+    }
+
+    /// A registration prints no missing source on a host whose package ships
+    /// no update configuration.
+    #[test]
+    fn test_no_missing_source_without_a_configuration() {
+        let registry = registry_with_one_connection();
+
+        assert_eq!(
+            updater(None, some_agent_info()).missing_source(&registry.registry),
+            None
         );
     }
 

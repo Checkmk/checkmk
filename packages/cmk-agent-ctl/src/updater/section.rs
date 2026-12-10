@@ -151,7 +151,7 @@ impl AgentUpdates {
         let mut lines = vec![
             format!(
                 "Update source: {}",
-                self.update_url.as_deref().unwrap_or("none recorded yet")
+                self.update_url.as_deref().unwrap_or("none")
             ),
             format!(
                 "Installed agent: {}",

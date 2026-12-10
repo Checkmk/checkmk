@@ -60,6 +60,9 @@ Where tests live
   directory a Bazel package of its own, which these globs skip: add one only
   for tests that need targets of their own, such as the fixtures of
   ``cmk_repo_checks_tests/``, and let its targets take the files below it.
+  These targets need the package's directory as an import root, through
+  ``imports`` such as ``["../.."]`` unless a dep brings it, so that mypy names
+  their files the same way in their own runs and in one run over all code.
 * **Package and integration tests mirror the source.** Write one test module
   per source module, grouped by package, such as
   ``cmk_ec_tests/unit/cmk/ec/test_actions.py`` for ``cmk/ec/actions.py``.

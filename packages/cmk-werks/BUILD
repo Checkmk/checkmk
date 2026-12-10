@@ -311,6 +311,7 @@ py_requirements_test(
 py_binary(
     name = "werk-ids-server-deploy",
     srcs = ["scripts/werk_ids_server.py"],
+    imports = ["."],
     main = "scripts/werk_ids_server.py",
     visibility = ["//visibility:public"],
 )

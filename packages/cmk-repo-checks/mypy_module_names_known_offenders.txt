@@ -10,9 +10,3 @@ tests.system.conftest non-free/tests/system/conftest.py
 tests.system.conftest tests/system/conftest.py
 tests.system.update.conftest non-free/tests/system/update/conftest.py
 tests.system.update.conftest tests/system/update/conftest.py
-
-# Files that one run names differently than the runs of their own targets.
-renamed cmk_ai_router_tests.image.test_image non-free/packages/cmk-ai-router/cmk_ai_router_tests/image/test_image.py
-renamed cmk_dev_ai_tests.component.test_deploy_bundle non-free/packages/cmk-dev-ai/cmk_dev_ai_tests/component/test_deploy_bundle.py
-renamed cmk_relay_engine_tests.lab.http.server non-free/packages/cmk-relay-engine/cmk_relay_engine_tests/lab/http/server.py
-renamed scripts.werk_ids_server packages/cmk-werks/scripts/werk_ids_server.py

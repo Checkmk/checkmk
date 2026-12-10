@@ -27,6 +27,9 @@ per-file main_menu.py=set noparent
 per-file main_menu_types.py=file:/component_owners/navigation_and_sidebar/OWNERS_DEFINITION
 per-file main_menu_types.py=set noparent
 
+per-file view_replacements.py=file:/component_owners/ui_monitoring/OWNERS_DEFINITION
+per-file view_replacements.py=set noparent
+
 # Please
 #  - don't add individual owners here but provide a reference to an OWNERS_DEFINITION file instead
 #  - consider a `per-file <PATH>=set noparent` line for each `per-file` rule

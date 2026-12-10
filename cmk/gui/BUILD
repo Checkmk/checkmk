@@ -188,6 +188,7 @@ py_library(
         "search_menu.py",
         "table.py",
         "top_heading.py",
+        "view_replacements.py",
         "view_utils.py",
     ],
     imports = ["../.."],

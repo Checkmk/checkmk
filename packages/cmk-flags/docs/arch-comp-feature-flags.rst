@@ -63,7 +63,7 @@ Combinations are not tested, and a flag must be removable in one commit without 
 The only exception is a negation pair, for alternative wheels and for fallbacks:
 ``FlagConfig`` may hold derived flags, each the negation of exactly one configurable flag.
 It is computed and never stored, and it is neither in ``ConfigurableFlags`` nor in ``FlagDescriptions``, so the GUI shows only the configurable flag.
-For example, the new implementation is a wheel gated by the flag, and the old one a wheel gated by its negation (see `Gate a whole wheel`_), so exactly one of the two wheels is importable.
+For example, the new implementation is a wheel gated by the flag, and the old one a wheel gated by its negation (see `Gated wheel`_), so exactly one of the two wheels is importable.
 Or the flag of a feature that became the default is the negation of its fallback flag (see `Moving a feature on`_).
 There are no other derived flags: no ``and`` or ``or``, and no derived flag built on another derived flag.
 Removing the configurable flag removes its negation in the same commit.
@@ -217,8 +217,8 @@ Import the feature module inside the gated branch, so that none of its code is l
 Registration runs only once, when a GUI process starts.
 This is safe because a changed flag always restarts the whole site (see `Changing a flag`_).
 
-Gate a whole wheel
-~~~~~~~~~~~~~~~~~~
+Gated wheel
+~~~~~~~~~~~
 
 If the feature lives in its own wheel, tag the wheel instead of checking the flag in code.
 The site import filter then makes the whole wheel unimportable while the flag is off, so its plugins are not even discovered::

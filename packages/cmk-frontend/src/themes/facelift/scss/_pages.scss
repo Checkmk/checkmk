@@ -633,6 +633,16 @@ table.data {
     top: var(--column-header-top);
   }
 
+  // The sticky cells of a table are only released at its end, not at the end of their group.
+  // sync_column_header_offsets releases those of the groups scrolled past, so they stay where they
+  // are, above the view, instead of showing up behind the ones of the current group.
+  tr.scrolled_past {
+    td.groupheader,
+    > th {
+      position: static;
+    }
+  }
+
   tr.groupheader:not(:first-child) {
     td.groupheader {
       top: -2 * $spacing;

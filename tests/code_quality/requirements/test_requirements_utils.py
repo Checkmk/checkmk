@@ -54,3 +54,9 @@ def test_runtime_only_skips_type_checking_blocks(source_file: str) -> None:
 
 def test_all_imports_include_type_checking_blocks(source_file: str) -> None:
     assert collect_third_party_imports([source_file]) == _RUNTIME | _TYPE_CHECKING_ONLY
+
+
+def test_package_tests_are_own_code(tmp_path: Path) -> None:
+    path = tmp_path / "module.py"
+    path.write_text("from cmk_ec_tests.unit import helpers\nimport plain_import\n")
+    assert collect_third_party_imports([str(path)]) == {"plain-import"}

@@ -18,6 +18,8 @@ from tests.code_quality.bazel_utils import bazel_repo_root
 
 STDLIB_IMPORTS = isort.stdlibs.all.stdlib | {"__future__"}
 OWN_PACKAGES = {"cmk", "omdlib", "livestatus", "cmc_proto"}
+# A package's tests, <package>_tests (doc/documentation/dev-testing-classification.rst).
+OWN_TESTS_SUFFIX = "_tests"
 
 
 def get_branch() -> str:
@@ -124,7 +126,11 @@ def collect_third_party_imports(source_files: list[str], *, runtime_only: bool =
                     imports.add(alias.name.split(".")[0])
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 imports.add(node.module.split(".")[0])
-    return {normalize(imp) for imp in imports - STDLIB_IMPORTS - OWN_PACKAGES}
+    return {
+        normalize(imp)
+        for imp in imports - STDLIB_IMPORTS - OWN_PACKAGES
+        if not imp.endswith(OWN_TESTS_SUFFIX)
+    }
 
 
 def normalize(name: str) -> str:

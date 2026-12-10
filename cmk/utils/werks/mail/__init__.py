@@ -21,6 +21,7 @@ from typing import NamedTuple
 
 from git.exc import BadName, GitCommandError
 from git.objects.base import IndexObject
+from git.objects.blob import Blob
 from git.objects.commit import Commit
 from git.repo import Repo
 from jinja2 import Environment, PackageLoader, select_autoescape, StrictUndefined, Template
@@ -106,10 +107,7 @@ class File(NamedTuple):
     content: str
 
     @classmethod
-    def new(cls, path: str | None, blob: IndexObject | None) -> File:
-        # TODO: Fix None handling at call sites
-        assert path is not None
-        assert blob is not None
+    def new(cls, path: str, blob: IndexObject) -> File:
         return File(
             name=Path(path).name,
             path=path,
@@ -177,57 +175,50 @@ can be safely removed or rewritten.
     return load_werk(file_content=werk_content, file_name=change.file.name)
 
 
-def _is_werks_path(path: str | None) -> bool:
-    if path is None:
-        return False
+def _is_werks_path(path: str) -> bool:
     return re.match(r".werks/\d+", path) is not None
 
 
-def get_change(commit: Commit) -> WerkCommit | None:
-    def _collect() -> Iterator[WerkChange]:
-        parent = commit.parents[0]
-        try:
-            diffs = list(parent.diff(commit))
-        except GitCommandError:
-            # GitPython streams the raw diff-tree output and drops git's stderr, so this
-            # arrives with an empty message. Log what was being diffed (see CMK-36274).
-            logger.exception(
-                "diff failed for commit %(commit)s against parent %(parent)s",
-                {"commit": commit.hexsha, "parent": parent.hexsha},
-            )
-            raise
+def _werk_changes(parent: Commit, commit: Commit) -> Iterator[WerkChange]:
+    # Not GitPython's diff: It reads git's output in a thread of its own, which only logs its
+    # errors, and it misreads some paths, so werks could silently get no mail. A renamed werk
+    # is removed and added.
+    repo = commit.repo
 
-        for diff in diffs:
-            a_is_werk = _is_werks_path(diff.a_path)
-            b_is_werk = _is_werks_path(diff.b_path)
-            if not a_is_werk and not b_is_werk:
-                continue
+    def blob(object_id: str) -> Blob:
+        # By its ID: Looking a path up in a tree reads the whole directory.
+        return Blob(repo, bytes.fromhex(object_id))
 
-            if diff.renamed_file:
-                if a_is_werk:
-                    yield WerkRemoved(File.new(diff.a_path, diff.a_blob))
-                if b_is_werk:
-                    yield WerkAdded(File.new(diff.b_path, diff.b_blob))
-            elif diff.deleted_file:
-                if a_is_werk:
-                    yield WerkRemoved(File.new(diff.a_path, diff.a_blob))
-            elif diff.new_file or diff.copied_file:
-                if b_is_werk:
-                    yield WerkAdded(File.new(diff.b_path, diff.b_blob))
-            else:
-                assert diff.b_path == diff.a_path
-                # TODO: Fix None handling for real
-                assert diff.a_blob is not None
-                assert diff.b_blob is not None
-                werk_diff = "\n".join(
-                    difflib.ndiff(
-                        diff.a_blob.data_stream.read().decode("utf-8").split("\n"),
-                        diff.b_blob.data_stream.read().decode("utf-8").split("\n"),
-                    )
+    fields = iter(
+        repo.git.diff_tree(
+            "-r", "-z", "--no-renames", parent.hexsha, commit.hexsha, "--", ".werks/"
+        ).split("\0")
+    )
+    for meta in fields:
+        if not meta:  # The output ends with a NUL.
+            continue
+        path = next(fields)
+        if not _is_werks_path(path):
+            continue
+
+        _old_mode, _new_mode, old_id, new_id, status = meta.split()
+        if status == "A":
+            yield WerkAdded(File.new(path, blob(new_id)))
+        elif status == "D":
+            yield WerkRemoved(File.new(path, blob(old_id)))
+        else:
+            file = File.new(path, blob(new_id))
+            werk_diff = "\n".join(
+                difflib.ndiff(
+                    blob(old_id).data_stream.read().decode("utf-8").split("\n"),
+                    file.content.split("\n"),
                 )
-                yield WerkModified(File.new(diff.b_path, diff.b_blob), werk_diff)
+            )
+            yield WerkModified(file, werk_diff)
 
-    werk_changes = list(_collect())
+
+def get_change(commit: Commit) -> WerkCommit | None:
+    werk_changes = list(_werk_changes(commit.parents[0], commit))
     if werk_changes:
         return WerkCommit(werk_changes, commit)
     return None

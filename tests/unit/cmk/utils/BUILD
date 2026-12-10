@@ -36,6 +36,7 @@ py_cmk_test(
         "//tests/unit:conftest",
         requirement("time-machine"),
         requirement("cryptography"),
+        requirement("gitpython"),
         requirement("python-dateutil"),
         requirement("redis"),
         requirement("requests"),

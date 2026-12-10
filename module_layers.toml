@@ -1602,8 +1602,9 @@ allows = []
 [components."cmk.plugins"]
 allows = ["@plugin_apis"]
 
+# The diagnostics plugin connects as its site, identified by a SiteId.
 [components."cmk.plugins.data_backend"]
-allows = ["@plugin_apis", "@data_backend"]
+allows = ["@plugin_apis", "@data_backend", "@ccc"]
 
 # The rename action is an entry point: it finds the paths and the license of the site.
 [components."cmk.plugins.data_backend.post_rename_site"]

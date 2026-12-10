@@ -37,3 +37,17 @@ def test_special_agent_splunk_command_creation() -> None:
             ]
         )
     ]
+
+
+def test_special_agent_splunk_no_cert_check() -> None:
+    (command,) = special_agent_splunk(
+        {
+            "user": "username",
+            "password": Secret(23),
+            "infos": ["jobs"],
+            "protocol": "https",
+            "no_cert_check": True,
+        },
+        HostConfig(name="testhost", ipv4_config=IPv4Config(address="1.2.3.4")),
+    )
+    assert "--no-cert-check" in command.command_arguments

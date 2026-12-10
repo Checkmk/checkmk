@@ -17,6 +17,7 @@ class Params(BaseModel):
     password: Secret
     protocol: str
     port: int | None = None
+    no_cert_check: bool = False
     infos: Sequence[str]
 
 
@@ -36,6 +37,9 @@ def command_function(params: Params, host_config: HostConfig) -> Iterable[Specia
 
     if params.port is not None:
         command_arguments += ["-p", str(params.port)]
+
+    if params.no_cert_check:
+        command_arguments.append("--no-cert-check")
 
     if params.instance is not None:
         hostname = params.instance

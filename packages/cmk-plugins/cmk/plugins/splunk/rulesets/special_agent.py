@@ -6,6 +6,7 @@
 
 from cmk.rulesets.v1 import Help, Title
 from cmk.rulesets.v1.form_specs import (
+    BooleanChoice,
     DefaultValue,
     DictElement,
     Dictionary,
@@ -26,7 +27,6 @@ def _parameter_form() -> Dictionary:
     return Dictionary(
         title=Title("Splunk"),
         help_text=Help("Requests data from a Splunk instance."),
-        # optional_keys=["instance", "port"],
         elements={
             "instance": DictElement(
                 required=False,
@@ -73,6 +73,21 @@ def _parameter_form() -> Dictionary:
                     ),
                     custom_validate=(validators.NetworkPort(),),
                     prefill=DefaultValue(8089),
+                ),
+            ),
+            "no_cert_check": DictElement(
+                required=False,
+                parameter_form=BooleanChoice(
+                    title=Title("Skip TLS certificate verification"),
+                    help_text=Help(
+                        "If the certificate of the Splunk instance is not trusted, add the "
+                        "issuing CA under 'Global settings > Trusted certificate authorities "
+                        "for SSL'. The certificate must also name the queried host in its "
+                        "Subject Alternative Name. The default certificate shipped with Splunk "
+                        "does not. Only skip the verification if you cannot replace the "
+                        "certificate."
+                    ),
+                    prefill=DefaultValue(False),
                 ),
             ),
             "infos": DictElement(

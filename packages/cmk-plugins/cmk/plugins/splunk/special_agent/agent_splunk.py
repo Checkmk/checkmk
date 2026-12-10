@@ -150,6 +150,7 @@ def handle_request(args: argparse.Namespace, sections: Sequence[Section]) -> int
                     data={"output_mode": "json"},
                     headers={"User-Agent": USER_AGENT},
                     timeout=900,
+                    verify=not args.no_cert_check,
                 )
 
                 response.raise_for_status()
@@ -197,6 +198,11 @@ def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
         default="license_state license_usage system_msg jobs health alerts",
         type=lambda x: x.split(" "),
         help="Space-separated list of data to query. Possible values: 'license_state license_usage system_msg jobs health alerts' (default: all)",
+    )
+    parser.add_argument(
+        "--no-cert-check",
+        action="store_true",
+        help="Disable TLS certificate verification",
     )
     parser.add_argument(
         "--debug", action="store_true", help="Debug mode: let Python exceptions come through"

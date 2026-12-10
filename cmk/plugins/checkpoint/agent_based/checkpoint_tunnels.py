@@ -4,7 +4,8 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 from cmk.agent_based.v2 import (
     CheckPlugin,
@@ -29,26 +30,50 @@ tunnel_states = {
 }
 
 
-def parse_checkpoint_tunnels(string_table: StringTable) -> StringTable:
-    return string_table
+@dataclass(frozen=True)
+class TunnelState:
+    sub_tunnel: str | None
+    code: str
+
+    @classmethod
+    def parse_all(cls, raw: str) -> Sequence[TunnelState]:
+        return [cls.parse(part) for part in raw.split(",")]
+
+    @classmethod
+    def parse(cls, raw: str) -> TunnelState:
+        if ":" not in raw:
+            return cls(sub_tunnel=None, code=raw.strip())
+        sub_tunnel, code = raw.rsplit(":", 1)
+        return cls(sub_tunnel=sub_tunnel.strip(), code=code.strip())
+
+    def result(self, params: Mapping[str, int]) -> Result:
+        prefix = "" if self.sub_tunnel is None else f"{self.sub_tunnel}: "
+        state_name = tunnel_states.get(self.code)
+        if state_name is None:
+            return Result(
+                state=State.UNKNOWN, summary=f"{prefix}Unknown tunnel status: {self.code}"
+            )
+        return Result(state=State(params[state_name]), summary=f"{prefix}{state_name}")
 
 
-def discover_checkpoint_tunnels(section: StringTable) -> DiscoveryResult:
-    for peer, _status in section:
+Section = Mapping[str, Sequence[TunnelState]]
+
+
+def parse_checkpoint_tunnels(string_table: StringTable) -> Section:
+    section: dict[str, Sequence[TunnelState]] = {}
+    for peer, status in string_table:
+        section.setdefault(peer, TunnelState.parse_all(status))
+    return section
+
+
+def discover_checkpoint_tunnels(section: Section) -> DiscoveryResult:
+    for peer in section:
         yield Service(item=peer)
 
 
-def check_checkpoint_tunnels(
-    item: str, params: Mapping[str, int], section: StringTable
-) -> CheckResult:
-    for peer, status in section:
-        if peer == item:
-            state_name = tunnel_states.get(status)
-            if state_name is None:
-                yield Result(state=State.UNKNOWN, summary=f"Unknown tunnel status: {status}")
-                return
-            yield Result(state=State(params[state_name]), summary=state_name)
-            return
+def check_checkpoint_tunnels(item: str, params: Mapping[str, int], section: Section) -> CheckResult:
+    for tunnel_state in section.get(item, []):
+        yield tunnel_state.result(params)
 
 
 snmp_section_checkpoint_tunnels = SimpleSNMPSection(

@@ -3,10 +3,13 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-from cmk.agent_based.v2 import Result, Service, State
+import pytest
+
+from cmk.agent_based.v2 import Result, Service, State, StringTable
 from cmk.plugins.checkpoint.agent_based.checkpoint_tunnels import (
     check_checkpoint_tunnels,
     discover_checkpoint_tunnels,
+    parse_checkpoint_tunnels,
 )
 
 _DEFAULT_PARAMS = {
@@ -19,26 +22,56 @@ _DEFAULT_PARAMS = {
 }
 
 
+def _check(item: str, string_table: StringTable) -> list[Result]:
+    return [
+        r
+        for r in check_checkpoint_tunnels(
+            item, _DEFAULT_PARAMS, parse_checkpoint_tunnels(string_table)
+        )
+        if isinstance(r, Result)
+    ]
+
+
 def test_discover_checkpoint_tunnels() -> None:
-    assert list(discover_checkpoint_tunnels([["peer1", "3"], ["peer2", "131"]])) == [
+    section = parse_checkpoint_tunnels([["peer1", "3"], ["peer2", "Tunnel1 : 131"]])
+    assert list(discover_checkpoint_tunnels(section)) == [
         Service(item="peer1"),
         Service(item="peer2"),
     ]
 
 
-def test_check_checkpoint_tunnels_known_status() -> None:
-    assert list(check_checkpoint_tunnels("peer1", _DEFAULT_PARAMS, [["peer1", "3"]])) == [
-        Result(state=State.OK, summary="Active"),
-    ]
-
-
-def test_check_checkpoint_tunnels_unknown_status() -> None:
-    # Crash group 4803: the device reported a composite, non-numeric status string
-    # instead of a single numeric state code, which is not a key in tunnel_states.
-    section = [["DELAUTNWFWC01", "Tunnel1 : 3 , Tunnel2 : 3 , Tunnel3 : 3 , Tunnel4 : 3"]]
-    assert list(check_checkpoint_tunnels("DELAUTNWFWC01", _DEFAULT_PARAMS, section)) == [
-        Result(
-            state=State.UNKNOWN,
-            summary="Unknown tunnel status: Tunnel1 : 3 , Tunnel2 : 3 , Tunnel3 : 3 , Tunnel4 : 3",
+@pytest.mark.parametrize(
+    "status, expected",
+    [
+        pytest.param("3", [Result(state=State.OK, summary="Active")], id="numeric"),
+        pytest.param(
+            "Tunnel1 : 3",
+            [Result(state=State.OK, summary="Tunnel1: Active")],
+            id="single-sub-tunnel",
         ),
-    ]
+        pytest.param(
+            "Tunnel1 : 3 , Tunnel2 : 131",
+            [
+                Result(state=State.OK, summary="Tunnel1: Active"),
+                Result(state=State.CRIT, summary="Tunnel2: Down"),
+            ],
+            id="several-sub-tunnels",
+        ),
+        pytest.param(
+            "7",
+            [Result(state=State.UNKNOWN, summary="Unknown tunnel status: 7")],
+            id="unknown-code",
+        ),
+        pytest.param(
+            "Tunnel1 : 7",
+            [Result(state=State.UNKNOWN, summary="Tunnel1: Unknown tunnel status: 7")],
+            id="unknown-sub-tunnel-code",
+        ),
+    ],
+)
+def test_check_checkpoint_tunnels(status: str, expected: list[Result]) -> None:
+    assert _check("peer1", [["peer1", status]]) == expected
+
+
+def test_check_checkpoint_tunnels_vanished_item() -> None:
+    assert _check("gone", [["peer1", "3"]]) == []

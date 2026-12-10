@@ -19,8 +19,8 @@ def _clear_environment() -> None:
             del os.environ[key]
 
 
-def set_environment(site_name: str, config: Config) -> None:
-    site_home = SitePaths.from_site_name(site_name).home
+def set_environment(site_name: str, config: Config, omd_path: Path = Path("/omd/")) -> None:
+    site_home = SitePaths.from_site_name(site_name, omd_path).home
     os.environ["OMD_SITE"] = site_name
     os.environ["OMD_ROOT"] = site_home
     os.environ["PATH"] = (
@@ -48,7 +48,8 @@ def set_environment(site_name: str, config: Config) -> None:
                 line = line.strip()
                 if line == "" or line[0] == "#":
                     continue  # allow empty lines and comments
-                parts = line.split("=")
+                # A value may contain "=", e.g. a URL with a query
+                parts = line.split("=", 1)
                 if len(parts) != 2:
                     sys.exit("%s: syntax error in line %d" % (envfile, lineno))
                 varname = parts[0]

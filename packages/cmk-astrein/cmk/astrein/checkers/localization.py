@@ -37,6 +37,7 @@ TRANSLATION_FUNCTIONS = frozenset(
         "Label",
         "Message",
         "BakeWarning",
+        "BakeError",
     }
 )
 

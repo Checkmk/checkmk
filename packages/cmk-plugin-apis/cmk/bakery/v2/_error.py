@@ -38,6 +38,6 @@ class BakeError(Exception):
 
     """
 
-    # xgettext only recognises a positional string literal.
+    # xgettext and the localization lint only recognise a positional string literal.
     def __init__(self, message: str, /) -> None:
         super().__init__(message)

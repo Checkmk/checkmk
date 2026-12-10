@@ -75,11 +75,13 @@ def _check_distinct_suffixes(instances: Iterable[str]) -> None:
     for instance in instances:
         suffix = _variable_suffix(instance)
         if suffix in seen:
-            raise BakeError(
+            # The message names the two instances. A variable keeps xgettext from extracting it.
+            message = (
                 f'The Redis instances "{seen[suffix]}" and "{instance}" cannot be told '
                 "apart in the agent configuration, where every character that is invalid "
                 'in a variable name becomes "_". Please rename one of them.'
             )
+            raise BakeError(message)  # astrein: disable=localization
         seen[suffix] = instance
 
 

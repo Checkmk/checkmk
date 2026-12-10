@@ -15,8 +15,13 @@ _TIER = "//bazel/tools/windows_vm:tier"
 def _qemu_test_impl(name, visibility, src, args, data, deps, env_inherit, external, imports, stage, timeout):
     # The runner on its own, compatible and not manual, so that `bazel lint`
     # and the repository's py-file checks see it.
+    #
+    # testonly, because the file is test code. Without it the library is a
+    # production target, which puts the runner into the measured source set of
+    # tests/qa_metrics/test_coverage, where no test ever executes it.
     py_library(
         name = name + "_runner",
+        testonly = True,
         srcs = [src],
         imports = imports,
         visibility = ["//visibility:private"],

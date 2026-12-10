@@ -12,8 +12,9 @@ import json
 import logging
 import re
 import sys
+import tempfile
 import textwrap
-from collections.abc import Iterator, Sequence
+from collections.abc import Sequence
 from email.headerregistry import Address
 from email.message import EmailMessage
 from pathlib import Path
@@ -179,67 +180,77 @@ def _is_werks_path(path: str) -> bool:
     return re.match(r".werks/\d+", path) is not None
 
 
-def _werk_changes(parent: Commit, commit: Commit) -> Iterator[WerkChange]:
-    # Not GitPython's diff: It reads git's output in a thread of its own, which only logs its
-    # errors, and it misreads some paths, so werks could silently get no mail. A renamed werk
-    # is removed and added.
-    repo = commit.repo
+def _werk_change(repo: Repo, meta: str, path: str) -> WerkChange:
+    """Return the change of a werk from a line of git's raw diff format and its path."""
 
     def blob(object_id: str) -> Blob:
         # By its ID: Looking a path up in a tree reads the whole directory.
         return Blob(repo, bytes.fromhex(object_id))
 
-    fields = iter(
-        repo.git.diff_tree(
-            "-r", "-z", "--no-renames", parent.hexsha, commit.hexsha, "--", ".werks/"
-        ).split("\0")
+    _old_mode, _new_mode, old_id, new_id, status = meta.split()
+    if status == "A":
+        return WerkAdded(File.new(path, blob(new_id)))
+    if status == "D":
+        return WerkRemoved(File.new(path, blob(old_id)))
+    file = File.new(path, blob(new_id))
+    werk_diff = "\n".join(
+        difflib.ndiff(
+            blob(old_id).data_stream.read().decode("utf-8").split("\n"),
+            file.content.split("\n"),
+        )
     )
-    for meta in fields:
-        if not meta:  # The output ends with a NUL.
+    return WerkModified(file, werk_diff)
+
+
+def _werk_changes(commits: Sequence[Commit]) -> dict[str, list[WerkChange]]:
+    """Return the werk changes of the commits, by commit ID."""
+    # Not GitPython's diff: It reads git's output in a thread of its own, which only logs its
+    # errors, and it misreads some paths, so werks could silently get no mail. A renamed werk
+    # is removed and added. One git process for all commits: Starting one per commit takes
+    # longer than the diffs.
+    changes: dict[str, list[WerkChange]] = {}
+    if not commits:
+        return changes
+    repo = commits[0].repo
+    with tempfile.TemporaryFile() as stdin:
+        # Each commit against its first parent, merges, too
+        stdin.write("".join(f"{c.hexsha} {c.parents[0].hexsha}\n" for c in commits).encode())
+        stdin.seek(0)
+        # --always lists every commit, also one without changes, so that a commit git leaves
+        # out without an error is noticed below.
+        output = repo.git.diff_tree(
+            "--stdin", "--always", "-r", "-z", "--no-renames", "--", ".werks/", istream=stdin
+        )
+    fields = iter(output.split("\0"))
+    commit_changes: list[WerkChange] = []
+    for field in fields:
+        if not field:  # The output ends with a NUL.
+            continue
+        if not field.startswith(":"):  # The ID of the next commit
+            changes[field] = commit_changes = []
             continue
         path = next(fields)
-        if not _is_werks_path(path):
-            continue
-
-        _old_mode, _new_mode, old_id, new_id, status = meta.split()
-        if status == "A":
-            yield WerkAdded(File.new(path, blob(new_id)))
-        elif status == "D":
-            yield WerkRemoved(File.new(path, blob(old_id)))
-        else:
-            file = File.new(path, blob(new_id))
-            werk_diff = "\n".join(
-                difflib.ndiff(
-                    blob(old_id).data_stream.read().decode("utf-8").split("\n"),
-                    file.content.split("\n"),
-                )
-            )
-            yield WerkModified(file, werk_diff)
+        if _is_werks_path(path):
+            commit_changes.append(_werk_change(repo, field, path))
+    if missing := {commit.hexsha for commit in commits} - changes.keys():
+        raise RuntimeError(f"git diff-tree left out the commits {sorted(missing)}")
+    return changes
 
 
-def get_change(commit: Commit) -> WerkCommit | None:
-    werk_changes = list(_werk_changes(commit.parents[0], commit))
-    if werk_changes:
-        return WerkCommit(werk_changes, commit)
-    return None
+def get_changes(commits: Sequence[Commit]) -> list[WerkCommit]:
+    """Return the werk changes of the commits that have some, in the order of the commits."""
+    changes = _werk_changes(commits)
+    return [
+        WerkCommit(werk_changes, commit)
+        for commit in commits
+        if (werk_changes := changes.get(commit.hexsha))
+    ]
 
 
-def _is_same_commit(repo: Repo, commit: Commit, commit_hash: str) -> bool:
-    return commit == repo.commit(commit_hash)
-
-
-def has_note(repo: Repo, commit: Commit, args: Args) -> bool:
-    # normally we check if the git commit has a note, but for testing purposes
-    # we also want to ignore all notes, and specify the first commit with note
-    # via git hash:
-    if args.assume_no_notes_but:
-        return _is_same_commit(repo, commit, args.assume_no_notes_but)
-
-    try:
-        repo.git.notes(f"--ref={args.ref}", "show", commit)
-    except GitCommandError:
-        return False
-    return True
+def _noted_commits(repo: Repo, ref: str) -> set[str]:
+    """Return the IDs of the objects with a note in ref."""
+    # A line "<note> <annotated object>" per note
+    return {line.split()[1] for line in repo.git.notes(f"--ref={ref}", "list").splitlines()}
 
 
 def add_note(repo: Repo, commit: Commit, args: Args) -> None:
@@ -253,9 +264,10 @@ def add_note(repo: Repo, commit: Commit, args: Args) -> None:
 
 def get_werk_commits(repo: Repo, branch_name: str, args: Args) -> Sequence[WerkCommit]:
     # first we have to check if there are notes at all, otherwise we might send
-    # mails for all existing commits if we forgot to fetch the notes.
-
-    if not repo.git.notes(f"--ref={args.ref}", "list") and not args.assume_no_notes_but:
+    # mails for all existing commits if we forgot to fetch the notes. All notes at once:
+    # Asking git for the note of each commit takes longer than the walk.
+    noted = _noted_commits(repo, args.ref)
+    if not noted and not args.assume_no_notes_but:
         raise RuntimeError(
             f"Could not find any notes with ref={args.ref}. "
             "You may use --do-fetch-git-notes to fetch them from remote. "
@@ -268,33 +280,31 @@ def get_werk_commits(repo: Repo, branch_name: str, args: Args) -> Sequence[WerkC
         # make sure that assume_no_notes_but passes some sanity checks, otherwise we
         # might have a typo in assume_no_notes_but and send mails for all commits.
         try:
-            repo.commit(args.assume_no_notes_but)
+            assumed = repo.commit(args.assume_no_notes_but)
         except (KeyError, BadName) as e:
             raise RuntimeError(f"could not find commit {args.assume_no_notes_but}") from e
+        # normally we check if the git commit has a note, but for testing purposes
+        # we also want to ignore all notes, and specify the first commit with note
+        # via git hash:
+        noted = {assumed.hexsha}
 
         for commit in repo.iter_commits(branch_name):
             # there are faster ways to do this, but we want to have the same logic as in the main loop
             # TODO: think about adding a sanity check about the number of commits you have to step though?
-            if _is_same_commit(repo, commit, args.assume_no_notes_but):
+            if commit.hexsha in noted:
                 logger.info("assume_no_notes_but sanity check passed")
                 break
         else:
             raise RuntimeError(f"{args.assume_no_notes_but} is not part of {branch_name}")
 
-    werk_changes = []
-
+    unnoted = []
     for commit in repo.iter_commits(branch_name):
         logger.debug("checking commit %(commit)s", {"commit": commit})
-        if has_note(repo, commit, args):
+        if commit.hexsha in noted:
             # found a note -> we already sent mails for this change, so we assume
             # all changes before this change are covered, we can stop searching for more.
             break
-
-        # no note for this commit, so let's see if werks have been changed
-        change = get_change(commit)
-        if change:
-            logger.debug("commit %(commit)s contains werk changes", {"commit": commit})
-            werk_changes.append(change)
+        unnoted.append(commit)
     else:
         raise RuntimeError(
             "Could not find any commit that has git notes attached to it.\n"
@@ -302,6 +312,8 @@ def get_werk_commits(repo: Repo, branch_name: str, args: Args) -> Sequence[WerkC
             f"Manually add a git notes, otherwise this script would send mails for every werk change made on branch {branch_name}."
         )
 
+    # no note for these commits, so let's see if werks have been changed
+    werk_changes = get_changes(unnoted)
     werk_changes.reverse()
     return werk_changes
 

@@ -108,18 +108,15 @@ void main() {
                         passwordVariable: 'DOCKER_PASSPHRASE',
                         usernameVariable: 'DOCKER_USERNAME'),
                 ]) {
-                    // DOCKER_PASSPHRASE needs special care regarding escaping
-                    def docker_auth_encoded = "${DOCKER_USERNAME}:${DOCKER_PASSPHRASE}".bytes.encodeBase64().toString();
-                    /* groovylint-disable LineLength */
-                    // ''' uses system variables like $HOSTNAME, $PWD, ...
-                    // """ uses groovy variables like someCustomVar
-                    sh("""
-                        mkdir -p ${docker_config_folder}
-                        echo '{"auths":{"https://index.docker.io/v1/":{"auth":"${docker_auth_encoded}"}}}' > ${docker_config_folder}/config.json
-                    """);
-                    /* groovylint-enable LineLength */
-
                     withEnv(["DOCKER_CONFIG=${docker_config_folder}"]) {
+                        // Encode in the shell: the passphrase never passes through Groovy.
+                        // The shebang turns off sh -x, which would log the encoded auth.
+                        sh('''#!/bin/sh
+                            set -e
+                            mkdir -p "$DOCKER_CONFIG"
+                            auth=$(printf '%s:%s' "$DOCKER_USERNAME" "$DOCKER_PASSPHRASE" | base64 -w0)
+                            printf '{"auths":{"https://index.docker.io/v1/":{"auth":"%s"}}}' "$auth" > "$DOCKER_CONFIG/config.json"
+                        ''');
                         sh("""
                             bazel run --cmk_edition=ultimate //omd/non-free/relay:image_push -- --tag ${cmk_version}
                         """)

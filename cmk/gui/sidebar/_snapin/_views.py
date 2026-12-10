@@ -84,7 +84,9 @@ class Views(SidebarSnapin):
     def show(self, config: Config) -> None:
         show_main_menu(
             treename="views",
-            menu=self._get_view_menu_topics(UserPermissions.from_config(config, all_permissions())),
+            menu=self._get_view_menu_topics(
+                UserPermissions.from_config(config, all_permissions()), config
+            ),
         )
 
         links = []
@@ -94,10 +96,16 @@ class Views(SidebarSnapin):
             links.append((_("Edit"), "edit_views.py"))
             footnotelinks(links)
 
-    def _get_view_menu_topics(self, user_permissions: UserPermissions) -> list[NavItemTopic]:
+    def _get_view_menu_topics(
+        self, user_permissions: UserPermissions, config: Config
+    ) -> list[NavItemTopic]:
         return merge_registered_monitor_topics(
             make_main_menu(
-                [item for item in view_menu_items(user_permissions) if item.type != "dashboards"],
+                [
+                    item
+                    for item in view_menu_items(user_permissions, config)
+                    if item.type != "dashboards"
+                ],
                 user_permissions,
             ),
             user_permissions,
@@ -115,11 +123,12 @@ def default_view_menu_topics(user_permissions: UserPermissions) -> list[NavItemT
     # Feature modules (e.g. Checkmk Maps) contribute their own Monitor topics
     # through the registry, so this core builder needs no feature-specific imports.
     return merge_registered_monitor_topics(
-        make_main_menu(view_menu_items(user_permissions), user_permissions), user_permissions
+        make_main_menu(view_menu_items(user_permissions, active_config), user_permissions),
+        user_permissions,
     )
 
 
-def view_menu_items(user_permissions: UserPermissions) -> list[VisualMenuItem]:
+def view_menu_items(user_permissions: UserPermissions, config: Config) -> list[VisualMenuItem]:
     page_type_items = _page_type_items(user_permissions)
 
     pages_to_show: list[tuple[str, Visual]] = []
@@ -129,7 +138,7 @@ def view_menu_items(user_permissions: UserPermissions) -> list[VisualMenuItem]:
     # allhosts and allservices views through the main menu page registry, which cannot
     # replace views yet.
     views = get_permitted_views()
-    if active_config.default_monitoring_views == "new":
+    if config.default_monitoring_views == "new":
         if user.may("view.allhosts"):
             all_hosts_visual_spec = monitor_all_hosts_visual_spec()
             pages_to_show.append((all_hosts_visual_spec["name"], all_hosts_visual_spec))

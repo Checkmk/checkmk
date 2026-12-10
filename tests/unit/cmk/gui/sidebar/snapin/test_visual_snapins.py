@@ -105,7 +105,7 @@ def test_view_menu_items_collects_views_and_dashboards(
             "cmk.gui.sidebar._snapin._views.get_permitted_dashboards",
             lambda: {"main": _visual("main", "Main dashboard")},
         )
-        items = view_menu_items(USER_PERMISSIONS)
+        items = view_menu_items(USER_PERMISSIONS, Config())
 
     by_type = {item.type: item for item in items if item.item.name in ("hostproblems", "main")}
     assert by_type["views"].item.name == "hostproblems"
@@ -118,7 +118,7 @@ def test_view_menu_items_includes_the_pages(monkeypatch: pytest.MonkeyPatch) -> 
     with monkeypatch.context() as m:
         m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_views", dict)
         m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
-        items = view_menu_items(USER_PERMISSIONS)
+        items = view_menu_items(USER_PERMISSIONS, Config())
 
     assert "pages" in {item.type for item in items}
 
@@ -130,7 +130,7 @@ def test_view_menu_items_skips_the_pages_without_the_permission(
         m.setattr(user, "may", lambda x: False)  # noqa: ARG005
         m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_views", dict)
         m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
-        items = view_menu_items(USER_PERMISSIONS)
+        items = view_menu_items(USER_PERMISSIONS, Config())
 
     assert "pages" not in {item.type for item in items}
 
@@ -246,6 +246,35 @@ def test_view_menu_lists_all_services_right_below_all_hosts(
     overview = next(topic for topic in topics if topic.id == "overview")
     entry_ids = [entry.id for entry in overview.entries]
     assert entry_ids.index("monitor_all_services") == entry_ids.index("monitor_all_hosts") + 1
+
+
+@pytest.mark.usefixtures("patch_theme")
+@pytest.mark.parametrize(
+    ("default_views", "shown", "not_shown"),
+    [
+        pytest.param("new", "monitor_all_hosts.py", "view_name=allhosts", id="new"),
+        pytest.param("classic", "view_name=allhosts", "monitor_all_hosts.py", id="classic"),
+    ],
+)
+def test_views_snapin_offers_all_hosts_of_the_default_monitoring_views_it_is_shown_with(
+    monkeypatch: pytest.MonkeyPatch,
+    load_config: Config,
+    default_views: MonitoringViews,
+    shown: str,
+    not_shown: str,
+) -> None:
+    with monkeypatch.context() as m:
+        m.setattr(
+            "cmk.gui.sidebar._snapin._views.get_permitted_views",
+            lambda: {"allhosts": builtin_views["allhosts"]},
+        )
+        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
+        with output_funnel.plugged():
+            Views().show(dataclasses.replace(load_config, default_monitoring_views=default_views))
+            rendered = output_funnel.drain()
+
+    assert shown in rendered
+    assert not_shown not in rendered
 
 
 @pytest.mark.usefixtures("patch_theme")

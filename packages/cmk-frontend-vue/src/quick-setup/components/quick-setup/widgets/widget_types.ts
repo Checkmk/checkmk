@@ -51,6 +51,16 @@ export interface NoteTextWidgetProps {
 export interface DialogWidgetProps {
   /** @property {TranslatedString}  text - Text to be displayed */
   text: TranslatedString
+  /** @property {'info' | 'warning'}  variant - Severity of the alert box */
+  variant?: 'info' | 'warning'
+  /** @property {FormKeyCondition | null}  condition - Show the dialog only while it is met */
+  condition?: FormKeyCondition | null
+}
+
+/** The value of the form spec `form_spec_id` contains the key `key` */
+export interface FormKeyCondition {
+  form_spec_id: string
+  key: string
 }
 
 export interface TextWidgetProps {

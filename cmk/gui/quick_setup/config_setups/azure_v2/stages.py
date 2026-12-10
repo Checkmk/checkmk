@@ -39,6 +39,8 @@ from cmk.gui.quick_setup.v0_unstable.type_defs import (
 )
 from cmk.gui.quick_setup.v0_unstable.widgets import (
     Collapsible,
+    Dialog,
+    FormKeyCondition,
     FormSpecId,
     FormSpecWrapper,
     ListOfWidgets,
@@ -66,6 +68,8 @@ _AZURE_HOST_LABEL = "cmk/cloud:azure"
 
 # "OpenTelemetry data routing via identity labels", see cmk/plugins/otel/rulesets/data_routing.py
 _METRICS_IDENTITY_ROUTING_RULESET = "metrics_identity_routing"
+
+_SERVICES_FORM_SPEC_ID = FormSpecId("configure_services_to_monitor")
 
 
 FIRST_LEVEL_DICT_TITLES: dict[str, Title] = {
@@ -206,9 +210,23 @@ def configure_host_and_authority() -> QuickSetupStage:
 def _configure(_ctx: QuickSetupContext) -> Sequence[Widget]:
     return [
         FormSpecWrapper(
-            id=FormSpecId("configure_services_to_monitor"),
+            id=_SERVICES_FORM_SPEC_ID,
             form_spec=TwoColumnDictionary(
                 elements=azure.configuration_services(),
+            ),
+        ),
+        Dialog(
+            text=_(
+                "OpenTelemetry metrics require the OpenTelemetry Collector and the data "
+                "backend to be enabled on this site. If they are not, Azure hosts "
+                "report an error in their Check_MK service and their services are not "
+                "discovered automatically. To enable them, go to "
+                "Setup > General > Global settings and configure the settings "
+                '"Enable OpenTelemetry Collector" and "Data backend".'
+            ),
+            variant="warning",
+            condition=FormKeyCondition(
+                form_spec_id=_SERVICES_FORM_SPEC_ID, key="otel_resource_types"
             ),
         ),
         Collapsible(

@@ -5,12 +5,28 @@ conditions defined in the file COPYING, which is part of this source code packag
 -->
 <script setup lang="ts">
 import CmkAlert from 'cmk-ui-library/components/CmkAlert.vue'
+import { computed, inject } from 'vue'
+
+import { formDataKey } from '@/quick-setup/keys'
 
 import { type DialogWidgetProps } from './widget_types'
 
 const props = defineProps<DialogWidgetProps>()
+
+const formData = inject(formDataKey, undefined)
+
+const visible = computed(() => {
+  const condition = props.condition
+  if (!condition) {
+    return true
+  }
+  return Object.values(formData?.value ?? {}).some((stageData) => {
+    const value = stageData[condition.form_spec_id]
+    return typeof value === 'object' && value !== null && condition.key in value
+  })
+})
 </script>
 
 <template>
-  <CmkAlert :text="props.text" />
+  <CmkAlert v-if="visible" :text="props.text" :variant="props.variant ?? 'info'" />
 </template>

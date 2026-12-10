@@ -64,6 +64,7 @@ import * as wato from './modules/wato'
 click_action_dispatcher.prevent_hash_link_navigation()
 register()
 
+ai_assistant.follow_default_open_state()
 ai_assistant.reserve_panel_space_before_first_paint()
 
 $(() => {

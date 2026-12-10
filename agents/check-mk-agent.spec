@@ -42,6 +42,7 @@ define __spec_install_pre %{___build_pre} &&\
 %dir /opt/checkmk
 %dir /opt/checkmk/agent
 /opt/checkmk/agent/default
+%config(noreplace) /opt/checkmk/agent/default/package/config/cmk-agent-ctl.toml
 %config(noreplace) /opt/checkmk/agent/default/package/config/super-server.cfg
 %config(noreplace) /opt/checkmk/agent/default/package/config/xinetd-service-template.cfg
 

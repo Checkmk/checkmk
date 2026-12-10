@@ -1,0 +1,48 @@
+# Configuration of the Checkmk agent controller.
+#
+# The controller recognizes the single-directory deployment by this file.
+# Keep the file, even if it sets no option.
+#
+# Each option below is commented out and shows its default. To change an
+# option, remove the "#" in front of it and edit the value. Updates of the
+# agent package keep your changes. A package from the agent bakery replaces
+# this file with the settings of its rules.
+#
+# The daemon reads this file when it starts. Restart it after a change:
+#
+#     systemctl restart cmk-agent-ctl-daemon
+
+# The TCP port for incoming pull connections. The command line option
+# --port takes precedence.
+# pull_port = 6556
+
+# The addresses and networks that may connect for pull, for example
+# ["192.168.56.0/24", "::1"]. The empty list lets every address connect.
+# An IPv4 entry also matches the IPv4-mapped IPv6 address. An entry that is
+# neither an address nor a network matches nothing.
+# allowed_ip = []
+
+# Use the proxy settings of this system for the HTTPS connections to the
+# Checkmk site. By default, the controller ignores them and connects
+# directly. The command line option --detect-proxy enables this as well.
+# detect_proxy = false
+
+# Validate the TLS certificate of the Checkmk REST API when a registration
+# asks it for the port of the agent receiver. By default, the controller
+# skips this validation, because this certificate isn't relevant for
+# security at this step (werk #14715). The command line option
+# --validate-api-cert enables this as well.
+# validate_api_cert = false
+
+# What a registration of the controller does about the agent updater, which
+# the commercial editions offer:
+#
+#   "keep"       The updater keeps an existing registration. Otherwise, it
+#                is registered at the site of the first new connection.
+#   "overwrite"  The updater is registered at the site of the last new
+#                connection.
+#   "manual"     The controller leaves the updater alone.
+#
+# The option --automatic-updates of the registration commands acts like
+# "overwrite".
+# updater_registration = "manual"

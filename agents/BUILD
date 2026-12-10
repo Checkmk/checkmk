@@ -194,6 +194,16 @@ pkg_files(
     prefix = _PACKAGE_PREFIX + "/config",
 )
 
+# The agent controller detects the single-directory layout by this file, see
+# detect_install_dir() in packages/cmk-agent-ctl/src/setup.rs. Without it, the
+# controller looks for its registration in the home of its user.
+pkg_files(
+    name = "agent_pkg_controller_conffile",
+    srcs = ["conffiles/cmk-agent-ctl.toml"],
+    attributes = pkg_attributes(mode = "0640"),
+    prefix = _PACKAGE_PREFIX + "/config",
+)
+
 pkg_files(
     name = "agent_pkg_xinetd_conf",
     srcs = [":patched_xinetd_service_template"],
@@ -349,6 +359,7 @@ pkg_tar(
     srcs = [
         ":agent_pkg_bin",
         ":agent_pkg_conffile",
+        ":agent_pkg_controller_conffile",
         ":agent_pkg_ctl_gz",
         ":agent_pkg_dirs_accessible",
         ":agent_pkg_dirs_forbidden",
@@ -362,6 +373,7 @@ pkg_tar(
     ],
     mtime = 1767744000,
     portable_mtime = False,
+    visibility = ["//tests/integration/agents:__pkg__"],
 )
 
 pkg_tar(
@@ -369,6 +381,7 @@ pkg_tar(
     srcs = [
         ":agent_pkg_bin",
         ":agent_pkg_conffile",
+        ":agent_pkg_controller_conffile",
         ":agent_pkg_ctl_gz_aarch64",
         ":agent_pkg_dirs_accessible",
         ":agent_pkg_dirs_forbidden",
@@ -436,13 +449,18 @@ installed_size_from_archive(
     out = "agent_pkg_installed_size_aarch64.txt",
 )
 
+# debian/control/preinst moves the plain files of a baked package out of these
+# paths. Its list has to name the same files.
+_DEB_CONFFILES = [
+    _INSTALL_DIR + "/package/config/cmk-agent-ctl.toml",
+    _INSTALL_DIR + "/package/config/super-server.cfg",
+    _INSTALL_DIR + "/package/config/xinetd-service-template.cfg",
+]
+
 pkg_deb(
     name = "check-mk-agent-deb",
     architecture = "all",
-    conffiles = [
-        _INSTALL_DIR + "/package/config/super-server.cfg",
-        _INSTALL_DIR + "/package/config/xinetd-service-template.cfg",
-    ],
+    conffiles = _DEB_CONFFILES,
     data = ":agent_pkg_buildroot",
     description = "Checkmk Agent for Linux\n The Checkmk Agent for Linux provides information about the system.\n This can be used to monitor the host via Checkmk.",
     installed_size_file = ":agent_pkg_installed_size",
@@ -460,10 +478,7 @@ pkg_deb(
 pkg_deb(
     name = "check-mk-agent-deb-aarch64",
     architecture = "arm64",
-    conffiles = [
-        _INSTALL_DIR + "/package/config/super-server.cfg",
-        _INSTALL_DIR + "/package/config/xinetd-service-template.cfg",
-    ],
+    conffiles = _DEB_CONFFILES,
     data = ":agent_pkg_buildroot_aarch64",
     description = "Checkmk Agent for Linux\n The Checkmk Agent for Linux provides information about the system.\n This can be used to monitor the host via Checkmk.",
     installed_size_file = ":agent_pkg_installed_size_aarch64",

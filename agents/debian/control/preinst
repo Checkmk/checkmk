@@ -13,6 +13,7 @@ fi
 # the whole installation when it cannot read an answer. Take the file out of the
 # way and keep its content next to the new one.
 for conffile in \
+    /opt/checkmk/agent/default/package/config/cmk-agent-ctl.toml \
     /opt/checkmk/agent/default/package/config/super-server.cfg \
     /opt/checkmk/agent/default/package/config/xinetd-service-template.cfg; do
     [ -e "${conffile}" ] || continue

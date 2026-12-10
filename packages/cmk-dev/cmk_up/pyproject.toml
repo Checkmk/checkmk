@@ -3,7 +3,7 @@
 #   uv build --wheel packages/cmk-dev/cmk_up                build the wheel
 [project]
 name = "cmk-up"
-version = "0.5.0"
+version = "0.5.1"
 description = "Builds Checkmk sites, hosts, rules and BI from a YAML playbook"
 readme = "README.md"
 requires-python = ">=3.14" # the repo's formatter writes PEP 758 syntax

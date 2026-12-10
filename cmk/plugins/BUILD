@@ -188,6 +188,7 @@ sh_library(
         "tinkerforge/libexec/agent_tinkerforge",
         "uniserv/libexec/check_uniserv",
         "vnx_quotas/libexec/agent_vnx_quotas",
+        "xenserver/libexec/agent_xenserver",
         "zerto/libexec/agent_zerto",
     ],
 )

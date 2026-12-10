@@ -208,6 +208,7 @@ _ALLOWED_AGENTS = [
     "vnx_quotas",
     "vsphere",
     "windows",
+    "xenserver",
     "z_os",
     "zerto",
     # TODO lower case and/or cmk_bi?

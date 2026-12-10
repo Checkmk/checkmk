@@ -373,10 +373,16 @@ def test_parse_version_semantic(version: str, folder: str) -> None:
 
 
 class FakeFileServer(FileServer):
-    def __init__(self, folders: Mapping[str, Sequence[str]], serves_packages: bool = True) -> None:
+    def __init__(
+        self,
+        folders: Mapping[str, Sequence[str]],
+        serves_packages: bool = True,
+        distro_codenames: Sequence[str] = ("noble",),
+    ) -> None:
         super().__init__(user="user", password="password")
         self._folders = folders
         self._serves_packages = serves_packages
+        self._distro_codenames = distro_codenames
 
     @override
     def list_folders(self, url: str) -> list[str]:
@@ -384,9 +390,13 @@ class FakeFileServer(FileServer):
 
     @override
     def url_exists(self, url: str) -> bool:
-        server_folder, _, _ = url.rpartition("/")
+        server_folder, _, package = url.rpartition("/")
         server, _, folder = server_folder.rpartition("/")
-        return self._serves_packages and folder in self._folders.get(server, [])
+        return (
+            self._serves_packages
+            and folder in self._folders.get(server, [])
+            and any(f"_0.{codename}_" in package for codename in self._distro_codenames)
+        )
 
 
 DOWNLOAD_FOLDERS = [
@@ -477,10 +487,20 @@ def test_find_package_without_a_daily_of_the_date(tmp_path: Path) -> None:
         )
 
 
-def test_find_package_finds_the_folder_of_a_semantic_release_candidate(tmp_path: Path) -> None:
-    file_server = FakeFileServer({TSBUILD_URL: ["3.0.1-rc.1", "3.0.1-rc.2+security"]})
-    pkg = _find_package(file_server, TSBUILD_URL, SemanticVersion.from_str("3.0.1-rc.2"), tmp_path)
-    assert pkg.version.download_folder_name == "3.0.1-rc.2+security"
+@pytest.mark.parametrize(
+    "version, folder",
+    [
+        pytest.param("3.0.1-rc.2", "3.0.1-rc.2+security", id="suffixed folder"),
+        pytest.param("3.0.1-rc.2+security", "3.0.1-rc.2+security", id="suffix given"),
+        pytest.param("3.0.1-rc.2", "3.0.1-rc.2+hot_fix", id="suffix outside the semver grammar"),
+    ],
+)
+def test_find_package_finds_the_folder_of_a_semantic_release_candidate(
+    version: str, folder: str, tmp_path: Path
+) -> None:
+    file_server = FakeFileServer({TSBUILD_URL: ["3.0.1-rc.1", folder]})
+    pkg = _find_package(file_server, TSBUILD_URL, SemanticVersion.from_str(version), tmp_path)
+    assert pkg.version.download_folder_name == folder
     assert pkg.package_name == "check-mk-pro-3.0.1_0.noble_amd64.deb"
 
 
@@ -509,3 +529,74 @@ def test_find_package_takes_a_cached_daily_the_server_no_longer_offers(tmp_path:
     )
     pkg = _find_package(file_server, CMK_DOWNLOAD_URL, PartialVersion(3, 0), tmp_path)
     assert pkg.omd_version == "3.0.0-beta.1.daily.20261209.pro"
+
+
+@pytest.mark.parametrize(
+    "local_file",
+    [
+        pytest.param("3.0.0-beta.1.daily.20261209.pro", id="installed"),
+        pytest.param("check-mk-pro-3.0.0-beta.1.daily.20261209_0.noble_amd64.deb", id="cached"),
+    ],
+)
+@pytest.mark.parametrize("version", ["3.0.0-daily.20261209", "3.0.0-2026-12-09"])
+def test_find_package_takes_a_local_daily_of_the_date_the_server_no_longer_has(
+    local_file: str, version: str, tmp_path: Path
+) -> None:
+    (tmp_path / local_file).touch()
+    file_server = FakeFileServer({CMK_DOWNLOAD_URL: []})
+    pkg = _find_package(file_server, CMK_DOWNLOAD_URL, parse_version(version), tmp_path)
+    assert pkg.omd_version == "3.0.0-beta.1.daily.20261209.pro"
+
+
+class OfflineFileServer(FakeFileServer):
+    @override
+    def url_exists(self, url: str) -> bool:
+        raise ConnectionError(url)
+
+
+def _find_package_on_fallback_host(
+    file_server: FileServer, tmp_path: Path, redownload: bool
+) -> CMKPackage:
+    return find_package(
+        file_server,
+        [CMK_DOWNLOAD_URL],
+        parse_version("2.5.0-2026-12-09"),
+        Edition.PRO,
+        ["resolute", "noble"],
+        TODAY,
+        download_dir=tmp_path,
+        installation_path=tmp_path,
+        redownload=redownload,
+    )
+
+
+def test_find_package_redownloads_an_installed_daily_for_the_fallback_distro(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "2.5.0-2026.12.09.pro").mkdir()
+    file_server = FakeFileServer({CMK_DOWNLOAD_URL: DOWNLOAD_FOLDERS}, distro_codenames=["noble"])
+    pkg = _find_package_on_fallback_host(file_server, tmp_path, redownload=True)
+    assert pkg.package_name == "check-mk-pro-2.5.0-2026.12.09_0.noble_amd64.deb"
+
+
+def test_find_package_keeps_an_installed_daily_without_the_server(tmp_path: Path) -> None:
+    (tmp_path / "2.5.0-2026.12.09.pro").mkdir()
+    file_server = OfflineFileServer({CMK_DOWNLOAD_URL: DOWNLOAD_FOLDERS})
+    pkg = _find_package_on_fallback_host(file_server, tmp_path, redownload=False)
+    assert pkg.omd_version == "2.5.0-2026.12.09.pro"
+
+
+@pytest.mark.parametrize("redownload", [False, True])
+def test_find_package_takes_a_cached_fallback_deb(redownload: bool, tmp_path: Path) -> None:
+    (tmp_path / "check-mk-pro-2.5.0-2026.12.09_0.noble_amd64.deb").touch()
+    file_server = OfflineFileServer({CMK_DOWNLOAD_URL: DOWNLOAD_FOLDERS})
+    pkg = _find_package_on_fallback_host(file_server, tmp_path, redownload=redownload)
+    assert pkg.package_name == "check-mk-pro-2.5.0-2026.12.09_0.noble_amd64.deb"
+
+
+def test_find_package_skips_local_names_with_no_date(tmp_path: Path) -> None:
+    (tmp_path / "2.5.0-2026.13.01.pro").mkdir()
+    (tmp_path / "check-mk-pro-2.5.0-1.2.3_0.noble_amd64.deb").touch()
+    file_server = FakeFileServer({CMK_DOWNLOAD_URL: DOWNLOAD_FOLDERS})
+    pkg = _find_package(file_server, CMK_DOWNLOAD_URL, parse_version("2.5.0-2026-12-09"), tmp_path)
+    assert pkg.omd_version == "2.5.0-2026.12.09.pro"

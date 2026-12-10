@@ -245,6 +245,13 @@ def test_omd_hook_exists_false_for_missing_version(tmp_path: Path) -> None:
             id="release",
         ),
         pytest.param(
+            "3.0.1+security",
+            "3.0.1+security",
+            "check-mk-pro-3.0.1_0.noble_amd64.deb",
+            "3.0.1.pro",
+            id="release with build metadata",
+        ),
+        pytest.param(
             "3.0.1-rc.2",
             "3.0.1-rc.2",
             "check-mk-pro-3.0.1_0.noble_amd64.deb",

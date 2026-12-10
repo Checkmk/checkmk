@@ -30,7 +30,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from enum import IntEnum
 from html.parser import HTMLParser
@@ -436,12 +436,13 @@ def daily_from_folder(folder: str) -> VersionWithReleaseDate | SemanticVersion |
         pass
     else:
         return version if version.is_daily and version.sandbox is None else None
-    if match := re.match(r"^(\d+\.\d+\.\d+)-(\d+\.\d+\.\d+)$", folder):
-        return VersionWithReleaseDate(
-            base_version=BaseVersion.from_str(match.group(1)),
-            release_date=datetime.strptime(match.group(2), "%Y.%m.%d").date(),
-        )
-    return None
+    if not (match := re.match(r"^(\d+\.\d+\.\d+)-(\d+\.\d+\.\d+)$", folder)):
+        return None
+    try:
+        release_date = datetime.strptime(match.group(2), "%Y.%m.%d").date()
+    except ValueError:
+        return None
+    return VersionWithReleaseDate(BaseVersion.from_str(match.group(1)), release_date)
 
 
 class FolderLinkParser(HTMLParser):
@@ -470,7 +471,8 @@ def resolve_release_candidate_folder(
     if not suffixes:
         raise RuntimeError(f"ERROR: Release candidate folder {expected} not found in {url}")
     if isinstance(version, SemanticVersion):
-        return SemanticVersion.from_str(f"{expected}{suffixes[0]}")
+        _, plus, build = f"{expected}{suffixes[0]}".partition("+")
+        return replace(version, build=build if plus else None)
     return VersionWithReleaseCandidate(
         base_version=version.base_version,
         patch_type=version.patch_type,
@@ -572,6 +574,14 @@ def build_install_git_version(
     return DOWNLOAD_DIR / filtered_artifacts[0]
 
 
+def _daily_order(
+    daily: VersionWithReleaseDate | SemanticVersion,
+) -> tuple[date, int, tuple[int, ...]]:
+    if isinstance(daily, SemanticVersion):
+        return (daily.release_date or date.min, 1, daily.next_release_order())
+    return (daily.release_date, 0, ())
+
+
 @log(show_result=True)
 def find_last_release(
     download_urls: list[str],
@@ -585,21 +595,13 @@ def find_last_release(
     """
     Find the newest daily build of a branch, of the given date if there is one.
     """
-
-    def newest_first(
-        daily: VersionWithReleaseDate | SemanticVersion,
-    ) -> tuple[date, int, tuple[int, ...]]:
-        if isinstance(daily, SemanticVersion):
-            return (daily.release_date or date.min, 1, daily.next_release_order())
-        return (daily.release_date, 0, ())
-
     url_version_date = [
         (url, v_date)
         for url in download_urls
         for v_date in file_server.list_versions_with_date(url, base_version)
         if release_date is None or v_date.release_date == release_date
     ]
-    url_version_date.sort(key=lambda p: newest_first(p[1]), reverse=True)
+    url_version_date.sort(key=lambda p: _daily_order(p[1]), reverse=True)
 
     for url, version_date in url_version_date:
         for distro_codename in distro_codenames:
@@ -645,18 +647,43 @@ def select_package(
     return last
 
 
-def _installed_or_cached(
-    version: VersionWithReleaseDate | SemanticVersion,
+def _newest_local_daily(
+    base_version: BaseVersion,
+    release_date: date,
     edition: Edition,
     distro_codenames: Sequence[str],
     download_dir: Path,
     installation_path: Path,
 ) -> CMKPackage | None:
-    for distro_codename in distro_codenames:
-        pkg = CMKPackage(version=version, edition=edition, distro_codename=distro_codename)
-        if (installation_path / pkg.omd_version).exists() or find_cached_deb(pkg, download_dir):
-            return pkg
-    return None
+    """The newest cached or installed daily of a date.
+
+    A cached deb gives the distro of its package, an installed version the first distro.
+    """
+    found: list[tuple[VersionWithReleaseDate | SemanticVersion, str]] = []
+    for path in download_dir.glob("check-mk-*.deb"):
+        if (
+            (match := re.fullmatch(r"check-mk-[a-z]+-(.+)_0\.([a-z]+)_\w+\.deb", path.name))
+            and match.group(2) in distro_codenames
+            and (daily := daily_from_folder(match.group(1)))
+            and CMKPackage(daily, edition, match.group(2)).package_name == path.name
+        ):
+            found.append((daily, match.group(2)))
+    found.sort(key=lambda daily_codename: distro_codenames.index(daily_codename[1]))
+    for path in installation_path.glob(f"*.{edition.value}"):
+        if (daily := daily_from_folder(path.name.removesuffix(f".{edition.value}"))) and CMKPackage(
+            daily, edition
+        ).omd_version == path.name:
+            found.append((daily, distro_codenames[0]))
+    newest = max(
+        (
+            (daily, codename)
+            for daily, codename in found
+            if daily.base_version == base_version and daily.release_date == release_date
+        ),
+        key=lambda daily_codename: _daily_order(daily_codename[0]),
+        default=None,
+    )
+    return None if newest is None else CMKPackage(newest[0], edition, newest[1])
 
 
 def find_package(
@@ -668,11 +695,14 @@ def find_package(
     today: date,
     download_dir: Path = DOWNLOAD_DIR,
     installation_path: Path = INSTALLATION_PATH,
+    redownload: bool = False,
 ) -> CMKPackage:
     """Find the package of a version, looking up daily builds of a date in the download listing.
 
     Semantic dailies are named after the next release, e.g. 3.0.0-beta.1.daily.20261209, so the
     short form 3.0.0-daily.20261209 asks for the daily of that date, whatever its next release.
+    A daily of that date that is cached or installed is used first. An installed one is only
+    checked against the server for its distro package when it is downloaded again.
     """
     match version:
         case GitVersion():
@@ -701,10 +731,24 @@ def find_package(
             VersionWithReleaseDate(release_date=release_date)
             | SemanticVersion(patch=0, beta=None, sandbox=None, release_date=date() as release_date)
         ):
-            if exact := _installed_or_cached(
-                version, edition, distro_codenames, download_dir, installation_path
+            if local := _newest_local_daily(
+                version.base_version,
+                release_date,
+                edition,
+                distro_codenames,
+                download_dir,
+                installation_path,
             ):
-                return exact
+                if not redownload or find_cached_deb(local, download_dir):
+                    return local
+                return select_package(
+                    file_server,
+                    download_urls,
+                    local.version,
+                    edition,
+                    distro_codenames,
+                    download_dir,
+                )
             return find_last_release(
                 download_urls,
                 file_server,
@@ -1048,6 +1092,7 @@ def core_logic(
                 edition,
                 distro_codenames,
                 today=datetime.today().date(),
+                redownload=force or download_only,
             )
             warn_on_distro_fallback(cmk_pkg, distro)
             cmk_pkg = download_and_install_cmk_pkg(

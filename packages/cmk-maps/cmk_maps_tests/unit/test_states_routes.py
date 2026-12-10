@@ -26,11 +26,8 @@ from unittest.mock import MagicMock
 
 import httpx2
 import pytest
-from fake_connection import FakeConnection
-from fake_links import FakeLinkGui
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from router_client import RouterClientFactory
 from starlette.types import Message
 
 from cmk.fastapi.gui_session import GuiLoopback
@@ -54,6 +51,9 @@ from cmk.maps.backend.schemas.state import MapStates, ObjectState, ObjectTiming
 from cmk.maps.backend.schemas.stream import StreamMessage
 from cmk.maps.backend.services import map_service, settings_service, state_service
 from cmk.maps.backend.services.settings_service import get_daemon_runtime
+from cmk_maps_tests.unit.fake_connection import FakeConnection
+from cmk_maps_tests.unit.fake_links import FakeLinkGui
+from cmk_maps_tests.unit.router_client import RouterClientFactory
 
 pytestmark = pytest.mark.usefixtures("_clear_stream_state")
 

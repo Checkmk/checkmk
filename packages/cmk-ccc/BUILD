@@ -279,7 +279,7 @@ py_cmk_test(
     name = "unit",
     size = "small",
     timeout = "moderate",
-    srcs = glob(["tests/**/*.py"]),
+    srcs = glob(["cmk_ccc_tests/**/*.py"]),
     args = ["--random-order-bucket=global"],
     deps = [
         "cleanup",

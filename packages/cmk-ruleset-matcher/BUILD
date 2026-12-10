@@ -77,7 +77,7 @@ package_wheel(
 py_cmk_test(
     name = "unit-tests",
     size = "small",
-    srcs = glob(["tests/**/*.py"]),
+    srcs = glob(["cmk_ruleset_matcher_tests/**/*.py"]),
     deps = [
         ":cmk-ruleset-matcher",
         "//packages/cmk-ccc:exceptions",

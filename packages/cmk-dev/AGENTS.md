@@ -11,7 +11,7 @@ recorded as ADRs (Architecture Decision Records) in `docs/adr/`; see
   `cmk_dev_site.cmk_dev_site:main`, `cmk_dev_site.cmk_dev_install:main`,
   `cmk_dev_site.cmk_dev_install_site:main`,
   `cmk_dev_site.saas.oidc_service:run`.
-- `tests/`: its unit tests, run by Bazel.
+- `cmk_dev_tests/`: its unit tests, run by Bazel.
 - `scripts/cmk-dev-site.py` (repo root) and its symlinks
   `cmk-dev-install.py`, `cmk-dev-install-site.py`, `cmk-dev-site-mock-auth.py`:
   run each command from the checkout on the repo `.venv`.

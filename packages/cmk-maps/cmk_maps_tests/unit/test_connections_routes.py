@@ -18,8 +18,6 @@ from http import HTTPStatus
 from typing import override
 
 import pytest
-from fake_connection import FakeConnection
-from router_client import RouterClientFactory
 
 from cmk.maps.backend.api.v1 import connections, deps
 from cmk.maps.backend.connections.base import MetricHistoryResult, MonitoringScope, UNSCOPED
@@ -27,6 +25,8 @@ from cmk.maps.backend.core.auth import Principal
 from cmk.maps.backend.integrations import checkmk_globals
 from cmk.maps.backend.schemas.connection import ConnectionConfig, REDACTED_SECRET
 from cmk.maps.backend.services import connection_service, state_service
+from cmk_maps_tests.unit.fake_connection import FakeConnection
+from cmk_maps_tests.unit.router_client import RouterClientFactory
 
 pytestmark = pytest.mark.usefixtures("_clear_connections")
 

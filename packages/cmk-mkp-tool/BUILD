@@ -49,7 +49,7 @@ py_doc_test(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/**/*.py"]),
+    srcs = glob(["cmk_mkp_tool_tests/**/*.py"]),
     deps = [
         ":cmk-mkp-tool",
     ],

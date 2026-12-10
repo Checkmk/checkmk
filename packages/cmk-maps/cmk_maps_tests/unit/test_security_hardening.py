@@ -390,7 +390,7 @@ def test_map_element_accepts_safe_colors(color: str) -> None:
 
 # --- dyngroup filter injection (LQL / newline smuggling) ---
 # The normalize_object_filter allowlist itself is pinned in the shared
-# packages/cmk-maps/tests/unit/test_filters.py; here we cover the map-validator
+# packages/cmk-maps/cmk_maps_tests/unit/test_filters.py; here we cover the map-validator
 # wiring that runs it during schema validation.
 
 

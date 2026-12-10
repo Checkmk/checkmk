@@ -59,7 +59,7 @@ py_library(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/**/*.py"]),
+    srcs = glob(["cmk_notification_plugins_tests/**/*.py"]),
     data = glob(["templates/mail/*"]),
     tags = [
         "deballast-keep=//packages/cmk-notification-plugins:notification_scripts_lib",  # notifications.sms is run via runpy

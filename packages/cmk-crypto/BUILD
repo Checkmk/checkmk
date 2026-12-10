@@ -50,7 +50,7 @@ py_doc_test(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/**/*.py"]),
+    srcs = glob(["cmk_crypto_tests/**/*.py"]),
     deps = [
         ":cmk-crypto",
         requirement("cryptography"),

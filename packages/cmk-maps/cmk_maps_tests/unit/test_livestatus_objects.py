@@ -6,11 +6,11 @@
 import asyncio
 
 import pytest
-from livestatus_by_column import connection_by_column
 
 from cmk.maps.backend.connections import livestatus
 from cmk.maps.backend.integrations.checkmk_folders import FolderSkeleton
 from cmk.maps.backend.schemas.state import ServicesSummary
+from cmk_maps_tests.unit.livestatus_by_column import connection_by_column
 
 
 def _connection(

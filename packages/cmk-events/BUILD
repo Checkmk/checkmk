@@ -45,7 +45,7 @@ py_doc_test(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/**/*.py"]),
+    srcs = glob(["cmk_events_tests/**/*.py"]),
     deps = [
         ":cmk-events",
     ],

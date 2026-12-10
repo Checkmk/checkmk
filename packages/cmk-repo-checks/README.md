@@ -3,7 +3,7 @@
 First-party checkers that enforce conventions of this repository itself.
 The tools in this package analyze the repo's source and `BUILD` files rather than shipping as part of the product.
 
-New checks of single targets should be added as modules under `cmk/repo_checks/` that `repo_checks.py` runs, with tests under `tests/`.
+New checks of single targets should be added as modules under `cmk/repo_checks/` that `repo_checks.py` runs, with tests under `cmk_repo_checks_tests/`.
 Checks of the whole repository, such as bazel-lint-coverage, get their own targets.
 
 ## How the per-target checks run

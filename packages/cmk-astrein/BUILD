@@ -66,7 +66,7 @@ alias(
 
 py_cmk_test(
     name = "test",
-    srcs = glob(["tests/**/test_*.py"]),
+    srcs = glob(["cmk_astrein_tests/**/test_*.py"]),
     data = ["//:module_layers.toml"],
     deps = [
         ":library",

@@ -315,11 +315,11 @@ py_cmk_test(
     name = "fetchers-tests",
     size = "small",
     srcs = glob([
-        "tests/cmk/checkengine/fetchers/**/*.py",
-        "tests/cmk/checkengine/fetcher_utils/**/*.py",
-        "tests/cmk/checkengine/filecache/**/*.py",
+        "cmk_check_engine_tests/cmk/checkengine/fetchers/**/*.py",
+        "cmk_check_engine_tests/cmk/checkengine/fetcher_utils/**/*.py",
+        "cmk_check_engine_tests/cmk/checkengine/filecache/**/*.py",
     ]) + [
-        "tests/cmk/checkengine/test_agent_protocol.py",
+        "cmk_check_engine_tests/cmk/checkengine/test_agent_protocol.py",
     ],
     deps = [
         requirement("pyghmi"),
@@ -330,7 +330,7 @@ py_cmk_test(
 py_cmk_test(
     name = "snmplib-tests",
     size = "small",
-    srcs = glob(["tests/cmk/checkengine/snmplib/**/*.py"]),
+    srcs = glob(["cmk_check_engine_tests/cmk/checkengine/snmplib/**/*.py"]),
     deps = [
         "snmplib",
         "//packages/cmk-plugin-apis:agent_based",
@@ -340,8 +340,8 @@ py_cmk_test(
 py_cmk_test(
     name = "snmp-backends-tests",
     size = "small",
-    srcs = glob(["tests/cmk/checkengine/snmp_backends/**/*.py"]) + [
-        "tests/cmk/checkengine/test_snmp_backend.py",
+    srcs = glob(["cmk_check_engine_tests/cmk/checkengine/snmp_backends/**/*.py"]) + [
+        "cmk_check_engine_tests/cmk/checkengine/test_snmp_backend.py",
     ],
     deps = [
         "snmp-backends",
@@ -352,7 +352,7 @@ py_cmk_test(
 py_cmk_test(
     name = "helper-interface-tests",
     size = "small",
-    srcs = glob(["tests/cmk/checkengine/helper_interface/*.py"]),
+    srcs = glob(["cmk_check_engine_tests/cmk/checkengine/helper_interface/*.py"]),
     deps = [
         "helper-interface",
     ],
@@ -361,7 +361,7 @@ py_cmk_test(
 py_cmk_test(
     name = "specs-tests",
     size = "small",
-    srcs = glob(["tests/cmk/checkengine/specs/*.py"]),
+    srcs = glob(["cmk_check_engine_tests/cmk/checkengine/specs/*.py"]),
     deps = [
         "specs",
     ],
@@ -371,7 +371,7 @@ py_cmk_test(
     name = "parser-tests",
     size = "small",
     srcs = glob([
-        "tests/cmk/checkengine/parser/*.py",
+        "cmk_check_engine_tests/cmk/checkengine/parser/*.py",
     ]),
     deps = [
         "//packages/cmk-check-engine/cmk/checkengine/parser",
@@ -382,7 +382,7 @@ py_cmk_test(
     name = "section-parser-tests",
     size = "small",
     srcs = glob([
-        "tests/cmk/checkengine/sectionparser/*.py",
+        "cmk_check_engine_tests/cmk/checkengine/sectionparser/*.py",
     ]),
     deps = [
         ":section-parser",
@@ -393,10 +393,10 @@ py_cmk_test(
     name = "lib-tests",
     size = "small",
     srcs = [
-        "tests/cmk/checkengine/test_auto_queue.py",
-        "tests/cmk/checkengine/test_submitters.py",
-        "tests/cmk/checkengine/test_summarizers.py",
-        "tests/cmk/checkengine/test_value_store.py",
+        "cmk_check_engine_tests/cmk/checkengine/test_auto_queue.py",
+        "cmk_check_engine_tests/cmk/checkengine/test_submitters.py",
+        "cmk_check_engine_tests/cmk/checkengine/test_summarizers.py",
+        "cmk_check_engine_tests/cmk/checkengine/test_value_store.py",
     ],
     deps = [
         ":lib",
@@ -408,7 +408,7 @@ py_cmk_test(
 py_cmk_test(
     name = "subclass-discovery-tests",
     size = "small",
-    srcs = ["tests/cmk/checkengine/test_subclass_discovery.py"],
+    srcs = ["cmk_check_engine_tests/cmk/checkengine/test_subclass_discovery.py"],
     deps = [
         ":subclass-discovery",
     ],
@@ -418,7 +418,7 @@ py_cmk_test(
     name = "plugin-backend-tests",
     size = "small",
     srcs = glob([
-        "tests/cmk/checkengine/plugin_backend/*.py",
+        "cmk_check_engine_tests/cmk/checkengine/plugin_backend/*.py",
     ]),
     deps = [
         "//packages/cmk-check-engine/cmk/checkengine/plugin_backend",
@@ -429,7 +429,7 @@ py_cmk_test(
     name = "discovery-tests",
     size = "small",
     srcs = glob([
-        "tests/cmk/checkengine/discovery/**/*.py",
+        "cmk_check_engine_tests/cmk/checkengine/discovery/**/*.py",
     ]),
     deps = [
         "//packages/cmk-check-engine/cmk/checkengine/discovery",
@@ -441,7 +441,7 @@ py_cmk_test(
     name = "inventory-tests",
     size = "small",
     srcs = [
-        "tests/cmk/checkengine/test_inventory.py",
+        "cmk_check_engine_tests/cmk/checkengine/test_inventory.py",
     ],
     deps = [
         ":inventory",
@@ -452,7 +452,7 @@ py_cmk_test(
     name = "checking-tests",
     size = "small",
     srcs = glob([
-        "tests/cmk/checkengine/checking/*.py",
+        "cmk_check_engine_tests/cmk/checkengine/checking/*.py",
     ]),
     deps = [
         "//packages/cmk-check-engine/cmk/checkengine/checking",
@@ -462,7 +462,7 @@ py_cmk_test(
 py_cmk_test(
     name = "checker-helper-config-tests",
     size = "small",
-    srcs = ["tests/cmk/checkengine/test_checker_helper_config.py"],
+    srcs = ["cmk_check_engine_tests/cmk/checkengine/test_checker_helper_config.py"],
     deps = [
         ":checker-helper-config",
     ],

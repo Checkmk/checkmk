@@ -46,7 +46,7 @@ check with the real commands shows that they still bring up a working setup.
 - The expected results are written from what the code does today, before
   the refactoring changes it. A scenario takes about a second, so there can
   be many.
-- They are Bazel tests in `packages/cmk-dev/tests/` and run on every change,
+- They are Bazel tests in `packages/cmk-dev/cmk_dev_tests/` and run on every change,
   like the other unit tests.
 - The seams for the fakes do not exist yet. The first refactoring change adds
   them without changing behaviour, together with the first scenarios. Its

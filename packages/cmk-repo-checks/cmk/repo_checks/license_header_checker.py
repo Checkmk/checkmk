@@ -59,12 +59,12 @@ ignored_files = [
     "packages/cmk-agent-receiver/cmk/agent_receiver/relay/api/__init__.py",
     "packages/cmk-agent-receiver/cmk/agent_receiver/relay/api/routers/relays/handlers/cert_retriever.py",
     "packages/cmk-agent-receiver/cmk/testlib/agent_receiver/schema.py",
-    "packages/cmk-agent-receiver/tests/component/relay/test_cert_refresh.py",
-    "packages/cmk-agent-receiver/tests/component/relay/test_create_task_unknown_relay.py",
-    "packages/cmk-agent-receiver/tests/component/relay/test_forward_monitoring_data.py",
-    "packages/cmk-agent-receiver/tests/component/relay/test_get_tasks_should_not_fail.py",
-    "packages/cmk-agent-receiver/tests/unit/agent_receiver/relay/test_cert_retriever.py",
-    "packages/cmk-agent-receiver/tests/unit/testlib/__init__.py",
+    "packages/cmk-agent-receiver/cmk_agent_receiver_tests/component/relay/test_cert_refresh.py",
+    "packages/cmk-agent-receiver/cmk_agent_receiver_tests/component/relay/test_create_task_unknown_relay.py",
+    "packages/cmk-agent-receiver/cmk_agent_receiver_tests/component/relay/test_forward_monitoring_data.py",
+    "packages/cmk-agent-receiver/cmk_agent_receiver_tests/component/relay/test_get_tasks_should_not_fail.py",
+    "packages/cmk-agent-receiver/cmk_agent_receiver_tests/unit/agent_receiver/relay/test_cert_retriever.py",
+    "packages/cmk-agent-receiver/cmk_agent_receiver_tests/unit/testlib/__init__.py",
 ]
 
 # Similar logic to our partial GitHub sync approach. Both select enterprise files or directories

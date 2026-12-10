@@ -11,7 +11,6 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
-from router_client import AuthDependency, RouterClientFactory
 
 from cmk.maps.backend.api.v1 import states
 from cmk.maps.backend.connections.base import ConnectionBase
@@ -22,6 +21,7 @@ from cmk.maps.backend.core.ratelimit import (
 )
 from cmk.maps.backend.services import map_service, state_service
 from cmk.utils import paths
+from cmk_maps_tests.unit.router_client import AuthDependency, RouterClientFactory
 
 
 @pytest.fixture

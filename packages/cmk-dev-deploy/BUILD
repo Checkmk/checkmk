@@ -66,7 +66,7 @@ py_library(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/**/*.py"]),
+    srcs = glob(["cmk_dev_deploy_tests/**/*.py"]),
     data = ["//scripts:cmk-dev-deploy.py"],
     deps = [
         ":cmk-dev-deploy",

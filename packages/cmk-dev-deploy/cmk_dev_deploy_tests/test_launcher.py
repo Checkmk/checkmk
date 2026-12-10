@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 
 # Source tree and bazel-test runfiles share this layout:
-#   <root>/packages/cmk-dev-deploy/tests/test_launcher.py
+#   <root>/packages/cmk-dev-deploy/cmk_dev_deploy_tests/test_launcher.py
 #   <root>/scripts/cmk-dev-deploy.py   (data dependency of the test target)
 _LAUNCHER = Path(__file__).parents[3] / "scripts" / "cmk-dev-deploy.py"
 _PACKAGE_DIR = Path(__file__).parents[1]

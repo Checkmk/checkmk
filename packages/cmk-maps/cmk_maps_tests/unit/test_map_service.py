@@ -5,10 +5,9 @@
 
 import asyncio
 
-from fake_links import FakeLinkGui
-
 from cmk.maps.backend.schemas.map import MapConfig
 from cmk.maps.backend.services import map_service
+from cmk_maps_tests.unit.fake_links import FakeLinkGui
 
 
 def test_a_map_is_found_only_under_its_own_owner() -> None:

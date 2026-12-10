@@ -131,7 +131,7 @@ Scope them to your change and leave `//...` to CI.
 $ bazel query packages/cmk-ccc/cmk/ccc/regex.py --output=package
 
 # The test targets of a test file, also those that get it through a filegroup
-$ bazel query "kind('.*_test', rdeps(//..., packages/cmk-ccc/tests/test_regex.py, 2))"
+$ bazel query "kind('.*_test', rdeps(//..., packages/cmk-ccc/cmk_ccc_tests/test_regex.py, 2))"
 
 # The Python targets whose mypy results your change can affect
 $ bazel query --keep_going \

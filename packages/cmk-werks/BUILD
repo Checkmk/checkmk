@@ -140,7 +140,7 @@ py_cmk_test(
     name = "unit",
     # the e2e tests each run the CLI in a subprocess, which does not fit into "small"
     size = "medium",
-    srcs = glob(["tests/**/*.py"]),
+    srcs = glob(["cmk_werks_tests/**/*.py"]),
     args = ["--disable-socket"],
     deps = [
         ":cmk-werk-ids-server",

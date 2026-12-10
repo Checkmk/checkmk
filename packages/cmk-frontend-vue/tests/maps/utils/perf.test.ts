@@ -69,7 +69,7 @@ describe('parsePerfData', () => {
     expect(parsePerfData(`'${'a'.repeat(1 << 18)}`)).toEqual([])
   })
 
-  // The same vectors pin parse_perf_metrics in packages/cmk-maps/tests/unit/test_perfdata.py.
+  // The same vectors pin parse_perf_metrics in packages/cmk-maps/cmk_maps_tests/unit/test_perfdata.py.
   it.each([
     ['a=b=5 ok=1', [['ok', '']]],
     ["'a=b'=5ms", [['a=b', 'ms']]],

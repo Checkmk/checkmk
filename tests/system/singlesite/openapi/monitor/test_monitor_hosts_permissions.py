@@ -17,7 +17,7 @@ it can no longer split a query in two.
 
 Every other angle of this ticket - rejecting a real "\n" in a filter value, on both the hosts
 and host-services endpoints - is exercised at the unit level instead (see
-``tests/unit/cmk/gui/monitor`` and ``packages/cmk-livestatus-client/tests``), where a mock
+``tests/unit/cmk/gui/monitor`` and ``packages/cmk-livestatus-client/cmk_livestatus_client_tests``), where a mock
 connection can assert on the exact query text.
 """
 

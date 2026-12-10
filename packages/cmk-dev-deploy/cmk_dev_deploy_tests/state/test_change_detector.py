@@ -232,7 +232,10 @@ class TestCategorizeFile:
             ("tests/integration/test_bar.py", ChangeCategory.TEST),
             # The deploy tool itself is never deployed to a site
             ("packages/cmk-dev-deploy/cmk/dev_deploy/site/sudoers.py", ChangeCategory.IGNORED),
-            ("packages/cmk-dev-deploy/tests/site/test_sudoers.py", ChangeCategory.IGNORED),
+            (
+                "packages/cmk-dev-deploy/cmk_dev_deploy_tests/site/test_sudoers.py",
+                ChangeCategory.IGNORED,
+            ),
             ("packages/cmk-dev-deploy/README.md", ChangeCategory.IGNORED),
             # Build (prefix-based)
             ("MODULE.bazel", ChangeCategory.BUILD),

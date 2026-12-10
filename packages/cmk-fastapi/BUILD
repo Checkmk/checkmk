@@ -36,7 +36,7 @@ py_library(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/**/*.py"]),
+    srcs = glob(["cmk_fastapi_tests/**/*.py"]),
     deps = [
         ":cmk-fastapi",
         requirement("fastapi"),

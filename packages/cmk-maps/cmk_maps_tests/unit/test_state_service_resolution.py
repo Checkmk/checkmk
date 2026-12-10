@@ -25,8 +25,6 @@ from typing import Literal
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from fake_connection import FakeConnection
-from fake_links import FakeLinkGui
 
 from cmk.maps.backend.connections.base import (
     ConnectionBase,
@@ -67,6 +65,8 @@ from cmk.maps.backend.services.state_service import (
 )
 from cmk.maps.shared.map_payload import GRID_MEMBER_LIMIT
 from cmk.maps.shared.states import SEVERITY_RANK
+from cmk_maps_tests.unit.fake_connection import FakeConnection
+from cmk_maps_tests.unit.fake_links import FakeLinkGui
 
 pytestmark = pytest.mark.usefixtures("_clear_topology_snapshots")
 

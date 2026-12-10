@@ -2,7 +2,6 @@ load("@aspect_rules_py//py:defs.bzl", "py_library")
 load("@cmk_requirements//:requirements.bzl", "requirement")
 load("@mypy_requirements//:requirements.bzl", mypy_requirement = "requirement")
 load("@rules_python//python:defs.bzl", "py_binary")
-load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 
 py_library(
     name = "library",
@@ -16,7 +15,10 @@ py_library(
     ],
     data = ["cmk/repo_checks/py.typed"],
     imports = ["."],
-    visibility = ["//tests:__subpackages__"],
+    visibility = [
+        "//packages/cmk-repo-checks/cmk_repo_checks_tests:__pkg__",
+        "//tests:__subpackages__",
+    ],
 )
 
 # Per-target checker behind the repo_checks aspect in repo_checks.bzl; not
@@ -48,6 +50,7 @@ py_library(
     name = "mypy_module_names_library",
     srcs = ["cmk/repo_checks/mypy_module_names.py"],
     imports = ["."],
+    visibility = ["//packages/cmk-repo-checks/cmk_repo_checks_tests:__pkg__"],
     deps = [
         ":library",
         mypy_requirement("mypy"),
@@ -62,14 +65,4 @@ py_binary(
     imports = ["."],
     main = "cmk/repo_checks/mypy_module_names.py",
     deps = [":mypy_module_names_library"],
-)
-
-py_cmk_test(
-    name = "test",
-    size = "small",
-    srcs = glob(["tests/test_*.py"]),
-    deps = [
-        ":library",
-        ":mypy_module_names_library",
-    ],
 )

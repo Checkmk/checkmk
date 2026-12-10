@@ -142,6 +142,6 @@ Checkers import only `framework.py` and each other, and nothing imports the fron
 ### Adding a checker
 
 1. Add `checkers/<name>.py` with a subclass of `ASTVisitorChecker` that sets `checker_id` and `summary`.
-2. Add `tests/checkers/test_<name>.py`.
+2. Add `cmk_astrein_tests/checkers/test_<name>.py`.
 
 Astrein, every time.

@@ -47,7 +47,7 @@ py_library(
 py_cmk_test(
     name = "plugins-test",
     size = "small",
-    srcs = glob(["tests/unit/cmk/plugins/logwatch/**/*.py"]),
+    srcs = glob(["cmk_logwatch_tests/unit/cmk/plugins/logwatch/**/*.py"]),
     deps = [
         ":plugins",
         requirement("pytest-mock"),

@@ -20,11 +20,8 @@ from typing import Literal, override
 
 import httpx2
 import pytest
-from fake_connection import FakeConnection
-from fake_links import FakeLinkGui
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from router_client import AuthDependency, RouterClientFactory
 
 from cmk.crypto.secrets import Secret
 from cmk.maps.backend.api.v1 import deps, maps, states
@@ -37,6 +34,9 @@ from cmk.maps.backend.schemas.state import ObjectState
 from cmk.maps.backend.services import map_service, state_service
 from cmk.maps.shared.map_payload import BUNDLE_HOSTS_MAX
 from cmk.maps.shared.map_signature import MAP_SIG_CONTEXT, MAP_WITHDRAWN_CONTEXT, sign_config
+from cmk_maps_tests.unit.fake_connection import FakeConnection
+from cmk_maps_tests.unit.fake_links import FakeLinkGui
+from cmk_maps_tests.unit.router_client import AuthDependency, RouterClientFactory
 
 ADMIN_PRINCIPAL = Principal(name="admin", may_edit=True, configure=True, see_all=True)
 

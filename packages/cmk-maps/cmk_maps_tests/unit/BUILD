@@ -4,10 +4,6 @@ load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 py_cmk_test(
     name = "unit",
     srcs = glob(["**/*.py"]),
-    # Make this dir an import root so sibling test-helper modules (e.g.
-    # ``fake_connection``) resolve as top-level imports under both pytest and
-    # mypy, independent of pytest's import mode.
-    imports = ["."],
     deps = [
         "//cmk/utils:paths",
         "//packages/cmk-crypto",

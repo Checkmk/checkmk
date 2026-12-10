@@ -146,7 +146,7 @@ package_wheel(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/**/*.py"]),
+    srcs = glob(["cmk_backup_tests/**/*.py"]),
     deps = [
         ":utils",
         "//packages/cmk-ccc:exceptions",

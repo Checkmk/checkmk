@@ -122,7 +122,7 @@ lint_repo_checks_reports(
 py_cmk_test(
     name = "test",
     size = "small",
-    srcs = ["test_repo_checks_aspect.py"],
+    srcs = glob(["test_*.py"]),
     data = [
         ":lint_reports",
         ":reports",
@@ -132,4 +132,8 @@ py_cmk_test(
         "REPO_CHECKS_REPORTS": "$(rootpath :reports)",
     },
     imports = [".."],
+    deps = [
+        "//packages/cmk-repo-checks:library",
+        "//packages/cmk-repo-checks:mypy_module_names_library",
+    ],
 )

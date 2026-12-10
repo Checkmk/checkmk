@@ -183,9 +183,9 @@ css_library(
 
 py_test(
     name = "scss_content",
-    srcs = ["tests/test_scss_content.py"],
+    srcs = ["cmk_frontend_tests/test_scss_content.py"],
     data = [":themes_css"],
-    main = "tests/test_scss_content.py",
+    main = "cmk_frontend_tests/test_scss_content.py",
 )
 
 ts_project(

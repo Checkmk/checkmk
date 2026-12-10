@@ -30,7 +30,7 @@ py_library(
     imports = ["."],
     visibility = [
         "//cmk:__subpackages__",
-        "//packages/cmk-maps/tests:__subpackages__",
+        "//packages/cmk-maps/cmk_maps_tests:__subpackages__",
         "//tests:__subpackages__",
     ],
     deps = [
@@ -51,7 +51,7 @@ py_library(
     imports = ["."],
     visibility = [
         "//cmk:__subpackages__",
-        "//packages/cmk-maps/tests:__subpackages__",
+        "//packages/cmk-maps/cmk_maps_tests:__subpackages__",
         "//tests:__subpackages__",
     ],
     deps = [
@@ -307,7 +307,7 @@ py_requirements_test(
 py_cmk_test(
     name = "unit_gui",
     size = "small",
-    srcs = glob(["tests/unit_gui/**/*.py"]),
+    srcs = glob(["cmk_maps_tests/unit_gui/**/*.py"]),
     use_project_pytest_config = True,
     deps = [
         ":backend",

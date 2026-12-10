@@ -116,7 +116,7 @@ py_library(
     visibility = [
         "//cmk:__pkg__",
         "//cmk/editions:__pkg__",
-        "//packages/cmk-agent-receiver/tests:__subpackages__",
+        "//packages/cmk-agent-receiver/cmk_agent_receiver_tests:__subpackages__",
         "//tests:__subpackages__",
     ],
     deps = [
@@ -146,7 +146,7 @@ py_library(
     ],
     imports = ["."],
     visibility = [
-        "//packages/cmk-agent-receiver/tests:__subpackages__",
+        "//packages/cmk-agent-receiver/cmk_agent_receiver_tests:__subpackages__",
         "//tests/integration/agent_update:__pkg__",
     ],
     deps = [

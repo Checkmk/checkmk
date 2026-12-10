@@ -820,7 +820,7 @@ correct — the next preview contradicts whatever was written:
 The first is pinned by two tests whose docstring states the rule outright:
 
 > `test_vanished_service_matching_disabled_rule_is_discovered_as_vanished`
-> (`packages/cmk-check-engine/tests/cmk/checkengine/discovery/test__autodiscovery.py:127`, cluster
+> (`packages/cmk-check-engine/cmk_check_engine_tests/cmk/checkengine/discovery/test__autodiscovery.py:127`, cluster
 > variant at `:214`) — _"A service absent from the agent output must be classified as 'vanished' even
 > when a disabled-services rule matches it. Previously the ignore rule won and the service was hidden as
 > 'ignored', masking the fact that it had disappeared from the host."_
@@ -1676,7 +1676,7 @@ fields (which survive the rewrite), never on `_get_table_target` or other privat
 >
 > **Some of Tier 1 lives in the check-engine package**, because `clustered_ignored`'s
 > unreachability is a property of the _classifier_, not of the transition. In
-> `packages/cmk-check-engine/tests/cmk/checkengine/discovery/test__autodiscovery.py`:
+> `packages/cmk-check-engine/cmk_check_engine_tests/cmk/checkengine/discovery/test__autodiscovery.py`:
 >
 > - `test_node_service_source_emits_every_transition` — drives `_node_service_source` over its
 >   whole input space and asserts the emitted set. Until §10.13's fix (werk 22416) it pinned eight
@@ -2880,7 +2880,7 @@ action wrote. For `ignored` this is asserted deliberately in the check engine �
 `_node_service_source` skips the ignore filter whenever the basic transition is `vanished`
 (`_autodiscovery.py:764`), `_make_cluster_table` carries the same guard, and both are pinned by
 `test_vanished_service_matching_disabled_rule_is_discovered_as_vanished`
-(`packages/cmk-check-engine/tests/cmk/checkengine/discovery/test__autodiscovery.py:127`, cluster variant
+(`packages/cmk-check-engine/cmk_check_engine_tests/cmk/checkengine/discovery/test__autodiscovery.py:127`, cluster variant
 `:214`), whose docstring states the rule outright.
 
 Nonetheless the transition is offered in three places:

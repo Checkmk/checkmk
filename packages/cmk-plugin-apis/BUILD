@@ -337,7 +337,7 @@ py_doc_test(
 py_cmk_test(
     name = "agent_based-test",
     size = "small",
-    srcs = glob(["tests/cmk/agent_based/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/agent_based/**/*.py"]),
     deps = [
         ":agent_based",
     ],
@@ -346,7 +346,7 @@ py_cmk_test(
 py_cmk_test(
     name = "bakery-test",
     size = "small",
-    srcs = glob(["tests/cmk/bakery/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/bakery/**/*.py"]),
     deps = [
         ":bakery",
     ],
@@ -355,7 +355,7 @@ py_cmk_test(
 py_cmk_test(
     name = "automations-test",
     size = "small",
-    srcs = glob(["tests/cmk/automations/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/automations/**/*.py"]),
     deps = [
         ":automations",
     ],
@@ -364,7 +364,7 @@ py_cmk_test(
 py_cmk_test(
     name = "cli-test",
     size = "small",
-    srcs = glob(["tests/cmk/cli/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/cli/**/*.py"]),
     deps = [
         ":cli",
     ],
@@ -373,7 +373,7 @@ py_cmk_test(
 py_cmk_test(
     name = "dcd_connectors-test",
     size = "small",
-    srcs = glob(["tests/cmk/dcd_connectors/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/dcd_connectors/**/*.py"]),
     deps = [
         ":dcd_connectors",
     ],
@@ -382,7 +382,7 @@ py_cmk_test(
 py_cmk_test(
     name = "dcd_connector_parameters-test",
     size = "small",
-    srcs = glob(["tests/cmk/dcd_connector_parameters/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/dcd_connector_parameters/**/*.py"]),
     deps = [
         ":dcd_connector_parameters",
         ":rulesets",
@@ -392,7 +392,7 @@ py_cmk_test(
 py_cmk_test(
     name = "discover_plugins-test",
     size = "small",
-    srcs = glob(["tests/cmk/discover_plugins/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/discover_plugins/**/*.py"]),
     deps = [
         ":dcd_connector_parameters",
         ":dcd_connectors",
@@ -403,7 +403,7 @@ py_cmk_test(
 py_cmk_test(
     name = "graphing-test",
     size = "small",
-    srcs = glob(["tests/cmk/graphing/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/graphing/**/*.py"]),
     deps = [
         ":graphing",
     ],
@@ -412,7 +412,7 @@ py_cmk_test(
 py_cmk_test(
     name = "rulesets-test",
     size = "small",
-    srcs = glob(["tests/cmk/rulesets/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/rulesets/**/*.py"]),
     deps = [
         ":rulesets",
     ],
@@ -421,7 +421,7 @@ py_cmk_test(
 py_cmk_test(
     name = "password_store-test",
     size = "small",
-    srcs = glob(["tests/cmk/password_store/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/password_store/**/*.py"]),
     deps = [
         ":password_store",
         ":server_side_programs",
@@ -432,7 +432,7 @@ py_cmk_test(
 py_cmk_test(
     name = "server_side_calls-test",
     size = "small",
-    srcs = glob(["tests/cmk/server_side_calls/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/server_side_calls/**/*.py"]),
     deps = [
         ":server_side_calls",
     ],
@@ -441,7 +441,7 @@ py_cmk_test(
 py_cmk_test(
     name = "server_side_programs-test",
     size = "small",
-    srcs = glob(["tests/cmk/server_side_programs/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/server_side_programs/**/*.py"]),
     deps = [
         ":server_side_programs",
         requirement("pyyaml"),
@@ -453,7 +453,7 @@ py_cmk_test(
 py_cmk_test(
     name = "inventory_ui-test",
     size = "small",
-    srcs = glob(["tests/cmk/inventory_ui/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/inventory_ui/**/*.py"]),
     deps = [
         ":inventory_ui",
     ],
@@ -462,7 +462,7 @@ py_cmk_test(
 py_cmk_test(
     name = "diagnostics-test",
     size = "small",
-    srcs = glob(["tests/cmk/diagnostics/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/diagnostics/**/*.py"]),
     deps = [
         ":diagnostics",
     ],
@@ -471,7 +471,7 @@ py_cmk_test(
 py_cmk_test(
     name = "licensing-test",
     size = "small",
-    srcs = glob(["tests/cmk/licensing/**/*.py"]),
+    srcs = glob(["cmk_plugin_apis_tests/cmk/licensing/**/*.py"]),
     deps = [
         ":licensing",
     ],

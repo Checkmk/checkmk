@@ -19,7 +19,6 @@ from collections.abc import Iterator
 from typing import override
 
 import pytest
-from fake_connection import FakeConnection
 
 from cmk.maps.backend.connections.base import ServiceRow, TopologyRow
 from cmk.maps.backend.connections.livestatus import LivestatusConnection
@@ -28,6 +27,7 @@ from cmk.maps.backend.integrations import checkmk_globals
 from cmk.maps.backend.schemas.connection import ConnectionConfig
 from cmk.maps.backend.schemas.state import ServicesSummary
 from cmk.maps.backend.services import connection_forms, connection_service, state_service
+from cmk_maps_tests.unit.fake_connection import FakeConnection
 
 pytestmark = pytest.mark.usefixtures("_clear_connections")
 

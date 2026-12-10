@@ -39,7 +39,7 @@ py_doc_test(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/**/*.py"]),
+    srcs = glob(["cmk_relay_protocols_tests/**/*.py"]),
     deps = [
         ":cmk-relay-protocols",
         requirement("cryptography"),

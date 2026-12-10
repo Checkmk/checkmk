@@ -139,7 +139,7 @@ export async function applyDynamicMypyTargets(wsPath: string, subset?: string[])
 /**
  * Map a workspace-relative file path to the catalog target that covers it.
  * Longest-prefix match so nested targets (e.g. `packages/cmk-ccc/cmk` vs
- * `packages/cmk-ccc/tests`) resolve correctly. Returns null if no target
+ * `packages/cmk-ccc/cmk_ccc_tests`) resolve correctly. Returns null if no target
  * covers the file.
  */
 export function resolveTargetForFile(relPath: string, catalog: string[]): string | null {

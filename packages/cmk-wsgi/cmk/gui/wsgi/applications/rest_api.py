@@ -81,7 +81,7 @@ from cmk.gui.token_auth import (
 )
 from cmk.gui.watolib.activate_changes import update_config_generation
 from cmk.gui.watolib.git import do_git_commit
-from cmk.gui.wsgi.applications.utils import AbstractWSGIApp
+from cmk.gui.wsgi.applications.utils import AbstractWSGIApp, has_dot_segments
 from cmk.gui.wsgi.wrappers import ParameterDict
 from cmk.livestatus_client import LivestatusTestingError
 from cmk.utils import paths
@@ -570,32 +570,6 @@ def _ensure_authenticated() -> None:
             return
 
 
-def _has_dot_segments(environ: WSGIEnvironment) -> bool:
-    """Tell if the raw request path contains a "." or ".." segment, also when url-encoded.
-
-    Apache decodes "%2e" and resolves dot segments before handing the request over, so
-    PATH_INFO can't tell "1.0/version/%2e%2e/foo" from "1.0/foo". REQUEST_URI is the path
-    as the client sent it to the site Apache.
-
-    Behind the system Apache this never fires: its proxy forwards the already normalized
-    path, so the system Apache rejects such requests itself (see omdlib.system_apache).
-    This check covers requests that reach the site Apache directly.
-
-    >>> _has_dot_segments({"REQUEST_URI": "/site/check_mk/api/1.0/version/%2E%2e/foo"})
-    True
-    >>> _has_dot_segments({"REQUEST_URI": "/site/check_mk/api/1.0/./version"})
-    True
-    >>> _has_dot_segments({"REQUEST_URI": "/site/check_mk/api/1.0/objects/host/my..host"})
-    False
-    >>> _has_dot_segments({"REQUEST_URI": "/site/check_mk/api/1.0/version?q=../.."})
-    False
-    >>> _has_dot_segments({})
-    False
-    """
-    raw_path = environ.get("REQUEST_URI", "").partition("?")[0]
-    return any(segment in (".", "..") for segment in urllib.parse.unquote(raw_path).split("/"))
-
-
 type AdaptedEndpointMapByVersion = dict[APIVersion, dict[EndpointIdent, AbstractWSGIApp]]
 
 type RulesByVersion = dict[APIVersion, list[Rule]]
@@ -759,7 +733,7 @@ class CheckmkRESTAPI(AbstractWSGIApp):
         The returning of the path variables should be considered a hack and should be removed
         once the call graph to the Endpoint class is properly refactored.
         """
-        if _has_dot_segments(environ):
+        if has_dot_segments(environ):
             raise BadRequest("The request path must not contain '.' or '..' segments.")
 
         # example: /heute/check_mk/api/v1/openapi-doc.yaml

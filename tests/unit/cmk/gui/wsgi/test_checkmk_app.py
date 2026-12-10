@@ -345,3 +345,34 @@ def test_mod_wsgi_read_error_returns_400(logged_in_wsgi_app: WebTestAppForCMK, u
         },
         status=HTTPStatus.BAD_REQUEST,
     )
+
+
+# Apache resolves (encoded) dot segments before the request reaches the application, so
+# PATH_INFO is already the normalized path. Only REQUEST_URI shows what the client sent.
+# environ_overrides, unlike extra_environ, wins over the REQUEST_URI the test client sets.
+@pytest.mark.parametrize(
+    "raw_path",
+    [
+        pytest.param(f"/NO_SITE/check_mk/foo/../{CSP_PAGE}.py", id="plain"),
+        pytest.param(f"/NO_SITE/check_mk/foo/%2e%2e/{CSP_PAGE}.py", id="encoded"),
+        pytest.param(f"/NO_SITE/check_mk/foo/%2E%2E/{CSP_PAGE}.py", id="encoded uppercase"),
+        pytest.param(f"/NO_SITE/check_mk/./{CSP_PAGE}.py", id="single dot"),
+        pytest.param(f"/NO_SITE/check_mk/%2e/{CSP_PAGE}.py", id="encoded single dot"),
+    ],
+)
+@pytest.mark.usefixtures("csp_pages")
+def test_dot_segments_return_400(logged_in_wsgi_app: WebTestAppForCMK, raw_path: str) -> None:
+    logged_in_wsgi_app.get(
+        f"/NO_SITE/check_mk/{CSP_PAGE}.py",
+        environ_overrides={"REQUEST_URI": raw_path},
+        status=HTTPStatus.BAD_REQUEST,
+    )
+
+
+@pytest.mark.usefixtures("csp_pages")
+def test_dots_in_query_string_are_allowed(logged_in_wsgi_app: WebTestAppForCMK) -> None:
+    logged_in_wsgi_app.get(
+        f"/NO_SITE/check_mk/{CSP_PAGE}.py",
+        environ_overrides={"REQUEST_URI": f"/NO_SITE/check_mk/{CSP_PAGE}.py?q=../.."},
+        status=HTTPStatus.OK,
+    )

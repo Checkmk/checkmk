@@ -53,6 +53,7 @@ from cmk.gui.wsgi.applications.utils import (
     ensure_authentication,
     fail_silently,
     handle_unhandled_exception,
+    has_dot_segments,
     plain_error,
 )
 from cmk.gui.wsgi.type_defs import WSGIResponse
@@ -245,6 +246,19 @@ def _process_request(
     debug: bool = False,
     testing: bool = False,
 ) -> WSGIResponse:
+    if has_dot_segments(environ):
+        # Don't touch the form or the page handlers: the path the client sent is not the
+        # one in PATH_INFO, so the request must not reach any page (see has_dot_segments).
+        return _finalize_response(
+            Response(
+                response=[_("The request path must not contain '.' or '..' segments.") + "\n"],
+                mimetype="text/plain",
+                status=HTTPStatus.BAD_REQUEST,
+            ),
+            environ,
+            start_response,
+        )
+
     resp: Response
     try:
         # Parse the form before the code below accesses it. Otherwise a too large form
@@ -352,6 +366,12 @@ def _process_request(
         else:
             resp = handle_unhandled_exception(ctx.config)
 
+    return _finalize_response(resp, environ, start_response)
+
+
+def _finalize_response(
+    resp: Response, environ: WSGIEnvironment, start_response: StartResponse
+) -> WSGIResponse:
     # Apply the default Content-Security-Policy unless the page opted into a
     # stricter one (CMK-31353). The CSP is owned by Python here, not the site
     # Apache; pages migrated to the strict policy have already set their own

@@ -29,9 +29,9 @@ filegroup(
 pkg_files(
     name = "post_create",
     srcs = [
+        "post-create/00_cmk-schema-manager.py",
         "post-create/01_create-sample-config.py",
         "post-create/02_message-broker-certs",
-        "post-create/03_cmk-schema-manager.py",
     ],
     attributes = pkg_attributes(
         mode = "0755",

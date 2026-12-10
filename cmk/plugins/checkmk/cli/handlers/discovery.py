@@ -41,7 +41,7 @@ from cmk.base.errorhandling import (
 from cmk.ccc.config_path import VersionedConfigPath
 from cmk.ccc.cpu_tracking import CPUTracker
 from cmk.ccc.exceptions import MKGeneralException, OnError
-from cmk.ccc.hostaddress import HostAddress, HostName, Hosts, resolve_host
+from cmk.ccc.hostaddress import HostAddress, HostName, Hosts, RealHost, resolve_host
 from cmk.checkengine.checking import make_timing_results
 from cmk.checkengine.discovery import (
     AutochecksStore,
@@ -505,7 +505,7 @@ def _discover(request: DiscoverRequest, *, omd_root: Path, debug: bool) -> bool:
                 )
 
             succeeded = commandline_discovery(
-                hostname,
+                RealHost(hostname),
                 clear_ruleset_matcher_caches=ruleset_matcher.clear_caches,
                 parser=parser,
                 fetcher=recording_fetcher,

@@ -1730,7 +1730,7 @@ def test_commandline_discovery(monkeypatch: MonkeyPatch) -> None:
     )
 
     succeeded = commandline_discovery(
-        host_name=testhost,
+        RealHost(testhost),
         clear_ruleset_matcher_caches=config_cache.ruleset_matcher.clear_caches,
         parser=parser,
         fetcher=fetcher,
@@ -1781,7 +1781,7 @@ def test_commandline_discovery_reports_failure(tmp_path: Path) -> None:
     run; with it on the exception is re-raised instead.
     """
     succeeded = commandline_discovery(
-        host_name=HostName("test-host"),
+        RealHost(HostName("test-host")),
         clear_ruleset_matcher_caches=lambda: None,
         parser=lambda fetched: [],  # noqa: ARG005
         fetcher=_FailingFetcher(),
@@ -1829,7 +1829,7 @@ def test_commandline_discovery_reports_failed_source(tmp_path: Path) -> None:
     (autochecks_dir := tmp_path / "autochecks").mkdir()
 
     succeeded = commandline_discovery(
-        host_name=host_name,
+        RealHost(host_name),
         clear_ruleset_matcher_caches=lambda: None,
         parser=lambda fetched: [failed],  # noqa: ARG005
         fetcher=_EmptyFetcher(),
@@ -1883,7 +1883,7 @@ def test_commandline_discovery_ii_keeps_services_and_labels_when_a_source_failed
     DiscoveredHostLabelsStore(host_name, labels_dir).save([label_of_failed_source])
 
     succeeded = commandline_discovery(
-        host_name=host_name,
+        RealHost(host_name),
         clear_ruleset_matcher_caches=lambda: None,
         parser=lambda fetched: [failed, delivered],  # noqa: ARG005
         fetcher=_EmptyFetcher(),
@@ -1966,7 +1966,7 @@ def test_commandline_discovery_discovers_inventorized_host_labels(tmp_path: Path
     )
 
     commandline_discovery(
-        host_name=host_name,
+        RealHost(host_name),
         clear_ruleset_matcher_caches=lambda: None,
         parser=lambda fetched: [],  # noqa: ARG005
         fetcher=_EmptyFetcher(),
@@ -2077,7 +2077,7 @@ def _run_commandline_service_discovery(
 ) -> set[ServiceID]:
     (labels_dir := tmp_path / "host_labels").mkdir(exist_ok=True)
     _commandline_discovery_on_host(
-        real_host_name=host_name,
+        host=RealHost(host_name),
         host_label_plugins={_TEST_SECTION_NAME: HostLabelPlugin.trivial()},
         clear_ruleset_matcher_caches=lambda: None,
         providers=providers,

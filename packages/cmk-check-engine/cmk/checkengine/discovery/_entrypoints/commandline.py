@@ -13,7 +13,7 @@ import cmk.ccc.cleanup
 import cmk.utils.paths
 from cmk.ccc import tty
 from cmk.ccc.exceptions import MKGeneralException, OnError
-from cmk.ccc.hostaddress import HostName, RealHost
+from cmk.ccc.hostaddress import RealHost
 from cmk.checkengine.discovery._autochecks import AutochecksConfig, AutochecksStore
 from cmk.checkengine.discovery._autodiscovery import (
     DiscoveryReport,
@@ -45,7 +45,7 @@ __all__ = ["commandline_discovery"]
 
 
 def commandline_discovery(
-    host_name: HostName,
+    host: RealHost,
     *,
     parser: ParserFunction,
     fetcher: FetcherFunction,
@@ -79,10 +79,10 @@ def commandline_discovery(
     discovery of the remaining hosts, but the caller needs to know to set a
     meaningful exit code.
     """
-    section.section_begin(host_name)
+    section.section_begin(host.name)
     failed_sources: list[str] = []
     try:
-        fetched = fetcher(RealHost(host_name), ip_address=None)
+        fetched = fetcher(host, ip_address=None)
         host_sections = parser(fetched)
         for source, host_section in host_sections:
             if host_section.is_error():
@@ -96,7 +96,7 @@ def commandline_discovery(
         if only_new and not arg_only_new:
             console.warning(
                 tty.format_warning(
-                    f"{host_name}: Some data sources failed,"
+                    f"{host.name}: Some data sources failed,"
                     " only adding new services and host labels"
                 )
             )
@@ -107,7 +107,7 @@ def commandline_discovery(
             debug=debug,
         )
         _commandline_discovery_on_host(
-            real_host_name=host_name,
+            host=host,
             host_label_plugins=host_label_plugins,
             clear_ruleset_matcher_caches=clear_ruleset_matcher_caches,
             providers=providers,
@@ -139,7 +139,7 @@ def commandline_discovery(
 
 def _commandline_discovery_on_host(
     *,
-    real_host_name: HostName,
+    host: RealHost,
     host_label_plugins: Mapping[SectionName, HostLabelPlugin],
     clear_ruleset_matcher_caches: Callable[[], object],
     providers: Mapping[HostKey, Provider],
@@ -161,22 +161,22 @@ def _commandline_discovery_on_host(
 
     host_labels = QualifiedDiscovery[HostLabel](
         preexisting=(
-            DiscoveredHostLabelsStore(real_host_name, discovered_host_labels_dir).load(debug=debug)
+            DiscoveredHostLabelsStore(host.name, discovered_host_labels_dir).load(debug=debug)
             if load_labels
             else ()
         ),
         current=discover_host_labels(
-            real_host_name,
+            host.name,
             host_label_plugins,
             providers=providers,
             on_error=on_error,
             inventorized_host_labels=InventorizedHostLabelsStore(
-                real_host_name, inventorized_host_labels_dir
+                host.name, inventorized_host_labels_dir
             ).load(),
         ),
     )
 
-    DiscoveredHostLabelsStore(real_host_name, discovered_host_labels_dir).save(
+    DiscoveredHostLabelsStore(host.name, discovered_host_labels_dir).save(
         # A label may have vanished only because its data source failed.
         [*host_labels.present, *host_labels.vanished]
         if keep_vanished_host_labels
@@ -198,7 +198,7 @@ def _commandline_discovery_on_host(
 
     section.section_step("Analyse discovered services")
 
-    autocheck_store = AutochecksStore(real_host_name, autochecks_dir)
+    autocheck_store = AutochecksStore(host.name, autochecks_dir)
     candidates = find_plugins(
         providers,
         [
@@ -214,7 +214,7 @@ def _commandline_discovery_on_host(
     # host name for get_host_values{_merged,} calls in the legacy checks.
     try:
         discovered_services = discover_services(
-            real_host_name,
+            host.name,
             candidates,
             providers=providers,
             plugins=plugins,
@@ -229,17 +229,17 @@ def _commandline_discovery_on_host(
     # (werk 22108).  '-I' (only_new) only adds new services and keeps everything else, '-II'
     # additionally drops vanished services and adopts changed parameters/labels.
     services_by_transition = get_host_services_by_host_name(
-        RealHost(real_host_name),
-        existing_services={real_host_name: autocheck_store.read(debug=debug)},
-        discovered_services={real_host_name: discovered_services},
+        host,
+        existing_services={host.name: autocheck_store.read(debug=debug)},
+        discovered_services={host.name: discovered_services},
         autochecks_config=autochecks_config,
         enforced_services=enforced_services,
         run_plugin_names=run_plugin_names,
-    )[real_host_name]
+    )[host.name]
 
     discovery_report = DiscoveryReport()
     post_discovery_services = get_post_discovery_autocheck_services(
-        real_host_name,
+        host.name,
         services_by_transition,
         ServiceFilters.accept_all(),
         discovery_report,

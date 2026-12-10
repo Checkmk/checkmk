@@ -26,7 +26,7 @@ from cmk.base.checkers import (
 )
 from cmk.ccc.cpu_tracking import Snapshot
 from cmk.ccc.exceptions import OnError
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import HostName, RealHost
 from cmk.ccc.resulttype import OK
 from cmk.checkengine.checkerplugin import ConfiguredService
 from cmk.checkengine.discovery import ABCDiscoveryConfig, AutochecksStore, commandline_discovery
@@ -203,7 +203,7 @@ def discover_services(
         ]
 
     commandline_discovery(
-        hostname,
+        RealHost(hostname),
         clear_ruleset_matcher_caches=ruleset_matcher.clear_caches,
         parser=parser(parser_config),
         fetcher=_fetcher(),

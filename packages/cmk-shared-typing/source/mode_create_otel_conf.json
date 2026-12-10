@@ -35,6 +35,10 @@
       },
       "required": ["generic", "red", "azure"],
       "additionalProperties": false
+    },
+    "dcd_connection_label": {
+      "description": "The host label naming the DCD connection that created a host.",
+      "type": "string"
     }
   },
   "required": [
@@ -49,6 +53,7 @@
     "grpc_default_port",
     "http_default_port",
     "telemetry_services_ruleset",
-    "telemetry_service_names"
+    "telemetry_service_names",
+    "dcd_connection_label"
   ]
 }

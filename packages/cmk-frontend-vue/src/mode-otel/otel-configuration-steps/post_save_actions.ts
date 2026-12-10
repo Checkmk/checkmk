@@ -178,12 +178,17 @@ async function createTelemetryFolderAction(): Promise<PostSaveResult> {
   }
 }
 
+/** The ID of the DCD connection the Quick Setup creates for the given configuration. */
+function dcdConnectionId(configName: string): string {
+  return `quick_setup_${configName}`
+}
+
 async function createDCDConnector(
   ctx: PostSaveContext,
   hostNameTemplate: string
 ): Promise<PostSaveResult> {
   try {
-    const dcdId = `quick_setup_${ctx.configName}`
+    const dcdId = dcdConnectionId(ctx.configName)
     const result = await client.POST('/domain-types/dcd_telemetry_metrics/collections/all', {
       params: { header: CONTENT_TYPE_JSON },
       body: {
@@ -654,15 +659,20 @@ export interface OTelBundleInput {
 
 /**
  * Factory: builds the action that creates the rule of the rule set "Enable/disable sections
- * (Telemetry)" for the hosts in the Telemetry folder. It switches off the services the user
- * unchecked, and the Azure services, which are not offered. It switches nothing on, so rules that
- * switch services off elsewhere stay in effect. Must run after the folder is created; the bundle
- * action locks the rule to the configuration.
+ * (Telemetry)" for the hosts the configuration's DCD connection creates in the Telemetry folder.
+ * It switches off the services the user unchecked, and the Azure services, which are not offered.
+ * It switches nothing on, so rules that switch services off elsewhere stay in effect. Must run after
+ * the folder is created; the bundle action locks the rule to the configuration.
+ *
+ * The connection labels each host it creates with its ID (`connectionLabel`). Conditioning the rule
+ * on that label keeps the choice to the configuration's own hosts, also when other configurations
+ * create theirs in the same folder.
  */
 export function createTelemetryServicesRuleAction(
   services: { generic: boolean; red: boolean },
   ruleset: string,
   names: ModeCreateOtelConf['telemetry_service_names'],
+  connectionLabel: string,
   created: CreatedRule
 ): PostSaveAction {
   return {
@@ -684,6 +694,19 @@ export function createTelemetryServicesRuleAction(
             body: {
               ruleset,
               folder: '~telemetry',
+              conditions: {
+                host_label_groups: [
+                  {
+                    operator: 'and',
+                    label_group: [
+                      {
+                        operator: 'and',
+                        label: `${connectionLabel}:${dcdConnectionId(ctx.configName)}`
+                      }
+                    ]
+                  }
+                ]
+              },
               // A JSON object of strings and lists is also the Python literal the API expects.
               value_raw: JSON.stringify(value),
               properties: {
@@ -732,7 +755,7 @@ export function createOTelBundleAction(input: OTelBundleInput): PostSaveAction {
               title: input.configName,
               site: input.siteId,
               otel_config_id: input.configName,
-              dcd_connection_id: `quick_setup_${input.configName}`,
+              dcd_connection_id: dcdConnectionId(input.configName),
               password_ids: input.passwordIds,
               rule_ids: input.createdRule?.id ? [input.createdRule.id] : []
             }

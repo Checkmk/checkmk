@@ -23,6 +23,7 @@ import {
 // The names the rule set stores, as the server passes them to the Quick Setup.
 const RULESET = 'telemetry_disabled_sections'
 const NAMES = { generic: 'generic', red: 'red', azure: 'azure' }
+const CONNECTION_LABEL = 'cmk/telemetry_metrics/dcd_connection'
 
 function makePasswordConfig(id: string, title = id): PasswordConfig {
   return {
@@ -883,6 +884,7 @@ describe('createOTelBundleAction', () => {
       { generic: true, red: true },
       RULESET,
       NAMES,
+      CONNECTION_LABEL,
       createdRule
     ).execute(ctx)
     await createOTelBundleAction({
@@ -963,6 +965,7 @@ describe('createTelemetryServicesRuleAction', () => {
         { generic, red },
         'the_ruleset',
         { generic: 'gen', red: 'r', azure: 'az' },
+        CONNECTION_LABEL,
         { id: null }
       ).execute({ siteId: 'prod', configName: 'my-cfg' })
 
@@ -978,14 +981,36 @@ describe('createTelemetryServicesRuleAction', () => {
   test('names the Quick Setup configuration in the rule description', async () => {
     const postSpy = spyOnClient('POST').mockResolvedValueOnce(makeOk({ id: 'rule-1' }))
 
-    await createTelemetryServicesRuleAction({ generic: true, red: true }, RULESET, NAMES, {
-      id: null
-    }).execute({
-      siteId: 'prod',
-      configName: 'my-cfg'
-    })
+    await createTelemetryServicesRuleAction(
+      { generic: true, red: true },
+      RULESET,
+      NAMES,
+      CONNECTION_LABEL,
+      { id: null }
+    ).execute({ siteId: 'prod', configName: 'my-cfg' })
 
     expect(postSpy.mock.calls[0][1].body.properties.description).toContain('"my-cfg"')
+  })
+
+  test('applies the rule only to the hosts of the DCD connection of the configuration', async () => {
+    const postSpy = spyOnClient('POST').mockResolvedValueOnce(makeOk({ id: 'rule-1' }))
+
+    await createTelemetryServicesRuleAction(
+      { generic: true, red: true },
+      RULESET,
+      NAMES,
+      CONNECTION_LABEL,
+      { id: null }
+    ).execute({ siteId: 'prod', configName: 'my-cfg' })
+
+    expect(postSpy.mock.calls[0][1].body.conditions).toEqual({
+      host_label_groups: [
+        {
+          operator: 'and',
+          label_group: [{ operator: 'and', label: `${CONNECTION_LABEL}:quick_setup_my-cfg` }]
+        }
+      ]
+    })
   })
 
   test('rolls back by deleting the rule', async () => {
@@ -996,9 +1021,8 @@ describe('createTelemetryServicesRuleAction', () => {
       { generic: true, red: true },
       RULESET,
       NAMES,
-      {
-        id: null
-      }
+      CONNECTION_LABEL,
+      { id: null }
     ).execute({ siteId: 'prod', configName: 'my-cfg' })
     expect(result.ok).toBe(true)
     if (result.ok) {

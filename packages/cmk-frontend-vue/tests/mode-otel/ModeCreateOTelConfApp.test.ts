@@ -75,7 +75,8 @@ const PROPS = {
   grpc_default_port: 4317,
   http_default_port: 4318,
   telemetry_services_ruleset: 'telemetry_disabled_sections',
-  telemetry_service_names: { generic: 'generic', red: 'red', azure: 'azure' }
+  telemetry_service_names: { generic: 'generic', red: 'red', azure: 'azure' },
+  dcd_connection_label: 'cmk/telemetry_metrics/dcd_connection'
 }
 
 function clickModeToggle(mode: 'Guided' | 'Overview') {

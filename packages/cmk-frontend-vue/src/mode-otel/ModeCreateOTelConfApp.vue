@@ -262,6 +262,7 @@ const finalizeActions = computed<readonly PostSaveAction[]>(() => {
       { generic: genericServices.value, red: redServices.value },
       props.telemetry_services_ruleset,
       props.telemetry_service_names,
+      props.dcd_connection_label,
       createdRule
     ),
     createOTelBundleAction(bundleInput)

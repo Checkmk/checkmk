@@ -369,13 +369,13 @@ export function toggle_group_rows(checkbox: HTMLInputElement) {
     if (!in_this_group) {
       // Search for the start of our group
       // Save the current group row element
-      if (rows[i].className === 'groupheader') group_start = i + 1
+      if (rows[i].classList.contains('groupheader')) group_start = i + 1
 
       // Found the row of the checkbox? Then finished with this loop
       if (rows[i] === this_row) in_this_group = true
     } else {
       // Found the start of our group. Now search for the end
-      if (rows[i].className === 'groupheader') {
+      if (rows[i].classList.contains('groupheader')) {
         group_end = i
         break
       }

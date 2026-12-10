@@ -81,6 +81,7 @@ from cmk.gui.userdb import registration as userdb_registration
 from cmk.gui.userdb import UserConnectorRegistry
 from cmk.gui.userdb._user_attribute._registry import UserAttributeRegistry
 from cmk.gui.view_breadcrumbs import make_service_breadcrumb
+from cmk.gui.view_replacements import view_replacement_registry
 from cmk.gui.views import registration as views_registration
 from cmk.gui.views.command import CommandGroupRegistry, CommandRegistry
 from cmk.gui.views.icon import IconRegistry
@@ -269,6 +270,7 @@ def register(
         monitoring_teleport_target,
         FolderReader,
         filter_registry.title_of,
+        view_replacement_registry,
     )
     monitor_services_registration.register(
         endpoint_family_registry,
@@ -280,6 +282,7 @@ def register(
         monitoring_teleport_target,
         FolderReader,
         filter_registry.title_of,
+        view_replacement_registry,
     )
     monitor_router_registration.register(page_registry, FolderReader)
     crash_reporting.register(

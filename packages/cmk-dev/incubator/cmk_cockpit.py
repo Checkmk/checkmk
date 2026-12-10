@@ -59,10 +59,13 @@ import argcomplete
 import yaml
 from aiohttp import ClientError, ClientResponseError
 from cmk_components.code_ownership import CodeOwnership, Component
-from cmk_up.frame import feedback_ways, tool_version
-from credentials_utils.credentials import aresolve_credentials, CredentialPrompt, CredentialsError
-from credentials_utils.dialog import CredentialsDialog
-from gerrit_utils.client import (
+from cmk_dev_lib.credentials.credentials import (
+    aresolve_credentials,
+    CredentialPrompt,
+    CredentialsError,
+)
+from cmk_dev_lib.credentials.dialog import CredentialsDialog
+from cmk_dev_lib.gerrit.client import (
     apply_common_gerrit_cli_args,
     gerrit_env_vars,
     GerritChange,
@@ -70,7 +73,8 @@ from gerrit_utils.client import (
     RemoteGerritRepo,
     select_credentials,
 )
-from jira_utils.client import aselect_token, JiraClient, select_token
+from cmk_dev_lib.jira.client import aselect_token, JiraClient, select_token
+from cmk_up.frame import feedback_ways, tool_version
 from rich.console import Console, RenderableType
 from rich.markup import escape
 from rich.style import Style
@@ -1878,7 +1882,7 @@ def filter_label(name: str, node: Mapping[str, Any]) -> str:
 
 async def aselect_credentials(cli_args: Args, prompt: CredentialPrompt) -> tuple[str, str, str]:
     """Like `select_credentials`, but obtains missing credentials via the async @prompt
-    (e.g. a TUI dialog) rather than a terminal prompt - see `credentials_utils.credentials.aresolve_credentials`.
+    (e.g. a TUI dialog) rather than a terminal prompt - see `cmk_dev_lib.credentials.credentials.aresolve_credentials`.
     """
     username, password = await aresolve_credentials(
         service="Gerrit",
@@ -2383,7 +2387,7 @@ class Cockpit(FramedApp, TuiBaseApp):
         token_hint: str,
         store_default: bool,
     ) -> tuple[tuple[str, str], bool] | None:
-        """Credential prompt (a `credentials_utils.credentials.CredentialPrompt`) backed by a Textual modal,
+        """Credential prompt (a `cmk_dev_lib.credentials.credentials.CredentialPrompt`) backed by a Textual modal,
         so we ask for missing credentials inside the TUI instead of on the terminal."""
         return await self.push_screen_wait(CredentialsDialog(service, token_hint, store_default))
 

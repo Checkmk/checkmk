@@ -14,7 +14,7 @@ from typing import Any, cast, NamedTuple
 from urllib.parse import quote, urlparse
 
 import aiohttp
-from credentials_utils.credentials import (
+from cmk_dev_lib.credentials.credentials import (
     alookup_credentials,
     aresolve_credentials,
     CredentialPrompt,

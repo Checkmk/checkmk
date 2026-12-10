@@ -25,8 +25,10 @@ recorded as ADRs (Architecture Decision Records) in `docs/adr/`; see
     which `cmk-dev-ai` and `tests/qa_metrics` use.
   - `gmine/`: gmine, one private module per concern.
   - `incubator/`: experiments, one file each. Nothing may depend on it.
-  - `gerrit_utils/`, `jira_utils/`, `jenkins_utils/`, `credentials_utils/`:
-    what the tools share.
+  - `cmk_dev_lib/`: what the tools share, no tool of its own: `gerrit/`,
+    `jira/`, `jenkins/`, `credentials/`. A module that belongs to a tool
+    stays with it, even if others borrow it (`cmk_up/frame.py`,
+    `cmk_components/code_ownership.py`).
 - `docs/<tool>.md`: the docs of a tool. Read them before changing it.
 - `tests/<module>/`: the unit tests of the other modules, run by Bazel;
   tests that need a site or the network are in `tests/<module>/system/`.

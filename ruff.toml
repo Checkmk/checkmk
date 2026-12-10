@@ -185,7 +185,7 @@ banned-module-level-imports = [
 "bazel/rules/*_tests/**" = ["S"]
 "agents/windows/unit_tests_ps1/**" = ["S"]
 # The command line tools of cmk-dev print.
-"packages/cmk-dev/{cmk_components,cmk_up,credentials_utils,gerrit_utils,gmine,incubator,jenkins_utils,jira_utils}/**" = [
+"packages/cmk-dev/{cmk_components,cmk_dev_lib,cmk_up,gmine,incubator}/**" = [
   "T201",
 ]
 # TODO: lint debt imported with cmk-werk-zeug, burn it down, module by module
@@ -202,7 +202,7 @@ banned-module-level-imports = [
   "TRY400",
   "pytest-fixture-autouse",
 ]
-"packages/cmk-dev/{credentials_utils,tests/credentials_utils}/**" = [
+"packages/cmk-dev/{cmk_dev_lib/credentials,tests/cmk_dev_lib/credentials}/**" = [
   "SLF001",
   "pytest-fixture-autouse",
 ]
@@ -232,7 +232,10 @@ banned-module-level-imports = [
   "SIM118",
   "SLF001",
 ]
-"packages/cmk-dev/{jenkins_utils,tests/jenkins_utils}/**" = ["C417", "SLF001"]
+"packages/cmk-dev/{cmk_dev_lib/jenkins,tests/cmk_dev_lib/jenkins}/**" = [
+  "C417",
+  "SLF001",
+]
 
 [lint.isort]
 # Same-package detection looks for __init__.py files next to the linted file.

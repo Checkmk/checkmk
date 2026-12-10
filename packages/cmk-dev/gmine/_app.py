@@ -17,7 +17,7 @@ import time
 import traceback
 from typing import TYPE_CHECKING
 
-from credentials_utils.dialog import CredentialsDialog
+from cmk_dev_lib.credentials.dialog import CredentialsDialog
 from rich.console import Group
 from rich.style import Style
 from rich.text import Text

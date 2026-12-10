@@ -31,7 +31,7 @@ from trickkiste import tui_widgets as trickkiste_widgets
 from trickkiste.tui_widgets import FeedbackScreen, Splitter, with_alerts
 
 if TYPE_CHECKING:
-    from gerrit_utils.client import GerritChange
+    from cmk_dev_lib.gerrit.client import GerritChange
 
 ME = 1000
 

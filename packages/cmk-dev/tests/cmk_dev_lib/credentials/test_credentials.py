@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""Tests for credentials_utils.credentials - never against the real keyring or ~/.netrc."""
+"""Tests for cmk_dev_lib.credentials.credentials - never against the real keyring or ~/.netrc."""
 
 import asyncio
 import subprocess
@@ -13,7 +13,7 @@ from types import TracebackType
 
 import pytest
 import secretstorage
-from credentials_utils import credentials
+from cmk_dev_lib.credentials import credentials
 from secretstorage.exceptions import SecretServiceNotAvailableException
 
 

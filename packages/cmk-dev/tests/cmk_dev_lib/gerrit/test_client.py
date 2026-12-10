@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 from typing import override
 
 import pytest
-from gerrit_utils.client import (
+from cmk_dev_lib.gerrit.client import (
     apply_code_owner_cli_args,
     CacheMode,
     GerritClient,

@@ -20,7 +20,7 @@ from contextlib import suppress
 
 import argcomplete
 from aiohttp import ConnectionTimeoutError
-from gerrit_utils.client import (
+from cmk_dev_lib.gerrit.client import (
     apply_common_gerrit_cli_args,
     GerritChange,
     GerritClient,

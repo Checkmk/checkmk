@@ -24,7 +24,7 @@ from contextlib import suppress
 from datetime import datetime
 from typing import Any, cast, ClassVar, Literal, Union
 
-from credentials_utils.credentials import resolve_credentials
+from cmk_dev_lib.credentials.credentials import resolve_credentials
 from jenkins import Jenkins, JenkinsException
 from pydantic import BaseModel, ConfigDict, Json, model_validator
 from trickkiste.misc import async_retry, asyncify, compact_dict, date_str, dur_str, split_params
@@ -655,7 +655,7 @@ def select_credentials(cli_args: Args) -> tuple[str, str, str]:
     """Returns `(jenkins_url, username, token)` for the Jenkins instance given by @cli_args.
 
     Credentials are resolved via the shared mechanism (environment, ~/.netrc, keyring,
-    interactive prompt) - see `credentials_utils.credentials.resolve_credentials`.
+    interactive prompt) - see `cmk_dev_lib.credentials.credentials.resolve_credentials`.
     """
     username, password = resolve_credentials(
         service="Jenkins",

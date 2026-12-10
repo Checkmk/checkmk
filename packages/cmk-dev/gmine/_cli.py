@@ -11,7 +11,7 @@ import asyncio
 import os
 import sys
 
-from gerrit_utils.client import (
+from cmk_dev_lib.gerrit.client import (
     apply_common_gerrit_cli_args,
     gerrit_env_vars,
     select_credentials,

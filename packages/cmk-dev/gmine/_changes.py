@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import aiohttp
-from gerrit_utils.remote import ssh_query
+from cmk_dev_lib.gerrit.remote import ssh_query
 from rich.text import Text
 
 from ._absences import absence_mark, UMLAUT
@@ -44,7 +44,7 @@ from ._sample import EXTRAS_FAKE, FAKE_CHANGES, FAKE_COMMENTS
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Sequence
 
-    from gerrit_utils.client import CodeOwner
+    from cmk_dev_lib.gerrit.client import CodeOwner
 
 
 def lock_project() -> str:
@@ -72,7 +72,7 @@ class QueryTimeoutError(RuntimeError):
 
 
 async def gerrit_query(query: str, *, timeout: float | None = None) -> list[dict]:
-    """`gerrit query` over ssh (gerrit_utils.remote.ssh_query), timed into the request
+    """`gerrit query` over ssh (cmk_dev_lib.gerrit.remote.ssh_query), timed into the request
     log. A failure raises: [] would look like an empty reload and reset the
     notification baselines. Past `timeout` (opt-in, the reload passes `ssh_timeout`) it
     raises QueryTimeoutError, so a reload stops waiting on a slow ssh minute and keeps

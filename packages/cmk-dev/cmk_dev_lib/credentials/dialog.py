@@ -6,10 +6,10 @@
 # mypy: disable-error-code="explicit-override, unused-awaitable"
 
 """A Textual dialog asking for a service's credentials - the TUI end of
-`credentials_utils.credentials.CredentialPrompt` (see `aresolve_credentials`).
+`cmk_dev_lib.credentials.credentials.CredentialPrompt` (see `aresolve_credentials`).
 """
 
-from credentials_utils.credentials import Credentials
+from cmk_dev_lib.credentials.credentials import Credentials
 from textual import on
 from textual.app import ComposeResult
 from textual.containers import Horizontal, Vertical
@@ -21,7 +21,7 @@ class CredentialsDialog(ModalScreen[None | tuple[Credentials, bool]]):
     """Modal dialog prompting for a service's username and API token.
 
     Dismisses with `((username, token), store_in_keyring)` on confirmation or `None` when
-    cancelled, so it can be used as a `credentials_utils.credentials.CredentialPrompt` via `push_screen_wait`.
+    cancelled, so it can be used as a `cmk_dev_lib.credentials.credentials.CredentialPrompt` via `push_screen_wait`.
     """
 
     DEFAULT_CSS = """

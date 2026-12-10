@@ -45,7 +45,7 @@ import argcomplete
 import yaml
 from aiohttp import ClientResponseError
 from cmk_components.code_ownership import CodeOwnership, Component, gerrit_path
-from gerrit_utils.client import (
+from cmk_dev_lib.gerrit.client import (
     apply_code_owner_cli_args,
     CodeOwnersClient,
     connected_gerrit_client,

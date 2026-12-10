@@ -64,51 +64,20 @@ py_cmk_test(
 # The cmk-werk-zeug tools (ADR-0006): flat modules next to cmk_dev_site. Their versions
 # and wheels are in <module>/pyproject.toml, not here (ADR-0008).
 
+# Code the tools share (ADR-0006), no tool of its own
 py_library(
-    name = "credentials-utils",
-    srcs = glob(["credentials_utils/*.py"]),
-    data = ["credentials_utils/py.typed"],
+    name = "cmk-dev-lib",
+    srcs = glob(["cmk_dev_lib/**/*.py"]),
+    data = ["cmk_dev_lib/py.typed"],
     imports = ["."],
     deps = [
+        requirement("aiohttp"),
         requirement("jeepney"),
-        requirement("secretstorage"),
-        requirement("textual"),
-    ],
-)
-
-py_library(
-    name = "gerrit-utils",
-    srcs = glob(["gerrit_utils/*.py"]),
-    data = ["gerrit_utils/py.typed"],
-    imports = ["."],
-    deps = [
-        ":credentials-utils",
-        requirement("aiohttp"),
-        requirement("pydantic"),
-        requirement("rich"),
-    ],
-)
-
-py_library(
-    name = "jira-utils",
-    srcs = glob(["jira_utils/*.py"]),
-    data = ["jira_utils/py.typed"],
-    imports = ["."],
-    deps = [
-        ":credentials-utils",
-        requirement("aiohttp"),
-    ],
-)
-
-py_library(
-    name = "jenkins-utils",
-    srcs = glob(["jenkins_utils/*.py"]),
-    data = ["jenkins_utils/py.typed"],
-    imports = ["."],
-    deps = [
-        ":credentials-utils",
         requirement("pydantic"),
         requirement("python-jenkins"),
+        requirement("rich"),
+        requirement("secretstorage"),
+        requirement("textual"),
         requirement("trickkiste"),
     ],
 )
@@ -153,8 +122,8 @@ py_library(
     srcs = ["cmk_components/cli.py"],
     imports = ["."],
     deps = [
+        ":cmk-dev-lib",
         ":code-ownership",
-        ":gerrit-utils",
         requirement("aiohttp"),
         requirement("argcomplete"),
         requirement("pyyaml"),
@@ -202,9 +171,7 @@ py_library(
     data = ["gmine/py.typed"] + glob(["gmine/resources/*"]),
     imports = ["."],
     deps = [
-        ":credentials-utils",
-        ":gerrit-utils",
-        ":jira-utils",
+        ":cmk-dev-lib",
         requirement("aiohttp"),
         requirement("rich"),
         requirement("textual"),
@@ -220,12 +187,9 @@ py_library(
     data = ["incubator/py.typed"],
     imports = ["."],
     deps = [
+        ":cmk-dev-lib",
         ":cmk-up",
         ":code-ownership",
-        ":credentials-utils",
-        ":gerrit-utils",
-        ":jenkins-utils",
-        ":jira-utils",
         requirement("aiohttp"),
         requirement("argcomplete"),
         requirement("pydantic"),
@@ -266,31 +230,15 @@ sh_library(
 )
 
 py_cmk_test(
-    name = "credentials_utils_unit",
+    name = "cmk_dev_lib_unit",
     size = "small",
-    srcs = glob(["tests/credentials_utils/*.py"]),
+    srcs = glob(["tests/cmk_dev_lib/**/*.py"]),
     deps = [
-        ":credentials-utils",
+        ":cmk-dev-lib",
+        requirement("aiohttp"),
         requirement("secretstorage"),
         requirement("textual"),
     ],
-)
-
-py_cmk_test(
-    name = "gerrit_utils_unit",
-    size = "small",
-    srcs = glob(["tests/gerrit_utils/*.py"]),
-    deps = [
-        ":gerrit-utils",
-        requirement("aiohttp"),
-    ],
-)
-
-py_cmk_test(
-    name = "jira_utils_unit",
-    size = "small",
-    srcs = glob(["tests/jira_utils/*.py"]),
-    deps = [":jira-utils"],
 )
 
 py_cmk_test(
@@ -369,13 +317,10 @@ py_requirements_test(
     known_undeclared = [
         # this package's own modules
         "cmk-components",
+        "cmk-dev-lib",
         "cmk-dev-site",
         "cmk-up",
-        "credentials-utils",
-        "gerrit-utils",
         "gmine",
-        "jenkins-utils",
-        "jira-utils",
         # optional
         "odf",  # ci-build-metrics, when asked for a spreadsheet
         "playwright",  # cmk-up --demo
@@ -385,15 +330,12 @@ py_requirements_test(
     ],
     libs = [
         ":cmk-components",
+        ":cmk-dev-lib",
         ":cmk-dev-site",
         ":cmk-up",
         ":code-ownership",
-        ":credentials-utils",
-        ":gerrit-utils",
         ":gmine",
         ":incubator",
-        ":jenkins-utils",
-        ":jira-utils",
     ],
     requirements_in = "requirements.in",
 )

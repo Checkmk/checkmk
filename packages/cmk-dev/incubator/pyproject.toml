@@ -58,9 +58,11 @@ includes = [
   "../cmk_components/code_ownership.py",
   "../cmk_up/__init__.py",
   "../cmk_up/frame.py",
-  "../credentials_utils",
-  "../gerrit_utils",
-  "../jenkins_utils",
-  "../jira_utils",
+  "../cmk_dev_lib/__init__.py",
+  "../cmk_dev_lib/py.typed",
+  "../cmk_dev_lib/credentials",
+  "../cmk_dev_lib/gerrit",
+  "../cmk_dev_lib/jenkins",
+  "../cmk_dev_lib/jira",
 ]
 excludes = ["../incubator/pyproject.toml", "../incubator/dist"]

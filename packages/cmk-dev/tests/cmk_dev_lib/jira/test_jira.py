@@ -5,7 +5,7 @@
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
 # mypy: disable-error-code="explicit-any, explicit-override"
 
-"""Tests for jira_utils against a local fake Jira REST API - no real Jira."""
+"""Tests for cmk_dev_lib.jira against a local fake Jira REST API - no real Jira."""
 
 import asyncio
 import json
@@ -16,8 +16,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, ClassVar
 
 import pytest
-from jira_utils import client as jira_client
-from jira_utils.client import (
+from cmk_dev_lib.jira import client as jira_client
+from cmk_dev_lib.jira.client import (
     alookup_token,
     IssueStatus,
     JiraClient,

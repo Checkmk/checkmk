@@ -5,12 +5,12 @@
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
 # mypy: disable-error-code="unused-awaitable"
 
-"""Tests for credentials_utils.dialog, headless."""
+"""Tests for cmk_dev_lib.credentials.dialog, headless."""
 
 import asyncio
 
-from credentials_utils.credentials import Credentials
-from credentials_utils.dialog import CredentialsDialog
+from cmk_dev_lib.credentials.credentials import Credentials
+from cmk_dev_lib.credentials.dialog import CredentialsDialog
 from textual.app import App
 from textual.widgets import Input
 

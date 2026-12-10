@@ -44,5 +44,11 @@ build-backend = "pdm.backend"
 # wheel takes the module and the shared modules it imports from there. Wheels only, no sdist.
 [tool.pdm.build]
 package-dir = ".."
-includes = ["../cmk_components", "../credentials_utils", "../gerrit_utils"]
+includes = [
+  "../cmk_components",
+  "../cmk_dev_lib/__init__.py",
+  "../cmk_dev_lib/py.typed",
+  "../cmk_dev_lib/credentials",
+  "../cmk_dev_lib/gerrit",
+]
 excludes = ["../cmk_components/pyproject.toml", "../cmk_components/dist"]

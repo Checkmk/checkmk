@@ -13,7 +13,7 @@ import re
 import time
 from typing import cast, TYPE_CHECKING
 
-from gerrit_utils.client import gerrit_time
+from cmk_dev_lib.gerrit.client import gerrit_time
 from rich import box
 from rich.console import Group
 from rich.panel import Panel

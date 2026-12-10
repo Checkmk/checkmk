@@ -34,7 +34,7 @@ from urllib.parse import quote, urljoin
 
 import aiohttp
 from aiohttp import ClientResponse
-from credentials_utils.credentials import resolve_credentials
+from cmk_dev_lib.credentials.credentials import resolve_credentials
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -943,7 +943,7 @@ def select_credentials(cli_args: Args) -> tuple[str, str, str]:
     """Returns `(gerrit_url, username, token)` for the Gerrit instance given by @cli_args.
 
     Credentials are resolved via the shared mechanism (environment, ~/.netrc, keyring,
-    interactive prompt) - see `credentials_utils.credentials.resolve_credentials`.
+    interactive prompt) - see `cmk_dev_lib.credentials.credentials.resolve_credentials`.
     """
     username, password = resolve_credentials(
         service="Gerrit",

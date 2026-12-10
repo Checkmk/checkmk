@@ -13,10 +13,10 @@ import asyncio
 import os
 from typing import TYPE_CHECKING
 
-from credentials_utils.credentials import alookup_credentials, CredentialsError, store_secret
-from gerrit_utils.client import gerrit_env_vars, select_credentials
-from gerrit_utils.remote import ssh_query
-from jira_utils.client import alookup_token, select_token, store_token
+from cmk_dev_lib.credentials.credentials import alookup_credentials, CredentialsError, store_secret
+from cmk_dev_lib.gerrit.client import gerrit_env_vars, select_credentials
+from cmk_dev_lib.gerrit.remote import ssh_query
+from cmk_dev_lib.jira.client import alookup_token, select_token, store_token
 
 from ._config import (
     ABSENCE_SECRET,
@@ -59,7 +59,7 @@ def config_update(text: str, settings: dict) -> str:
 async def configure(args: argparse.Namespace) -> int:
     """Interactive setup: Gerrit connection and token, Jira token, absence calendar,
     key preset, desktop integration. Settings go to CONFIG_FILE; tokens and the feed
-    URL go through credentials_utils.credentials (keyring), found and asked for by the same helpers
+    URL go through cmk_dev_lib.credentials.credentials (keyring), found and asked for by the same helpers
     as at startup. Costs one ssh query and one REST call."""
     import getpass
     import shutil

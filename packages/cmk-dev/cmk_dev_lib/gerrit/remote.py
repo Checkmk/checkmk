@@ -18,7 +18,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from gerrit_utils.client import GerritBase
+from cmk_dev_lib.gerrit.client import GerritBase
 from pydantic import ConfigDict, Field, ValidationError
 
 # what a query returns per change unless the caller asks for less
@@ -36,7 +36,7 @@ _SSH_REMOTE = re.compile(r"ssh://(?:([^@/]+)@)?([^:/]+):(\d+)/(.+?)(?:\.git)?/?$
 
 def _log() -> logging.Logger:
     """Returns the logger instance to use here"""
-    return logging.getLogger("gerrit_utils.remote")
+    return logging.getLogger("cmk_dev_lib.gerrit.remote")
 
 
 class GerritQueryError(RuntimeError):

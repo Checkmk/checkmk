@@ -35,8 +35,7 @@ from typing import Any, cast, NewType, TextIO
 
 import argcomplete
 import yaml
-from jenkins import JenkinsException
-from jenkins_utils.client import (
+from cmk_dev_lib.jenkins.client import (
     apply_common_jenkins_cli_args,
     AugmentedJenkinsClient,
     Build,
@@ -46,6 +45,7 @@ from jenkins_utils.client import (
     select_credentials,
     StageInfo,
 )
+from jenkins import JenkinsException
 from pydantic import BaseModel, ConfigDict, model_validator, ValidationError
 from rich import print as rich_print
 from rich import traceback

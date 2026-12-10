@@ -32,7 +32,7 @@ os.environ["GMINE_CONFIG"] = os.path.join(tempfile.mkdtemp(prefix="gmine-test-cf
 
 import gmine
 import pytest
-from gerrit_utils.client import CodeOwner, GerritClient
+from cmk_dev_lib.gerrit.client import CodeOwner, GerritClient
 from gmine import (
     _absences as absences,
 )
@@ -2321,7 +2321,7 @@ def test_recheck_reports_when_the_patchset_has_not_moved(monkeypatch):
 def test_gerrit_query_rows_are_the_json_gmine_keeps(monkeypatch):
     # ssh_query validates the rows into models; the rest of gmine (rows, state.json)
     # works on the JSON, so gerrit_query hands that on, spelled as the server did
-    from gerrit_utils.remote import QueryChange
+    from cmk_dev_lib.gerrit.remote import QueryChange
 
     row = {"number": 7, "project": "p", "branch": "master", "id": "I7", "subject": "s",
            "status": "NEW", "owner": {"username": "me"}, "lastUpdated": 5,
@@ -2346,7 +2346,7 @@ def test_gerrit_query_raises_on_failure(monkeypatch):
     )
 
     async def refused(remote, query):
-        from gerrit_utils.remote import GerritQueryError
+        from cmk_dev_lib.gerrit.remote import GerritQueryError
 
         raise GerritQueryError("gerrit query failed (255): Connection refused")
 
@@ -10578,13 +10578,13 @@ def test_a_setup_option_runs_and_exits_without_the_tui(monkeypatch, capsys):
 
 
 class _FakeJira:
-    """What gmine asks of jira_utils.JiraClient, recorded."""
+    """What gmine asks of cmk_dev_lib.jira.JiraClient, recorded."""
 
     def __init__(self, token=None, missing=False):
         self.token, self.missing, self.moves = token, missing, []
 
     async def status(self, key):
-        from jira_utils.client import IssueStatus
+        from cmk_dev_lib.jira.client import IssueStatus
 
         return IssueStatus("In Progress", f"summary of {key}", "logan.connolly")
 
@@ -10665,7 +10665,7 @@ def test_a_detour_that_leads_nowhere_says_so(monkeypatch):
 
 
 def test_the_jira_token_is_looked_up_like_the_other_tools(monkeypatch):
-    # jira_utils knows the sources ($JIRA_PAT, jira_token_cmd, ~/.netrc, the keyring);
+    # cmk_dev_lib.jira knows the sources ($JIRA_PAT, jira_token_cmd, ~/.netrc, the keyring);
     # gmine only hands in its token command
     seen = []
 
@@ -10696,7 +10696,7 @@ def test_the_jira_token_is_looked_up_like_the_other_tools(monkeypatch):
 
 
 def test_a_missing_jira_token_is_asked_for_in_the_tui(monkeypatch):
-    # with the app's dialog plugged in, jira_utils' aselect_token asks it (token only,
+    # with the app's dialog plugged in, cmk_dev_lib.jira' aselect_token asks it (token only,
     # a PAT has no user) instead of the lookup giving up
     asked = []
 
@@ -10768,7 +10768,7 @@ def _configure(monkeypatch, tmp_path, answers, secrets=(), found=None, env_pat=N
 
     class Gerrit:
         async def current_account(self):
-            from gerrit_utils.client import GerritAccount
+            from cmk_dev_lib.gerrit.client import GerritAccount
 
             return GerritAccount.model_validate({"_account_id": 1, "name": "Me", "username": "me"})
 
@@ -10787,7 +10787,7 @@ def _configure(monkeypatch, tmp_path, answers, secrets=(), found=None, env_pat=N
     monkeypatch.setattr(gm.NET, "gerrit", _as_coro(Gerrit))
     monkeypatch.setattr(gm, "alookup_credentials", lookup)
     monkeypatch.setattr(gm, "select_credentials", select)
-    # jira_utils' sources: $JIRA_PAT only here (no command, netrc or keyring entry)
+    # cmk_dev_lib.jira' sources: $JIRA_PAT only here (no command, netrc or keyring entry)
     monkeypatch.setattr(
         gm, "alookup_token", _as_coro(lambda url, *, token_command: env_pat or None)
     )

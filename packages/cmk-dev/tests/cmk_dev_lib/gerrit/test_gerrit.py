@@ -5,7 +5,7 @@
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
 # mypy: disable-error-code="explicit-any"
 
-"""Tests for gerrit_utils - a fake ssh and a local HTTP server, no real Gerrit."""
+"""Tests for cmk_dev_lib.gerrit - a fake ssh and a local HTTP server, no real Gerrit."""
 
 import asyncio
 import json
@@ -19,14 +19,14 @@ import aiohttp
 import pytest
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from gerrit_utils.client import (
+from cmk_dev_lib.gerrit.client import (
     CodeOwner,
     CodeOwnersClient,
     gerrit_time,
     GerritClient,
     GerritCommitPerson,
 )
-from gerrit_utils.remote import GerritQueryError, GerritRemote, ssh_query
+from cmk_dev_lib.gerrit.remote import GerritQueryError, GerritRemote, ssh_query
 
 REMOTE = GerritRemote(user="me", host="review.example.com", port=29418, project="check_mk")
 SEPT_25_11_52_04_UTC = 1790337124

@@ -40,7 +40,7 @@ that needs `--reinstall` after a change. `.venv/bin/gmine` works as well, after
 
 `gmine --configure` checks the Gerrit connection (one ssh query, one REST call) and
 gets what is missing with the same lookups gmine uses at startup
-([credentials_utils](credentials.md), like the other cmk-dev tools): the Gerrit HTTP
+([cmk_dev_lib.credentials](credentials.md), like the other cmk-dev tools): the Gerrit HTTP
 token (`--gerrit-*-var`, `~/.netrc` or the keyring, else a prompt that stores it in the
 keyring), the Jira personal access token (`jira_token_cmd`, `~/.netrc` or the
 keyring; a `$JIRA_PAT` that only your shell has is offered for the keyring, since a
@@ -496,7 +496,7 @@ prefixes may be closed is a separate, narrower list than `ticket_pattern`
 (`jira_close_projects`, default `["CMK"]`): `SUP-` tickets belong to the supporter who
 opened them, not to a merge. An already-closed ticket is skipped with a note instead of
 being asked about (an In-Acceptance one is still offered — it can still be resolved).
-Auth is a Jira personal access token, looked up by jira_utils: `$JIRA_PAT`,
+Auth is a Jira personal access token, looked up by cmk_dev_lib.jira: `$JIRA_PAT`,
 then `jira_token_cmd` (for launchers started outside the login shell), then `~/.netrc`
 and the keyring for the Jira host, else a dialog asks for it once (and may keep it in the
 keyring); unreachable Jira (no VPN,

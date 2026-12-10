@@ -42,8 +42,10 @@ build-backend = "pdm.backend"
 package-dir = ".."
 includes = [
   "../gmine",
-  "../credentials_utils",
-  "../gerrit_utils",
-  "../jira_utils",
+  "../cmk_dev_lib/__init__.py",
+  "../cmk_dev_lib/py.typed",
+  "../cmk_dev_lib/credentials",
+  "../cmk_dev_lib/gerrit",
+  "../cmk_dev_lib/jira",
 ]
 excludes = ["../gmine/pyproject.toml", "../gmine/dist"]

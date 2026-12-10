@@ -33,7 +33,7 @@ changes (dimmed + ⟳ while in flight); merge-conflict probes run async.
 Desktop notifications (new review/CC/comments/CI fail) + dock badge.
 
 Data: `ssh ... gerrit query` for lists; Gerrit REST for everything else, with the
-credentials credentials_utils.credentials finds (~/.netrc, keyring, --gerrit-*-var; asked once if none).
+credentials cmk_dev_lib.credentials.credentials finds (~/.netrc, keyring, --gerrit-*-var; asked once if none).
 Env: GMINE_FAKE=1 offline sample data · GMINE_AUTORELOAD=<s> (0=off) ·
 GMINE_DIFF_CONTEXT=<n> · GMINE_NOTIFY=0.
 Config: ~/.config/gmine.toml (gmine --config-sample prints a commented template).

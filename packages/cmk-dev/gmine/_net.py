@@ -22,11 +22,11 @@ from pathlib import Path
 from typing import Any, Literal, TYPE_CHECKING
 
 import aiohttp
-from credentials_utils.credentials import alookup_credentials, CredentialPrompt, lookup_secret
-from gerrit_utils.client import DEFAULT_GERRIT_URL, GerritClient
-from gerrit_utils.remote import GerritRemote
+from cmk_dev_lib.credentials.credentials import alookup_credentials, CredentialPrompt, lookup_secret
+from cmk_dev_lib.gerrit.client import DEFAULT_GERRIT_URL, GerritClient
+from cmk_dev_lib.gerrit.remote import GerritRemote
+from cmk_dev_lib.jira.client import alookup_token, aselect_token, JiraClient
 from gmine._memo import TtlMemo
-from jira_utils.client import alookup_token, aselect_token, JiraClient
 
 from ._absences import absence_keys, parse_absences
 from ._config import (

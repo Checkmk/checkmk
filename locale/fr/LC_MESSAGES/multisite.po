@@ -45456,6 +45456,10 @@ msgstr "Secret manquant pour la commande d'automatisation."
 msgid "Missing test host name"
 msgstr "Nom d'hôte de test manquant"
 
+#, fuzzy
+msgid "Missing the ID of the message."
+msgstr "Message Âge des messages les plus récents"
+
 msgid "Missing variable siteid"
 msgstr "Variable manquante siteid"
 
@@ -65958,6 +65962,10 @@ msgid ""
 msgstr ""
 "Désolé, vous ne pouvez pas avoir plus de %d mesures dans un graphique "
 "combiné. Veuillez ajouter d'autres filtres afin d'obtenir moins de mesures."
+
+#, fuzzy
+msgid "Sorry, you have no permission for this folder."
+msgstr "Désolé, vous n'avez pas la permission pour cet hôte."
 
 msgid "Sorry, you have no permission for this host."
 msgstr "Désolé, vous n'avez pas la permission pour cet hôte."

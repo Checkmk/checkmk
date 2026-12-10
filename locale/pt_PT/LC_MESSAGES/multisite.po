@@ -4,9 +4,9 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Checkmk user interface translation 0.1\n"
-"Report-Msgid-Bugs-To: feedback@checkmk.com\n"
+"Report-Msgid-Bugs-To: martin.hirschvogel@checkmk.com\n"
 "POT-Creation-Date: 2011-05-13 09:42+0200\n"
-"PO-Revision-Date: 2026-12-08 18:38+0000\n"
+"PO-Revision-Date: 2026-12-10 08:01+0000\n"
 "Language-Team: Portuguese (Portugal) <https://translate.checkmk.com/projects/"
 "checkmk/stable/pt_PT/>\n"
 "Language: pt_PT\n"
@@ -14,7 +14,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n > 1;\n"
-"X-Generator: Weblate 2026.11.2\n"
+"X-Generator: Weblate 2026.12.1\n"
 
 msgid " "
 msgstr ""
@@ -45115,6 +45115,10 @@ msgstr "Segredo perdido para o comando de automação."
 msgid "Missing test host name"
 msgstr "Nome do anfitrião do teste em falta"
 
+#, fuzzy
+msgid "Missing the ID of the message."
+msgstr "Mensagem Idade das mensagens mais recentes"
+
 msgid "Missing variable siteid"
 msgstr "Siteid variável em falta"
 
@@ -65433,6 +65437,10 @@ msgstr ""
 "Desculpe, mas não é possível ter mais de %d objetos em um gráfico combinado. "
 "Isso não é um bug, mas uma limitação deliberada para evitar problemas de "
 "desempenho. Adicione mais filtros para corresponder a menos hosts/serviços."
+
+#, fuzzy
+msgid "Sorry, you have no permission for this folder."
+msgstr "Desculpe, não tem autorização para este anfitrião."
 
 msgid "Sorry, you have no permission for this host."
 msgstr "Desculpe, não tem autorização para este anfitrião."
@@ -95062,6 +95070,7 @@ msgstr "contando"
 msgid "cp437"
 msgstr "cp437"
 
+#, fuzzy
 msgid "crash report"
 msgid_plural "crash reports"
 msgstr[0] ""
@@ -95583,6 +95592,7 @@ msgstr "os anfitriões estão de pé e não têm problemas de serviço"
 msgid "hosts in total"
 msgstr "anfitriões no total"
 
+#, fuzzy
 msgid "hour"
 msgid_plural "hours"
 msgstr[0] ""

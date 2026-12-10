@@ -45095,6 +45095,10 @@ msgstr "Ontbrekend geheim voor automatiseringscommando."
 msgid "Missing test host name"
 msgstr "Ontbrekende test host naam"
 
+#, fuzzy
+msgid "Missing the ID of the message."
+msgstr "Bericht Leeftijd van nieuwste berichten"
+
 msgid "Missing variable siteid"
 msgstr "Ontbrekende variabele siteid"
 
@@ -65399,6 +65403,10 @@ msgid ""
 msgstr ""
 "Sorry, u kunt niet meer dan %d statistieken in een gecombineerde grafiek "
 "hebben. Voeg meer filters toe om met minder statistieken te matchen."
+
+#, fuzzy
+msgid "Sorry, you have no permission for this folder."
+msgstr "Sorry, je hebt geen toestemming voor deze gastheer."
 
 msgid "Sorry, you have no permission for this host."
 msgstr "Sorry, je hebt geen toestemming voor deze gastheer."

@@ -43530,6 +43530,10 @@ msgstr "Passwort für Automatisierungsbefehl fehlt."
 msgid "Missing test host name"
 msgstr "Fehlender Test-Host-Name"
 
+#, fuzzy
+msgid "Missing the ID of the message."
+msgstr "Meldungsalter der neuesten Meldungen"
+
 msgid "Missing variable siteid"
 msgstr "Variable siteid fehlt"
 
@@ -62915,6 +62919,10 @@ msgstr ""
 "haben. Dies ist kein Fehler, sondern eine absichtliche Einschränkung, um "
 "Performance-Probleme zu vermeiden. Bitte fügen Sie weitere Filter hinzu, um "
 "weniger Hosts/Services zu berücksichtigen."
+
+#, fuzzy
+msgid "Sorry, you have no permission for this folder."
+msgstr "Sie haben keine Berechtigung für diesen Host."
 
 msgid "Sorry, you have no permission for this host."
 msgstr "Sie haben keine Berechtigung für diesen Host."

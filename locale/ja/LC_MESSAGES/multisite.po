@@ -42684,6 +42684,10 @@ msgstr "自動化コマンドのシークレットがありません。"
 msgid "Missing test host name"
 msgstr "テストホスト名がありません"
 
+#, fuzzy
+msgid "Missing the ID of the message."
+msgstr "最新メッセージの経過時間"
+
 msgid "Missing variable siteid"
 msgstr "変数siteidがありません"
 
@@ -61894,6 +61898,10 @@ msgstr ""
 "できません。これはバグではなく、パフォーマンスの問題を避けるための意図的な制"
 "限です。より少ないホスト/サービスでマッチするようにフィルタを増やしてくださ"
 "い。"
+
+#, fuzzy
+msgid "Sorry, you have no permission for this folder."
+msgstr "申し訳ありませんが、このホストに対する権限がありません。"
 
 msgid "Sorry, you have no permission for this host."
 msgstr "申し訳ありませんが、このホストに対する権限がありません。"

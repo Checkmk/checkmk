@@ -45207,6 +45207,10 @@ msgstr "Secretul lipsă pentru comanda de automatizare."
 msgid "Missing test host name"
 msgstr "Numele gazdei de test lipsă"
 
+#, fuzzy
+msgid "Missing the ID of the message."
+msgstr "Mesaj Vârsta celor mai noi mesaje"
+
 msgid "Missing variable siteid"
 msgstr "Variabila lipsă siteid"
 
@@ -65622,6 +65626,10 @@ msgstr ""
 "Aceasta nu este o eroare, ci o limitare deliberată pentru a evita problemele "
 "de performanță. Vă rugăm să adăugați mai multe filtre pentru a se potrivi pe "
 "mai puține gazde/servicii."
+
+#, fuzzy
+msgid "Sorry, you have no permission for this folder."
+msgstr "Ne pare rău, nu aveți permisiunea pentru această gazdă."
 
 msgid "Sorry, you have no permission for this host."
 msgstr "Ne pare rău, nu aveți permisiunea pentru această gazdă."

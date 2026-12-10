@@ -21,6 +21,8 @@ from cmk.helper_interface import FetcherError
 
 OPENSSL_SALTED_MARKER = "Salted__"
 
+MAX_SIZE_AGENT_DATA = 512 * 1024**2  # 512 MiB, as in the agent receiver
+
 
 class TCPEncryptionHandling(enum.Enum):
     TLS_ENCRYPTED_ONLY = enum.auto()
@@ -122,7 +124,7 @@ class MessageV1(Deserializer):
     def from_bytes(cls, data: Buffer) -> MessageV1:
         return cls(
             header := HeaderV1.from_bytes(data),
-            _decompress(header.compression_type, memoryview(data)[len(header) :]),
+            decompress(header.compression_type, memoryview(data)[len(header) :]),
         )
 
     def __hash__(self) -> int:
@@ -134,13 +136,24 @@ class MessageV1(Deserializer):
         return False
 
 
-def _decompress(compression_type: CompressionType, data: Buffer) -> Buffer:
-    if compression_type is CompressionType.ZLIB:
-        try:
-            return zlib.decompress(data)
-        except zlib.error as e:
-            raise ValueError(f"Decompression with zlib failed: {e!r}") from e
-    return data
+def decompress(
+    compression_type: CompressionType, data: Buffer, *, max_size: int = MAX_SIZE_AGENT_DATA
+) -> Buffer:
+    """Decompress agent data, refusing to expand it beyond max_size bytes"""
+    if compression_type is not CompressionType.ZLIB:
+        return data
+
+    decompressor = zlib.decompressobj()
+    try:
+        decompressed = decompressor.decompress(data, max_length=max_size)
+    except zlib.error as e:
+        raise ValueError(f"Decompression with zlib failed: {e!r}") from e
+
+    if decompressor.unconsumed_tail or (not decompressor.eof and len(decompressed) == max_size):
+        raise ValueError(f"Decompressed agent data exceeds {max_size} bytes")
+    if not decompressor.eof:
+        raise ValueError("Decompression with zlib failed: incomplete or truncated stream")
+    return decompressed
 
 
 def validate_agent_protocol(

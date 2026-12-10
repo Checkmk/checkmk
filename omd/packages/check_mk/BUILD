@@ -252,6 +252,6 @@ py_library(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/**/*.py"]),
+    srcs = glob(["check_mk_tests/**/*.py"]),
     data = glob(["post-create/*"]),
 )

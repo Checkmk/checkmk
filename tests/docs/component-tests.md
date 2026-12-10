@@ -78,12 +78,10 @@ heavy-chain runs, resulting in quicker feedback.
 
 - **Unit** — next to the code under test, for Python usually
   `[non-free/]packages/<package>/<package>_tests/unit/` (with `_` for `-`, e.g.
-  `cmk_ec_tests/unit/` for cmk-ec; `tests/unit/` in older packages); code in
-  `cmk/` that has not been split out into packages yet is tested in
-  `tests/unit/`; run by Bazel.
+  `cmk_ec_tests/unit/` for cmk-ec); code in `cmk/` that has not been split out
+  into packages yet is tested in `tests/unit/`; run by Bazel.
 - **Component** — next to the code under test, for Python usually
-  `[non-free/]packages/<package>/<package>_tests/component/`
-  (`tests/component/` in older packages); run by Bazel.
+  `[non-free/]packages/<package>/<package>_tests/component/`; run by Bazel.
 - **System** — `tests/system/<suite>/`, or `non-free/tests/system/<suite>/` for
   suites that only test non-free components; run by pytest directly, targets
   defined in `tests/run_tests.sh` or `non-free/tests/run_tests.sh` respectively

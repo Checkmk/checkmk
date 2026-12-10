@@ -303,7 +303,7 @@ py_library(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/**/*.py"]),
+    srcs = glob(["Python_tests/**/*.py"]),
     data = ["sitecustomize.py"],
     # The test loads sitecustomize.py by path, so its dependencies are only used at runtime.
     tags = ["deballast-keep=//omd/packages/Python:sitecustomize_py"],

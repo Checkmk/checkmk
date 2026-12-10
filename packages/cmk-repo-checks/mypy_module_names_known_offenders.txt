@@ -3,21 +3,6 @@
 # //packages/cmk-repo-checks:mypy_module_names. This list may only shrink: give a new file a name
 # of its own, the same in all runs.
 
-# The tests/ directories of packages, which get the name <package>_tests/ instead.
-tests.component non-free/packages/cmk-robotmk/tests/component/__init__.py
-tests.component non-free/packages/cmk-telemetry/tests/component/__init__.py
-tests.conftest non-free/packages/cmk-mknotifyd/tests/conftest.py
-tests.conftest non-free/packages/cmk-notification-plugins-nonfree/tests/conftest.py
-tests.unit non-free/packages/cmk-robotmk/tests/unit/__init__.py
-tests.unit non-free/packages/cmk-telemetry/tests/unit/__init__.py
-tests.unit tests/unit/__init__.py
-tests.unit.cmk non-free/packages/cmk-robotmk/tests/unit/cmk/__init__.py
-tests.unit.cmk non-free/packages/cmk-telemetry/tests/unit/cmk/__init__.py
-tests.unit.cmk tests/unit/cmk/__init__.py
-tests.unit.cmk.plugins non-free/packages/cmk-robotmk/tests/unit/cmk/plugins/__init__.py
-tests.unit.cmk.plugins non-free/packages/cmk-telemetry/tests/unit/cmk/plugins/__init__.py
-tests.unit.cmk.plugins tests/unit/cmk/plugins/__init__.py
-
 # The conftest.py files of tests/ that non-free/tests/ has, too: pytest needs both copies.
 tests.packaging.conftest non-free/tests/packaging/conftest.py
 tests.packaging.conftest tests/packaging/conftest.py
@@ -29,5 +14,5 @@ tests.system.update.conftest tests/system/update/conftest.py
 # Files that one run names differently than the runs of their own targets.
 renamed cmk_ai_router_tests.image.test_image non-free/packages/cmk-ai-router/cmk_ai_router_tests/image/test_image.py
 renamed cmk_dev_ai_tests.component.test_deploy_bundle non-free/packages/cmk-dev-ai/cmk_dev_ai_tests/component/test_deploy_bundle.py
+renamed cmk_relay_engine_tests.lab.http.server non-free/packages/cmk-relay-engine/cmk_relay_engine_tests/lab/http/server.py
 renamed scripts.werk_ids_server packages/cmk-werks/scripts/werk_ids_server.py
-renamed tests.lab.http.server non-free/packages/cmk-relay-engine/tests/lab/http/server.py

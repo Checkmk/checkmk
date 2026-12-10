@@ -100,7 +100,7 @@ py_library(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/*.py"]),
+    srcs = glob(["appliance_tests/*.py"]),
     data = ["post-install"],
     imports = ["."],
 )

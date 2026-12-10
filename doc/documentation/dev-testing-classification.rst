@@ -45,10 +45,9 @@ Where tests live
   the directories above ``packages/`` in front: ``omd_cmk_maps_tests/`` for
   ``omd/packages/cmk-maps``, as ``packages/cmk-maps`` has ``cmk_maps_tests/``.
   Their module names then differ from those of other packages' tests, as one
-  mypy run over all code needs. Older packages
-  still have a ``tests/`` directory instead, and so do tests in other languages,
-  such as cargo's integration tests. Pick the simplest layout that fits:
-  ``<package>_tests/test_<module>.py`` for a simple package,
+  mypy run over all code needs. Tests in other languages keep a ``tests/``
+  directory, such as cargo's integration tests. Pick the simplest layout that
+  fits: ``<package>_tests/test_<module>.py`` for a simple package,
   ``<package>_tests/unit/`` and ``<package>_tests/component/`` when the split
   helps. Code in ``cmk/`` that is not yet a package keeps its tests in
   ``tests/unit/``, mirroring the module path.

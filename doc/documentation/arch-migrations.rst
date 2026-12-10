@@ -128,7 +128,7 @@ Tests: fixture-based suites to feature- and scope-based classification
 The historical suites are named after the machinery a test needs — ``composition`` is "everything that needs a remote site", ``gui_e2e`` is "everything that needs Playwright" — which scatters a single feature across several suites and lumps unrelated features together.
 The target layout classifies every test by scope and groups system level tests by the feature under test (``redfish``, ``otel``, ``piggyback``, ``agent bakery``, ...):
 
-* Package tests (unit + component) live in the owning package's own test directory, for Python ``<package>_tests/`` with ``_`` for ``-`` (``tests/`` in older packages), and are fully Bazel-managed.
+* Package tests (unit + component) live in the owning package's own test directory, for Python ``<package>_tests/`` with ``_`` for ``-``, and are fully Bazel-managed.
 * Cross-package tests without a running site live under ``tests/integration/`` (the name is reused for that new scope; the former ``tests/integration/`` suite was a system level suite and is now ``tests/system/singlesite/``).
 * System level tests (the former ``integration``/``composition``/``gui_e2e`` suites) move under ``tests/system/<feature>/``, are parametrized over the site edition, and declare the feature they exercise rather than carrying edition-specific skips.
 

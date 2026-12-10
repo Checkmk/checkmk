@@ -2,7 +2,7 @@
 
 /// file: test-relay-vm.groovy
 
-/// Runs the relay VM tests (non-free/packages/cmk-relay-engine/tests/vm_tests),
+/// Runs the relay VM tests (non-free/packages/cmk-relay-engine/cmk_relay_engine_tests/vm_tests),
 /// one stage and one `bazel test` per scenario: every scenario boots its guest
 /// and a site VM with QEMU on /dev/kvm, which the job's pod template
 /// (master-standard-kvm) provides.
@@ -25,7 +25,7 @@ void main() {
     def cmk_version = versioning.strip_rc_number_from_version(
         versioning.get_cmk_version(safe_branch_name, branch_version, params.VERSION)
     );
-    def runner_package = "non-free/packages/cmk-relay-engine/tests/vm_tests/runner";
+    def runner_package = "non-free/packages/cmk-relay-engine/cmk_relay_engine_tests/vm_tests/runner";
     def scenarios = [
         // TODO: Clarify license
         // "windows_server_2025",

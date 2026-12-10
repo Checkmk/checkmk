@@ -227,7 +227,7 @@ pkg_tar(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/*.py"]),
+    srcs = glob(["net_snmp_tests/*.py"]),
     data = ["@net-snmp//:mibs"],
     deps = [":compile_mibs_lib"],
 )

@@ -2444,7 +2444,7 @@ allows = ["@ccc", "cmk.gui", "cmk.utils.log", "cmk.utils.paths"]
 [file_dependencies."omd/packages/Python/sitecustomize.py"]
 allows = ["@ccc", "cmk.flags.config", "cmk.licensing.basics"]
 
-[file_dependencies."omd/packages/Python/tests/test_sitecustomize.py"]
+[file_dependencies."omd/packages/Python/Python_tests/test_sitecustomize.py"]
 allows = ["@ccc", "cmk.flags.config"]
 
 [file_dependencies."omd/non-free/packages/licensing/cmk-license-email-notification.py"]

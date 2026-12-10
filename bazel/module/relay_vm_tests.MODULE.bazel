@@ -1,4 +1,4 @@
-# The relay VM tests' runner (non-free/packages/cmk-relay-engine/tests/vm_tests):
+# The relay VM tests' runner (non-free/packages/cmk-relay-engine/cmk_relay_engine_tests/vm_tests):
 # the Ansible controller that drives the QEMU guests, and pycdlib for their
 # cloud-init seeds. A hub of its own, so the repo lock does not carry Ansible.
 # Its requirements live outside non-free/: the pip extension reads every hub's

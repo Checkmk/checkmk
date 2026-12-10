@@ -187,7 +187,7 @@ pkg_tar(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/*.py"]),
+    srcs = glob(["nagios_tests/*.py"]),
     deps = [":merge-nagios-config_lib"],
 )
 

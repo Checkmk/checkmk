@@ -72,9 +72,11 @@ domain stays independent of them: the classic command registry, the Setup
 folder titles and the legacy host menus. Wiring is done in
 ``cmk.gui.common_registration``. The other direction is wired there, too:
 the global search gets the links of its monitoring results from the router,
-so that ``cmk.gui.search`` does not import ``cmk.gui.monitor``. Action menus
-and icons come from the same icon registry that the classic views use, so
-both generations stay consistent.
+so that ``cmk.gui.search`` does not import ``cmk.gui.monitor``. Likewise, the
+pages "All hosts" and "All services" register themselves as replacements of
+their classic views, so that the Monitor menu offers them without the sidebar
+importing them. Action menus and icons come from the same icon registry that
+the classic views use, so both generations stay consistent.
 
 The Vue applications share one base for all tables
 (``MonitoringService``): it owns rows, search, filter, sorting, column
@@ -159,6 +161,16 @@ Interfaces
   and ``HOST_SERVICES_PERMISSION``, the permission the page "Services of
   host" needs. The rows are ``HostServiceEntry``, the response model of
   that endpoint.
+* ``cmk.gui.view_replacements``: the pages that take the place of classic
+  views. Each registers a ``ViewReplacement`` in ``view_replacement_registry``:
+  the name of the view, the page's main menu entry with its permission, and
+  whether it is active with a configuration, which for "All hosts" and "All
+  services" is when the global setting ``default_monitoring_views`` is "new".
+  The Monitor menu and the sidebar snapin "Views" ask the registry for the
+  replacements active with their configuration, so they know neither the
+  setting nor the pages. Only these two use the registry; the other entry
+  points that the setting switches still check it themselves (see *Risks
+  and technical debts*).
 * Livestatus, locally or via :doc:`arch-comp-liveproxyd` for remote sites.
 * Outside Community, the pages "All hosts" and "Services of host" link to
   an instant PDF report of reporting with the columns they show and the
@@ -212,6 +224,19 @@ Risks and technical debts
 
 * Two implementations of the same pages have to be kept consistent until the
   classic views are replaced.
+* Only the Monitor menu and the sidebar snapin "Views" learn about the
+  replacements of "All hosts" and "All services" from
+  ``view_replacement_registry``. The other entry points that the global
+  setting ``default_monitoring_views`` switches check the setting and name
+  the page themselves: the host breadcrumb
+  (``cmk/gui/view_breadcrumbs.py``), the sidebar snapin "Overview"
+  (``cmk/gui/sidebar/_snapin/_tactical_overview.py``), the global search
+  (``cmk/gui/search/_pages.py``) and the router
+  (``cmk/gui/monitor/router/_page.py``). So the rule when a replacement is
+  active exists in the registered ``is_active`` and in each of these
+  checks, and changing it has to touch all of them. The registry is
+  scaffolding, removed together with the classic views, so these callers
+  are not moved to it.
 * The columns of the pages "All hosts" and "Services of host" and their
   titles are defined in the frontend (``all-hosts/columns.ts``,
   ``host-services/columns.ts``) and, for server-side consumers such as the

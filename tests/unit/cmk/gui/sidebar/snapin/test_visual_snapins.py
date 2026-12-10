@@ -8,7 +8,7 @@
 # mypy: disable-error-code="explicit-any"
 
 import dataclasses
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any
 
 import pytest
@@ -18,13 +18,15 @@ from cmk.gui.config import Config
 from cmk.gui.general_config import MonitoringViews
 from cmk.gui.http import request, response
 from cmk.gui.logged_in import user
+from cmk.gui.main_menu_pages import MainMenuPage
 from cmk.gui.pages import PageContext
 from cmk.gui.permissions import all_permissions
 from cmk.gui.sidebar._snapin._dashboards import Dashboards
+from cmk.gui.sidebar._snapin._helpers import make_main_menu, VisualItem, VisualMenuItem
 from cmk.gui.sidebar._snapin._views import (
     ajax_export_views,
+    assemble_view_menu_items,
     default_view_menu_topics,
-    view_menu_items,
     Views,
 )
 from cmk.gui.type_defs import Visual
@@ -32,8 +34,8 @@ from cmk.gui.utils.output_funnel import output_funnel
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.utils.session import session
 from cmk.gui.utils.transaction_manager import transactions
+from cmk.gui.view_replacements import view_replacement_registry, ViewReplacement
 from cmk.gui.views.builtin_views import builtin_views
-from tests.testlib.unit.gui.web_test_app import SetConfig
 
 USER_PERMISSIONS = UserPermissions({}, {}, {}, [])
 
@@ -93,46 +95,70 @@ def test_dashboards_metadata() -> None:
     assert Dashboards.description() == "Links to all dashboards"
 
 
-def test_view_menu_items_collects_views_and_dashboards(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    with monkeypatch.context() as m:
-        m.setattr(
-            "cmk.gui.sidebar._snapin._views.get_permitted_views",
-            lambda: {"hostproblems": _visual("hostproblems", "Host problems")},
+def _page(
+    ident: str, *, is_permitted: Callable[[Callable[[str], bool]], bool] = lambda _may: True
+) -> MainMenuPage:
+    return MainMenuPage(ident, lambda: _visual(ident, ident.title()), is_permitted=is_permitted)
+
+
+def _replacement(view_name: str, page: MainMenuPage) -> ViewReplacement:
+    return ViewReplacement(view_name, page, lambda _config: True)
+
+
+def _may_anything(_permission: str) -> bool:
+    return True
+
+
+def _menu_items(
+    *,
+    views: Mapping[str, Visual] | None = None,
+    dashboards: Mapping[str, Visual] | None = None,
+    pages: Sequence[MainMenuPage] = (),
+    replacements: Sequence[ViewReplacement] = (),
+    page_type_items: Sequence[VisualMenuItem] = (),
+    may: Callable[[str], bool] = _may_anything,
+) -> set[tuple[str, str]]:
+    return {
+        (item.type, item.item.name)
+        for item in assemble_view_menu_items(
+            views=views or {},
+            dashboards=dashboards or {},
+            pages=pages,
+            replacements=replacements,
+            page_type_items=page_type_items,
+            may=may,
         )
-        m.setattr(
-            "cmk.gui.sidebar._snapin._views.get_permitted_dashboards",
-            lambda: {"main": _visual("main", "Main dashboard")},
-        )
-        items = view_menu_items(USER_PERMISSIONS, Config())
-
-    by_type = {item.type: item for item in items if item.item.name in ("hostproblems", "main")}
-    assert by_type["views"].item.name == "hostproblems"
-    assert by_type["dashboards"].item.name == "main"
+    }
 
 
-def test_view_menu_items_includes_the_pages(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Registered pages and the All hosts and All services pages are not visuals but must
-    still show up in the Monitor menu, so they are wrapped into a visual-like structure."""
-    with monkeypatch.context() as m:
-        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_views", dict)
-        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
-        items = view_menu_items(USER_PERMISSIONS, Config())
+def test_view_menu_items_collects_views_dashboards_pages_and_page_types() -> None:
+    page_type_item = VisualMenuItem("reports", VisualItem("myreport", _visual("myreport", "R")))
 
-    assert "pages" in {item.type for item in items}
+    assert _menu_items(
+        views={"hostproblems": _visual("hostproblems", "Host problems")},
+        dashboards={"main": _visual("main", "Main dashboard")},
+        pages=[_page("mypage")],
+        page_type_items=[page_type_item],
+    ) == {
+        ("views", "hostproblems"),
+        ("dashboards", "main"),
+        ("pages", "mypage"),
+        ("reports", "myreport"),
+    }
 
 
-def test_view_menu_items_skips_the_pages_without_the_permission(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    with monkeypatch.context() as m:
-        m.setattr(user, "may", lambda x: False)  # noqa: ARG005
-        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_views", dict)
-        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
-        items = view_menu_items(USER_PERMISSIONS, Config())
+def test_view_menu_items_skip_a_page_without_its_permission() -> None:
+    assert not _menu_items(
+        pages=[_page("mypage", is_permitted=lambda may: may("general.mypage"))],
+        may=lambda permission: permission != "general.mypage",
+    )
 
-    assert "pages" not in {item.type for item in items}
+
+def test_view_menu_items_offer_a_replacement_page_instead_of_its_view() -> None:
+    assert _menu_items(
+        views={"oldview": _visual("oldview", "Old view")},
+        replacements=[_replacement("oldview", _page("newpage"))],
+    ) == {("pages", "newpage")}
 
 
 def test_default_view_menu_topics_are_built_from_the_menu_items(
@@ -149,103 +175,40 @@ def test_default_view_menu_topics_are_built_from_the_menu_items(
     assert "hostproblems" in {entry.id for topic in topics for entry in topic.entries}
 
 
-@pytest.mark.parametrize(
-    ("default_views", "shown", "not_shown"),
-    [
-        pytest.param("new", "monitor_all_hosts", "allhosts", id="new"),
-        pytest.param("classic", "allhosts", "monitor_all_hosts", id="classic"),
-    ],
-)
-def test_view_menu_offers_all_hosts_of_the_default_monitoring_views(
-    monkeypatch: pytest.MonkeyPatch,
-    set_config: SetConfig,
-    default_views: MonitoringViews,
-    shown: str,
-    not_shown: str,
-) -> None:
-    with monkeypatch.context() as m, set_config(default_monitoring_views=default_views):
-        m.setattr(
-            "cmk.gui.sidebar._snapin._views.get_permitted_views",
-            lambda: {"allhosts": builtin_views["allhosts"]},
-        )
-        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
-        topics = default_view_menu_topics(USER_PERMISSIONS)
-
-    entry_ids = {entry.id for topic in topics for entry in topic.entries}
-    assert shown in entry_ids
-    assert not_shown not in entry_ids
+def _monitor_menu_entry_ids(
+    views: Mapping[str, Visual], replacements: Sequence[ViewReplacement]
+) -> list[str]:
+    items = assemble_view_menu_items(
+        views=views,
+        dashboards={},
+        pages=[],
+        replacements=replacements,
+        page_type_items=[],
+        may=_may_anything,
+    )
+    return [
+        entry.id for topic in make_main_menu(items, USER_PERMISSIONS) for entry in topic.entries
+    ]
 
 
-@pytest.mark.parametrize(
-    ("default_views", "shown", "not_shown"),
-    [
-        pytest.param("new", "monitor_all_services", "allservices", id="new"),
-        pytest.param("classic", "allservices", "monitor_all_services", id="classic"),
-    ],
-)
-def test_view_menu_offers_all_services_of_the_default_monitoring_views(
-    monkeypatch: pytest.MonkeyPatch,
-    set_config: SetConfig,
-    default_views: MonitoringViews,
-    shown: str,
-    not_shown: str,
-) -> None:
-    """The classic view is hidden by default, so an unhidden copy shows that the new page
-    takes its place rather than adding a second "All services" entry."""
-    with monkeypatch.context() as m, set_config(default_monitoring_views=default_views):
-        m.setattr(
-            "cmk.gui.sidebar._snapin._views.get_permitted_views",
-            lambda: {"allservices": _visual("allservices", "All services")},
-        )
-        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
-        topics = default_view_menu_topics(USER_PERMISSIONS)
+def test_view_menu_lists_all_services_right_below_all_hosts_with_new_views() -> None:
+    entry_ids = _monitor_menu_entry_ids(
+        {"searchhost": builtin_views["searchhost"]},
+        view_replacement_registry.in_effect(Config(default_monitoring_views="new"), _may_anything),
+    )
 
-    entry_ids = {entry.id for topic in topics for entry in topic.entries}
-    assert shown in entry_ids
-    assert not_shown not in entry_ids
-
-
-def test_view_menu_keeps_the_hidden_all_services_view_hidden_with_classic_views(
-    monkeypatch: pytest.MonkeyPatch, set_config: SetConfig
-) -> None:
-    with monkeypatch.context() as m, set_config(default_monitoring_views="classic"):
-        m.setattr(
-            "cmk.gui.sidebar._snapin._views.get_permitted_views",
-            lambda: {"allservices": builtin_views["allservices"]},
-        )
-        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
-        topics = default_view_menu_topics(USER_PERMISSIONS)
-
-    entry_ids = {entry.id for topic in topics for entry in topic.entries}
-    assert not {"allservices", "monitor_all_services"} & entry_ids
-
-
-def test_view_menu_skips_all_services_without_the_permission(
-    monkeypatch: pytest.MonkeyPatch, set_config: SetConfig
-) -> None:
-    with monkeypatch.context() as m, set_config(default_monitoring_views="new"):
-        m.setattr(user, "may", lambda x: x != "view.allservices")
-        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_views", dict)
-        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
-        topics = default_view_menu_topics(USER_PERMISSIONS)
-
-    assert "monitor_all_services" not in {entry.id for topic in topics for entry in topic.entries}
-
-
-def test_view_menu_lists_all_services_right_below_all_hosts(
-    monkeypatch: pytest.MonkeyPatch, set_config: SetConfig
-) -> None:
-    with monkeypatch.context() as m, set_config(default_monitoring_views="new"):
-        m.setattr(
-            "cmk.gui.sidebar._snapin._views.get_permitted_views",
-            lambda: {"searchhost": builtin_views["searchhost"]},
-        )
-        m.setattr("cmk.gui.sidebar._snapin._views.get_permitted_dashboards", dict)
-        topics = default_view_menu_topics(USER_PERMISSIONS)
-
-    overview = next(topic for topic in topics if topic.id == "overview")
-    entry_ids = [entry.id for entry in overview.entries]
     assert entry_ids.index("monitor_all_services") == entry_ids.index("monitor_all_hosts") + 1
+
+
+def test_view_menu_keeps_the_hidden_all_services_view_hidden_with_classic_views() -> None:
+    entry_ids = _monitor_menu_entry_ids(
+        {"allservices": builtin_views["allservices"]},
+        view_replacement_registry.in_effect(
+            Config(default_monitoring_views="classic"), _may_anything
+        ),
+    )
+
+    assert not {"allservices", "monitor_all_services"} & set(entry_ids)
 
 
 @pytest.mark.usefixtures("patch_theme")

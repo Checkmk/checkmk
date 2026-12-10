@@ -13,6 +13,10 @@ the sidebar snap-in that builds the menu does not import the page. That
 snap-in is edition-independent, so a non-free feature plugin registers its
 entry the same way. Edition gating comes for free: a plugin only loads in the
 editions that ship it.
+
+A page that replaces a classic view registers its entry with the replacement
+instead, see `cmk.gui.view_replacements`: whether it is offered depends on the
+configuration.
 """
 
 from collections.abc import Callable

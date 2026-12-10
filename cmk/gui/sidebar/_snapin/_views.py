@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import pprint
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from typing import override
 
 from cmk.ccc.user import UserId
@@ -15,16 +15,13 @@ from cmk.gui.http import response
 from cmk.gui.i18n import _, _l
 from cmk.gui.logged_in import user
 from cmk.gui.main_menu import MainMenuRegistry
-from cmk.gui.main_menu_pages import main_menu_page_registry
+from cmk.gui.main_menu_pages import main_menu_page_registry, MainMenuPage
 from cmk.gui.main_menu_types import MainMenuItem
-from cmk.gui.monitor.hosts._pages._monitor_all_hosts import monitor_all_hosts_visual_spec
-from cmk.gui.monitor.services._pages._monitor_all_services import (
-    monitor_all_services_visual_spec,
-)
 from cmk.gui.pages import PageContext, PageEndpoint, PageRegistry
 from cmk.gui.permissions import all_permissions
 from cmk.gui.type_defs import Visual
 from cmk.gui.utils.roles import UserPermissions
+from cmk.gui.view_replacements import view_replacement_registry, ViewReplacement
 from cmk.gui.views.store import get_permitted_views
 from cmk.shared_typing.main_menu import NavItemHeader, NavItemIdEnum, NavItemShortcut, NavItemTopic
 
@@ -129,39 +126,50 @@ def default_view_menu_topics(user_permissions: UserPermissions) -> list[NavItemT
 
 
 def view_menu_items(user_permissions: UserPermissions, config: Config) -> list[VisualMenuItem]:
-    page_type_items = _page_type_items(user_permissions)
-
-    pages_to_show: list[tuple[str, Visual]] = []
-
-    # TODO: The sidebar should not know the All hosts and All services pages, their
-    # permissions or the default monitoring views setting. Goal: the pages replace the
-    # allhosts and allservices views through the main menu page registry, which cannot
-    # replace views yet.
-    views = get_permitted_views()
-    if config.default_monitoring_views == "new":
-        if user.may("view.allhosts"):
-            all_hosts_visual_spec = monitor_all_hosts_visual_spec()
-            pages_to_show.append((all_hosts_visual_spec["name"], all_hosts_visual_spec))
-            views = {name: view for name, view in views.items() if name != "allhosts"}
-        if user.may("view.allservices"):
-            all_services_visual_spec = monitor_all_services_visual_spec()
-            pages_to_show.append((all_services_visual_spec["name"], all_services_visual_spec))
-            views = {name: view for name, view in views.items() if name != "allservices"}
-
     # Pages that registered their entry, rather than being imported here: this module is
     # edition-independent and must not import the non-free plugins themselves.
-    for main_menu_page in main_menu_page_registry.values():
-        if main_menu_page.is_permitted(user.may):
-            pages_to_show.append((main_menu_page.ident, main_menu_page.visual_spec()))
+    pages = list(main_menu_page_registry.values())
+
+    return assemble_view_menu_items(
+        views=get_permitted_views(),
+        dashboards=get_permitted_dashboards(),
+        pages=pages,
+        replacements=view_replacement_registry.in_effect(config, user.may),
+        page_type_items=_page_type_items(user_permissions),
+        may=user.may,
+    )
+
+
+def assemble_view_menu_items(
+    *,
+    views: Mapping[str, Visual],
+    dashboards: Mapping[str, Visual],
+    pages: Sequence[MainMenuPage],
+    replacements: Sequence[ViewReplacement],
+    page_type_items: Sequence[VisualMenuItem],
+    may: Callable[[str], bool],
+) -> list[VisualMenuItem]:
+    """Lists the menu items of the views, dashboards, pages the user ``may`` see and page types.
+
+    Each of the ``replacements``, those in effect for the user, offers its page in place of its view.
+    """
+    shown_pages = [
+        *(page for page in pages if page.is_permitted(may)),
+        *(r.menu_page for r in replacements),
+    ]
+    replaced_views = {r.view_name for r in replacements}
 
     visuals_to_show: list[VisualMenuItem] = [
-        VisualMenuItem("views", VisualItem(k, v)) for k, v in views.items()
+        VisualMenuItem("views", VisualItem(k, v))
+        for k, v in views.items()
+        if k not in replaced_views
     ]
     visuals_to_show += [
-        VisualMenuItem("dashboards", VisualItem(k, v))
-        for k, v in get_permitted_dashboards().items()
+        VisualMenuItem("dashboards", VisualItem(k, v)) for k, v in dashboards.items()
     ]
-    visuals_to_show += [VisualMenuItem("pages", VisualItem(*e)) for e in pages_to_show]
+    visuals_to_show += [
+        VisualMenuItem("pages", VisualItem(page.ident, page.visual_spec())) for page in shown_pages
+    ]
     visuals_to_show += page_type_items
 
     return visuals_to_show

@@ -14,6 +14,7 @@ tests.component packages/cmk-inventory/tests/component/__init__.py
 tests.component.cmk non-free/packages/cmk-data-backend/tests/component/cmk/__init__.py
 tests.component.cmk non-free/packages/cmk-telemetry/tests/component/cmk/__init__.py
 tests.component.cmk packages/cmk-inventory/tests/component/cmk/__init__.py
+tests.component.conftest non-free/packages/cmk-ai-router/tests/component/conftest.py
 tests.component.conftest non-free/packages/cmk-data-backend/tests/component/conftest.py
 tests.component.conftest non-free/packages/cmk-robotmk/tests/component/conftest.py
 tests.component.conftest packages/cmk-ec/tests/component/conftest.py
@@ -78,6 +79,7 @@ tests.unit.cmk tests/unit/cmk/__init__.py
 tests.unit.cmk.plugins non-free/packages/cmk-robotmk/tests/unit/cmk/plugins/__init__.py
 tests.unit.cmk.plugins non-free/packages/cmk-telemetry/tests/unit/cmk/plugins/__init__.py
 tests.unit.cmk.plugins tests/unit/cmk/plugins/__init__.py
+tests.unit.conftest non-free/packages/cmk-ai-router/tests/unit/conftest.py
 tests.unit.conftest packages/cmk-ec/tests/unit/conftest.py
 tests.unit.conftest tests/unit/conftest.py
 tests.unit.test_actions non-free/packages/cmk-dev-ai/tests/unit/test_actions.py
@@ -92,12 +94,8 @@ tests.utils packages/cmk-dev/tests/utils/
 tests.utils packages/cmk-web/tests/utils/
 
 # Test folders that are import roots.
-conftest non-free/packages/cmk-ai-router/tests/component/conftest.py
-conftest non-free/packages/cmk-ai-router/tests/unit/conftest.py
 conftest non-free/packages/cmk-dev-ai/tests/e2e/conftest.py
 conftest packages/cmk-maps/tests/unit/conftest.py
-test_settings non-free/packages/cmk-ai-router/tests/unit/test_settings.py
-test_settings packages/cmk-maps/tests/unit/test_settings.py
 
 # The conftest.py files of tests/ that non-free/tests/ has, too: pytest needs both copies.
 tests.packaging.conftest non-free/tests/packaging/conftest.py

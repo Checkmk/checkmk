@@ -4,42 +4,19 @@
 # of its own, the same in all runs.
 
 # The tests/ directories of packages, which get the name <package>_tests/ instead.
-tests.component non-free/packages/cmk-data-backend/tests/component/__init__.py
 tests.component non-free/packages/cmk-robotmk/tests/component/__init__.py
 tests.component non-free/packages/cmk-telemetry/tests/component/__init__.py
-tests.component.cmk non-free/packages/cmk-data-backend/tests/component/cmk/__init__.py
-tests.component.cmk non-free/packages/cmk-telemetry/tests/component/cmk/__init__.py
-tests.component.conftest non-free/packages/cmk-ai-router/tests/component/conftest.py
-tests.component.conftest non-free/packages/cmk-data-backend/tests/component/conftest.py
-tests.component.conftest non-free/packages/cmk-robotmk/tests/component/conftest.py
-tests.conftest non-free/packages/cmk-data-backend/tests/conftest.py
-tests.conftest non-free/packages/cmk-dcd/tests/conftest.py
-tests.conftest non-free/packages/cmk-liveproxyd/tests/conftest.py
 tests.conftest non-free/packages/cmk-mknotifyd/tests/conftest.py
 tests.conftest non-free/packages/cmk-notification-plugins-nonfree/tests/conftest.py
-tests.test_diagnostics non-free/packages/cmk-dcd/tests/test_diagnostics.py
-tests.test_diagnostics non-free/packages/cmk-licensing-nonfree/tests/test_diagnostics.py
-tests.test_diagnostics non-free/packages/cmk-otel-collector/tests/test_diagnostics.py
-tests.test_dummy non-free/packages/cmk-bakery/tests/test_dummy.py
-tests.test_dummy non-free/packages/cmk-cloud/tests/test_dummy.py
-tests.test_dummy non-free/packages/cmk-licensing-nonfree/tests/test_dummy.py
-tests.test_dummy non-free/packages/cmk-multi-tenancy/tests/test_dummy.py
-tests.test_post_rename_action non-free/packages/cmk-agent-registration-extended/tests/test_post_rename_action.py
-tests.test_post_rename_action non-free/packages/cmk-dcd/tests/test_post_rename_action.py
-tests.test_post_rename_action non-free/packages/cmk-otel-collector/tests/test_post_rename_action.py
-tests.unit non-free/packages/cmk-data-backend/tests/unit/__init__.py
 tests.unit non-free/packages/cmk-robotmk/tests/unit/__init__.py
 tests.unit non-free/packages/cmk-telemetry/tests/unit/__init__.py
 tests.unit tests/unit/__init__.py
-tests.unit.cmk non-free/packages/cmk-data-backend/tests/unit/cmk/__init__.py
 tests.unit.cmk non-free/packages/cmk-robotmk/tests/unit/cmk/__init__.py
 tests.unit.cmk non-free/packages/cmk-telemetry/tests/unit/cmk/__init__.py
 tests.unit.cmk tests/unit/cmk/__init__.py
 tests.unit.cmk.plugins non-free/packages/cmk-robotmk/tests/unit/cmk/plugins/__init__.py
 tests.unit.cmk.plugins non-free/packages/cmk-telemetry/tests/unit/cmk/plugins/__init__.py
 tests.unit.cmk.plugins tests/unit/cmk/plugins/__init__.py
-tests.unit.conftest non-free/packages/cmk-ai-router/tests/unit/conftest.py
-tests.unit.conftest tests/unit/conftest.py
 
 # The conftest.py files of tests/ that non-free/tests/ has, too: pytest needs both copies.
 tests.packaging.conftest non-free/tests/packaging/conftest.py
@@ -50,7 +27,7 @@ tests.system.update.conftest non-free/tests/system/update/conftest.py
 tests.system.update.conftest tests/system/update/conftest.py
 
 # Files that one run names differently than the runs of their own targets.
+renamed cmk_ai_router_tests.image.test_image non-free/packages/cmk-ai-router/cmk_ai_router_tests/image/test_image.py
+renamed cmk_dev_ai_tests.component.test_deploy_bundle non-free/packages/cmk-dev-ai/cmk_dev_ai_tests/component/test_deploy_bundle.py
 renamed scripts.werk_ids_server packages/cmk-werks/scripts/werk_ids_server.py
-renamed tests.component.test_deploy_bundle non-free/packages/cmk-dev-ai/tests/component/test_deploy_bundle.py
-renamed tests.image.test_image non-free/packages/cmk-ai-router/tests/image/test_image.py
 renamed tests.lab.http.server non-free/packages/cmk-relay-engine/tests/lab/http/server.py

@@ -5,8 +5,8 @@
 """Top-level marker for the ``tests`` package.
 
 Kept as a regular package so this directory wins against the unrelated
-``tests/`` directories of individual cmk packages (e.g.
-``non-free/packages/cmk-bakery/tests/``): they are namespace portions,
+``tests/`` directories elsewhere in the repository (e.g.
+``bazel/tools/shared_typing/tests/``): they are namespace portions,
 and Python imports a regular package before any namespace portion.
 
 Sub-packages (``tests.testlib``, ``tests.testlib.unit``, ...) are PEP 420

@@ -19,30 +19,15 @@ import cmk.ccc.version as cmk_version
 import cmk.werks.flavor.cmk.precompile
 import cmk.werks.site
 from cmk.werks.flavor.cmk.models import WerkV3
-from tests.code_quality.bazel_utils import bazel_repo_root
-
-
-@lru_cache
-def git_dir() -> Path:
-    # Note on the `Path.resolve()` call.
-    #
-    # The `BUILD` file tags these tests as `"no-sandbox"` to
-    # simplify access to `.git`, however, if "no-sandbox"
-    # removes filesystem isolation, it doesn't prevent Bazel
-    # from calling the code from the runfiles.  We therefore need
-    # to jump out of the runfiles and into the actual repo with
-    # the `Path.resolved()` call as well.
-    for parent in Path(__file__).resolve().parents:
-        if (parent / ".git").exists():
-            return parent / ".git"
-    raise RuntimeError("Could not find .git directory")
+from tests.code_quality.bazel_utils import bazel_repo_root, git_repo_root
 
 
 @pytest.fixture(scope="module")
 def prepare_git_env() -> Iterator[None]:
     # https://git-scm.com/docs/git-config#Documentation/git-config.txt-GITCONFIGCOUNT
     git_env = {
-        "GIT_DIR": str(git_dir()),
+        # In a linked worktree, .git is a file naming the git directory, git follows it.
+        "GIT_DIR": str(git_repo_root() / ".git"),
         "GIT_CONFIG_COUNT": "1",
         "GIT_CONFIG_KEY_0": "safe.directory",
         "GIT_CONFIG_VALUE_0": "*",
@@ -338,7 +323,8 @@ def test_werk_versions_are_released(werks_loaded: dict[int, WerkV3]) -> None:
 
 
 def test_werks_commit_message() -> None:
-    repo = git.Repo(str(git_dir()))
+    # GitPython follows the .git file of a linked worktree only from the worktree root.
+    repo = git.Repo(git_repo_root())
 
     if not _are_werks_files_added_in_the_commit(repo.head.commit):
         pytest.skip("No werks files added in the latest commit")

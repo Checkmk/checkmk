@@ -13,7 +13,7 @@ from typing import override, TypedDict
 from cmk.gui import message
 from cmk.gui.exceptions import MKAuthException, MKUserError
 from cmk.gui.http import Request
-from cmk.gui.i18n import _, ungettext
+from cmk.gui.i18n import _
 from cmk.gui.icon_helpers import migrate_to_dynamic_icon
 from cmk.gui.logged_in import user
 from cmk.gui.main_menu import any_show_more_items, main_menu_registry
@@ -29,7 +29,6 @@ from cmk.gui.user_sites import activation_sites
 from cmk.gui.utils.misc import validate_uuid_str
 from cmk.gui.utils.roles import UserPermissions
 from cmk.gui.watolib.activate_changes import ActivateChanges
-from cmk.gui.werks import may_acknowledge, num_unacknowledged_incompatible_werks
 from cmk.shared_typing.main_menu import (
     MainMenuConfig,
     NavItem,
@@ -318,24 +317,4 @@ class PageAjaxSidebarGetMessages(AjaxPage):
                 "text": _("new"),
                 "count": hint_msg,
             },
-        }
-
-
-class PageAjaxSidebarGetUnackIncompWerks(AjaxPage):
-    @override
-    def page(self, ctx: PageContext) -> PageResult:
-        if not may_acknowledge():
-            raise MKAuthException(_("You are not allowed to acknowlegde Werks"))
-
-        num_unack_werks = num_unacknowledged_incompatible_werks()
-        tooltip_text = ungettext(
-            "%(count)d unacknowledged incompatible Werk",
-            "%(count)d unacknowledged incompatible Werks",
-            num_unack_werks,
-        ) % {"count": num_unack_werks}
-
-        return {
-            "count": num_unack_werks,
-            "text": _("%(count)d open incompatible Werks") % {"count": num_unack_werks},
-            "tooltip": tooltip_text,
         }

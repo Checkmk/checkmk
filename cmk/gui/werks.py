@@ -22,13 +22,13 @@ from cmk.gui.breadcrumb import (
     Breadcrumb,
     make_simple_page_breadcrumb,
 )
-from cmk.gui.exceptions import MKUserError
+from cmk.gui.exceptions import MKAuthException, MKUserError
 from cmk.gui.header import make_header
 from cmk.gui.hooks import request_memoize
 from cmk.gui.htmllib.generator import HTMLWriter
 from cmk.gui.htmllib.html import html
 from cmk.gui.http import Request
-from cmk.gui.i18n import _
+from cmk.gui.i18n import _, ungettext
 from cmk.gui.logged_in import user
 from cmk.gui.main_menu import main_menu_registry
 from cmk.gui.num_split import cmp_version
@@ -41,7 +41,14 @@ from cmk.gui.page_menu import (
     PageMenuSidePopup,
     PageMenuTopic,
 )
-from cmk.gui.pages import Page, PageContext, PageEndpoint, PageRegistry, PageResult
+from cmk.gui.pages import (
+    AjaxPage,
+    Page,
+    PageContext,
+    PageEndpoint,
+    PageRegistry,
+    PageResult,
+)
 from cmk.gui.table import Table, table_element
 from cmk.gui.utils.output_funnel import output_funnel
 from cmk.gui.utils.transaction_manager import transactions
@@ -77,6 +84,9 @@ TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 def register(page_registry: PageRegistry) -> None:
     page_registry.register(PageEndpoint("change_log", ChangeLogPage()))
     page_registry.register(web_page_endpoint("werk", WerkDetailPage()))
+    page_registry.register(
+        PageEndpoint("ajax_sidebar_get_unack_incomp_werks", PageAjaxSidebarGetUnackIncompWerks())
+    )
 
 
 def get_werk_by_id(werk_id: int) -> WerkV3:
@@ -324,6 +334,26 @@ def load_acknowledgements() -> set[int]:
 
 def num_unacknowledged_incompatible_werks() -> int:
     return len(unacknowledged_incompatible_werks())
+
+
+class PageAjaxSidebarGetUnackIncompWerks(AjaxPage):
+    @override
+    def page(self, ctx: PageContext) -> PageResult:
+        if not may_acknowledge():
+            raise MKAuthException(_("You are not allowed to acknowlegde Werks"))
+
+        num_unack_werks = num_unacknowledged_incompatible_werks()
+        tooltip_text = ungettext(
+            "%(count)d unacknowledged incompatible Werk",
+            "%(count)d unacknowledged incompatible Werks",
+            num_unack_werks,
+        ) % {"count": num_unack_werks}
+
+        return {
+            "count": num_unack_werks,
+            "text": _("%(count)d open incompatible Werks") % {"count": num_unack_werks},
+            "tooltip": tooltip_text,
+        }
 
 
 def _edition_layer(current_edition: Edition) -> Sequence[Edition]:

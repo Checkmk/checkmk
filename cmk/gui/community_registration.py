@@ -7,7 +7,7 @@
 
 import cmk.gui.wato._notification_parameter._mail as mail
 from cmk.backup.gui.registration import backup_register
-from cmk.gui import agent_commands, login, nagvis, sidebar, visuals
+from cmk.gui import agent_commands, login, nagvis, sidebar, visuals, werks
 from cmk.gui import plugin_registration as plugins
 from cmk.gui.agent_commands import agent_commands_registry
 from cmk.gui.autocompleters import autocompleter_registry
@@ -257,6 +257,7 @@ def register(
         versioned_endpoint_registry=versioned_endpoint_registry,
         endpoint_family_registry=endpoint_family_registry,
     )
+    werks.register(page_registry)
     wato_registration.register(
         edition=edition,
         page_registry=page_registry,

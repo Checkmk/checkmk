@@ -24,7 +24,6 @@ py_library(
         "//cmk/gui:main_navigation",
         "//cmk/gui:messaging",
         "//cmk/gui:page_toolkit",
-        "//cmk/gui:werks",
         "//cmk/gui/dashboard",
         "//cmk/gui/dashboard:type_defs",
         "//cmk/gui/openapi/framework",

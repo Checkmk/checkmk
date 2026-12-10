@@ -94,7 +94,6 @@ from .main_menu import (
     MainMenuConfigCreator,
     PageAjaxSidebarChangesMenu,
     PageAjaxSidebarGetMessages,
-    PageAjaxSidebarGetUnackIncompWerks,
     PageAjaxSitesAndChanges,
 )
 
@@ -123,9 +122,6 @@ def register(
     page_registry.register(PageEndpoint("sidebar_move_snapin", move_snapin))
     page_registry.register(PageEndpoint("sidebar_ajax_set_snapin_site", ajax_set_snapin_site))
     page_registry.register(PageEndpoint("ajax_sidebar_get_messages", PageAjaxSidebarGetMessages()))
-    page_registry.register(
-        PageEndpoint("ajax_sidebar_get_unack_incomp_werks", PageAjaxSidebarGetUnackIncompWerks())
-    )
     page_registry.register(
         PageEndpoint("ajax_sidebar_get_number_of_pending_changes", PageAjaxSidebarChangesMenu())
     )

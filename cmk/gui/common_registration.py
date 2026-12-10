@@ -33,7 +33,6 @@ from cmk.gui import (
     valuespec,
     weblib,
     welcome,
-    werks,
 )
 from cmk.gui.agent_download import registration as agent_download_registration
 from cmk.gui.autocompleters import AutocompleterRegistry
@@ -348,7 +347,6 @@ def register(
     valuespec.register(page_registry)
     autocompleters.register(page_registry)
     _register_visuals_autocompleters(autocompleter_registry)
-    werks.register(page_registry)
     message.register(page_registry, cron_job_registry)
     cmk.gui.help.register(page_registry)
     main.register(page_registry)

@@ -146,6 +146,83 @@ def test_start_setting_custom_timezone(client: docker.DockerClient) -> None:
         assert output_bytes.decode("utf-8") == 'TZ="nonvalidatedvalue"\n'
 
 
+def _site_environment_lines(cmk: CheckmkApp) -> list[str]:
+    exit_code, output_bytes = cmk.container.exec_run(
+        ["cat", f"/omd/sites/{cmk.site_id}/etc/environment"], user=cmk.site_id
+    )
+    if exit_code != 0:
+        raise AssertionError(f"Could not read etc/environment of the site: {output_bytes!r}")
+    assert isinstance(output_bytes, bytes)  # stream/socket/demux not used above
+    return output_bytes.decode("utf-8").splitlines()
+
+
+def test_start_writes_only_aws_credential_chain_to_site_environment(
+    client: docker.DockerClient,
+) -> None:
+    with CheckmkApp(
+        client,
+        environment={
+            "AWS_CONTAINER_CREDENTIALS_FULL_URI": "http://[fd00:ec2::23]/v1/credentials",
+            "AWS_ROLE_ARN": "arn:aws:iam::123456789012:role/checkmk",
+            "AWS_ROLE_SESSION_NAME": "with=equals",
+            "AWS_SECRET_ACCESS_KEY": "not-for-the-site",
+        },
+    ) as cmk:
+        lines = _site_environment_lines(cmk)
+
+    assert 'AWS_CONTAINER_CREDENTIALS_FULL_URI="http://[fd00:ec2::23]/v1/credentials"' in lines
+    assert 'AWS_ROLE_ARN="arn:aws:iam::123456789012:role/checkmk"' in lines
+    assert 'AWS_ROLE_SESSION_NAME="with=equals"' in lines
+    assert not any("AWS_SECRET_ACCESS_KEY" in line for line in lines)
+
+
+def test_start_skips_aws_credential_chain_value_the_site_cannot_read(
+    client: docker.DockerClient,
+) -> None:
+    with CheckmkApp(
+        client,
+        environment={"AWS_ROLE_SESSION_NAME": 'with"quote'},
+    ) as cmk:
+        lines = _site_environment_lines(cmk)
+        logs = cmk.logs
+
+    assert not any(line.startswith("AWS_ROLE_SESSION_NAME=") for line in lines)
+    assert "WARNING: Not passing AWS_ROLE_SESSION_NAME to the site" in logs
+
+
+def test_restart_drops_aws_credential_chain_but_keeps_other_lines(
+    client: docker.DockerClient,
+) -> None:
+    container_name = f"checkmk-aws-credential-chain_{randint(10000000, 99999999)}"
+    container_volumes = [f"{container_name}:/omd/sites"]
+    with CheckmkApp(
+        client,
+        name=container_name,
+        environment={
+            "AWS_ROLE_ARN": "arn:aws:iam::123456789012:role/checkmk",
+            "TZ": "Europe/Berlin",
+        },
+        volumes=container_volumes,
+    ) as cmk_first:
+        if 'AWS_ROLE_ARN="arn:aws:iam::123456789012:role/checkmk"' not in (
+            _site_environment_lines(cmk_first)
+        ):
+            raise AssertionError("The first start did not write AWS_ROLE_ARN")
+        cmk_first.container.stop()
+        cmk_first.container.rename(f"{container_name}-old")
+
+        with CheckmkApp(
+            client,
+            is_update=True,  # The site exists already, it is not created again
+            name=container_name,
+            volumes=container_volumes,
+        ) as cmk_second:
+            lines = _site_environment_lines(cmk_second)
+
+    assert not any(line.startswith("AWS_ROLE_ARN=") for line in lines)
+    assert 'TZ="Europe/Berlin"' in lines
+
+
 # Test that the local deb package is used by making the build fail because of an empty file
 def test_build_using_local_deb(
     client: docker.DockerClient,

@@ -16,7 +16,7 @@ classifiers = [
   "Programming Language :: Python :: 3",
 ]
 dependencies = [
-  "cmk-dev-site>=1.23.0",
+  "cmk-dev-site>=1.25.1",
   "pyyaml>=6",
   "requests",
   "rich",

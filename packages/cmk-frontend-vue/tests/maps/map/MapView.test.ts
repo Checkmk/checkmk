@@ -531,6 +531,28 @@ describe('MapView – following a map object', () => {
     expect(navigate).toHaveBeenCalledWith({ view: 'map', name: 'floor-2', kiosk: true })
   })
 
+  it('keeps a wall on its map when a link leads away', async () => {
+    openWall('?name=map1&kiosk=true')
+    opensMap(newMapView('radar'))
+    const opened: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      opened.push(this.target)
+    })
+    const problems = anObject({
+      id: 't1',
+      type: 'dyngroup',
+      url: 'view.py?view_name=svcproblems',
+      url_target: '_self'
+    })
+    renderMap({ 'radar-map-view': clicking(problems) })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Click object' }))
+
+    expect(opened).toEqual(['_blank'])
+  })
+
   it('shows the rotation of a wall in kiosk mode', async () => {
     openWall('?name=map1&kiosk=true&rotation=noc')
     opensMap(newMapView('static'), { rotation_pools: ['noc'] })

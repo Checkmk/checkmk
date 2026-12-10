@@ -620,7 +620,8 @@ function onObjectClick(obj: MapElement, event?: MouseEvent) {
     return
   }
   if (obj.url) {
-    openUrl(obj.url, obj.url_target || '_blank')
+    // A wall display has no way back to the map it showed.
+    openUrl(obj.url, isKiosk.value ? '_blank' : obj.url_target || '_blank')
     return
   }
   const bound = asBoundObject(obj)

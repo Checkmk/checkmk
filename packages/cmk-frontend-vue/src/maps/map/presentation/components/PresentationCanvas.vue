@@ -338,6 +338,15 @@ function retargetGuide(el: PresentationElement): void {
   }
 }
 
+// The inspector stores a field when it is left, but a pointer-down changes the
+// selection before the field loses focus: leave it first, so the edit is
+// stored on the element it belongs to.
+function leaveField(): void {
+  if (document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur()
+  }
+}
+
 function onStagePointerDown(e: PointerEvent): void {
   if (!interactive.value || connecting.value) {
     return
@@ -348,6 +357,7 @@ function onStagePointerDown(e: PointerEvent): void {
   // deselects, which closes the inspector. Without this, only clicks that land
   // on the slide itself would dismiss it.
   if (e.target === containerRef.value) {
+    leaveField()
     selection.clear()
   }
 }
@@ -356,6 +366,7 @@ function onSlidePointerDown(e: PointerEvent): void {
   if (!interactive.value || connecting.value) {
     return
   }
+  leaveField()
   // A click on the slide ends any in-progress text edit (the contenteditable's
   // blur commits it) and clears the selection, dismissing the inspector. The
   // element being edited swallows its own pointer events, so reaching here
@@ -372,6 +383,7 @@ function onElementPointerDown(el: PresentationElement, e: PointerEvent): void {
     retargetGuide(el)
     return
   }
+  leaveField()
   selection.pick(el, e.shiftKey)
   drag.beginMove(topLevelId(el.id), e)
 }
@@ -388,6 +400,7 @@ function onConnectorPointerDown(el: ShapeElement, e: PointerEvent): void {
     retargetGuide(el)
     return
   }
+  leaveField()
   selection.select(el.id)
   if (!isDocked(el, byId)) {
     drag.beginMove(el.id, e)
@@ -399,6 +412,7 @@ function onEndpointPointerDown(el: ShapeElement, which: 'start' | 'end', e: Poin
     return
   }
   e.stopPropagation()
+  leaveField()
   selection.select(el.id)
   drag.beginEndpoint(el, which, e)
 }

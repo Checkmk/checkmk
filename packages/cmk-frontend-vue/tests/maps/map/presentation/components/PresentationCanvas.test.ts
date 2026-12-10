@@ -202,6 +202,45 @@ describe('PresentationCanvas', () => {
     )
   })
 
+  it('stores an edit on its element when another element is picked', async () => {
+    const user = userEvent.setup()
+    const first = dataElement({ label: { show: true, size: 12, text: 'First' } })
+    const second = dataElement({ label: { show: true, size: 12, text: 'Second' } })
+    const { container } = render(PresentationCanvas, {
+      props: { config: makeConfig([first, second]), states: {}, editMode: true },
+      global: mapsGlobal({ ...editStubs, PresentationInspectorPanel: false })
+    })
+    const [firstEl, secondEl] = container.querySelectorAll('.maps-presentation-canvas__el')
+    // By its label, not its role: the role query walks the whole inspector.
+    const labelField = () => screen.getByLabelText<HTMLInputElement>('Label text')
+
+    await fireEvent.pointerDown(firstEl!)
+    await user.type(labelField(), '!')
+    await fireEvent.pointerDown(secondEl!)
+    await fireEvent.pointerDown(firstEl!)
+
+    expect(labelField()).toHaveValue('First!')
+  })
+
+  it('stores an edit on its element when a connector is picked', async () => {
+    const user = userEvent.setup()
+    const first = dataElement({ label: { show: true, size: 12, text: 'First' } })
+    const { container } = render(PresentationCanvas, {
+      props: { config: makeConfig([first, shapeElement('line')]), states: {}, editMode: true },
+      global: mapsGlobal({ ...editStubs, ...connectorStubs, PresentationInspectorPanel: false })
+    })
+    const firstEl = container.querySelector('.maps-presentation-canvas__el')!
+    const connector = container.querySelector('presentation-connector-stub')!
+    const labelField = () => screen.getByLabelText<HTMLInputElement>('Label text')
+
+    await fireEvent.pointerDown(firstEl)
+    await user.type(labelField(), '!')
+    await fireEvent.pointerDown(connector)
+    await fireEvent.pointerDown(firstEl)
+
+    expect(labelField()).toHaveValue('First!')
+  })
+
   it('inserts a new element from the palette while editing', async () => {
     const user = userEvent.setup()
     const config = makeConfig([], 'empty')

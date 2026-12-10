@@ -1,5 +1,6 @@
 load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files", "pkg_mkdirs", "pkg_mklink", "strip_prefix")
 load("//bazel/rules:pkg.bzl", "pkg_tar")
+load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 
 exports_files([
     "diskspace",
@@ -30,9 +31,9 @@ pkg_files(
     name = "post_create",
     srcs = [
         "post-create/00_certs",
+        "post-create/00_cmk-schema-manager.py",
         "post-create/01_create-sample-config.py",
         "post-create/02_message-broker-certs",
-        "post-create/03_cmk-schema-manager.py",
     ],
     attributes = pkg_attributes(
         mode = "0755",
@@ -235,8 +236,8 @@ sh_library(
 py_library(
     name = "omd_packages_check_mk_py",
     srcs = [
+        "post-create/00_cmk-schema-manager.py",
         "post-create/01_create-sample-config.py",
-        "post-create/03_cmk-schema-manager.py",
     ],
     deps = [
         "//cmk/gui:app",
@@ -246,4 +247,11 @@ py_library(
         "//packages/cmk-schema-manager",
         "//packages/cmk-wsgi",
     ],
+)
+
+py_cmk_test(
+    name = "unit",
+    size = "small",
+    srcs = glob(["tests/**/*.py"]),
+    data = glob(["post-create/*"]),
 )

@@ -3,9 +3,13 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import pytest
+
+from cmk.agent_based.v2 import StringTable
 from cmk.base.legacy_checks.checkpoint_tunnels import (
     check_checkpoint_tunnels,
     inventory_checkpoint_tunnels,
+    parse_checkpoint_tunnels,
 )
 
 _DEFAULT_PARAMS = {
@@ -18,25 +22,41 @@ _DEFAULT_PARAMS = {
 }
 
 
+def _check(item: str, string_table: StringTable) -> list[tuple[int, str]]:
+    return list(
+        check_checkpoint_tunnels(item, _DEFAULT_PARAMS, parse_checkpoint_tunnels(string_table))
+    )
+
+
 def test_inventory_checkpoint_tunnels() -> None:
-    assert list(inventory_checkpoint_tunnels([["peer1", "3"], ["peer2", "131"]])) == [  # type: ignore[no-untyped-call]
+    section = parse_checkpoint_tunnels([["peer1", "3"], ["peer2", "Tunnel1 : 131"]])
+    assert list(inventory_checkpoint_tunnels(section)) == [
         ("peer1", {}),
         ("peer2", {}),
     ]
 
 
-def test_check_checkpoint_tunnels_known_status() -> None:
-    assert check_checkpoint_tunnels("peer1", _DEFAULT_PARAMS, [["peer1", "3"]]) == (  # type: ignore[no-untyped-call]
-        0,
-        "Active",
-    )
+@pytest.mark.parametrize(
+    "status, expected",
+    [
+        pytest.param("3", [(0, "Active")], id="numeric"),
+        pytest.param("Tunnel1 : 3", [(0, "Tunnel1: Active")], id="single-sub-tunnel"),
+        pytest.param(
+            "Tunnel1 : 3 , Tunnel2 : 131",
+            [(0, "Tunnel1: Active"), (2, "Tunnel2: Down")],
+            id="several-sub-tunnels",
+        ),
+        pytest.param("7", [(3, "Unknown tunnel status: 7")], id="unknown-code"),
+        pytest.param(
+            "Tunnel1 : 7",
+            [(3, "Tunnel1: Unknown tunnel status: 7")],
+            id="unknown-sub-tunnel-code",
+        ),
+    ],
+)
+def test_check_checkpoint_tunnels(status: str, expected: list[tuple[int, str]]) -> None:
+    assert _check("peer1", [["peer1", status]]) == expected
 
 
-def test_check_checkpoint_tunnels_unknown_status() -> None:
-    # Crash group 4803: the device reported a composite, non-numeric status string
-    # instead of a single numeric state code, which is not a key in tunnel_states.
-    section = [["DELAUTNWFWC01", "Tunnel1 : 3 , Tunnel2 : 3 , Tunnel3 : 3 , Tunnel4 : 3"]]
-    assert check_checkpoint_tunnels("DELAUTNWFWC01", _DEFAULT_PARAMS, section) == (  # type: ignore[no-untyped-call]
-        3,
-        "Unknown tunnel status: Tunnel1 : 3 , Tunnel2 : 3 , Tunnel3 : 3 , Tunnel4 : 3",
-    )
+def test_check_checkpoint_tunnels_vanished_item() -> None:
+    assert _check("gone", [["peer1", "3"]]) == []

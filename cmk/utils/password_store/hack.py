@@ -86,6 +86,7 @@ HACK_AGENTS = {
     "veeam": False,
     "vnx_quotas": False,
     "vsphere": False,
+    "xenserver": False,
     "zerto": False,
 }
 

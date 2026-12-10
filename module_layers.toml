@@ -126,6 +126,7 @@ clean = [
   "storeonce",
   "storeonce4x",
   "tinkerforge",
+  "xenserver",
   "zerto",
 ]
 # Not yet clean:

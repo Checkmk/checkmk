@@ -5,5 +5,5 @@ py_library(
     testonly = True,
     srcs = glob(["**/*.py"]),
     imports = ["../../.."],
-    visibility = ["//packages/cmk-plugins/tests/cmk/plugins/aws_v2:__pkg__"],
+    visibility = ["//packages/cmk-plugins/cmk_plugins_tests/cmk/plugins/aws_v2:__pkg__"],
 )

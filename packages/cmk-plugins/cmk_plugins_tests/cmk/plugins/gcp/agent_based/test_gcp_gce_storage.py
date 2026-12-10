@@ -25,7 +25,7 @@ from cmk.plugins.gcp.agent_based.gcp_gce_storage import (
 )
 from cmk.plugins.gcp.lib import gcp
 from cmk.plugins.gcp.special_agents.agent_gcp import GCE_STORAGE
-from tests.cmk.plugins.gcp.testlib import DiscoverTester, generate_stringtable, Plugin
+from cmk_plugins_tests.cmk.plugins.gcp.testlib import DiscoverTester, generate_stringtable, Plugin
 
 ASSET_TABLE = [
     [f'{{"project":"backup-255820", "config":["{GCE_STORAGE.name}"]}}'],

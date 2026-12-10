@@ -34,7 +34,7 @@ from cmk.plugins.gcp.agent_based.gcp_sql import (
 from cmk.plugins.gcp.lib import gcp
 from cmk.plugins.gcp.lib.gcp import Section, SectionItem
 from cmk.plugins.gcp.special_agents.agent_gcp import CLOUDSQL
-from tests.cmk.plugins.gcp.testlib import DiscoverTester, generate_stringtable, Plugin
+from cmk_plugins_tests.cmk.plugins.gcp.testlib import DiscoverTester, generate_stringtable, Plugin
 
 
 @pytest.fixture

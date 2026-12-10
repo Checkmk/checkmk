@@ -410,9 +410,16 @@ def _werks_in_git_tag(tag: str) -> list[str]:
 
 
 def _are_werks_files_added_in_the_commit(commit: git.Commit) -> bool:
-    for parent in commit.parents if commit.parents else (git.NULL_TREE,):
-        for change in commit.diff(parent, R=True):
-            if change.new_file and change.b_path and change.b_path.startswith(".werks/"):
-                return True
-
-    return False
+    # Not GitPython's diff: It misreads some paths and loses the rest of a diff it fails to
+    # parse, without an error, so the test would be skipped. The parents come from the commit
+    # object: git takes a commit at the boundary of a shallow clone for a root commit, so all
+    # werks would count as added. A parent missing from the clone fails the diff instead.
+    bases = [parent.hexsha for parent in commit.parents] or [
+        commit.repo.git.hash_object("-t", "tree", os.devnull)  # the empty tree
+    ]
+    return any(
+        commit.repo.git.diff_tree(
+            "-r", "-M", "--name-only", "--diff-filter=A", base, commit.hexsha, "--", ".werks/"
+        )
+        for base in bases
+    )

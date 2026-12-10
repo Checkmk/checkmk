@@ -1,1 +1,0 @@
-FROM int-registry.lan.checkmk.net/ci-build-images/python@sha256:176b2a9b290d7bec75c0346292fd53874f28f9f2e4236783ee1ea29d466edcd1

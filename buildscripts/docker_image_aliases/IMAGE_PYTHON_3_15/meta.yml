@@ -1,0 +1,2 @@
+source: python:3.15-alpine3.23
+tag: int-registry.lan.checkmk.net/ci-build-images/python:3.15-alpine3.23-image-alias-master-be3f496cc52

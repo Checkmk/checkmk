@@ -55,7 +55,7 @@ void main() {
         ],
         "minimal-alpine-python-checkmk": [
             "tag_name": "minimal-alpine-python-checkmk-${safe_branch_name}",
-            "image_alias_name": "IMAGE_PYTHON_3_14",
+            "image_alias_name": "IMAGE_PYTHON_3_15",
             "docker_file_path": "buildscripts/scripts/Dockerfile",
         ],
         // centos:6 is EOL and has no docker_image_aliases entry, hence

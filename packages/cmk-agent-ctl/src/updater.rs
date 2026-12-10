@@ -50,7 +50,10 @@ pub use backend::{
 pub use install::{InstallRequest, InstallResult, InstallVerdict, TrustAnchors};
 pub use legacy_registration::LegacyRegistration;
 pub use python_updater::PythonUpdater;
-pub use source::{no_agent_updates_message, not_permitted_message, refusal_message};
+pub use source::{
+    no_agent_updates_message, not_permitted_message, refusal_message, report_obstacle,
+    report_with_refusals, REGISTER_HINT,
+};
 
 /// The steps after a run that changed the registered connections, one per
 /// agent updater:

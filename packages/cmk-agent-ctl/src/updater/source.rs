@@ -8,9 +8,9 @@
 //! changes them ends with one call of [`super::after_connection_changes`],
 //! which sees the registry as the run left it.
 
-use super::backend::UpdateSource;
+use super::backend::{Obstacle, UpdateSource};
 use crate::agent_receiver_api::{AgentUpdateAuthorization, NoAgentUpdates};
-use crate::config::{Registry, UpdaterRegistration};
+use crate::config::{Registry, TrustedConnectionWithRemote, UpdaterRegistration};
 use crate::modes::registration::AddedConnection;
 use crate::site_spec::SiteID;
 use log::Level;
@@ -120,6 +120,66 @@ pub fn not_permitted_message(site_id: &SiteID) -> String {
          agents\" (wato.download_agents) as a contact of this host. This connection does not \
          become the update source."
     )
+}
+
+/// A plain registration sets no update source under the Registration option
+/// "manual", which is the default.
+pub const REGISTER_HINT: &str =
+    "Register the agent controller with --automatic-updates to set an update source.";
+
+/// Why no site was asked, with the remedy where the controller knows one.
+pub fn report_obstacle(obstacle: &Obstacle, registry: &Registry) -> String {
+    match obstacle {
+        Obstacle::NotOperational(_) => {
+            format!("No agent update is possible for this host: {obstacle}")
+        }
+        Obstacle::NoSource => report_with_refusals(
+            &format!("No agent update is possible for this host: {obstacle}."),
+            REGISTER_HINT,
+            registry,
+            refusal_message,
+        ),
+        Obstacle::SourceNotRegistered(_) => {
+            format!("No agent update is possible for this host: {obstacle}. {REGISTER_HINT}")
+        }
+        Obstacle::NoAgentUpdates { site_id, reason } => no_agent_updates_message(site_id, *reason),
+    }
+}
+
+/// `first_line`, the refusals of the registered sites, and `hint`.
+///
+/// The hint helps only where a site may serve agent updates, so it is left
+/// out when every registered site refused.
+pub fn report_with_refusals(
+    first_line: &str,
+    hint: &str,
+    registry: &Registry,
+    refusal: impl Fn(&SiteID, AgentUpdateAuthorization) -> Option<String>,
+) -> String {
+    let connections = standard_connections(registry);
+    let refusals: Vec<String> = connections
+        .iter()
+        .filter_map(|(site_id, connection)| refusal(site_id, connection.agent_update_authorization))
+        .collect();
+    let every_site_refused = !connections.is_empty() && refusals.len() == connections.len();
+
+    let mut lines = vec![String::from(first_line)];
+    lines.extend(refusals);
+    if !every_site_refused {
+        lines.push(String::from(hint));
+    }
+    lines.join("\n")
+}
+
+/// The connections that can reach a site. The registry holds them in hash
+/// maps, so they are sorted by site for a stable output.
+fn standard_connections(registry: &Registry) -> Vec<(&SiteID, &TrustedConnectionWithRemote)> {
+    let mut connections: Vec<_> = registry
+        .get_push_connections()
+        .chain(registry.get_standard_pull_connections())
+        .collect();
+    connections.sort_by_key(|(site_id, _)| *site_id);
+    connections
 }
 
 #[cfg(test)]

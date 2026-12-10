@@ -5,16 +5,16 @@
 //! The update cycle of this host, run once by the `update` mode and at the
 //! configured interval by the update thread of the daemon.
 
-use crate::agent_receiver_api::{AgentUpdateAuthorization, NoAgentUpdates};
-use crate::configuration::config::{ClientConfig, Registry, TrustedConnectionWithRemote};
+use crate::agent_receiver_api::NoAgentUpdates;
+use crate::configuration::config::{ClientConfig, Registry};
 use crate::constants::CMK_UPDATE_AGENT_CMD;
 use crate::environment::{PathResolver, SetupMode};
 use crate::site_spec::SiteID;
 #[cfg(unix)]
 use crate::updater::Installation;
 use crate::updater::{
-    no_agent_updates_message, refusal_message, CheckOutcome, FetchOutcome, Obstacle, PythonUpdater,
-    SignatureCheck, Spooled, Updater, WritableUpdater,
+    no_agent_updates_message, report_obstacle, report_with_refusals, CheckOutcome, FetchOutcome,
+    PythonUpdater, SignatureCheck, Spooled, Updater, WritableUpdater,
 };
 use crate::{agent_receiver_api, misc, setup};
 use anyhow::anyhow;
@@ -228,22 +228,6 @@ const BAKERY_HINT: &str = "Agent updates need an agent package from the Agent Ba
     the rule \"Agent updater (Linux, Windows, Solaris)\". The Agent Bakery is part of the \
     commercial editions (see https://checkmk.com/pricing#feature-table).";
 
-/// A plain registration sets no update source under the Registration option
-/// "manual", which is the default.
-const REGISTER_HINT: &str =
-    "Register the agent controller with --automatic-updates to set an update source.";
-
-/// The connections that can reach a site. The registry holds them in hash
-/// maps, so they are sorted by site for a stable output.
-fn standard_connections(registry: &Registry) -> Vec<(&SiteID, &TrustedConnectionWithRemote)> {
-    let mut connections: Vec<_> = registry
-        .get_push_connections()
-        .chain(registry.get_standard_pull_connections())
-        .collect();
-    connections.sort_by_key(|(site_id, _)| *site_id);
-    connections
-}
-
 /// What a host whose package ships no updater is told.
 fn report_without_updater(registry: &Registry) -> String {
     report_with_refusals(
@@ -257,50 +241,6 @@ fn report_without_updater(registry: &Registry) -> String {
             ))
         },
     )
-}
-
-/// `first_line`, the refusals of the registered sites, and `hint`.
-///
-/// The hint helps only where a site may serve agent updates, so it is left
-/// out when every registered site refused.
-fn report_with_refusals(
-    first_line: &str,
-    hint: &str,
-    registry: &Registry,
-    refusal: impl Fn(&SiteID, AgentUpdateAuthorization) -> Option<String>,
-) -> String {
-    let connections = standard_connections(registry);
-    let refusals: Vec<String> = connections
-        .iter()
-        .filter_map(|(site_id, connection)| refusal(site_id, connection.agent_update_authorization))
-        .collect();
-    let every_site_refused = !connections.is_empty() && refusals.len() == connections.len();
-
-    let mut lines = vec![String::from(first_line)];
-    lines.extend(refusals);
-    if !every_site_refused {
-        lines.push(String::from(hint));
-    }
-    lines.join("\n")
-}
-
-/// Why no site was asked, with the remedy where the controller knows one.
-fn report_obstacle(obstacle: &Obstacle, registry: &Registry) -> String {
-    match obstacle {
-        Obstacle::NotOperational(_) => {
-            format!("No agent update is possible for this host: {obstacle}")
-        }
-        Obstacle::NoSource => report_with_refusals(
-            &format!("No agent update is possible for this host: {obstacle}."),
-            REGISTER_HINT,
-            registry,
-            refusal_message,
-        ),
-        Obstacle::SourceNotRegistered(_) => {
-            format!("No agent update is possible for this host: {obstacle}. {REGISTER_HINT}")
-        }
-        Obstacle::NoAgentUpdates { site_id, reason } => no_agent_updates_message(site_id, *reason),
-    }
 }
 
 /// What the site of the update source answered to this run.
@@ -514,11 +454,12 @@ fn installation_outcome(installation: &Installation) -> AnyhowResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agent_receiver_api::AgentUpdateAuthorization;
     use crate::config::test_helpers::TestRegistry;
-    use crate::config::ConnectionMode;
-    use crate::updater::not_permitted_message;
+    use crate::config::{ConnectionMode, TrustedConnectionWithRemote};
     #[cfg(unix)]
     use crate::updater::InstallResult;
+    use crate::updater::{not_permitted_message, Obstacle, REGISTER_HINT};
 
     const HOUR: Duration = Duration::from_secs(3600);
 

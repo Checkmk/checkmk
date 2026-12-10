@@ -153,7 +153,7 @@ py_doc_test(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["tests/unit/**/*.py"]),
+    srcs = glob(["cmk_ec_tests/unit/**/*.py"]),
     deps = [
         ":cmk-ec",
         ":forwarder",
@@ -167,7 +167,7 @@ py_cmk_test(
 py_cmk_test(
     name = "component",
     size = "small",
-    srcs = glob(["tests/component/**/*.py"]),
+    srcs = glob(["cmk_ec_tests/component/**/*.py"]),
     data = [
         ":fake_vanishing_fifo.so",
         ":mkevent",
@@ -266,7 +266,7 @@ cc_binary(
 cc_binary(
     name = "fake_vanishing_fifo.so",
     testonly = True,
-    srcs = ["tests/component/fake_vanishing_fifo.c"],
+    srcs = ["cmk_ec_tests/component/fake_vanishing_fifo.c"],
     linkopts = [
         # Without it, the toolchain makes the library depend on libstdc++.
         "-Wl,--as-needed",

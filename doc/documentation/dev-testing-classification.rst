@@ -52,9 +52,19 @@ Where tests live
   ``<package>_tests/unit/`` and ``<package>_tests/component/`` when the split
   helps. Code in ``cmk/`` that is not yet a package keeps its tests in
   ``tests/unit/``, mirroring the module path.
+* **Package tests need no** ``__init__.py`` **files.** They import shared
+  helpers by their full names, such as ``cmk_ec_tests.unit.helpers``, never
+  relatively. The package's directory is an import root, so these are the
+  names that mypy gives them, too, and pytest loads each helper once. Their
+  targets, such as ``//packages/cmk-ec:unit``, are in the package's BUILD file
+  and glob their files. A BUILD file below ``<package>_tests/`` makes its
+  directory a Bazel package of its own, which these globs skip: add one only
+  for tests that need targets of their own, such as the fixtures of
+  ``cmk_repo_checks_tests/``, and let its targets take the files below it.
 * **Package and integration tests mirror the source.** Write one test module
-  per source module, grouped by package. When the code moves, its tests move
-  with it.
+  per source module, grouped by package, such as
+  ``cmk_ec_tests/unit/cmk/ec/test_actions.py`` for ``cmk/ec/actions.py``.
+  When the code moves, its tests move with it.
 * **System tests are organized by feature or workflow**, never by internal API
   and never by fixture: ``tests/system/redfish/``, not "everything that needs
   Playwright". The directories ``singlesite``, ``multisite``, ``gui``,

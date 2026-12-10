@@ -4,20 +4,14 @@
 # of its own, the same in all runs.
 
 # The tests/ directories of packages, which get the name <package>_tests/ instead.
-tests packages/cmk-inventory/tests/__init__.py
-tests tests/__init__.py
 tests.component non-free/packages/cmk-data-backend/tests/component/__init__.py
 tests.component non-free/packages/cmk-robotmk/tests/component/__init__.py
 tests.component non-free/packages/cmk-telemetry/tests/component/__init__.py
-tests.component packages/cmk-ec/tests/component/__init__.py
-tests.component packages/cmk-inventory/tests/component/__init__.py
 tests.component.cmk non-free/packages/cmk-data-backend/tests/component/cmk/__init__.py
 tests.component.cmk non-free/packages/cmk-telemetry/tests/component/cmk/__init__.py
-tests.component.cmk packages/cmk-inventory/tests/component/cmk/__init__.py
 tests.component.conftest non-free/packages/cmk-ai-router/tests/component/conftest.py
 tests.component.conftest non-free/packages/cmk-data-backend/tests/component/conftest.py
 tests.component.conftest non-free/packages/cmk-robotmk/tests/component/conftest.py
-tests.component.conftest packages/cmk-ec/tests/component/conftest.py
 tests.component.relay non-free/packages/cmk-relay-engine/tests/component/relay/__init__.py
 tests.component.relay packages/cmk-agent-receiver/tests/component/relay/__init__.py
 tests.component.relay.conftest non-free/packages/cmk-relay-engine/tests/component/relay/conftest.py
@@ -67,23 +61,17 @@ tests.unit non-free/packages/cmk-data-backend/tests/unit/__init__.py
 tests.unit non-free/packages/cmk-robotmk/tests/unit/__init__.py
 tests.unit non-free/packages/cmk-telemetry/tests/unit/__init__.py
 tests.unit packages/cmk-diagnostics/tests/unit/__init__.py
-tests.unit packages/cmk-ec/tests/unit/__init__.py
-tests.unit packages/cmk-inventory/tests/unit/__init__.py
 tests.unit tests/unit/__init__.py
 tests.unit.cmk non-free/packages/cmk-data-backend/tests/unit/cmk/__init__.py
 tests.unit.cmk non-free/packages/cmk-robotmk/tests/unit/cmk/__init__.py
 tests.unit.cmk non-free/packages/cmk-telemetry/tests/unit/cmk/__init__.py
 tests.unit.cmk packages/cmk-diagnostics/tests/unit/cmk/__init__.py
-tests.unit.cmk packages/cmk-inventory/tests/unit/cmk/__init__.py
 tests.unit.cmk tests/unit/cmk/__init__.py
 tests.unit.cmk.plugins non-free/packages/cmk-robotmk/tests/unit/cmk/plugins/__init__.py
 tests.unit.cmk.plugins non-free/packages/cmk-telemetry/tests/unit/cmk/plugins/__init__.py
 tests.unit.cmk.plugins tests/unit/cmk/plugins/__init__.py
 tests.unit.conftest non-free/packages/cmk-ai-router/tests/unit/conftest.py
-tests.unit.conftest packages/cmk-ec/tests/unit/conftest.py
 tests.unit.conftest tests/unit/conftest.py
-tests.unit.test_actions non-free/packages/cmk-dev-ai/tests/unit/test_actions.py
-tests.unit.test_actions packages/cmk-ec/tests/unit/test_actions.py
 tests.unit.test_cli non-free/packages/cmk-dev-ai/tests/unit/test_cli.py
 tests.unit.test_cli packages/cmk-crash/tests/unit/test_cli.py
 tests.unit.testlib packages/cmk-agent-receiver/tests/unit/testlib/__init__.py

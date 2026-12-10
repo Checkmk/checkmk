@@ -3,6 +3,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_python//python:packaging.bzl", "py_wheel")
 load("//bazel/rules:doctest.bzl", "py_doc_test")
 load("//bazel/rules:package_wheel.bzl", "package_wheel")
+load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 load("//bazel/rules:py_requirements_test.bzl", "py_requirements_test")
 
 exports_files([
@@ -159,6 +160,31 @@ py_doc_test(
     ],
 )
 
+py_cmk_test(
+    name = "unit",
+    size = "small",
+    srcs = glob(["cmk_inventory_tests/unit/**/*.py"]),
+    deps = [
+        ":inventory",
+        "//packages/cmk-ccc:hostaddress",
+        "//packages/cmk-ccc:resulttype",
+    ],
+)
+
+py_cmk_test(
+    name = "component",
+    size = "small",
+    srcs = glob(["cmk_inventory_tests/component/**/*.py"]),
+    data = glob(["cmk_inventory_tests/component/**/tree_test_data/**"]),
+    deps = [
+        ":inventory",
+        ":plugins",
+        "//packages/cmk-ccc:hostaddress",
+        "//packages/cmk-ccc:store",
+        "//packages/cmk-plugin-apis:diagnostics",
+    ],
+)
+
 filegroup(
     name = "inventory_py_typed",
     srcs = ["cmk/inventory/py.typed"],
@@ -170,7 +196,6 @@ py_library(
     imports = ["."],
     visibility = [
         "//cmk:__subpackages__",
-        "//packages/cmk-inventory:__subpackages__",
         "//tests:__subpackages__",
     ],
     deps = [

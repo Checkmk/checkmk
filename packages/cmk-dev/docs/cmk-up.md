@@ -956,6 +956,7 @@ The error under `fail` names the value and the layer that set it.
 | `--all`                                                      | `--enroll`: include what a fresh site ships                                                                                                                                                                                                                                                                                                                                                                                              |
 | `--user`, `--secret`                                         | `--enroll`: REST credentials for every site, default `cmkadmin` / `cmk`                                                                                                                                                                                                                                                                                                                                                                  |
 | `--version`                                                  | print cmk-up's version (`(local checkout)` when run from one) and quit                                                                                                                                                                                                                                                                                                                                                                   |
+| `--version-info`                                             | versions and locations of cmk-up, the cmk-dev-site it imports, the cmk-dev-deploy of the checkout it starts in, zeug_cmk and Python, then quit                                                                                                                                                                                                                                                                                           |
 | `--init [FILE]`                                              | write a playbook to start from; default `scenario.yaml`                                                                                                                                                                                                                                                                                                                                                                                  |
 | `--rm sites\|all`, `--hauweg`                                | wipe the machine, see below; `--hauweg` is `--rm=all`                                                                                                                                                                                                                                                                                                                                                                                    |
 
@@ -1062,11 +1063,12 @@ remaining site still uses is kept and says so.
 
 Title: `cmk-up · <playbook>`. Subtitle: keeping everything, or revert on
 shutdown. The bottom line shows how many async tasks run (hover: every one,
-grouped) and the version: the installed package's or `local checkout`. Tabs:
-**log** (10,000 lines, stops following once you scroll up), **findings**
-(with `--complain`), **demo** (with `--demo`) and one tab per site once it is
-up; the table of rows is printed when the app ends (and `--report FILE` writes
-it as JSON). Right column: **Status**; the keys are in the help panel (`h`).
+grouped) and the version as `--version` prints it (hover: what
+`--version-info` lists). Tabs: **log** (10,000 lines, stops following once you
+scroll up), **findings** (with `--complain`), **demo** (with `--demo`) and one
+tab per site once it is up; the table of rows is printed when the app ends
+(and `--report FILE` writes it as JSON). Right column: **Status**; the keys
+are in the help panel (`h`).
 
 **Findings.** With `--complain` (the default) cmk-up says, once per run each, what
 Checkmk could offer so that a step needs no workaround: a missing REST endpoint,

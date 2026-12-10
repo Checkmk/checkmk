@@ -68,7 +68,8 @@ three ways:
    copy that needs `--reinstall` after a change. Either way cmk-up imports
    `cmk_dev_site` from PyPI: its `pyproject.toml` requires `cmk-dev-site`,
    and site-packages comes before the `.pth` path. Only `.venv/bin/cmk-up`
-   and Bazel use the checkout's `cmk_dev_site`.
+   and Bazel use the checkout's `cmk_dev_site`. `cmk-up --version-info`
+   shows what runs from where.
 3. From PyPI, cmk-up only: `uvx cmk-up`, `uv tool install cmk-up`. The example
    playbooks and the playbooks cmk-up writes start with
    `#!/usr/bin/env -S uvx cmk-up`.

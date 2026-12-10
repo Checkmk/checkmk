@@ -24,6 +24,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast, NoReturn
 
+import cmk_dev_site.cmk_dev_install as dev_install
 import pytest
 import requests
 from cmk_up import cli as cmk_up
@@ -78,6 +79,44 @@ def test_version_prints_and_quits(capsys: pytest.CaptureFixture[str]) -> None:
         cmk_up.parse_args(["--version"])
     assert exit_info.value.code == 0
     assert capsys.readouterr().out.startswith(f"cmk-up {cmk_up.package_version()}")
+
+
+def test_version_info_names_what_runs(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """--version-info: one line each, cmk-dev-site where this process imports it from,
+    no cmk-dev-deploy outside a checkout."""
+    monkeypatch.chdir(tmp_path)
+    assert cmk_up.main(["--version-info"]) == 0
+    lines = {line.split()[0]: line for line in capsys.readouterr().out.splitlines()}
+    assert list(lines) == ["cmk-up", "cmk-dev-site", "cmk-dev-deploy", "zeug_cmk", "python"]
+    assert lines["cmk-dev-site"].endswith(str(Path(dev_install.__file__).parent))
+    assert lines["cmk-dev-deploy"].endswith(f"none in {tmp_path}")
+
+
+def test_status_bar_shows_the_version_and_what_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The status bar names the version as --version does, its tooltip what
+    --version-info lists."""
+    monkeypatch.setattr(cmk_up, "_execute", lambda *_a, **_k: (0, []))
+    opts = cmk_up.parse_args([str(EXAMPLES / "01-minimal.yaml"), "--no-alert"])
+    opts.playbook = Path(opts.playbook)
+
+    async def scenario() -> tuple[str, str]:
+        app = cmk_up.CmkUpApp(opts)
+        async with app.run_test(size=(180, 50)) as pilot:
+            await pilot.pause()
+            label = app.query_one("#status-tool", Label)
+            return str(label.render()), str(label.tooltip)
+
+    text, tip = asyncio.run(scenario())
+    assert text.endswith(f"cmk-up {cmk_up.cmk_up_version()}")
+    assert [line.split()[0] for line in tip.splitlines()[::2]] == [
+        "cmk-up",
+        "cmk-dev-site",
+        "cmk-dev-deploy",
+        "zeug_cmk",
+        "python",
+    ]
 
 
 @pytest.mark.parametrize(("key", "expected"), [("ctrl+c", [None]), ("ctrl+shift+c", [])])

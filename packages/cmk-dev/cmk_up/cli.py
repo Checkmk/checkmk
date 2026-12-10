@@ -25,6 +25,7 @@ import itertools
 import json
 import math
 import os
+import platform
 import pprint
 import pwd
 import queue
@@ -555,6 +556,60 @@ def package_version() -> str:
             ]
         )
     return "?"
+
+
+def cmk_up_version() -> str:
+    """What --version says: the version, and whether it runs from a checkout."""
+    return package_version() + (
+        "" if tool_version("cmk-up").startswith("v") else " (local checkout)"
+    )
+
+
+def version_info(here: Path) -> list[tuple[str, str, str]]:
+    """What --version-info lists: name, version and location of cmk-up and of the
+    Checkmk code it runs, as a run started in `here` would find it.
+
+    cmk-dev-site runs in this interpreter and its children, cmk-dev-deploy from the
+    checkout `here` is in, the dumps come from zeug_cmk.
+    """
+    checkout = git_toplevel(here)
+    launcher = checkout / "scripts" / "cmk-dev-deploy.py" if checkout else None
+    branch = _branch_version_in(checkout / "defines.make") if checkout else None
+    dumps = zeug_root(here)
+    return [
+        ("cmk-up", cmk_up_version(), str(Path(__file__).parent)),
+        (
+            "cmk-dev-site",
+            tool_version("cmk-dev-site", dev_install.__file__).removeprefix("v"),
+            str(Path(dev_install.__file__).parent),
+        ),
+        (
+            "cmk-dev-deploy",
+            f"branch {branch}" if branch else "-",
+            str(launcher) if launcher and launcher.is_file() else f"none in {here}",
+        ),
+        ("zeug_cmk", "-", str(dumps) if dumps else "not found"),
+        ("python", platform.python_version(), sys.executable),
+    ]
+
+
+def version_table(rows: Sequence[tuple[str, str, str]]) -> str:
+    """The rows of version_info as aligned columns."""
+    name_width, version_width = (max(len(row[col]) for row in rows) for col in (0, 1))
+    return "\n".join(
+        f"{name:<{name_width}}  {version:<{version_width}}  {where}"
+        for name, version, where in rows
+    )
+
+
+def version_tip(rows: Sequence[tuple[str, str, str]]) -> Text:
+    """The rows of version_info for a tooltip, which is 40 columns wide: name and
+    version in bold, the location with $HOME as ~ below it."""
+    home = str(Path.home()) + "/"
+    return Text("\n").join(
+        Text.assemble((f"{name} {version}", "bold"), "\n", where.replace(home, "~/"))
+        for name, version, where in rows
+    )
 
 
 CONFLICT_PREVIEW = 5  # existing objects named in a conflict error
@@ -13210,7 +13265,7 @@ class CmkUpApp(FramedApp):
     def compose(self) -> ComposeResult:
         yield from tool_frame(
             "cmk-up",
-            tool_version("cmk-up"),
+            cmk_up_version(),
             marked(HELP["feedback"]),
             f"[@click=app.toggle_help]{escape('[h] or [?] for help')}[/]",
         )
@@ -13257,6 +13312,7 @@ class CmkUpApp(FramedApp):
         self._cu_details = self.query_one("#details", Static)
         self._cu_status_box = self.query_one("#status-box", Vertical)
         self._cu_status_box.border_title = "Status"
+        self.query_one("#status-tool", Label).tooltip = version_tip(version_info(Path.cwd()))
         if self.opts.playbook is not None and self.opts.playbook != STDIN:
             link = self.query_one("#playbook", Static)
             name = escape(self.opts.playbook.name)
@@ -14454,9 +14510,14 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--version",
         action="version",
-        version=f"cmk-up {package_version()}"
-        + ("" if tool_version("cmk-up").startswith("v") else " (local checkout)"),
+        version=f"cmk-up {cmk_up_version()}",
         help="print cmk-up's version and quit",
+    )
+    parser.add_argument(
+        "--version-info",
+        action="store_true",
+        help="print the version and location of cmk-up and of the Checkmk code it runs "
+        "(cmk-dev-site, cmk-dev-deploy, zeug_cmk, python) and quit",
     )
     parser.add_argument(
         "playbook",
@@ -15471,6 +15532,9 @@ def _argument_error(opts: argparse.Namespace) -> str | None:
 
 def _cli(argv: list[str]) -> int:
     opts = parse_args(argv)
+    if opts.version_info:
+        print(version_table(version_info(Path.cwd())))
+        return 0
     if not _start_dialog_wanted(opts):
         return _run_cli(opts)
     chosen = StartApp(recent_playbooks(), example_playbooks(), Path.cwd()).run()

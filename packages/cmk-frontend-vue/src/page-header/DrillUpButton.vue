@@ -66,5 +66,9 @@ function drillUp(): void {
   &:hover {
     background-color: color-mix(in srgb, var(--font-color) 10%, transparent);
   }
+
+  &:focus-visible {
+    outline: revert;
+  }
 }
 </style>

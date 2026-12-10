@@ -1673,11 +1673,15 @@ gevent==26.9.0 \
 gitdb==4.0.12 \
     --hash=sha256:5ef71f855d191a3326fcfbc0d5da835f26b13fbcba60c32c21091c349ffdb571 \
     --hash=sha256:67073e15955400952c6565cc3e707c554a4eea2e428946f7a4c162fab9bd9bcf
-    # via gitpython
+    # via
+    #   -r non-free/packages/cmk-dev-ai/requirements.in
+    #   gitpython
 gitpython==3.2.1 \
     --hash=sha256:0f1229ec5c057bdabdeeda8bda4f17bda679ab33dbccc00f24e6a480553c8613 \
     --hash=sha256:d66b0832aa8755c1a84892937282df0befb16c97e5a64aeebd68be9c5e323f53
-    # via -r packages/cmk-werks/requirements.in
+    # via
+    #   -r non-free/packages/cmk-dev-ai/requirements.in
+    #   -r packages/cmk-werks/requirements.in
 google-api-core[grpc]==2.33.0 \
     --hash=sha256:3a36bcc3e319783f4c97da41f6f45ea6ffcaa55848e341de16e09cb70243c2bb \
     --hash=sha256:a2e22a0c1d0f03eafff1858b38cf46f832d5902b0c052235bf0ab8402929fbdc
@@ -5444,6 +5448,7 @@ requests==2.34.2 \
     #   -r non-free/packages/cmk-core-helpers/requirements.in
     #   -r non-free/packages/cmk-data-backend/requirements.in
     #   -r non-free/packages/cmk-dcd/requirements.in
+    #   -r non-free/packages/cmk-dev-ai/requirements.in
     #   -r non-free/packages/cmk-plugins-nonfree/requirements.in
     #   -r packages/cmk-crash/requirements.in
     #   -r packages/cmk-dev/requirements.in

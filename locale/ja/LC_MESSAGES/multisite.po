@@ -248,6 +248,14 @@ msgstr " まで:"
 msgid " waiting for the "
 msgstr " 待ち "
 
+#, fuzzy
+msgid " with any item"
+msgstr "長さでフェッチ"
+
+#, fuzzy
+msgid " with item "
+msgstr "値のID"
+
 #, python-brace-format
 msgid " {iofile.name} {size_text} {io_text}"
 msgstr " {iofile.name} {size_text} {io_text}"
@@ -992,6 +1000,10 @@ msgstr "%(name)s"
 #, python-format
 msgid "%(name)s (%(dotted_string)s)"
 msgstr "%(name)s (%(dotted_string)s)"
+
+#, fuzzy, python-format
+msgid "%(name)s (not installed on this site)"
+msgstr "このサイトへのログインは許可されていません。"
 
 #, python-format
 msgid "%(name)s + all attributes"
@@ -5741,6 +5753,10 @@ msgstr "センサー名を追加"
 msgid "Add service group"
 msgstr "サービスグループを追加"
 
+#, fuzzy
+msgid "Add service identity"
+msgstr "検索フィルターを追加する"
+
 msgid "Add site connection"
 msgstr "サイト接続を追加する"
 
@@ -8451,6 +8467,10 @@ msgid ""
 msgstr ""
 "どのような証明書でも、ある時点で有効期限が切れます。通常の値は90日以内と365日"
 "以内です。"
+
+#, fuzzy
+msgid "Any item"
+msgstr "アクティブアイテム"
 
 msgid ""
 "Any other status, or no status at all, always makes the service UNKNOWN."
@@ -26727,6 +26747,11 @@ msgid "Every day"
 msgstr "毎日"
 
 msgid ""
+"Every service this check plug-in creates, including the one it creates "
+"without an item"
+msgstr ""
+
+msgid ""
 "Every time the plug-in is executed, it gathers all relevant messages since "
 "its last execution. It then puts these messages in a bundle and stores it on "
 "disk. All bundles that have been created within this <i>retention period</i> "
@@ -39451,6 +39476,10 @@ msgstr "署名するための鍵"
 msgid "Key type and length"
 msgstr "キーの種類と長さ"
 
+#, fuzzy
+msgid "Keyboard navigation"
+msgstr "キーボード操作のチートシート"
+
 msgid ""
 "Keyboard-interactive authentication (<tt>KbdInteractiveAuthentication</tt>) "
 "was previously called challenge-response authentication "
@@ -45575,6 +45604,10 @@ msgstr "自動化コマンドのシークレットがありません。"
 msgid "Missing test host name"
 msgstr "テストホスト名がありません"
 
+#, fuzzy
+msgid "Missing the ID of the message."
+msgstr "最新メッセージの経過時間"
+
 msgid "Missing variable siteid"
 msgstr "変数siteidがありません"
 
@@ -47277,6 +47310,10 @@ msgstr "否定：上記のエントリを除くすべてにルールを適用す
 msgid "Negate: apply to all except listed hosts above"
 msgstr "否定：上記のエントリを除くすべてにルールを適用する"
 
+#, fuzzy
+msgid "Negate: apply to all except the identities listed above"
+msgstr "否定：上記のエントリを除くすべてにルールを適用する"
+
 msgid "Negate: find hosts <b>not</b> having this package"
 msgstr "否定: このパッケージを <b>持っていない</b>ホストを見つける"
 
@@ -47860,6 +47897,10 @@ msgstr "このホストのベイクドエージェントは利用できません
 msgid "No broken extensions were found."
 msgstr "壊れた拡張機能は見つかりませんでした。"
 
+#, fuzzy
+msgid "No check plug-ins available."
+msgstr "利用可能なオプションはありません"
+
 msgid "No colon, slash or backslash is allowed in the file name."
 msgstr ""
 "ファイル名にコロン、スラッシュ、または円記号を使用することはできません。"
@@ -48242,6 +48283,10 @@ msgid ""
 "No series belongs to a service matching \"%(pattern)s\". Their services are "
 "named %(names)s."
 msgstr ""
+
+#, fuzzy
+msgid "No service identities"
+msgstr "BIサービスの詳細"
 
 #, python-format
 msgid ""
@@ -54346,6 +54391,10 @@ msgstr "少なくとも1つのルールIDを追加してください。"
 msgid "Please add at least one service group."
 msgstr "少なくとも1つのサービスグループを追加してください。"
 
+#, fuzzy
+msgid "Please add at least one service identity."
+msgstr "少なくとも1つのサービス項目を追加してください。"
+
 msgid "Please add at least one service item."
 msgstr "少なくとも1つのサービス項目を追加してください。"
 
@@ -54933,6 +54982,10 @@ msgstr "絶対パス名を指定してください"
 
 msgid "Please specify an application name"
 msgstr "アプリケーション名を指定してください"
+
+#, fuzzy
+msgid "Please specify an item, or name any item instead."
+msgstr "ステータスホストの名前を指定してください。"
 
 msgid "Please specify at least one \"Host name lookup rule\""
 msgstr "少なくとも1つの「ホスト名検索ルール」を指定してください"
@@ -58338,6 +58391,10 @@ msgstr "この関連付けを削除する"
 
 msgid "Remove this rule pack from the Extension Packages module"
 msgstr "このルールパックを拡張パッケージモジュールから削除します"
+
+#, fuzzy
+msgid "Remove this service identity"
+msgstr "この要素を削除します"
 
 #, fuzzy
 msgid "Remove this session"
@@ -61766,6 +61823,12 @@ msgstr "パラメータを選択"
 msgid "Select recipient"
 msgstr "受信者を選択"
 
+msgid ""
+"Select services by the check plug-in that creates them and their item, "
+"instead of by their name. Unlike the service name, which is configurable and "
+"may change, the identity of a service is fixed."
+msgstr ""
+
 msgid "Select site"
 msgstr "サイトを選択"
 
@@ -62716,6 +62779,18 @@ msgstr "BIビジュアライゼーションに表示されるサービスホバ�
 
 msgid "Service icons"
 msgstr "サービスアイコン"
+
+#, fuzzy
+msgid "Service identities"
+msgstr "BIサービスの詳細"
+
+#, fuzzy
+msgid "Service identity is "
+msgstr "BIサービスの詳細"
+
+#, fuzzy
+msgid "Service identity is not "
+msgstr "BIサービスの詳細"
 
 msgid "Service in downtime"
 msgstr "ダウンタイム中のサービス"
@@ -65672,6 +65747,10 @@ msgstr ""
 "を含めることはできません。これはバグではなく、パフォーマンスの問題を避けるた"
 "めの意図的な制限です。より少ないホスト/サービスでマッチするようにフィルタを増"
 "やしてください。"
+
+#, fuzzy
+msgid "Sorry, you have no permission for this folder."
+msgstr "申し訳ありませんが、このホストに対する権限がありません。"
 
 msgid "Sorry, you have no permission for this host."
 msgstr "申し訳ありませんが、このホストに対する権限がありません。"
@@ -78383,6 +78462,10 @@ msgstr ""
 "これは、リアルタイムデータを暗号化するために使用される秘密です。エージェント"
 "を展開するためにベーカリーを使用しない場合でも、これを正しく設定する必要があ"
 "ります。"
+
+#, fuzzy
+msgid "This item"
+msgstr "このビューをPDFとして"
 
 msgid "This job cannot be stopped"
 msgstr "このジョブは停止できません"
@@ -99308,10 +99391,6 @@ msgid "Rank %{rank}"
 msgstr "日付範囲"
 
 #, fuzzy
-msgid "Redirects to"
-msgstr "リダイレクト URI"
-
-#, fuzzy
 msgid "Embedded page"
 msgstr "埋め込み画像"
 
@@ -99896,6 +99975,10 @@ msgid "Opens one or more views or dashboards."
 msgstr ""
 
 #, fuzzy
+msgid "No target page yet"
+msgstr "バイトアップロード済"
+
+#, fuzzy
 msgid "(set by Checkmk)"
 msgstr "Checkmkが学習する"
 
@@ -99939,6 +100022,10 @@ msgstr "検索フィルター"
 #, fuzzy
 msgid "Add another link"
 msgstr "新しい要素を追加する"
+
+#, fuzzy
+msgid "Menu users see"
+msgstr "ユーザ―メッセージを送信する"
 
 #, fuzzy
 msgid "Show filters and time range"
@@ -102537,32 +102624,13 @@ msgstr ""
 "%sという名前のホストが%sフォルダに既に存在します。別のホスト名を選択してくだ"
 "さい。"
 
-msgid "Keyboard"
-msgstr "キーボード"
-
-msgid "Show the cheat sheet and key hints, twice to pin"
-msgstr "チートシートとキー操作のヒントを表示します。Kキーを2回押すと固定します"
-
 #, fuzzy
 msgid "Main menu"
 msgstr "アクションメニュー"
 
 #, fuzzy
-msgid "Unpin the cheat sheet"
-msgstr "デフォルトのテーマを使用する"
-
-msgid "Pin the cheat sheet"
-msgstr "チートシートをピン留めする"
-
-msgid "Keyboard navigation cheat sheet"
-msgstr "キーボード操作のチートシート"
-
-msgid ""
-"Hold Alt+K to show with the key hints, press K twice to pin, Esc or Alt+K to "
-"hide"
-msgstr ""
-"Alt+K を押したままにするとキー操作のヒントが表示されます。Kキーを2回押すと固"
-"定され、Esc または Alt+K で非表示になります"
+msgid "Close keyboard navigation"
+msgstr "Iptablesフィルター構成"
 
 #, fuzzy
 msgid "undocumented"
@@ -102740,12 +102808,6 @@ msgstr "エントリ"
 #, fuzzy
 msgid "Previous entry"
 msgstr "前年"
-
-msgid "Key hints"
-msgstr "重要なヒント"
-
-msgid "Alt + k"
-msgstr "Alt + k"
 
 msgid "Place objects on a blank canvas or a picture, such as a floor plan"
 msgstr ""
@@ -105840,12 +105902,20 @@ msgid ""
 msgstr ""
 
 #, fuzzy
-msgid "Matching services"
-msgstr "サービスと一致する"
+msgid "%{n} matching service"
+msgid_plural "%{n} matching services"
+msgstr[0] "サービスと一致する"
+
+msgid "Service:"
+msgstr "サービス:"
 
 #, fuzzy
 msgid "not yet discovered"
 msgstr "ホスト検出なし"
+
+#, fuzzy
+msgid "Unit:"
+msgstr "単位"
 
 #, fuzzy
 msgid "%{count} more service is not listed. Refine the service name to see it."
@@ -106037,9 +106107,6 @@ msgstr ""
 msgid "No series of this metric reported any attributes within the last hour."
 msgstr "申し訳ありませんが、その名前の属性はすでに存在します。"
 
-msgid "Only the first attributes of each kind are listed."
-msgstr ""
-
 #, fuzzy
 msgid "Failed to validate the configuration name. Please try again."
 msgstr "サイト設定の検証に失敗しました。もう一度お試しください。"
@@ -106087,34 +106154,13 @@ msgid "The host already has this service"
 msgstr "このサービスに関する他のログ"
 
 #, fuzzy
-msgid "Services to be created"
-msgstr "サービスの状態"
+msgid "%{n} service to be created"
+msgid_plural "%{n} services to be created"
+msgstr[0] "サービスの状態"
 
 #, fuzzy
 msgid "Updating…"
 msgstr "読み込んでいます…"
-
-msgid ""
-"Enter a service name and select a host or enter a host name template to see "
-"the services to be created."
-msgstr ""
-
-#, fuzzy
-msgid "Looking up the services to be created…"
-msgstr "サービスの状態"
-
-msgid ""
-"The metric currently has no series for these hosts. Services are created as "
-"series appear."
-msgstr ""
-
-msgid ""
-"No data from these sites: %{sites}. They may hold no matching data or be "
-"unreachable."
-msgstr ""
-
-msgid "Service:"
-msgstr "サービス:"
 
 msgid "Target host:"
 msgstr "ターゲットホスト："
@@ -106135,13 +106181,36 @@ msgstr "フォルダ"
 msgid "Folder of %{host}"
 msgstr "フォルダ: %s"
 
+#, fuzzy
+msgid "Services to be created"
+msgstr "サービスの状態"
+
+msgid ""
+"Enter a service name and select a host or enter a host name template to see "
+"the services to be created."
+msgstr ""
+
+#, fuzzy
+msgid "Looking up the services to be created…"
+msgstr "サービスの状態"
+
+msgid ""
+"The metric currently has no series for these hosts. Services are created as "
+"series appear."
+msgstr ""
+
+msgid ""
+"No data from these sites: %{sites}. They may hold no matching data or be "
+"unreachable."
+msgstr ""
+
 msgid ""
 "The folders you may create hosts in could not be looked up, so new hosts go "
 "to the Main folder. Saving fails if you may not create hosts there."
 msgstr ""
 
 #, fuzzy
-msgid "Showing the first %{shown} of %{total} services."
+msgid "The first %{shown} of %{total} services were looked up."
 msgstr "%{total}件中の最大%{shown}件を表示しています。"
 
 msgid ""
@@ -106173,6 +106242,21 @@ msgstr "サービスフォルダ"
 #, fuzzy
 msgid "Folder of the other new hosts"
 msgstr "散らばった点の色"
+
+#, fuzzy
+msgid "Search attributes"
+msgstr "スコープ属性"
+
+#, fuzzy
+msgid "No matching attributes among the listed ones."
+msgstr "このエレメントを削除します"
+
+#, fuzzy
+msgid "No matching attributes."
+msgstr "一致するホスト名がありません"
+
+msgid "Only the first attributes of each kind are listed."
+msgstr ""
 
 msgid ""
 "You may not create hosts: you lack the permission \"Add & remove hosts\". "
@@ -108266,8 +108350,8 @@ msgstr ""
 "す："
 
 #, fuzzy
-msgid "Press [Enter] on a host name to open its details"
-msgstr "ホスト状態を再分類するためのホスト名を設定してください"
+msgid "Open the details of the host in focus"
+msgstr "automationユーザーの認証情報を使用する"
 
 msgid ""
 "Show only hosts in a problem state (DOWN or UNREACH) that are neither "
@@ -108434,8 +108518,9 @@ msgstr[0] "%{host}に関連する%{count}台のホストを表示"
 msgid "Select host %{name}"
 msgstr "(ホスト選択)"
 
-msgid "Press [Enter] on a service name to open its details"
-msgstr "サービス名で [Enter] キーを押すと、その詳細が表示されます"
+#, fuzzy
+msgid "Open the details of the service in focus"
+msgstr "サービスのステータスを使用します..."
 
 #, fuzzy
 msgid "Search services and hosts…"
@@ -108512,10 +108597,6 @@ msgstr "サービス概要："
 #, fuzzy
 msgid "This check plugin reports no further details."
 msgstr "このプラグインにはパラメータがありません。"
-
-#, fuzzy
-msgid "Host services"
-msgstr "ホスト/サービス"
 
 msgid "Search services…"
 msgstr "サービスを検索…"
@@ -109407,67 +109488,30 @@ msgstr "検証失敗: %(error)s"
 msgid "This page offers no PDF report."
 msgstr "このパッケージはサポートされていません。"
 
-msgid "Press [Enter] on a column header to sort by it"
-msgstr "列ヘッダーで [Enter] キーを押すと、その列で並べ替えられます"
+#, fuzzy
+msgid "Navigate through elements"
+msgstr "この要素を編集する"
+
+msgid ""
+"Tab and Shift+Tab move the focus to the next and the previous clickable "
+"element. While you type letters to search, they jump between the matches."
+msgstr ""
+
+#, fuzzy
+msgid "Sort by the column header in focus"
+msgstr "列で並び替え"
+
+#, fuzzy
+msgid "Select the element in focus"
+msgstr "サイドバーエレメント"
 
 #, fuzzy
 msgid ""
-"Press [Enter] or [Alt]+[ArrowDown] on a column's filter button to filter for "
-"that column, [ArrowDown]/[ArrowUp] to move between the rows, [Escape] to "
-"close"
-msgstr ""
-"列のフィルターボタン上で [Enter] キーを押すと、その列でフィルターできます。"
-"[ArrowDown]/[ArrowUp] キーで行を移動し、[Escape] キーで閉じます"
-
-msgid "Press [Space] on a quick filter chip to filter for unhandled problems"
+"Selects a row's checkbox, and with the header checkbox all rows. On a quick "
+"filter chip it filters for unhandled problems."
 msgstr ""
 "クイックフィルターチップ上で [Space] キーを押すと、未処理の問題でフィルターで"
 "きます"
-
-msgid ""
-"Press [Space] on a row's checkbox to select it, on the header checkbox to "
-"select all"
-msgstr ""
-"行のチェックボックスで [スペース] キーを押すとその行が選択されます。ヘッダー"
-"のチェックボックスで [スペース] キーを押すとすべて選択できます"
-
-msgid ""
-"Press [ArrowUp]/[ArrowDown]/[ArrowLeft]/[ArrowRight] to move the focus to "
-"the nearest clickable element, while no menu or widget uses them; with "
-"nothing focused, [ArrowUp]/[ArrowDown] scroll the table"
-msgstr ""
-"メニューやウィジェットがこれらのキーを使用していない場合、[上矢印]/[下矢印]/"
-"[左矢印]/[右矢印] キーを押すと、フォーカスを最も近いクリック可能な要素に移動"
-"できます。フォーカスされている要素がない場合、[上矢印]/[下矢印] キーでテーブ"
-"ルをスクロールします"
-
-msgid "Press [Escape] to let go of the focus"
-msgstr "[Escape] キーを押すと、フォーカスを解除します"
-
-msgid ""
-"Click into the table, then press [PageUp]/[PageDown]/[Home]/[End] to scroll "
-"it"
-msgstr ""
-"テーブル内をクリックしてから、[PageUp]/[PageDown]/[Home]/[End] キーを押すと、"
-"テーブルをスクロールできます"
-
-msgid ""
-"Press [ContextMenu] (or [Shift]+[F10]) to open the menu of the focused "
-"element or its row, e.g. a host's ... menu"
-msgstr ""
-"[ContextMenu] キー（または [Shift]+[F10]）を押すと、フォーカスされている要素"
-"またはその行のメニューを開きます。例えば、ホストの「…」メニューなど"
-
-#, fuzzy
-msgid ""
-"Type letters to focus the first clickable text or field containing them, "
-"[ArrowDown]/[ArrowUp] or [Tab]/[Shift]+[Tab] for the next/previous match, "
-"[Enter] to activate it, [Escape] to end the search, again to let go of the "
-"focus"
-msgstr ""
-"文字を入力すると、その文字を含む最初のクリック可能なテキストにフォーカスしま"
-"す。[ArrowDown]/[ArrowUp] キーで次/前の候補に移動し、[Enter] キーで選択、"
-"[Escape] キーで解除します"
 
 #, fuzzy
 msgid "Show hosts with %{entry}"
@@ -109548,6 +109592,50 @@ msgstr[0] "ホストが到達不能になる"
 msgid "No data could be retrieved from site %{sites}."
 msgid_plural "No data could be retrieved from sites %{sites}."
 msgstr[0] ""
+
+msgid "Open the menu of the element in focus"
+msgstr ""
+
+#, fuzzy
+msgid ""
+"Opens the menu of the focused element or of its row, e.g. a host's … menu."
+msgstr ""
+"[ContextMenu] キー（または [Shift]+[F10]）を押すと、フォーカスされている要素"
+"またはその行のメニューを開きます。例えば、ホストの「…」メニューなど"
+
+#, fuzzy
+msgid "Move the focus to the nearest element"
+msgstr "クラスターには少なくとも1つの要素が必要です"
+
+msgid "Scroll through the table"
+msgstr ""
+
+#, fuzzy
+msgid ""
+"The arrow keys move the focus to the nearest clickable element in their "
+"direction as long as no menu or widget uses them. With nothing in focus, Up "
+"and Down scroll the table."
+msgstr ""
+"メニューやウィジェットがこれらのキーを使用していない場合、[上矢印]/[下矢印]/"
+"[左矢印]/[右矢印] キーを押すと、フォーカスを最も近いクリック可能な要素に移動"
+"できます。フォーカスされている要素がない場合、[上矢印]/[下矢印] キーでテーブ"
+"ルをスクロールします"
+
+msgid "Click into the table first. Home and End jump to its start and its end."
+msgstr ""
+
+#, fuzzy
+msgid "Let go of the focus"
+msgstr "[Escape] キーを押すと、フォーカスを解除します"
+
+#, fuzzy
+msgid ""
+"Type letters to focus the first clickable text or field containing them, "
+"[Enter] to activate it, [Escape] to stop searching."
+msgstr ""
+"文字を入力すると、その文字を含む最初のクリック可能なテキストにフォーカスしま"
+"す。[ArrowDown]/[ArrowUp] キーで次/前の候補に移動し、[Enter] キーで選択、"
+"[Escape] キーで解除します"
 
 #, fuzzy
 msgid "Showing %{shown} of %{matched} hosts"
@@ -111862,6 +111950,78 @@ msgid "To explore"
 msgstr "取り上げるトピック"
 
 #, fuzzy
+#~ msgid "Redirects to"
+#~ msgstr "リダイレクト URI"
+
+#~ msgid "Keyboard"
+#~ msgstr "キーボード"
+
+#~ msgid "Show the cheat sheet and key hints, twice to pin"
+#~ msgstr ""
+#~ "チートシートとキー操作のヒントを表示します。Kキーを2回押すと固定します"
+
+#, fuzzy
+#~ msgid "Unpin the cheat sheet"
+#~ msgstr "デフォルトのテーマを使用する"
+
+#~ msgid "Pin the cheat sheet"
+#~ msgstr "チートシートをピン留めする"
+
+#~ msgid ""
+#~ "Hold Alt+K to show with the key hints, press K twice to pin, Esc or Alt+K "
+#~ "to hide"
+#~ msgstr ""
+#~ "Alt+K を押したままにするとキー操作のヒントが表示されます。Kキーを2回押すと"
+#~ "固定され、Esc または Alt+K で非表示になります"
+
+#~ msgid "Key hints"
+#~ msgstr "重要なヒント"
+
+#~ msgid "Alt + k"
+#~ msgstr "Alt + k"
+
+#, fuzzy
+#~ msgid "Matching services"
+#~ msgstr "サービスと一致する"
+
+#, fuzzy
+#~ msgid "Press [Enter] on a host name to open its details"
+#~ msgstr "ホスト状態を再分類するためのホスト名を設定してください"
+
+#~ msgid "Press [Enter] on a service name to open its details"
+#~ msgstr "サービス名で [Enter] キーを押すと、その詳細が表示されます"
+
+#, fuzzy
+#~ msgid "Host services"
+#~ msgstr "ホスト/サービス"
+
+#~ msgid "Press [Enter] on a column header to sort by it"
+#~ msgstr "列ヘッダーで [Enter] キーを押すと、その列で並べ替えられます"
+
+#, fuzzy
+#~ msgid ""
+#~ "Press [Enter] or [Alt]+[ArrowDown] on a column's filter button to filter "
+#~ "for that column, [ArrowDown]/[ArrowUp] to move between the rows, [Escape] "
+#~ "to close"
+#~ msgstr ""
+#~ "列のフィルターボタン上で [Enter] キーを押すと、その列でフィルターできま"
+#~ "す。[ArrowDown]/[ArrowUp] キーで行を移動し、[Escape] キーで閉じます"
+
+#~ msgid ""
+#~ "Press [Space] on a row's checkbox to select it, on the header checkbox to "
+#~ "select all"
+#~ msgstr ""
+#~ "行のチェックボックスで [スペース] キーを押すとその行が選択されます。ヘッ"
+#~ "ダーのチェックボックスで [スペース] キーを押すとすべて選択できます"
+
+#~ msgid ""
+#~ "Click into the table, then press [PageUp]/[PageDown]/[Home]/[End] to "
+#~ "scroll it"
+#~ msgstr ""
+#~ "テーブル内をクリックしてから、[PageUp]/[PageDown]/[Home]/[End] キーを押す"
+#~ "と、テーブルをスクロールできます"
+
+#, fuzzy
 #~ msgid "Experimental features"
 #~ msgstr "Vueの実験的機能"
 
@@ -112194,9 +112354,6 @@ msgstr "取り上げるトピック"
 
 #~ msgid "Open/close this element"
 #~ msgstr "この要素を開く/閉じる"
-
-#~ msgid "Remove this element"
-#~ msgstr "この要素を削除します"
 
 #, fuzzy
 #~ msgid "(new host)"
@@ -119775,9 +119932,6 @@ msgstr "取り上げるトピック"
 #~ msgid "Use normal state, ignore downtime"
 #~ msgstr "通常の状態を使用し、ダウンタイムを無視します"
 
-#~ msgid "Use the credentials of the 'automation' user"
-#~ msgstr "automationユーザーの認証情報を使用する"
-
 #, fuzzy
 #~ msgid "Enable safe host names"
 #~ msgstr "ホスト名を翻訳する"
@@ -120245,10 +120399,6 @@ msgstr "取り上げるトピック"
 #, fuzzy
 #~ msgid "Assign the contact group to hosts"
 #~ msgstr "これらの連絡先グループをホストに追加します"
-
-#, fuzzy
-#~ msgid "Close filter configuration"
-#~ msgstr "Iptablesフィルター構成"
 
 #, fuzzy
 #~ msgid "Select from list"
@@ -123558,10 +123708,6 @@ msgstr "取り上げるトピック"
 #~ "Configure your modem URL here (e.g. https://mymodem.mydomain.example)."
 #~ msgstr ""
 #~ "ここでモデムのURLを設定します(例 https://mymodem.mydomain.example)。"
-
-#, fuzzy
-#~ msgid "First with unit"
-#~ msgstr "長さでフェッチ"
 
 #, fuzzy
 #~ msgid "The maximum number of projects per resource is 50."

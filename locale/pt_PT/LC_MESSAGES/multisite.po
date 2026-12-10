@@ -4,9 +4,9 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Checkmk user interface translation 0.1\n"
-"Report-Msgid-Bugs-To: feedback@checkmk.com\n"
+"Report-Msgid-Bugs-To: martin.hirschvogel@checkmk.com\n"
 "POT-Creation-Date: 2011-05-13 09:42+0200\n"
-"PO-Revision-Date: 2026-12-08 18:38+0000\n"
+"PO-Revision-Date: 2026-12-10 08:01+0000\n"
 "Language-Team: Portuguese (Portugal) <https://translate.checkmk.com/projects/"
 "checkmk/dev/pt_PT/>\n"
 "Language: pt_PT\n"
@@ -14,7 +14,7 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n > 1;\n"
-"X-Generator: Weblate 2026.11.2\n"
+"X-Generator: Weblate 2026.12.1\n"
 
 msgid " "
 msgstr ""
@@ -256,6 +256,14 @@ msgstr " para:"
 #, fuzzy
 msgid " waiting for the "
 msgstr "Um título para a vista"
+
+#, fuzzy
+msgid " with any item"
+msgstr "Buscar com comprimento"
+
+#, fuzzy
+msgid " with item "
+msgstr "Ident do valor"
 
 #, python-brace-format
 msgid " {iofile.name} {size_text} {io_text}"
@@ -1020,6 +1028,10 @@ msgstr "ID: %(visual_name)s"
 #, fuzzy, python-format
 msgid "%(name)s (%(dotted_string)s)"
 msgstr "por %(per_string)s"
+
+#, fuzzy, python-format
+msgid "%(name)s (not installed on this site)"
+msgstr "O login não é permitido neste site."
 
 #, fuzzy, python-format
 msgid "%(name)s + all attributes"
@@ -6004,6 +6016,10 @@ msgstr "Adicionar nome do sensor"
 msgid "Add service group"
 msgstr "Adicionar grupo de serviços"
 
+#, fuzzy
+msgid "Add service identity"
+msgstr "Adicionar filtro de pesquisa"
+
 msgid "Add site connection"
 msgstr "Adicionar ligação ao local"
 
@@ -8854,6 +8870,10 @@ msgid ""
 "Any certificate should expire at some point. Usual values are within 90 and "
 "365 days."
 msgstr ""
+
+#, fuzzy
+msgid "Any item"
+msgstr "Itens ativos"
 
 msgid ""
 "Any other status, or no status at all, always makes the service UNKNOWN."
@@ -28243,6 +28263,11 @@ msgstr "Eventos: Facilidade Syslog"
 msgid "Every day"
 msgstr "Todos os dias"
 
+msgid ""
+"Every service this check plug-in creates, including the one it creates "
+"without an item"
+msgstr ""
+
 #, fuzzy
 msgid ""
 "Every time the plug-in is executed, it gathers all relevant messages since "
@@ -41863,6 +41888,10 @@ msgstr "Chave para assinar com"
 msgid "Key type and length"
 msgstr ""
 
+#, fuzzy
+msgid "Keyboard navigation"
+msgstr "Mostrar navegação na página"
+
 msgid ""
 "Keyboard-interactive authentication (<tt>KbdInteractiveAuthentication</tt>) "
 "was previously called challenge-response authentication "
@@ -48410,6 +48439,10 @@ msgstr "Segredo perdido para o comando de automação."
 msgid "Missing test host name"
 msgstr "Nome do anfitrião do teste em falta"
 
+#, fuzzy
+msgid "Missing the ID of the message."
+msgstr "Mensagem Idade das mensagens mais recentes"
+
 msgid "Missing variable siteid"
 msgstr "Siteid variável em falta"
 
@@ -50211,6 +50244,12 @@ msgstr ""
 "<b>Negate:</b> faça com que a regra se aplique a <b>tudo mas</b> as entradas "
 "acima"
 
+#, fuzzy
+msgid "Negate: apply to all except the identities listed above"
+msgstr ""
+"<b>Negate:</b> faça com que a regra se aplique a <b>tudo mas</b> as entradas "
+"acima"
+
 msgid "Negate: find hosts <b>not</b> having this package"
 msgstr "Negate: find hosts <b>not</b> tendo este pacote"
 
@@ -50859,6 +50898,10 @@ msgstr "Nenhum agente de cozedura para este anfitrião disponível"
 msgid "No broken extensions were found."
 msgstr "Não foram encontradas extensões quebradas."
 
+#, fuzzy
+msgid "No check plug-ins available."
+msgstr "Não há informação disponível"
+
 msgid "No colon, slash or backslash is allowed in the file name."
 msgstr ""
 "Não são permitidos dois pontos, barras ou contrabarra no nome do ficheiro."
@@ -51261,6 +51304,10 @@ msgid ""
 "No series belongs to a service matching \"%(pattern)s\". Their services are "
 "named %(names)s."
 msgstr ""
+
+#, fuzzy
+msgid "No service identities"
+msgstr "Detalhes do serviço de BI"
 
 #, python-format
 msgid ""
@@ -57906,6 +57953,10 @@ msgid "Please add at least one service group."
 msgstr "Por favor, acrescente pelo menos um nó de criança."
 
 #, fuzzy
+msgid "Please add at least one service identity."
+msgstr "Por favor, acrescente pelo menos um nó de criança."
+
+#, fuzzy
 msgid "Please add at least one service item."
 msgstr "Por favor, acrescente pelo menos um nó de criança."
 
@@ -58557,6 +58608,10 @@ msgstr "Por favor, especifique um nome de caminho absoluto"
 
 msgid "Please specify an application name"
 msgstr "Por favor, especifique um nome de aplicação"
+
+#, fuzzy
+msgid "Please specify an item, or name any item instead."
+msgstr "Por favor, especifique o nome do anfitrião de status."
 
 #, fuzzy
 msgid "Please specify at least one \"Host name lookup rule\""
@@ -62235,6 +62290,10 @@ msgid "Remove this rule pack from the Extension Packages module"
 msgstr "Remover este pacote de regras do módulo Pacotes de Extensão"
 
 #, fuzzy
+msgid "Remove this service identity"
+msgstr "Remover este elemento"
+
+#, fuzzy
 msgid "Remove this session"
 msgstr "Remover este elemento"
 
@@ -65860,6 +65919,12 @@ msgstr "Parâmetros por defeito"
 msgid "Select recipient"
 msgstr "Destinatário"
 
+msgid ""
+"Select services by the check plug-in that creates them and their item, "
+"instead of by their name. Unlike the service name, which is configurable and "
+"may change, the identity of a service is fixed."
+msgstr ""
+
 #, fuzzy
 msgid "Select site"
 msgstr "Selecione o arquivo"
@@ -66806,6 +66871,18 @@ msgstr "Menu de navegação do serviço mostrado na visualização do BI"
 
 msgid "Service icons"
 msgstr "Ícones de serviço"
+
+#, fuzzy
+msgid "Service identities"
+msgstr "Detalhes do serviço de BI"
+
+#, fuzzy
+msgid "Service identity is "
+msgstr "Detalhes do serviço de BI"
+
+#, fuzzy
+msgid "Service identity is not "
+msgstr "Detalhes do serviço de BI"
 
 msgid "Service in downtime"
 msgstr "Serviço em tempo de inactividade"
@@ -69903,6 +69980,10 @@ msgstr ""
 "gráfico combinado. Isso não é um bug, mas uma limitação deliberada para "
 "evitar problemas de desempenho. Adicione mais filtros para corresponder a "
 "menos hosts/serviços."
+
+#, fuzzy
+msgid "Sorry, you have no permission for this folder."
+msgstr "Desculpe, não tem autorização para este anfitrião."
 
 msgid "Sorry, you have no permission for this host."
 msgstr "Desculpe, não tem autorização para este anfitrião."
@@ -82762,6 +82843,10 @@ msgstr ""
 "Este é o segredo que é utilizado para encriptar os dados em tempo real. É "
 "necessário configurá-lo correctamente, mesmo que não utilize o bakery para "
 "implementar o agente."
+
+#, fuzzy
+msgid "This item"
+msgstr "Esta vista em PDF"
 
 msgid "This job cannot be stopped"
 msgstr "Este trabalho não pode ser parado"
@@ -101921,6 +102006,7 @@ msgstr "cp437"
 msgid "cpu"
 msgstr ""
 
+#, fuzzy
 msgid "crash report"
 msgid_plural "crash reports"
 msgstr[0] ""
@@ -102413,6 +102499,7 @@ msgstr ""
 msgid "hosts"
 msgstr "hospedeiros"
 
+#, fuzzy
 msgid "hour"
 msgid_plural "hours"
 msgstr[0] ""
@@ -105018,10 +105105,6 @@ msgid "Rank %{rank}"
 msgstr "Intervalo de datas"
 
 #, fuzzy
-msgid "Redirects to"
-msgstr "Destinatário"
-
-#, fuzzy
 msgid "Embedded page"
 msgstr "Imagem embutida"
 
@@ -105667,6 +105750,10 @@ msgid "Opens one or more views or dashboards."
 msgstr ""
 
 #, fuzzy
+msgid "No target page yet"
+msgstr "Bytes carregados"
+
+#, fuzzy
 msgid "(set by Checkmk)"
 msgstr "Verificação de aprendizagem"
 
@@ -105710,6 +105797,10 @@ msgstr "Filtro de busca"
 #, fuzzy
 msgid "Add another link"
 msgstr "Adicionar novo elemento"
+
+#, fuzzy
+msgid "Menu users see"
+msgstr "Enviar mensagem do utilizador"
 
 #, fuzzy
 msgid "Show filters and time range"
@@ -108420,31 +108511,13 @@ msgstr ""
 "Já existe um hospedeiro com o nome <b><tt>%s</tt></b> na pasta <a "
 "href=\"%s\">%s</a>."
 
-msgid "Keyboard"
-msgstr ""
-
-msgid "Show the cheat sheet and key hints, twice to pin"
-msgstr ""
-
 #, fuzzy
 msgid "Main menu"
 msgstr "Menu de ação"
 
 #, fuzzy
-msgid "Unpin the cheat sheet"
-msgstr "Use o tema padrão"
-
-#, fuzzy
-msgid "Pin the cheat sheet"
-msgstr "no passado!"
-
-msgid "Keyboard navigation cheat sheet"
-msgstr ""
-
-msgid ""
-"Hold Alt+K to show with the key hints, press K twice to pin, Esc or Alt+K to "
-"hide"
-msgstr ""
+msgid "Close keyboard navigation"
+msgstr "Configuração do filtro Iptables"
 
 #, fuzzy
 msgid "undocumented"
@@ -108616,12 +108689,6 @@ msgstr "Por entrada"
 #, fuzzy
 msgid "Previous entry"
 msgstr "Descoberta do processo"
-
-msgid "Key hints"
-msgstr ""
-
-msgid "Alt + k"
-msgstr ""
 
 msgid "Place objects on a blank canvas or a picture, such as a floor plan"
 msgstr ""
@@ -111749,12 +111816,21 @@ msgid ""
 msgstr ""
 
 #, fuzzy
-msgid "Matching services"
-msgstr "Serviços de jogo"
+msgid "%{n} matching service"
+msgid_plural "%{n} matching services"
+msgstr[0] "Serviços de jogo"
+msgstr[1] "Serviços de jogo"
+
+msgid "Service:"
+msgstr "Serviço:"
 
 #, fuzzy
 msgid "not yet discovered"
 msgstr "Nenhum anfitrião descoberto"
+
+#, fuzzy
+msgid "Unit:"
+msgstr "Unidade"
 
 msgid "%{count} more service is not listed. Refine the service name to see it."
 msgid_plural ""
@@ -111952,9 +112028,6 @@ msgstr ""
 msgid "No series of this metric reported any attributes within the last hour."
 msgstr "Desculpe, já existe um atributo com esse nome."
 
-msgid "Only the first attributes of each kind are listed."
-msgstr ""
-
 #, fuzzy
 msgid "Failed to validate the configuration name. Please try again."
 msgstr "Adicionar elemento de barra lateral"
@@ -112003,34 +112076,14 @@ msgid "The host already has this service"
 msgstr "Outros registos para este serviço"
 
 #, fuzzy
-msgid "Services to be created"
-msgstr "Estados de serviços"
+msgid "%{n} service to be created"
+msgid_plural "%{n} services to be created"
+msgstr[0] "Estados de serviços"
+msgstr[1] "Estados de serviços"
 
 #, fuzzy
 msgid "Updating…"
 msgstr "A carregar..."
-
-msgid ""
-"Enter a service name and select a host or enter a host name template to see "
-"the services to be created."
-msgstr ""
-
-#, fuzzy
-msgid "Looking up the services to be created…"
-msgstr "Estados de serviços"
-
-msgid ""
-"The metric currently has no series for these hosts. Services are created as "
-"series appear."
-msgstr ""
-
-msgid ""
-"No data from these sites: %{sites}. They may hold no matching data or be "
-"unreachable."
-msgstr ""
-
-msgid "Service:"
-msgstr "Serviço:"
 
 #, fuzzy
 msgid "Target host:"
@@ -112052,13 +112105,36 @@ msgstr "Folder"
 msgid "Folder of %{host}"
 msgstr "Pasta: %s"
 
+#, fuzzy
+msgid "Services to be created"
+msgstr "Estados de serviços"
+
+msgid ""
+"Enter a service name and select a host or enter a host name template to see "
+"the services to be created."
+msgstr ""
+
+#, fuzzy
+msgid "Looking up the services to be created…"
+msgstr "Estados de serviços"
+
+msgid ""
+"The metric currently has no series for these hosts. Services are created as "
+"series appear."
+msgstr ""
+
+msgid ""
+"No data from these sites: %{sites}. They may hold no matching data or be "
+"unreachable."
+msgstr ""
+
 msgid ""
 "The folders you may create hosts in could not be looked up, so new hosts go "
 "to the Main folder. Saving fails if you may not create hosts there."
 msgstr ""
 
 #, fuzzy
-msgid "Showing the first %{shown} of %{total} services."
+msgid "The first %{shown} of %{total} services were looked up."
 msgstr "Serviços de hospedeiros down"
 
 msgid ""
@@ -112092,6 +112168,21 @@ msgstr "Filtros de serviço"
 #, fuzzy
 msgid "Folder of the other new hosts"
 msgstr "Cor dos pontos dispersos"
+
+#, fuzzy
+msgid "Search attributes"
+msgstr "Atributo de função"
+
+#, fuzzy
+msgid "No matching attributes among the listed ones."
+msgstr "Eliminar este elemento"
+
+#, fuzzy
+msgid "No matching attributes."
+msgstr "Nenhum nome de anfitrião correspondente"
+
+msgid "Only the first attributes of each kind are listed."
+msgstr ""
 
 msgid ""
 "You may not create hosts: you lack the permission \"Add & remove hosts\". "
@@ -114037,8 +114128,8 @@ msgid ""
 msgstr ""
 
 #, fuzzy
-msgid "Press [Enter] on a host name to open its details"
-msgstr "Por favor, defina um hostname para reclassificação do estado anfitrião"
+msgid "Open the details of the host in focus"
+msgstr "Use as credenciais do usuário de 'automação'"
 
 msgid ""
 "Show only hosts in a problem state (DOWN or UNREACH) that are neither "
@@ -114211,8 +114302,8 @@ msgid "Select host %{name}"
 msgstr "Eliminar o anfitrião"
 
 #, fuzzy
-msgid "Press [Enter] on a service name to open its details"
-msgstr "Por favor, defina um hostname para reclassificação do estado anfitrião"
+msgid "Open the details of the service in focus"
+msgstr "Use o status do serviço..."
 
 #, fuzzy
 msgid "Search services and hosts…"
@@ -114297,10 +114388,6 @@ msgstr "Resumo em serviço"
 #, fuzzy
 msgid "This check plugin reports no further details."
 msgstr "Esta verificação não tem parâmetros."
-
-#, fuzzy
-msgid "Host services"
-msgstr "Anfitrião/Serviço"
 
 #, fuzzy
 msgid "Search services…"
@@ -115227,47 +115314,25 @@ msgid "This page offers no PDF report."
 msgstr "Este tipo de pacote não é suportado."
 
 #, fuzzy
-msgid "Press [Enter] on a column header to sort by it"
-msgstr "Por favor, defina um hostname para reclassificação do estado anfitrião"
+msgid "Navigate through elements"
+msgstr "Editar este elemento"
 
 msgid ""
-"Press [Enter] or [Alt]+[ArrowDown] on a column's filter button to filter for "
-"that column, [ArrowDown]/[ArrowUp] to move between the rows, [Escape] to "
-"close"
+"Tab and Shift+Tab move the focus to the next and the previous clickable "
+"element. While you type letters to search, they jump between the matches."
 msgstr ""
 
-msgid "Press [Space] on a quick filter chip to filter for unhandled problems"
-msgstr ""
+#, fuzzy
+msgid "Sort by the column header in focus"
+msgstr "Ordenar por coluna"
 
-msgid ""
-"Press [Space] on a row's checkbox to select it, on the header checkbox to "
-"select all"
-msgstr ""
-
-msgid ""
-"Press [ArrowUp]/[ArrowDown]/[ArrowLeft]/[ArrowRight] to move the focus to "
-"the nearest clickable element, while no menu or widget uses them; with "
-"nothing focused, [ArrowUp]/[ArrowDown] scroll the table"
-msgstr ""
-
-msgid "Press [Escape] to let go of the focus"
-msgstr ""
+#, fuzzy
+msgid "Select the element in focus"
+msgstr "Elemento da barra lateral"
 
 msgid ""
-"Click into the table, then press [PageUp]/[PageDown]/[Home]/[End] to scroll "
-"it"
-msgstr ""
-
-msgid ""
-"Press [ContextMenu] (or [Shift]+[F10]) to open the menu of the focused "
-"element or its row, e.g. a host's ... menu"
-msgstr ""
-
-msgid ""
-"Type letters to focus the first clickable text or field containing them, "
-"[ArrowDown]/[ArrowUp] or [Tab]/[Shift]+[Tab] for the next/previous match, "
-"[Enter] to activate it, [Escape] to end the search, again to let go of the "
-"focus"
+"Selects a row's checkbox, and with the header checkbox all rows. On a quick "
+"filter chip it filters for unhandled problems."
 msgstr ""
 
 #, fuzzy
@@ -115340,6 +115405,38 @@ msgid "No data could be retrieved from site %{sites}."
 msgid_plural "No data could be retrieved from sites %{sites}."
 msgstr[0] ""
 msgstr[1] ""
+
+msgid "Open the menu of the element in focus"
+msgstr ""
+
+msgid ""
+"Opens the menu of the focused element or of its row, e.g. a host's … menu."
+msgstr ""
+
+#, fuzzy
+msgid "Move the focus to the nearest element"
+msgstr "O agrupamento deve ter pelo menos um nó"
+
+msgid "Scroll through the table"
+msgstr ""
+
+msgid ""
+"The arrow keys move the focus to the nearest clickable element in their "
+"direction as long as no menu or widget uses them. With nothing in focus, Up "
+"and Down scroll the table."
+msgstr ""
+
+msgid "Click into the table first. Home and End jump to its start and its end."
+msgstr ""
+
+#, fuzzy
+msgid "Let go of the focus"
+msgstr "Nome do agrupamento"
+
+msgid ""
+"Type letters to focus the first clickable text or field containing them, "
+"[Enter] to activate it, [Escape] to stop searching."
+msgstr ""
 
 #, fuzzy
 msgid "Showing %{shown} of %{matched} hosts"
@@ -117527,6 +117624,41 @@ msgid "To explore"
 msgstr "O julgamento expirou"
 
 #, fuzzy
+#~ msgid "Redirects to"
+#~ msgstr "Destinatário"
+
+#, fuzzy
+#~ msgid "Unpin the cheat sheet"
+#~ msgstr "Use o tema padrão"
+
+#, fuzzy
+#~ msgid "Pin the cheat sheet"
+#~ msgstr "no passado!"
+
+#, fuzzy
+#~ msgid "Matching services"
+#~ msgstr "Serviços de jogo"
+
+#, fuzzy
+#~ msgid "Press [Enter] on a host name to open its details"
+#~ msgstr ""
+#~ "Por favor, defina um hostname para reclassificação do estado anfitrião"
+
+#, fuzzy
+#~ msgid "Press [Enter] on a service name to open its details"
+#~ msgstr ""
+#~ "Por favor, defina um hostname para reclassificação do estado anfitrião"
+
+#, fuzzy
+#~ msgid "Host services"
+#~ msgstr "Anfitrião/Serviço"
+
+#, fuzzy
+#~ msgid "Press [Enter] on a column header to sort by it"
+#~ msgstr ""
+#~ "Por favor, defina um hostname para reclassificação do estado anfitrião"
+
+#, fuzzy
 #~ msgid "Experimental features"
 #~ msgstr "Característica da empresa"
 
@@ -117794,9 +117926,6 @@ msgstr "O julgamento expirou"
 
 #~ msgid "Open/close this element"
 #~ msgstr "Abrir/fechar este elemento"
-
-#~ msgid "Remove this element"
-#~ msgstr "Remover este elemento"
 
 #, fuzzy
 #~ msgid "(new host)"
@@ -124455,9 +124584,6 @@ msgstr "O julgamento expirou"
 #~ msgid "Use normal state, ignore downtime"
 #~ msgstr "Use o estado normal, ignore o tempo de inatividade"
 
-#~ msgid "Use the credentials of the 'automation' user"
-#~ msgstr "Use as credenciais do usuário de 'automação'"
-
 #, fuzzy
 #~ msgid "Enable safe host names"
 #~ msgstr "Traduzir Hostnames"
@@ -124929,10 +125055,6 @@ msgstr "O julgamento expirou"
 #, fuzzy
 #~ msgid "Assign the contact group to hosts"
 #~ msgstr "Adicione estes grupos de contato ao anfitrião"
-
-#, fuzzy
-#~ msgid "Close filter configuration"
-#~ msgstr "Configuração do filtro Iptables"
 
 #, fuzzy
 #~ msgid "Select from list"
@@ -128162,10 +128284,6 @@ msgstr "O julgamento expirou"
 #~ msgstr ""
 #~ "Configure o URL do seu modem aqui (por exemplo, https://"
 #~ "mymodem.mydomain.example)."
-
-#, fuzzy
-#~ msgid "First with unit"
-#~ msgstr "Buscar com comprimento"
 
 #, fuzzy
 #~ msgid "The maximum number of projects per resource is 50."

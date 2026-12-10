@@ -331,6 +331,7 @@ allows = [
   "cmk.otel_collector.gui",
   # The licensing diagnostics query the database the telemetry binding names.
   "cmk.data_backend.config",
+  "cmk.data_backend.retrying_client",
 ]
 
 [plugin_families.violations.custom_service]

@@ -14,6 +14,7 @@ from cmk.ccc.exceptions import MKFetcherError
 from cmk.fetchers._agentprtcl import (
     AgentCtlMessage,
     CompressionType,
+    decompress,
     decrypt_by_agent_protocol,
     HeaderV1,
     MessageV1,
@@ -99,6 +100,28 @@ class TestAgentCtlMessage:
             Version.V1,
             uncompressed_data + b"blablub",
         )
+
+
+class TestDecompress:
+    def test_uncompressed_data_is_passed_through(self) -> None:
+        assert decompress(CompressionType.UNCOMPRESSED, b"abc", max_size=1) == b"abc"
+
+    def test_output_up_to_the_limit_is_accepted(self) -> None:
+        assert decompress(CompressionType.ZLIB, compress(b"x" * 1024), max_size=1024) == (
+            b"x" * 1024
+        )
+
+    def test_output_beyond_the_limit_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="exceeds 1024 bytes"):
+            decompress(CompressionType.ZLIB, compress(b"x" * 1025), max_size=1024)
+
+    def test_zlib_bomb_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="exceeds 1024 bytes"):
+            decompress(CompressionType.ZLIB, compress(b"\0" * 1024**2), max_size=1024)
+
+    def test_truncated_stream_is_refused(self) -> None:
+        with pytest.raises(ValueError, match="incomplete or truncated stream"):
+            decompress(CompressionType.ZLIB, compress(b"x" * 100)[:-4], max_size=1024)
 
 
 class TestHeaderV1:

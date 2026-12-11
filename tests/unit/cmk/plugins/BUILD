@@ -10,7 +10,6 @@ py_cmk_test(
     data = glob(
         include = [
             "**/*.json",
-            "**/*.yaml",
         ],
     ) + ["//agents/wnx:include/common/cfg_info.h"],
     env = {"EDITION": "community"},

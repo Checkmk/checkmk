@@ -1,0 +1,51 @@
+# gmine is its own distribution with its own version (ADR-0008):
+#   uv tool install [--editable] packages/cmk-dev/gmine    install it for your user
+#   uv build --wheel packages/cmk-dev/gmine                build the wheel
+# It is not on PyPI.
+[project]
+name = "gmine"
+version = "0.5.0"
+description = "A Textual TUI for the Gerrit changes you care about"
+requires-python = ">=3.14" # the repo's formatter writes PEP 758 syntax
+license = "GPL-2.0-only"
+authors = [{ name = "Checkmk GmbH" }]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+]
+dependencies = [
+  "aiohttp",
+  "jeepney",
+  "pydantic>=2",
+  "rich",
+  "secretstorage",
+  "textual>=8,<9",
+  "tomlkit",
+  "trickkiste>=0.3.10",
+]
+
+[project.scripts]
+gmine = "gmine:main"
+
+[project.urls]
+Homepage = "https://github.com/Checkmk/checkmk/tree/master/packages/cmk-dev"
+
+[build-system]
+requires = ["pdm-backend"]
+build-backend = "pdm.backend"
+
+# The project directory is the module itself: package-dir is one level up, and the
+# wheel takes the module and the shared modules it imports from there. Wheels only, no sdist.
+[tool.pdm.build]
+package-dir = ".."
+includes = [
+  "../gmine",
+  "../cmk_dev_lib/__init__.py",
+  "../cmk_dev_lib/py.typed",
+  "../cmk_dev_lib/credentials",
+  "../cmk_dev_lib/gerrit",
+  "../cmk_dev_lib/jira",
+]
+excludes = ["../gmine/pyproject.toml", "../gmine/dist"]

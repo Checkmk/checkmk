@@ -1,0 +1,4 @@
+# wheels from `uv build --wheel <module>`
+/*/dist/
+# timings of cmk_dev_tests/cmk_up/system
+/cmk-up-system-times.json

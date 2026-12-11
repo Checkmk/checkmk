@@ -1,0 +1,19 @@
+#!/usr/bin/env -S uvx cmk-up
+#
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
+#
+# a cloud site: it logs in through OIDC, so cmk-dev-site-mock-auth runs along (port 8089)
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/15-cloud.yaml --keep   # the mock keeps running too
+#   kill -INT -<pid>                                                        # stops it later (pid in the log)
+
+mock_auth: cloud-sites   # the default; created-cloud-sites | always | never
+
+versions:
+
+  "2.5-cloud": {spec: "2.5", edition: cloud}       # cloud exists from 2.5 on
+
+sites:
+
+  v250_cloud:
+    version: 2.5-cloud

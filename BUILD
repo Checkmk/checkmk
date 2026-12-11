@@ -301,6 +301,8 @@ compile_requirements_in(
         "//cmk:requirements.in",
         "//tests:dev-requirements.in",
         "//packages:python_requirements",
+        # create_venv installs the commands of the cmk-dev tools in every venv
+        "//packages/cmk-dev:requirements.in",
     ],
 )
 
@@ -398,6 +400,8 @@ write_file(
         "    ] + sys.path",
         "",
         "add_packages(repo_path)",
+        "# cmk-dev's flat modules, at the end: its tests/ must not hide the repo's",
+        "sys.path.append(str(repo_path.joinpath('packages/cmk-dev')))",
     ] + select({
         "@//:gpl+nonfree_repo": [
             "add_packages(repo_path.joinpath('non-free'))",
@@ -439,6 +443,7 @@ create_venv(
         "//packages/cmk-werks:wheel_entrypoint_only",
         "//packages/cmk-mkp-tool:wheel_entrypoint_only",
         "//packages/cmk-crash:wheel_entrypoint_only",
+        "//packages/cmk-dev:wheel_entrypoint_only",
     ] + select({
         "@//:gpl+nonfree_repo": [
             "//non-free/packages/cmc-protocols:wheel",

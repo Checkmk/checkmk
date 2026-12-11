@@ -42,9 +42,9 @@ export interface PlaybookRunOptions {
 }
 
 export class CmkUp {
-  static readonly PACKAGE = 'cmk-werk-zeug'
+  static readonly PACKAGE = 'cmk-up'
   static readonly NAME = 'cmk-up'
-  static readonly UVX_COMMAND = 'uvx --from cmk-werk-zeug@latest cmk-up'
+  static readonly UVX_COMMAND = 'uvx cmk-up@latest'
   static readonly EXIT_REASONS: Readonly<Record<number, string>> = {
     1: 'playbook or arguments',
     2: 'site or omd problem on this machine',
@@ -57,10 +57,10 @@ export class CmkUp {
   private static readonly WORKSPACE_EXCLUDE =
     '{**/node_modules/**,**/bazel-*/**,**/.venv/**,**/.git/**}'
   private static readonly WORKSPACE_LIMIT = 5000
-  private static readonly UVX_PYTHON = 'uvx --from cmk-werk-zeug@latest python'
+  private static readonly UVX_PYTHON = 'uvx --from cmk-up@latest python'
   private static readonly SHIPPED_LISTING =
-    '-c "import cwz, pathlib; ' +
-    "print(*sorted(map(str, (pathlib.Path(cwz.__file__).parent / 'example-playbooks').glob('*.yaml'))), sep=chr(10))\""
+    '-c "import cmk_up, pathlib; ' +
+    "print(*sorted(map(str, (pathlib.Path(cmk_up.__file__).parent / 'example-playbooks').glob('*.yaml'))), sep=chr(10))\""
   private static readonly INTERPRETER = /^#!(\/\S*python[\d.]*)\s*$/
   private static readonly UVX_TIMEOUT = 120_000
 
@@ -76,7 +76,10 @@ export class CmkUp {
   private _onRefresh: (() => void) | null = null
   private _onSitesChanged: (() => Promise<void>) | null = null
   private readonly _wizard = new PlaybookRunWizard(this)
-  private readonly _updates = new PipxUpdateCheck(CmkUp.PACKAGE, 'cmk.cwz.lastPypiCheck')
+  private readonly _updates = new PipxUpdateCheck(CmkUp.PACKAGE, 'cmk.cwz.lastPypiCheck', {
+    python: 'python3.14',
+    replaces: 'cmk-werk-zeug'
+  })
 
   static isPlaybook(header: string): boolean {
     return CmkUp.SHEBANG.test(header.split('\n', 1)[0])

@@ -16,6 +16,12 @@ export interface PipxInstall {
   global: boolean
 }
 
+export interface PipxPackage {
+  python?: string
+  /** pipx package whose links to the same commands this one takes over */
+  replaces?: string
+}
+
 /** Once a day, compares a pipx-installed package with its newest PyPI release
  *  and offers the upgrade. A `pipx install --global` copy (venvs under
  *  /opt/pipx, shims in /usr/local/bin) is invisible to the per-user pipx home,
@@ -26,7 +32,8 @@ export class PipxUpdateCheck {
 
   constructor(
     private readonly pkg: string,
-    private readonly lastCheckKey: string
+    private readonly lastCheckKey: string,
+    private readonly options: PipxPackage = {}
   ) {}
 
   static parseVersion(listing: string, pkg: string): string {
@@ -47,6 +54,13 @@ export class PipxUpdateCheck {
 
   static upgradeCommand(pkg: string, global: boolean): string {
     return global ? `sudo pipx upgrade --global ${pkg}` : `pipx upgrade ${pkg}`
+  }
+
+  /** Without `--force`, pipx keeps a command linked into another package's venv. */
+  static installCommand(pkg: string, python: string | undefined, force: boolean): string {
+    return ['pipx install', python && `--python ${python}`, force && '--force', pkg]
+      .filter(Boolean)
+      .join(' ')
   }
 
   async run(context: vscode.ExtensionContext): Promise<void> {
@@ -73,8 +87,14 @@ export class PipxUpdateCheck {
   }
 
   async install(): Promise<void> {
-    log(`Install ${this.pkg}`)
-    const exec = runCommand(`Install ${this.pkg}`, `pipx install ${this.pkg}`)
+    const { python, replaces } = this.options
+    const listing = replaces
+      ? await safeExecAsync('pipx list --short 2>/dev/null', { timeout: 5000 })
+      : ''
+    const replacing = !!replaces && !!PipxUpdateCheck.parseVersion(listing, replaces)
+    const command = PipxUpdateCheck.installCommand(this.pkg, python, replacing)
+    log(`Install ${this.pkg}: ${command}`)
+    const exec = runCommand(`Install ${this.pkg}`, command)
     if (exec) await waitForTask(exec)
   }
 

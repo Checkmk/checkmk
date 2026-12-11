@@ -1,0 +1,28 @@
+#!/usr/bin/env -S uvx cmk-up
+#
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
+#
+# one central, two remotes, hosts monitored from where they belong
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/04-distributed.yaml --keep --verify
+
+sites:
+
+  v300:
+    remotes: [v300_r1, v300_r2]   # created on the central's version, then connected
+
+    hosts:
+
+      central-box:
+        services:
+          - {name: Load, state: OK, summary: checked by the central}
+
+      web:
+        attributes: {site: v300_r1}   # declared here, monitored there
+        services:
+          - {name: HTTP, state: OK, summary: served by the first remote}
+
+      db:
+        attributes: {site: v300_r2}
+        services:
+          - {name: DB, state: WARN, summary: replication lag on the second remote}

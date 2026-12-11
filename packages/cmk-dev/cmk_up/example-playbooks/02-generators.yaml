@@ -1,0 +1,43 @@
+#!/usr/bin/env -S uvx cmk-up
+#
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
+#
+# hosts and services from python expressions - one seed, one scenario, every time
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/02-generators.yaml
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/02-generators.yaml --seed 7 --keep
+
+defaults:
+  seed: 0
+  folder: /bench
+  transport: dump          # one rule per folder rather than one per host (sudo)
+
+sites:
+
+  v300:
+
+    # a string containing a Python expression, evaluated once, at load time
+    hosts: |
+      {
+        **{
+          name: {
+            "attributes": {"alias": random_alias()},
+            # "attributes": random_address(),   # unroutable on purpose, for sort tests
+            "services": [
+              {
+                "name": f"Load {i}",
+                "state": random_state({"OK": 7, "WARN": 2, "CRIT": 1}),
+                "summary": f"simulated load {i}",
+              }
+              for i in range(3)
+            ],
+          }
+          for name in random_host_names(25)
+        },
+        "flappy": {
+          "services": [
+            FlappyService(name=f"unstable_{i}", interval=60, policy="cycle")
+            for i in range(3)
+          ]
+        },
+      }

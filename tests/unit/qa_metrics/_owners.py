@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-"""Fixture checkouts' component definitions, in the layout ``cwz`` reads.
+"""Fixture checkouts' component definitions, in the layout ``cmk_components`` reads.
 
 Shared so a change of that layout is one edit, not one per test module.
 """

@@ -1,0 +1,204 @@
+#!/usr/bin/env -S uvx cmk-up
+#
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
+#
+# every feature at once - the reference to copy from
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/08-everything.yaml --keep --verify
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/08-everything.yaml --phase break --only-site v300
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/08-everything.yaml --dry-run      # the plan, nothing changed
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/08-everything.yaml --demo=full    # watch it happen (Playwright)
+
+imports:
+  hg: ./hostgen.py                       # your own generators, see 10-advanced-scripting.yaml
+
+# cmk-dev-site-mock-auth only with a cloud site (none here); the default -
+# or created-cloud-sites, always, never
+mock_auth: cloud-sites
+demo: off                                # --demo=MODE overrides it: hybrid|showcase|full
+
+# ----------------------------------------------------------------------------- versions
+versions:
+
+  # quoted: YAML reads 2.4 as a float; the newest installed 2.4.0-*, else today's daily
+  "2.4": {}
+
+  "3.0":
+    edition: pro                         # community|pro|ultimate|ultimatemt|cloud
+    # local_path: ~/Downloads/check-mk-pro-3.0.0_0.noble_amd64.deb   # a .deb instead
+
+  spare:
+    spec: "2.4"
+    force_install: true                  # installed although no site runs on it
+    disabled: true                       # ... but not today: as if the entry was not here
+
+  recent-master:
+    spec: "3.0>=2026.09.29"              # a daily of that date or newer (">" after it)
+    keep_updated: true                   # the newest daily every run, sites moved onto it
+    disabled: true
+
+# ----------------------------------------------------------------------------- defaults
+defaults:                                # every key here is also a site key
+
+  user: cmkadmin                         # the REST user ...
+  secret: cmk                            # ... with its password or automation secret
+  url: http://localhost/{site}/check_mk/api/1.0
+  on_conflict: overwrite                 # skip (default) | fail | overwrite
+  folder: /everything                    # where hosts go unless they say otherwise
+  transport: inline                      # inline | dump (sudo) | custom_check
+  verify_timeout: 300                    # seconds for site start, activation, discovery
+  seed: 8                                # not 02's: its prefix-stable names would recur
+  # checkout: ~/git/check_mk             # deploy from here, not the current directory
+  user_profile:                          # every human user of every site, cmkadmin too
+    interface_options: {mega_menu_icons: entry}
+
+# ------------------------------------------------------------------------------- phases
+phases:
+
+  - name: build
+    description: two versions, a remote, groups, users, rules, hosts from every source, BI
+    sites:
+
+      v240:                              # the old one, for comparison
+        version: "2.4"
+        hosts:
+          legacy:
+            services:
+              - {name: Load, state: OK, summary: "same playbook, older Checkmk"}
+
+      v300:
+        version: "3.0"
+        remotes: [v300_r1]               # created on the central's version, connected
+        omd_config: {MCP_TRACE_FORWARD: off}
+        global_settings:                 # into the global.mk of their domain (sudo)
+          use_dns_cache: false           # core
+          user_icons_and_actions:        # GUI: merged with the site's own icons
+            wiki:
+              value_raw: >-
+                {'icon': 'notes', 'title': 'Wiki page of the host',
+                 'url': ('https://wiki.example.com/$HOSTNAME_URL_ENCODED$', '_blank')}
+
+        contact_groups: {cg_ops: Operations}
+        host_groups: {hg_web: Web servers}                  # members come from a rule
+
+        roles:
+          viewer:
+            base: user
+            alias: Read-only, sees every aggregation
+            permissions: {bi.see_all: "yes", general.see_all: "no"}
+
+        users:
+          red:
+            fullname: Red
+            password: cmk-up-pw-1234
+            roles: [viewer]
+            contactgroups: [cg_ops]
+            email: red@example.com
+            language: en
+            interface_options: {sidebar_position: left}   # on top of user_profile
+
+        rules:                           # value is repr()'d, value_raw goes verbatim
+          - id: ops-gets-everything
+            ruleset: host_contactgroups
+            value: cg_ops
+          - id: wiki-icon                # picks the GUI setting's icon, same phase
+            ruleset: host_icons_and_actions
+            value: wiki
+          - id: web-hosts
+            ruleset: host_groups
+            value: hg_web
+            conditions: {host_name: {match_on: [web-01], operator: one_of}}   # "~web-": a regex
+          - id: every-5-min             # the check interval, in minutes
+            ruleset: extra_service_conf:check_interval
+            value: 5.0
+          - id: db-on-the-cluster        # the cluster's nodes hand "DB" to the cluster
+            ruleset: clustered_services
+            value_raw: "True"
+            conditions:
+              host_name: {match_on: [db-a, db-b], operator: one_of}
+              service_description: {match_on: ["DB"], operator: one_of}
+
+        hosts: |
+          {
+            # generated: five random hosts, the same five for the same seed
+            **{
+              name: {"services": [{"name": "Load", "state": random_state(),
+                                   "summary": "generated"}]}
+              for name in random_host_names(5)
+            },
+            # from 10-advanced-scripting.yaml's module, fed the snippet's seeded random
+            **{
+              name: {"services": hg.services(random, 2)}
+              for name in hg.names(random, 2, domain="imported.example")
+            },
+            "web-01":     {"attributes": {"alias": "The web server", "ipaddress": "127.0.0.1"},
+                           "services": [{"name": "HTTP", "state": "OK", "summary": "200"}]},
+            "real":       {"agent_dump": "linux-ps"},           # from zeug_cmk, like use-dump
+            "printer":    {"snmp_walk": "printer-brother-nc340h"},
+            "agent-box":  {"attributes": {"ipaddress": "127.0.0.1"},
+                           "register_agent": True},             # this machine's real agent
+            "remote-box": {"attributes": {"site": "v300_r1"},
+                           "services": [{"name": "Load", "state": "OK",
+                                         "summary": "monitored by the remote"}]},
+            "mirror":     {"shadow": True,                      # pushed state, never checked
+                           "services": [{"name": "Mirror", "state": "OK"}]},
+            "db-a":       {"services": [{"name": "DB", "state": "OK", "summary": "primary"}]},
+            "db-b":       {"services": [{"name": "DB", "state": "OK", "summary": "standby"}]},
+            "db":         {"nodes": ["db-a", "db-b"]},          # a cluster of the two
+            "db-ilo":     {"services": [{"name": "Board", "state": "OK"}],
+                           "relations": [{"host": "db-a", "direction": "parent"}]},
+            "odd-ones":   {"services": [
+              {"name": "Unstable", "flap": {"interval": 60, "policy": "random",
+                                            "states": ["OK", "CRIT"]}},
+              FlappyService(name="Cycling", interval=60, policy="cycle"),
+              {"name": "Derived",  "state": "P",    "perfdata": "temp=91;80;90"},
+              {"name": "Cached",   "state": "WARN", "summary": "from a cache",
+               "cached": {"interval": 300, "form": "line"}},   # header form: whole host
+              {"name": "Passive",  "state": "CRIT", "summary": "nothing arrived",
+               "passive": True, "freshness": 2},
+              {"name": "Long",     "state": "WARN", "summary": "first line",
+               "details": "and the rest", "perfdata": "used=98;80;90;0;100"},
+            ]},
+            "old":        {"disabled": True, "agent_dump": "linux-ps"},   # left out
+          }
+
+        bi_config:
+          packs:
+            everything: {title: Everything, contact_groups: [], public: true}
+          rules:
+            web_state:
+              pack_id: everything
+              nodes:
+                - search: {type: empty}
+                  action: {type: state_of_host, host_regex: web-01}
+              params: {arguments: []}
+              properties: {title: Web server, comment: "", docu_url: "", icon: "",
+                           state_messages: {}}
+              aggregation_function: {type: worst, count: 1, restrict_state: 2}
+              computation_options: {disabled: false}
+              node_visualization: {type: block, style_config: {}}
+          aggregations:
+            everything_web:
+              pack_id: everything
+              comment: ""
+              groups: {names: [Everything], paths: []}
+              node:
+                search: {type: empty}
+                action: {type: call_a_rule, rule_id: web_state, params: {arguments: []}}
+              computation_options: {disabled: false, use_hard_states: false,
+                                    escalate_downtimes_as_warn: false,
+                                    freeze_aggregations: false}
+              aggregation_visualization: {ignore_rule_styles: false,
+                                          layout_id: builtin_default, line_style: round}
+            default_aggregation:         # merged into the one the site ships
+              computation_options: {disabled: false}
+
+  - name: break
+    description: the web server goes down, and the aggregation says so
+    actions: [bi_state]                  # reports the aggregations' states at the end
+    sites:
+      v300:
+        hosts:
+          web-01:
+            services:
+              - {name: HTTP, state: CRIT, summary: 503 - the outage this phase is about}

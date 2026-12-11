@@ -8,13 +8,13 @@ import { describe, expect, it } from 'vitest'
 import { CmkUp } from '../../src/omd/cmkUp'
 
 const SHIPPED_HEADER = [
-  '#!/usr/bin/env -S uvx --from "cmk-werk-zeug@latest" cmk-up',
+  '#!/usr/bin/env -S uvx cmk-up',
   '#',
-  '# hint: to run the development version, change the shebang to',
-  '#  #!/usr/bin/env -S uvx --from git+ssh://review.lan.tribe29.com:29418/cmk-werk-zeug@main cmk-up',
+  '# hint: to run the development version, run this file with the cmk-up of a',
+  '#  check_mk checkout: .venv/bin/cmk-up <this file>',
   '#',
   '# SUP-30030 in two phases: a frozen aggregation keeps the function it was frozen with',
-  '#   cmk-up doc/example-playbooks/07-bi-phases.yaml --keep',
+  '#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/07-bi-phases.yaml --keep',
   '',
   'sites:'
 ].join('\n')
@@ -59,19 +59,19 @@ describe('CmkUp command line', () => {
       verify: false
     })
     expect(CmkUp.commandLine(args)).toBe(
-      'uvx --from cmk-werk-zeug@latest cmk-up 07-bi-phases --phase freeze --phase change --keep --dry-run'
+      'uvx cmk-up@latest 07-bi-phases --phase freeze --phase change --keep --dry-run'
     )
   })
 
   it('enrolls a single site into the picked file', () => {
     expect(CmkUp.commandLine(CmkUp.enrollArgs('/ws/v300.yaml', 'v300'))).toBe(
-      'uvx --from cmk-werk-zeug@latest cmk-up --enroll /ws/v300.yaml --only-site v300'
+      'uvx cmk-up@latest --enroll /ws/v300.yaml --only-site v300'
     )
   })
 
   it('quotes a playbook path with spaces', () => {
     expect(CmkUp.commandLine(['/home/me/My Playbooks/SUP-1.yaml'])).toBe(
-      "uvx --from cmk-werk-zeug@latest cmk-up '/home/me/My Playbooks/SUP-1.yaml'"
+      "uvx cmk-up@latest '/home/me/My Playbooks/SUP-1.yaml'"
     )
   })
 })
@@ -79,22 +79,20 @@ describe('CmkUp command line', () => {
 describe('CmkUp installed copy', () => {
   it('runs the installed cmk-up and falls back to uvx without one', () => {
     expect(CmkUp.installedCommand('/home/me/.local/bin/cmk-up')).toBe('/home/me/.local/bin/cmk-up')
-    expect(CmkUp.installedCommand('')).toBe('uvx --from cmk-werk-zeug@latest cmk-up')
+    expect(CmkUp.installedCommand('')).toBe('uvx cmk-up@latest')
   })
 
   it('passes the installed cmk-up to the command line', () => {
-    expect(CmkUp.commandLine(['07-bi-phases'], CmkUp.installedCommand('/opt/cwz/cmk-up'))).toBe(
-      '/opt/cwz/cmk-up 07-bi-phases'
+    expect(CmkUp.commandLine(['07-bi-phases'], CmkUp.installedCommand('/opt/cmk-up/cmk-up'))).toBe(
+      '/opt/cmk-up/cmk-up 07-bi-phases'
     )
   })
 
   it('lists the shipped examples with the python of the installed cmk-up', () => {
     expect(
-      CmkUp.interpreter('#!/home/me/.local/share/pipx/venvs/cmk-werk-zeug/bin/python\nimport sys')
-    ).toBe('/home/me/.local/share/pipx/venvs/cmk-werk-zeug/bin/python')
-    expect(CmkUp.interpreter('#!/bin/sh\nexec python')).toBe(
-      'uvx --from cmk-werk-zeug@latest python'
-    )
-    expect(CmkUp.interpreter('')).toBe('uvx --from cmk-werk-zeug@latest python')
+      CmkUp.interpreter('#!/home/me/.local/share/pipx/venvs/cmk-up/bin/python\nimport sys')
+    ).toBe('/home/me/.local/share/pipx/venvs/cmk-up/bin/python')
+    expect(CmkUp.interpreter('#!/bin/sh\nexec python')).toBe('uvx --from cmk-up@latest python')
+    expect(CmkUp.interpreter('')).toBe('uvx --from cmk-up@latest python')
   })
 })

@@ -1,0 +1,63 @@
+#!/usr/bin/env -S uvx cmk-up
+#
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
+#
+# a UI ticket's playbook: set the state up, then show the behaviour in the browser
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/16-tour.yaml --keep                # build it, then the tour
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/16-tour.yaml --tour-only           # the tour again, as it stands
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/16-tour.yaml --dry-run --list-phases
+# a tour implies --demo (needs Playwright: the `.venv` of a check_mk checkout, or
+# `uvx --with playwright ...`); --demo=off builds the setup without it
+
+# names and a folder of its own: an existing host of the same name keeps its own
+# agent data (on_conflict: skip)
+defaults:
+  folder: /cmk-up-tour
+
+sites:
+
+  v300:
+
+    service_groups: {sg_backup: Backups}       # members come from the rule below
+    time_periods: {never: Never}               # no ranges: never active
+
+    users:
+      operator: {fullname: Olga Operator, password: cmk-up-pw-1234, roles: [admin]}
+
+    rules:
+      - id: sg-backup
+        ruleset: service_groups
+        value: sg_backup
+        conditions: {service_description: {match_on: [Backup], operator: one_of}}
+
+    hosts:
+
+      tour-db-1:                               # TEST-NET: its host check fails
+        attributes: {ipaddress: 192.0.2.1}
+        acked: "known: replacement ordered"    # once the core says DOWN
+        comments: [ticket 4711]
+        services:
+          - {name: Backup, state: CRIT, summary: last run failed, acked: true}
+
+      tour-db-2:
+        attributes: {ipaddress: 192.0.2.2}
+        downtime: {duration: 120, comment: rack move}
+
+      tour-edge-10.20.1.7: {services: [{name: Interface 1, state: OK}]}
+      tour-edge-10.20.1.8: {services: [{name: Interface 1, state: WARN, summary: errors}]}
+      tour-edge-10.20.12.7: {services: [{name: Interface 1, state: OK}]}
+
+tour:
+  - {open: monitor_all_hosts.py, as: operator}
+  - {caption: "acknowledged, in downtime, commented: the Mode column says so"}
+  - {hover: {row: tour-db-1, column: name}, hold: 2}
+  - {scroll: table, to: bottom, speed: 0.5}
+  - {scroll: table, to: top}
+  - {caption: "similar names: only the changing part stands out"}
+  - {type: tour-edge-10.20.1, into: search}
+  - {key: Enter}                                     # the search filters on Enter
+  - {click: {row: tour-edge-10.20.1.7, column: name}}   # the slide-in
+  - {shot: 16-tour-slide-in.png}                        # beside this file
+  - {key: Escape}
+  - {pause: now try it yourself}

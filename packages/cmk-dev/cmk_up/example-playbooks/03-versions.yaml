@@ -1,0 +1,38 @@
+#!/usr/bin/env -S uvx cmk-up
+#
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
+#
+# three versions side by side, 2.4 to master
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/03-versions.yaml --keep
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/03-versions.yaml --dry-run   # shows the plan only
+
+versions:
+
+  # quoted: yaml reads a bare 2.4 as a float, 2.10 as 2.1;
+  # newest installed 2.4.0-*, else today's daily (cee)
+  "2.4": {}
+
+  "3.0":
+    edition: pro
+    # local_path: ~/Downloads/check-mk-pro-3.0.0_0.noble_amd64.deb
+
+  nightly-master:
+    spec: "3.0"              # pinned; omit to use BRANCH_VERSION of the checkout cmk-up runs from
+    keep_updated: true       # today's daily, every run
+    alias: latest
+
+  recent-master:             # a daily of 3.0 from that date on: an installed one if new
+    spec: "3.0>=2026.09.29"  # enough, else the newest (">" means after it)
+    disabled: true           # as if this entry was not here - drop the line to use it
+
+sites:
+
+  v240: {}                   # no version: given - the name implies the 2.4 entry
+
+  v300:
+    version: "3.0"
+    omd_config: {MCP_TRACE_FORWARD: off}   # on by default, and it is telemetry
+
+  v300_master:
+    version: latest

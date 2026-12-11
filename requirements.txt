@@ -171,8 +171,8 @@ aiohttp==3.14.5 \
     --hash=sha256:fce9523df31cea6284f3e2c479876750d7687cf671d7b25d32b19effc0e86441 \
     --hash=sha256:ff75a7537413a86e7cafe98e0e1d6e3dc4b15c6349896e7d5c6b881bfdb6d550
     # via
+    #   -r packages/cmk-dev/requirements.in
     #   -r packages/cmk-plugins/requirements.in
-    #   cmk-werk-zeug
     #   kubernetes
 aiosignal==1.4.0 \
     --hash=sha256:053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e \
@@ -239,7 +239,7 @@ argcomplete==3.8.0 \
     --hash=sha256:0114d634013e11ac92cc329b3a7d886c3506e98ddc7bb23c99b1782aacc8b8bd \
     --hash=sha256:1fcc7b143e22a22b04629773a40751fb78976bc9cc0912f1fef6c70b51b48ef9
     # via
-    #   cmk-werk-zeug
+    #   -r packages/cmk-dev/requirements.in
     #   datamodel-code-generator
 asgiref==3.13.0 \
     --hash=sha256:034cc8cbf72d00553b4be256703ac545120b4e50af13b49dec99da899aeeecb4 \
@@ -798,7 +798,6 @@ checkmk-dev-tools==3.0.0 \
     # via
     #   -r packages/cmk-dev/requirements.in
     #   -r tests/dev-requirements.in
-    #   cmk-dev-site
 click==8.5.1 \
     --hash=sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37 \
     --hash=sha256:9bbfada76703fd1d784b83eea012e3e8c6a001a876543ef104fa56aaaeb072b4
@@ -890,16 +889,6 @@ clickhouse-connect==1.13.0 \
     # via
     #   -r non-free/packages/cmk-data-backend/requirements.in
     #   -r non-free/packages/cmk-robotmk/requirements.in
-cmk-dev-site==1.25.0 \
-    --hash=sha256:ae858056eddd9408be9eaf2eab10911f5792f5c197e5c863965b7cc304752ad1 \
-    --hash=sha256:bdacf3ef48124c6fd5c92e044f50c20bd1a10068d070014de124a28449dcae28
-    # via cmk-werk-zeug
-cmk-werk-zeug==0.4.19 \
-    --hash=sha256:e2fbc2d08aec52fdb8d92eef09a83d7a93ca44da01366c337ec6dc21e603889c \
-    --hash=sha256:f41121993cf9611379b9290881801d5251b4b4a7f4242a17274d48f6da67ae29
-    # via
-    #   -r non-free/packages/cmk-dev-ai/requirements.in
-    #   -r tests/dev-requirements.in
 contourpy==1.4.0 \
     --hash=sha256:018227e134b73090b06f911e773a526c77c9af426be29065500ce096a5accd4c \
     --hash=sha256:072a702e2e178f4fcf96f04775d0c059e4c917925abf0d3208ebb6865df3c23d \
@@ -1386,7 +1375,6 @@ fastapi==0.165.0 \
     #   -r packages/cmk-dev/requirements.in
     #   -r packages/cmk-fastapi/requirements.in
     #   -r packages/cmk-maps/requirements.in
-    #   cmk-dev-site
 feedparser==6.0.14 \
     --hash=sha256:088679b0c4b543ee211a820dd544698c76a402122eae7473c04a43425f283d06 \
     --hash=sha256:e35e3f760151b0c3b22cac9684155cae186a233e16c49bcbc6c49e91e3131137
@@ -2142,6 +2130,7 @@ jeepney==0.9.0 \
     --hash=sha256:97e5714520c16fc0a45695e5365a2e11b81ea79bba796e26f9f1d178cb182683 \
     --hash=sha256:cf0e9e845622b81e4a28df94c40345400256ec608d0e55bb8a3feaa9163f5732
     # via
+    #   -r packages/cmk-dev/requirements.in
     #   keyring
     #   secretstorage
 jinja2==3.1.6 \
@@ -4356,9 +4345,7 @@ psycopg2-binary==2.9.13 \
     --hash=sha256:f4cdfe41149dcc5583a3b7a2f0ad433f75bb3afd1c7a7332e63df89b05e34666 \
     --hash=sha256:f818161d2302b3b3e9c75d5a1d0a5c5679e92e45cfec6432b9d5432dde5ff1f1 \
     --hash=sha256:feb7b1856f6ca805cc0e08739858f6cdfed8ce903390126af30343c62899a389
-    # via
-    #   -r cmk/requirements.in
-    #   cmk-werk-zeug
+    # via -r cmk/requirements.in
 ptyprocess==0.7.0 \
     --hash=sha256:4b41f3967fce3af57cc7e94b888626c18bf37a083e3651ca8feeb66d492fef35 \
     --hash=sha256:5c5d0a3b48ceee0b48485e0c26037c0acd7d29765ca3fbb5cb3831d347423220
@@ -4426,7 +4413,6 @@ pydantic==2.14.4 \
     #   -r packages/cmk-werks/requirements.in
     #   anthropic
     #   checkmk-dev-tools
-    #   cmk-werk-zeug
     #   datamodel-code-generator
     #   fastapi
     #   genai-prices
@@ -4635,7 +4621,6 @@ pyjwt[crypto]==2.15.1 \
     #   -r non-free/packages/cmk-licensing-nonfree/requirements.in
     #   -r packages/cmk-dev/requirements.in
     #   -r packages/cmk-licensing/requirements.in
-    #   cmk-dev-site
     #   mcp
     #   msal
 pyleak==0.2.0 \
@@ -5091,7 +5076,6 @@ python-dateutil==2.9.0.post0 \
     #   pyghmi
     #   pysaml2
     #   recurring-ical-events
-    #   trickkiste
 python-discovery==1.9.7 \
     --hash=sha256:3add4a4dfc794f8e4a8c0fa0d9d6563172196d68709071a627e89fc36af39177 \
     --hash=sha256:cea89e8a8b86e19731c67f8393f34eb1a2f96c9f97f3e406929a99c646a2358d
@@ -5108,8 +5092,8 @@ python-jenkins==1.8.3 \
     --hash=sha256:2e1766b253e3b2f28f52abfd0de45ffeaa1191f98520cc8d74d2c317786e59d0 \
     --hash=sha256:8f4761c391ac11e8c1f23f771010920c10440497705ab7175d52358f5a12dc98
     # via
+    #   -r packages/cmk-dev/requirements.in
     #   checkmk-dev-tools
-    #   cmk-werk-zeug
 python-ldap==3.4.8 \
     --hash=sha256:18dc7460470c6ff64ed5c04ee21c56dbfee7ab433a53213ba91e407eea44c34c
     # via
@@ -5131,7 +5115,6 @@ python-multipart==0.0.34 \
     # via
     #   -r packages/cmk-agent-receiver/requirements.in
     #   -r packages/cmk-dev/requirements.in
-    #   cmk-dev-site
     #   mcp
 python-slugify==9.2.0 \
     --hash=sha256:7298dcfc65e9ccdf834b3c398f163af0d09a9a8fc1ee6a7b2dffd8d38bfb756e \
@@ -5266,8 +5249,8 @@ pyyaml==6.0.4 \
     #   -r non-free/packages/cmk-bakery/requirements.in
     #   -r non-free/packages/cmk-otel-collector/requirements.in
     #   -r non-free/packages/cmk-robotmk/requirements.in
+    #   -r packages/cmk-dev/requirements.in
     #   -r packages/cmk-wsgi/requirements.in
-    #   cmk-werk-zeug
     #   datamodel-code-generator
     #   djlint
     #   jsonschema-path
@@ -5454,7 +5437,6 @@ requests==2.34.2 \
     #   -r packages/cmk-plugins/requirements.in
     #   -r packages/cmk-werks/requirements.in
     #   azure-core
-    #   cmk-dev-site
     #   docker
     #   exchangelib
     #   google-api-core
@@ -5528,6 +5510,7 @@ rich==15.0.0 \
     --hash=sha256:edd07a4824c6b40189fb7ac9bc4c52536e9780fbbfbddf6f1e2502c31b068c36
     # via
     #   -r non-free/packages/cmk-relay-engine/requirements.in
+    #   -r packages/cmk-dev/requirements.in
     #   -r packages/cmk-werks/requirements.in
     #   checkmk-dev-tools
     #   textual
@@ -5712,7 +5695,7 @@ secretstorage==3.5.0 \
     --hash=sha256:0ce65888c0725fcb2c5bc0fdb8e5438eece02c523557ea40ce0703c266248137 \
     --hash=sha256:f04b8e4689cbce351744d5537bf6b1329c6fc68f91fa666f60a380edddcd11be
     # via
-    #   cmk-werk-zeug
+    #   -r packages/cmk-dev/requirements.in
     #   keyring
 semver==3.1.2 \
     --hash=sha256:45d107c3fa880910441dfab9d555046cba2829a25feeadfe4a1566439635c510 \
@@ -6010,7 +5993,7 @@ sqlalchemy==2.1.9 \
     --hash=sha256:fa03eb713c7a67a09d4c53f0ce3acaf6452b6fd3e9358014045082bbb120400f \
     --hash=sha256:fcff5267a11d865efaff9ffc37ba3c8eab775bb4f4880a957c13dd7e63df5469 \
     --hash=sha256:fead94f45b0f7fe21fad9725a4c935722acefb3d4da175562b02fc630044e4d3
-    # via cmk-werk-zeug
+    # via -r packages/cmk-dev/requirements.in
 sse-starlette==3.7.1 \
     --hash=sha256:9a8256e3e80a0fdc8d1dec14f2bb0b3f304c99f23a6d4d26c61ff50145761597 \
     --hash=sha256:c1bb3af0508c6c24cd4ab6257047654bbec01456a424bed36b36e8020cd7a37f
@@ -6052,7 +6035,7 @@ text-unidecode==1.3 \
 textual==8.2.8 \
     --hash=sha256:267375fd402dc8d981457212efa71f0e3365fd17bba144ba9bb3ed7563cb374a \
     --hash=sha256:3f106a9fbc73e39dd266c9712432087de78a6d644084c7c241d6a25c3169115b
-    # via cmk-werk-zeug
+    # via -r packages/cmk-dev/requirements.in
 tiktoken==0.14.0 \
     --hash=sha256:087538c080e5ff421abd3a0785ed63c5111d06af98e6cd0d374dbe5969147ca3 \
     --hash=sha256:10f31e63e40313f2e518d87f7086cfa44e45f64cc14d8ae14103b41220c30a14 \
@@ -6207,17 +6190,17 @@ toml==0.10.2 \
 tomlkit==0.15.2 \
     --hash=sha256:05562412163a3037b94497385fb7f9204c637bc605af7a48199e41cf2272f437 \
     --hash=sha256:83e32755ba1d20d9340bd069ee97e9f6232ba2346b63ffcba425de01f7e327a6
-    # via cmk-werk-zeug
+    # via -r packages/cmk-dev/requirements.in
 tqdm==4.70.1 \
     --hash=sha256:c293e525e6fef9c20e8728fd4612df02a0aa31bb5fe91ecd93e123b1b7bffa73 \
     --hash=sha256:cefd0eca11b2a37a3aee776544d4f4ae913f02688135b5556b8788dfa474afc4
     # via pysmb
-trickkiste==0.3.7 \
-    --hash=sha256:c0f447922ce76310fcb7f1b8b446da4f921d290c57bdd82126b9fe2c3a4284d3 \
-    --hash=sha256:f02f79a59eb9756e97c54bd531ba41a736953a18f94809bd05a10869186ef9ed
+trickkiste==0.3.12 \
+    --hash=sha256:6cee3fb3e80e5efc93aed58051724ecfd6cbd1364335c1e59db998d80c1ef01d \
+    --hash=sha256:988775fef5d063dacf37e5817014e64502d2d9d34241b28a2a9ebeec4d39c266
     # via
+    #   -r packages/cmk-dev/requirements.in
     #   checkmk-dev-tools
-    #   cmk-werk-zeug
 truststore==0.10.5 \
     --hash=sha256:30d36967ccaded5cbb38d602c433f53600036c79d502f4533a49b60a03bbefcd \
     --hash=sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c
@@ -6574,7 +6557,6 @@ uvicorn==0.54.0 \
     #   -r packages/cmk-agent-receiver/requirements.in
     #   -r packages/cmk-dev/requirements.in
     #   -r packages/cmk-maps/requirements.in
-    #   cmk-dev-site
     #   mcp
     #   uvicorn-worker
 uvicorn-worker==0.4.0 \
@@ -6585,8 +6567,8 @@ vcrpy==9.4.2 \
     --hash=sha256:2ffc051adf50d9a83326c8d365c29929cd6788cef647326b55502b59276d443a \
     --hash=sha256:ae6644e018e0663d4afd7cb232e029b4557ffccac2473b9ad4717f135b010b75
     # via
+    #   -r packages/cmk-dev/requirements.in
     #   -r packages/cmk-plugin-apis/requirements.in
-    #   cmk-werk-zeug
 virtualenv==21.15.13 \
     --hash=sha256:2744de3b2ba59027ed7eb87c773d4907f56287f4db23b459e8172dcdb41c208d \
     --hash=sha256:f3ad23551343034e613f9c4d8279f282958a19729f5fc2bcb758afcf95fe3a01
@@ -6906,7 +6888,9 @@ yarl==1.25.1 \
     --hash=sha256:f53dcd26694f148f738edc052b5a69234833e739f10f4c3287bdfd8ec0f7b326 \
     --hash=sha256:f61964f235a43738bfac50da46fc4254943a7eea3051aeb0b6fc7c992c29fadc \
     --hash=sha256:fe01645169a2112aa1d4ebc3e4c5f029c5c8f97adfc32e5d37c993b39a994d75
-    # via aiohttp
+    # via
+    #   -r packages/cmk-dev/dev-requirements.in
+    #   aiohttp
 zipp==4.1.2 \
     --hash=sha256:b30cb6cd253122169c47de245ca24a86bac2a5d3802ba15bf7ba6414eb9e144d \
     --hash=sha256:cf474b90b07ea932637e17c6b9479de2b2882900b0d311bdaf4f5c000a15a97f

@@ -57,6 +57,12 @@ class LocalizationChecker(ASTVisitorChecker):
 
     checker_id = "localization"
     summary = "Validates translation function calls use literal strings"
+    excluded_globs = frozenset(
+        {
+            # Developer tools are not translated, and textual's Label is no translation call.
+            "packages/cmk-dev/**",
+        }
+    )
 
     @override
     def visit_Call(self, node: ast.Call) -> None:

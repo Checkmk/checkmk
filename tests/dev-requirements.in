@@ -2,7 +2,6 @@ azure-mgmt-resource  # used by the release process to publish the azure image to
 azure-mgmt-compute  # used by the release process to add a new image version
 beautifulsoup4  # used by the GUI crawler and various tests
 checkmk-dev-tools  # provides tooling for build artifacts
-cmk-werk-zeug  # provides wrappers for Gerrit, Jenkins, Jira and the cmk-components CLI
 coverage # used by bazel coverage
 datamodel-code-generator  # used for cmk-shared-typing generation
 dill

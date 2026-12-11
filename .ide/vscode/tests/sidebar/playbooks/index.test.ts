@@ -123,7 +123,7 @@ describe('CMK Playbooks section', () => {
     expect(html).toContain('codicon-library playbook-icon')
   })
 
-  it('offers to install cmk-werk-zeug only once the scan found it missing', () => {
+  it('offers to install cmk-up only once the scan found it missing', () => {
     expect(render(stateWith([], [], false))).toContain('data-action="playbook-install-cwz"')
     expect(render(stateWith([], [], null))).not.toContain('data-action="playbook-install-cwz"')
     expect(render(stateWith([], [], true))).not.toContain('data-action="playbook-install-cwz"')

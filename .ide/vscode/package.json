@@ -2,7 +2,7 @@
   "name": "cmk-vscode",
   "displayName": "CMK Dev Tools for VS Code",
   "description": "Build commands and helpers for Checkmk development",
-  "version": "0.4.62",
+  "version": "0.4.63",
   "publisher": "checkmk",
   "engines": {
     "vscode": "^1.85.0"
@@ -208,7 +208,7 @@
       },
       {
         "command": "cmk.cmkUp.install",
-        "title": "CMK ▸ cmk-up: Install cmk-werk-zeug"
+        "title": "CMK ▸ cmk-up: Install cmk-up"
       },
       {
         "command": "cmk.omdProxy",

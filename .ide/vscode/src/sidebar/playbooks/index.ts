@@ -84,7 +84,7 @@ export function render(state: StateCache, codiconUri?: vscode.Uri, cspSource?: s
   const banner =
     state.cwzInstalled === false
       ? `<div class="banner banner-info">
-          <span>cmk-werk-zeug is not installed, so playbooks run through uvx — install it with pipx to run the installed cmk-up and get update notifications.</span>
+          <span>cmk-up is not installed, so playbooks run through uvx — install it with pipx to run the installed cmk-up and get update notifications.</span>
           <button class="btn btn-small" data-action="playbook-install-cwz"><span class="codicon codicon-package"></span> Install</button>
         </div>`
       : ''

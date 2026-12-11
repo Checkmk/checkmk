@@ -60,6 +60,7 @@ def _mypy_aspect(mypy_ini):
             requirement("pika"): types[requirement("pika-ts")],
             # Add stubs for 3rd party packages we use
             requirement("marshmallow-oneofschema"): Label("@//tests/typeshed:marshmallow-oneofschema-stubs"),
+            requirement("python-jenkins"): Label("@//tests/typeshed:python-jenkins-stubs"),
         },
     )
 

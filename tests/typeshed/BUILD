@@ -10,3 +10,10 @@ py_library(
     visibility = ["//visibility:public"],
     deps = [requirement("marshmallow")],
 )
+
+py_library(
+    name = "python-jenkins-stubs",
+    srcs = ["jenkins/__init__.pyi"],
+    visibility = ["//visibility:public"],
+    deps = [requirement("requests")],
+)

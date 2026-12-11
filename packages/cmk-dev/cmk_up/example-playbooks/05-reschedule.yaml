@@ -1,0 +1,41 @@
+#!/usr/bin/env -S uvx cmk-up
+#
+# hint: to run the development version, run this file with the cmk-up of a
+#  check_mk checkout: .venv/bin/cmk-up <this file>
+#
+# CMK-38969 / werk 22458 - what "reschedule" means, one host per answer
+#   cmk-up packages/cmk-dev/cmk_up/example-playbooks/05-reschedule.yaml --keep
+# then: Monitor > All hosts > <host> > Services of host, and hover the reschedule icon
+
+sites:
+
+  v300:
+
+    hosts:
+
+      byproduct:   # check_mk-local -> "Reschedule 'Check_MK' service"
+        services:
+          - {name: Load, state: OK, summary: a byproduct of the agent check}
+
+      cached:      # cached_at set -> greyed out, cache age on hover
+        services:
+          - {name: Old data, state: WARN, summary: from a cache, cached: 300}
+
+      cached-local:  # the blind spot: a cached *local* check marks the line, not
+        services:    # the header, so the core never sees it -> Check_MK redirect
+          - name: Old data
+            state: WARN
+            summary: from a cached local check
+            cached: {interval: 300, form: line}
+
+      passive:     # no active check -> greyed out, "checked passively"
+        services:
+          - {name: Heartbeat, state: CRIT, summary: nothing arrived, passive: true}
+          - {name: Plain, state: OK, summary: agent data next to it}
+
+      remote:      # a shadow object -> no reschedule offered at all (CMC only, sudo)
+        shadow: true
+        attributes: {alias: Mirrored from elsewhere, ipaddress: 10.1.2.3}
+        services:
+          - {name: Mirror A, state: OK, summary: fine over there}
+          - {name: Mirror B, state: CRIT, summary: broken over there}

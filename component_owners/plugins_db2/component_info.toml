@@ -1,5 +1,5 @@
 type = "Component"
-display_name = "Plugins: Databases"
+display_name = "Plugins: DB2"
 has_support_component = true
 members_required = 2
 tier = 2

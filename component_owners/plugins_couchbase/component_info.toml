@@ -1,0 +1,9 @@
+type = "Component"
+display_name = "Plugins: Couchbase"
+has_support_component = true
+members_required = 2
+tier = 2
+product_managers = ["marcel.arentz@checkmk.com"]
+description = """
+-
+"""

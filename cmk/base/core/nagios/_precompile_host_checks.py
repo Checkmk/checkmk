@@ -25,7 +25,7 @@ import cmk.checkengine.plugin_backend as agent_based_register
 from cmk.base.config import ConfigCache, FilterMode
 from cmk.ccc import store, tty
 from cmk.ccc.exceptions import MKIPAddressLookupError
-from cmk.ccc.hostaddress import HostAddress, HostName, Hosts
+from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, Hosts, RealHost, resolve_host
 from cmk.checkengine.checkerplugin import ConfiguredService
 from cmk.checkengine.plugins import (
     AgentBasedPlugins,
@@ -181,34 +181,39 @@ def dump_precompiled_hostcheck(
     # IP addresses
     needed_ipaddresses: dict[HostName, HostAddress] = {}
     needed_ipv6addresses: dict[HostName, HostAddress] = {}
-    if hostname in hosts_config.clusters:
-        for node in hosts_config.clusters[hostname]:
-            node_ip_stack_config = get_ip_stack_config(node)
-            if IPStackConfig.IPv4 in node_ip_stack_config:
-                needed_ipaddresses[node] = ip_address_of(node, socket.AddressFamily.AF_INET)
-
-            if IPStackConfig.IPv6 in node_ip_stack_config:
-                needed_ipv6addresses[node] = ip_address_of(node, socket.AddressFamily.AF_INET6)
-
-        try:
+    match host := resolve_host(hosts_config.clusters, hostname):
+        case RealHost():
             if IPStackConfig.IPv4 in ip_stack_config:
                 needed_ipaddresses[hostname] = ip_address_of(hostname, socket.AddressFamily.AF_INET)
-        except Exception:
-            pass
 
-        try:
             if IPStackConfig.IPv6 in ip_stack_config:
                 needed_ipv6addresses[hostname] = ip_address_of(
                     hostname, socket.AddressFamily.AF_INET6
                 )
-        except Exception:
-            pass
-    else:
-        if IPStackConfig.IPv4 in ip_stack_config:
-            needed_ipaddresses[hostname] = ip_address_of(hostname, socket.AddressFamily.AF_INET)
+        case Cluster():
+            for node in host.nodes:
+                node_ip_stack_config = get_ip_stack_config(node)
+                if IPStackConfig.IPv4 in node_ip_stack_config:
+                    needed_ipaddresses[node] = ip_address_of(node, socket.AddressFamily.AF_INET)
 
-        if IPStackConfig.IPv6 in ip_stack_config:
-            needed_ipv6addresses[hostname] = ip_address_of(hostname, socket.AddressFamily.AF_INET6)
+                if IPStackConfig.IPv6 in node_ip_stack_config:
+                    needed_ipv6addresses[node] = ip_address_of(node, socket.AddressFamily.AF_INET6)
+
+            try:
+                if IPStackConfig.IPv4 in ip_stack_config:
+                    needed_ipaddresses[hostname] = ip_address_of(
+                        hostname, socket.AddressFamily.AF_INET
+                    )
+            except Exception:
+                pass
+
+            try:
+                if IPStackConfig.IPv6 in ip_stack_config:
+                    needed_ipv6addresses[hostname] = ip_address_of(
+                        hostname, socket.AddressFamily.AF_INET6
+                    )
+            except Exception:
+                pass
 
     # assign the values here, just to let the type checker do its job
     host_check_config = HostCheckConfig(
@@ -254,8 +259,8 @@ def _make_needed_plugins_locations(
         config_cache, passive_service_name_config, enforced_services_table, hostname, plugins
     )
 
-    if hostname in hosts_config.clusters:
-        for node in hosts_config.clusters[hostname]:
+    if isinstance(host := resolve_host(hosts_config.clusters, hostname), Cluster):
+        for node in host.nodes:
             # we're deduplicating later.
             needed_agent_based_plugins.extend(
                 _get_needed_plugins(

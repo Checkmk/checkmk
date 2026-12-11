@@ -44,7 +44,7 @@ from cmk.base.core.shared import (
 )
 from cmk.ccc import store, tty
 from cmk.ccc.exceptions import MKGeneralException
-from cmk.ccc.hostaddress import HostAddress, HostName, Hosts
+from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, Hosts, RealHost, resolve_host
 from cmk.checkengine.checkerplugin import ConfiguredService
 from cmk.checkengine.fetcher_utils.secrets import StoredSecrets
 from cmk.checkengine.plugin_backend import plugin_index
@@ -558,19 +558,24 @@ def create_nagios_host_spec(
 ) -> ObjectSpec:
     ip = attrs["address"]
 
-    if hostname in hosts_config.clusters:
-        nodes = get_cluster_nodes_for_config(
-            hostname,
-            hosts_config.clusters.get(hostname, ()),
-            config_cache.ip_stack_config,
-            config_cache.default_address_family,
-            host_tags,
-            hosts_config.hosts,
-            lambda h: config_cache.is_active(h) and config_cache.is_online(h),
-        )
-        attrs.update(
-            config_cache.get_cluster_attributes(hostname, host_ip_family, nodes, ip_address_of)
-        )
+    template: str
+    match host := resolve_host(hosts_config.clusters, hostname):
+        case RealHost():
+            template = nagios_core_config.host_template
+        case Cluster():
+            nodes = get_cluster_nodes_for_config(
+                hostname,
+                host.nodes,
+                config_cache.ip_stack_config,
+                config_cache.default_address_family,
+                host_tags,
+                hosts_config.hosts,
+                lambda h: config_cache.is_active(h) and config_cache.is_online(h),
+            )
+            attrs.update(
+                config_cache.get_cluster_attributes(hostname, host_ip_family, nodes, ip_address_of)
+            )
+            template = nagios_core_config.cluster_template
 
     #   _
     #  / |
@@ -580,11 +585,7 @@ def create_nagios_host_spec(
 
     host_spec = {
         "host_name": hostname,
-        "use": (
-            nagios_core_config.cluster_template
-            if hostname in hosts_config.clusters
-            else nagios_core_config.host_template
-        ),
+        "use": template,
         "address": (ip if ip else ip_lookup.fallback_ip_for(host_ip_family)),
         "alias": attrs["alias"],
     }
@@ -626,7 +627,7 @@ def create_nagios_host_spec(
         hostname,
         host_ip_family,
         ip,
-        hostname in hosts_config.clusters,
+        isinstance(host, Cluster),
         "ping",
         host_check_via_service_status,
         host_check_via_custom_check,
@@ -647,19 +648,16 @@ def create_nagios_host_spec(
         host_spec["contact_groups"] = ",".join(sorted(contactgroups))
         cfg.contactgroups_to_define.update(contactgroups)
 
-    if hostname not in hosts_config.clusters:
-        # Parents for non-clusters
-
-        # Get parents explicitly defined for host/folder via extra_host_conf["parents"]. Only honor
-        # the ruleset "parents" in case no explicit parents are set
-        if not attrs.get("parents", []):
-            parents_list = config_cache.parents(hostname)
-            if parents_list:
-                host_spec["parents"] = ",".join(sorted(parents_list))
-
-    elif hostname in hosts_config.clusters:
-        # Special handling of clusters
-        host_spec["parents"] = ",".join(sorted(nodes))  # type: ignore[possibly-undefined]
+    match host:
+        case RealHost():
+            # Get parents explicitly defined for host/folder via extra_host_conf["parents"]. Only
+            # honor the ruleset "parents" in case no explicit parents are set
+            if not attrs.get("parents", []):
+                parents_list = config_cache.parents(hostname)
+                if parents_list:
+                    host_spec["parents"] = ",".join(sorted(parents_list))
+        case Cluster():
+            host_spec["parents"] = ",".join(sorted(nodes))  # type: ignore[possibly-undefined]
 
     # Custom configuration last -> user may override all other values
     # TODO: Find a generic mechanism for CMC and Nagios
@@ -668,7 +666,7 @@ def create_nagios_host_spec(
     ).items():
         if key in ("cmk_agent_connection", "metrics_association"):
             continue
-        if hostname in hosts_config.clusters and key == "parents":
+        if isinstance(host, Cluster) and key == "parents":
             continue
         host_spec[key] = value
 
@@ -1233,10 +1231,12 @@ def _add_ping_service(
 
     arguments = check_icmp_arguments_of(config_cache, host_name, family)
 
-    if host_name in hosts_config.clusters:
-        arguments += " -m 1 " + host_attrs[node_ips_name]  # may raise exception - it's intentional
-    else:
-        arguments += " " + ipaddress
+    match resolve_host(hosts_config.clusters, host_name):
+        case RealHost():
+            arguments += " " + ipaddress
+        case Cluster():
+            # may raise exception - it's intentional
+            arguments += " -m 1 " + host_attrs[node_ips_name]
 
     service_spec = _make_ping_only_spec(
         cfg,

@@ -32,7 +32,7 @@ from cmk.base.inventory import (
 )
 from cmk.ccc.config_path import VersionedConfigPath
 from cmk.ccc.exceptions import MKGeneralException, MKTimeout, OnError
-from cmk.ccc.hostaddress import HostName, RealHost
+from cmk.ccc.hostaddress import Cluster, HostName, RealHost, resolve_host
 from cmk.ccc.timeout import Timeout
 from cmk.checkengine import inventory
 from cmk.checkengine.auto_queue import AutoQueue
@@ -229,29 +229,31 @@ def _inventorize(request: InventoryRequest, *, omd_root: Path, debug: bool) -> N
             section.section_step("Inventorizing")
             try:
                 previous_tree = tree_store.load_previous_inventory_tree(host_name=hostname)
-                if hostname in hosts_config.clusters:
-                    check_results = inventory.inventorize_cluster(
-                        hosts_config.clusters[hostname],
-                        parameters=parameters,
-                        previous_tree=previous_tree,
-                    ).check_results
-                else:
-                    check_results = inventory.inventorize_host(
-                        hostname,
-                        omd_root=omd_root,
-                        fetched=recording_fetcher(RealHost(hostname), ip_address=None),
-                        parser=parser,
-                        summarizer=summarizer,
-                        inventory_parameters=config_cache.inventory_config.plugin_parameters,
-                        section_plugins=section_plugins,
-                        section_error_handling=section_error_handling,
-                        inventory_plugins=inventory_plugins,
-                        run_plugin_names=run_plugin_names,
-                        parameters=parameters,
-                        raw_intervals_from_config=raw_intervals_from_config,
-                        previous_tree=previous_tree,
-                        debug=debug,
-                    ).check_results
+                check_results: Sequence[ActiveCheckResult]
+                match host := resolve_host(hosts_config.clusters, hostname):
+                    case RealHost():
+                        check_results = inventory.inventorize_host(
+                            hostname,
+                            omd_root=omd_root,
+                            fetched=recording_fetcher(host, ip_address=None),
+                            parser=parser,
+                            summarizer=summarizer,
+                            inventory_parameters=config_cache.inventory_config.plugin_parameters,
+                            section_plugins=section_plugins,
+                            section_error_handling=section_error_handling,
+                            inventory_plugins=inventory_plugins,
+                            run_plugin_names=run_plugin_names,
+                            parameters=parameters,
+                            raw_intervals_from_config=raw_intervals_from_config,
+                            previous_tree=previous_tree,
+                            debug=debug,
+                        ).check_results
+                    case Cluster():
+                        check_results = inventory.inventorize_cluster(
+                            host.nodes,
+                            parameters=parameters,
+                            previous_tree=previous_tree,
+                        ).check_results
 
                 check_result = ActiveCheckResult.from_subresults(*check_results)
                 if check_result.state:
@@ -428,39 +430,41 @@ def _inventorize_marked_hosts(request: FetchRequest, *, omd_root: Path, debug: b
                 if host_name not in process_hosts:
                     continue
 
-                if host_name in hosts_config.clusters:
-                    execute_active_check_inventory_of_cluster(
-                        host_name,
-                        omd_root=omd_root,
-                        nodes=hosts_config.clusters[host_name],
-                        parameters=config_cache.inventory_config.hwsw_parameters(host_name),
-                    )
-                    continue
-
-                execute_active_check_inventory(
-                    host_name,
-                    omd_root=omd_root,
-                    fetched=fetcher(RealHost(host_name), ip_address=None),
-                    parser=parser,
-                    summarizer=summarizer(host_name),
-                    section_plugins=section_plugins,
-                    inventory_plugins=plugins.inventory_plugins,
-                    inventory_parameters=config_cache.inventory_config.plugin_parameters,
-                    parameters=config_cache.inventory_config.hwsw_parameters(host_name),
-                    raw_intervals_from_config=config_cache.inventory_config.retention_intervals(
-                        host_name
-                    ),
-                    inv_host_labels_configs=config_cache.inventory_config.inv_host_labels_configs(
-                        host_name
-                    ),
-                    rediscovery=DiscoverySettings.from_vs(
-                        config_cache.discovery_check_parameters(host_name).rediscovery.get("mode")
-                    ),
-                    inventorized_host_labels_dir=cmk.utils.paths.inventorized_host_labels_dir,
-                    discovered_host_labels_dir=cmk.utils.paths.discovered_host_labels_dir,
-                    autodiscovery_dir=cmk.utils.paths.autodiscovery_dir,
-                    debug=debug,
-                )
+                match host := resolve_host(hosts_config.clusters, host_name):
+                    case RealHost():
+                        execute_active_check_inventory(
+                            host_name,
+                            omd_root=omd_root,
+                            fetched=fetcher(host, ip_address=None),
+                            parser=parser,
+                            summarizer=summarizer(host_name),
+                            section_plugins=section_plugins,
+                            inventory_plugins=plugins.inventory_plugins,
+                            inventory_parameters=config_cache.inventory_config.plugin_parameters,
+                            parameters=config_cache.inventory_config.hwsw_parameters(host_name),
+                            raw_intervals_from_config=config_cache.inventory_config.retention_intervals(
+                                host_name
+                            ),
+                            inv_host_labels_configs=config_cache.inventory_config.inv_host_labels_configs(
+                                host_name
+                            ),
+                            rediscovery=DiscoverySettings.from_vs(
+                                config_cache.discovery_check_parameters(host_name).rediscovery.get(
+                                    "mode"
+                                )
+                            ),
+                            inventorized_host_labels_dir=cmk.utils.paths.inventorized_host_labels_dir,
+                            discovered_host_labels_dir=cmk.utils.paths.discovered_host_labels_dir,
+                            autodiscovery_dir=cmk.utils.paths.autodiscovery_dir,
+                            debug=debug,
+                        )
+                    case Cluster():
+                        execute_active_check_inventory_of_cluster(
+                            host_name,
+                            omd_root=omd_root,
+                            nodes=host.nodes,
+                            parameters=config_cache.inventory_config.hwsw_parameters(host_name),
+                        )
     except (MKTimeout, TimeoutError) as exc:
         console.verbose_no_lf(str(exc), file=sys.stderr)
 

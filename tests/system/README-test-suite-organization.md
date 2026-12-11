@@ -39,9 +39,7 @@ folder, with an `OWNERS` file naming the component.
 
 # Pytest setup
 
-`tests/system/conftest.py` (and its copy
-`non-free/nonfree_tests/system/conftest.py` for the suites below
-`non-free/nonfree_tests/system/`) registers
+`tests/system/conftest.py` registers
 `tests.testlib.system.pytest_helpers.suite`, the setup every system suite needs:
 the package under test (`--cmk-edition`, edition skips, crash reports), the
 session timeout, sharding, CI selection and failure diagnostics. Each of those is
@@ -50,6 +48,10 @@ a plugin module in `tests/testlib/system/pytest_helpers/` (or in
 `tests/system/` (packaging, performance, ...) can register the subset it needs
 from its own conftest via
 `tests.testlib.pytest_helpers.registration.register_pytest_plugins`.
+`non-free/nonfree_tests/system/conftest.py` does the same for the suites below
+`non-free/nonfree_tests/system/`, but without the site fixtures (`sites`,
+`distributed`) that `tests/system/conftest.py` registers as well: those suites
+bring their own sites.
 
 Setup for one feature lives in that feature's conftest. When moving a test out
 of a transitional bucket, move the fixtures it needs along with it, or into a

@@ -23,3 +23,5 @@ per-file user_sync_migration.py=set noparent
 per-file graphing.py=file:/component_owners/graphing_and_metrics/OWNERS_DEFINITION
 per-file graphing.py=set noparent
 
+per-file edition_setup.py=file:/component_owners/system_testing/OWNERS_DEFINITION
+per-file edition_setup.py=set noparent

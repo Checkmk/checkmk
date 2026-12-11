@@ -13,7 +13,10 @@ from cmk.server_side_calls.v1 import EnvProxy, HostConfig, NoProxy, Secret, URLP
 
 _MINIMAL_PARAMS: Mapping[str, object] = {
     "auth": ("none", None),
-    "piggyback_naming_convention": {"ec2": ("ip_region_instance", None)},
+    "piggyback_naming_convention": {
+        "ec2": ("ip_region_instance", None),
+        "non_ec2": ("disabled", None),
+    },
 }
 
 _HOST_ARGS = [
@@ -22,7 +25,7 @@ _HOST_ARGS = [
     "--piggyback-naming-convention",
     "ip_region_instance",
     "--non-ec2-piggyback-template",
-    "long",
+    "name",
 ]
 
 
@@ -234,22 +237,29 @@ def test_tag_import_follows_the_rule(
 def test_ec2_host_naming_follows_the_rule(
     naming: tuple[str, object], expected: Sequence[str]
 ) -> None:
-    assert _arguments(piggyback_naming_convention={"ec2": naming}) == [
+    assert _arguments(
+        piggyback_naming_convention={"ec2": naming, "non_ec2": ("disabled", None)}
+    ) == [
         "--hostname",
         "testhost",
         *expected,
         "--non-ec2-piggyback-template",
-        "long",
+        "name",
     ]
 
 
-def test_non_ec2_template_is_read_from_naming_convention() -> None:
+@pytest.mark.parametrize(
+    "non_ec2, expected",
+    [
+        (("disabled", None), "name"),
+        (("enabled", {"template": "short"}), "short"),
+        (("enabled", {"template": "long"}), "long"),
+    ],
+)
+def test_non_ec2_naming_follows_the_rule(non_ec2: tuple[str, object], expected: str) -> None:
     assert _arguments(
-        piggyback_naming_convention={
-            "ec2": ("ip_region_instance", None),
-            "non_ec2_piggyback_template": "name",
-        }
-    )[-2:] == ["--non-ec2-piggyback-template", "name"]
+        piggyback_naming_convention={"ec2": ("ip_region_instance", None), "non_ec2": non_ec2}
+    )[-2:] == ["--non-ec2-piggyback-template", expected]
 
 
 def test_connection_test_is_requested() -> None:
@@ -299,7 +309,10 @@ def test_agent_accepts_the_arguments_of_every_option() -> None:
         },
         overall_tags=[{"key": "team", "values": ["cloud"]}],
         import_tags=("filter_tags", "^cmk"),
-        piggyback_naming_convention={"ec2": ("aws_tag", {"key": "Name", "add_instance_id": True})},
+        piggyback_naming_convention={
+            "ec2": ("aws_tag", {"key": "Name", "add_instance_id": True}),
+            "non_ec2": ("disabled", None),
+        },
         connection_test=True,
     )
     # The backend replaces every secret with a reference to the password store.

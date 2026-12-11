@@ -42,7 +42,10 @@ def _values_of(option: str, params: Mapping[str, object]) -> set[str | Secret]:
     (command,) = special_agent_aws_v2(
         {
             "auth": ("none", None),
-            "piggyback_naming_convention": {"ec2": ("ip_region_instance", None)},
+            "piggyback_naming_convention": {
+                "ec2": ("ip_region_instance", None),
+                "non_ec2": ("disabled", None),
+            },
             **params,
         },
         HostConfig(name="testhost"),

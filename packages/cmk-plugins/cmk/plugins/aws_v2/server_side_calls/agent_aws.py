@@ -104,9 +104,18 @@ EC2PiggybackNaming = (
 """How EC2 instances get their host names. "aws_tag" comes with the tag settings."""
 
 
+class NonEC2PiggybackTemplate(BaseModel):
+    template: Literal["short", "long"]
+
+
+NonEC2PiggybackTemplateNaming = (
+    tuple[Literal["disabled"], None] | tuple[Literal["enabled"], NonEC2PiggybackTemplate]
+)
+
+
 class PiggybackNamingConvention(BaseModel):
     ec2: EC2PiggybackNaming
-    non_ec2_piggyback_template: Literal["short", "long", "name"] = "long"
+    non_ec2: NonEC2PiggybackTemplateNaming
 
 
 class AwsParams(BaseModel):
@@ -241,7 +250,11 @@ def _piggyback_naming_args(naming: PiggybackNamingConvention) -> list[str]:
             args += ["--piggyback-naming-convention", convention]
 
     # Everything else
-    args += ["--non-ec2-piggyback-template", naming.non_ec2_piggyback_template]
+    match naming.non_ec2:
+        case ("disabled", _):
+            args += ["--non-ec2-piggyback-template", "name"]
+        case ("enabled", selection):
+            args += ["--non-ec2-piggyback-template", selection.template]
 
     return args
 

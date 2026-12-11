@@ -1,4 +1,0 @@
-# Module names in one mypy run over all code that several files or packages share, or, after
-# "renamed", that differ from the names in the runs of the files' own targets, checked by
-# //packages/cmk-repo-checks:mypy_module_names. This list may only shrink: give a new file a name
-# of its own, the same in all runs.

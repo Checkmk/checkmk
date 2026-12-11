@@ -137,21 +137,16 @@ It names the files of each target a second time, with the `imports` of the targe
 A generated file counts at its path in the source tree, which gives it the same name, as the mypy aspect adds the output directory of each import root.
 Files whose names only the analysis of their rule knows, such as the outputs of `_python_types`, stay unseen.
 
-The collisions at the time the check was introduced are listed in `mypy_module_names_known_offenders.txt`, a module name and a path per line, a package without an `__init__.py` as its directory with a trailing slash.
-A file with another name in one run is listed after `renamed`, with its name there, so that a listed collision doesn't hide a renaming of the same file, nor the other way round.
-The list may only shrink.
-The check fails on a pair that is not listed, so also on a new file with a listed name, on a listed pair that is gone, and on a file that mypy refuses to name.
+The check fails on each such collision and each file with another name in one run, and on a file that mypy refuses to name.
 
 ### Usage
 
 ```console
 bazel run //packages/cmk-repo-checks:mypy_module_names
-# all current offenders, in the format of the known-offenders file
-# (files that mypy can't name as comments, with exit code 1):
-bazel run //packages/cmk-repo-checks:mypy_module_names -- --print-offenders
 ```
 
-The "Bazel sanity check" stage of the change validation runs it on every change, with the exit codes of bazel-lint-coverage.
+The "Bazel sanity check" stage of the change validation runs it on every change.
+Exit code 1 means offenders, exit code 2 means that a `bazel query` failed or returned no rules.
 
 ## Development
 

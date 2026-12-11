@@ -13,14 +13,13 @@ below a top-level tests, and a test folder that is an import root gives bare nam
 This check names the sources of the Python targets that mypy checks (all but those tagged
 no-mypy), with the import roots of all Python targets, as that one run would. It uses mypy's own
 code, in a tree of empty files that holds only these sources, as a Bazel action sees only its
-inputs. It fails on module names of several files, or of a module and a package, that are not
-known offenders, and on known offenders that are gone, so the list can only shrink. Files whose
+inputs. It fails on module names of several files, or of a module and a package. Files whose
 names only the analysis of their rule knows, like the outputs of _python_types, stay unseen.
 
 It also names the sources of each target with the import roots of the target and all its
-transitive deps, as its own run does, and fails on files that one run names differently, unless
-they are known offenders: there, an import by the other name would find the file twice, and
-relative imports and the sections of mypy.ini would see the other name.
+transitive deps, as its own run does, and fails on files that one run names differently: there,
+an import by the other name would find the file twice, and relative imports and the sections of
+mypy.ini would see the other name.
 
 Run it from the repository root:
     bazel run //packages/cmk-repo-checks:mypy_module_names
@@ -46,9 +45,8 @@ from mypy.find_sources import InvalidSourceList, SourceFinder
 from mypy.fscache import FileSystemCache
 from mypy.main import process_options
 
-from cmk.repo_checks.bazel_lint_coverage import label_to_path, parse_known_offenders
+from cmk.repo_checks.bazel_lint_coverage import label_to_path
 
-KNOWN_OFFENDERS_FILE: Final = Path("packages/cmk-repo-checks/mypy_module_names_known_offenders.txt")
 MYPY_INI: Final = Path("mypy.ini")
 PYTHON_RULE_CLASSES: Final = ("py_library", "py_binary", "py_test")
 PYTHON_RULES: Final = f'kind("^({"|".join(PYTHON_RULE_CLASSES)}) rule$", //...)'
@@ -341,44 +339,6 @@ def renamings(
     }
 
 
-@dataclass(frozen=True)
-class Result:
-    new_collisions: Mapping[ModuleName, Sequence[RepoPath]]
-    new_renamed: Sequence[RepoPath]
-    stale_known_offenders: Sequence[str]
-    offenders: Sequence[str]
-
-
-def evaluate(
-    collided: Mapping[ModuleName, Mapping[RepoPath, RepoPath]],
-    renamed: Mapping[RepoPath, Renaming],
-    known_offenders: set[str],
-) -> Result:
-    """Compare the collisions and the renamed files with the known offenders.
-
-    Both are lines of a module name in one run over all code and a path, those of a renamed file
-    after "renamed", so that each kind is known on its own.
-    """
-    offenders = [
-        f"{module} {path}" for module, roots in sorted(collided.items()) for path in sorted(roots)
-    ]
-    new = {
-        module: new_paths
-        for module, roots in sorted(collided.items())
-        if (new_paths := [p for p in sorted(roots) if f"{module} {p}" not in known_offenders])
-    }
-    renamed_offenders = {
-        path: f"renamed {r.name.module} {path}" for path, r in sorted(renamed.items())
-    }
-    all_offenders = sorted({*offenders, *renamed_offenders.values()})
-    return Result(
-        new_collisions=new,
-        new_renamed=[p for p, line in renamed_offenders.items() if line not in known_offenders],
-        stale_known_offenders=sorted(known_offenders - set(all_offenders)),
-        offenders=all_offenders,
-    )
-
-
 def _listed(items: Sequence[str]) -> str:
     more = f" and {len(items) - 3} more" if len(items) > 3 else ""
     return f"{', '.join(items[:3])}{more}"
@@ -391,7 +351,6 @@ def _import_root(root: RepoPath, roots: Mapping[RepoPath, Sequence[str]]) -> str
 
 
 def format_report(
-    result: Result,
     collided: Mapping[ModuleName, Mapping[RepoPath, RepoPath]],
     renamed: Mapping[RepoPath, Renaming],
     refused: Mapping[RepoPath, str],
@@ -401,25 +360,24 @@ def format_report(
     if refused:
         lines.append(f"mypy can't name {len(refused)} file(s):")
         lines.extend(f" -- {path}: {reason}" for path, reason in sorted(refused.items()))
-    if result.new_collisions:
+    if collided:
         lines.append(
-            f"Found {len(result.new_collisions)} module name(s) shared by several files or"
-            " packages in one mypy run over all code:"
+            f"Found {len(collided)} module name(s) shared by several files or packages in one"
+            " mypy run over all code:"
         )
-        for module, paths in result.new_collisions.items():
-            files = collided[module]
+        for module, files in sorted(collided.items()):
             lines.append(f" -- {module}")
-            lines.extend(f"      {path} ({_import_root(files[path], roots)})" for path in paths)
-            if others := sorted(set(files) - set(paths)):
-                lines.append(f"      also {_listed(others)}")
+            lines.extend(
+                f"      {path} ({_import_root(root, roots)})"
+                for path, root in sorted(files.items())
+            )
         lines.append(HINT)
-    if result.new_renamed:
+    if renamed:
         lines.append(
-            f"Found {len(result.new_renamed)} file(s) that one mypy run over all code names"
-            " differently than the runs of their own targets:"
+            f"Found {len(renamed)} file(s) that one mypy run over all code names differently"
+            " than the runs of their own targets:"
         )
-        for path in result.new_renamed:
-            renaming = renamed[path]
+        for path, renaming in sorted(renamed.items()):
             lines.append(f" -- {path}")
             lines.append(
                 f"      {renaming.name.module} in one run"
@@ -430,22 +388,12 @@ def format_report(
                 for module, labels in renaming.other_names.items()
             )
         lines.append(RENAMED_HINT)
-    if result.stale_known_offenders:
-        lines.append(
-            f"Found {len(result.stale_known_offenders)} known offender(s) that are gone now."
-            f" Remove them from {KNOWN_OFFENDERS_FILE}:"
-        )
-        lines.extend(f" -- {line}" for line in result.stale_known_offenders)
     if not lines:
-        lines.append(
-            f"mypy module names: no new offenders ({len(result.offenders)} known offenders left)."
-        )
+        lines.append("mypy module names: no offenders.")
     return "\n".join(lines)
 
 
-def check(
-    rules: Mapping[str, Rule], repo_root: Path, *, print_offenders: bool = False
-) -> tuple[int, str]:
+def check(rules: Mapping[str, Rule], repo_root: Path) -> tuple[int, str]:
     """The exit code and the output of the check of the rules, with the files of repo_root."""
     sources = target_sources(rules)
     paths = set[RepoPath]().union(*sources.values())
@@ -454,17 +402,8 @@ def check(
     collided = collisions(names)
     target_names = target_module_names(sources, target_import_roots(rules), repo_root / MYPY_INI)
     renamed = renamings(names, target_names)
-    known_offenders = parse_known_offenders(
-        (repo_root / KNOWN_OFFENDERS_FILE).read_text(encoding="utf-8")
-    )
-    result = evaluate(collided, renamed, known_offenders)
-    if print_offenders:
-        unnamed = [
-            f"# mypy can't name {path}: {reason}" for path, reason in sorted(refused.items())
-        ]
-        return (1 if refused else 0), "".join(f"{line}\n" for line in [*result.offenders, *unnamed])
-    failed = refused or result.new_collisions or result.new_renamed or result.stale_known_offenders
-    return (1 if failed else 0), format_report(result, collided, renamed, refused, roots) + "\n"
+    failed = refused or collided or renamed
+    return (1 if failed else 0), format_report(collided, renamed, refused, roots) + "\n"
 
 
 def _query(repo_root: Path, expression: str) -> dict[str, Rule]:
@@ -505,13 +444,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Check that one mypy run over all code could tell each module by its name."
     )
-    parser.add_argument(
-        "--print-offenders",
-        action="store_true",
-        help="print all current offenders in the known-offenders file format and exit, with the"
-        " files that mypy can't name as comments and exit code 1",
-    )
-    args = parser.parse_args(argv)
+    parser.parse_args(argv)
 
     repo_root = Path(os.environ.get("BUILD_WORKSPACE_DIRECTORY", "."))
     try:
@@ -519,7 +452,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except QueryError as e:
         sys.stdout.write(f"mypy module names: {e}\n")
         return 2
-    exit_code, output = check(rules, repo_root, print_offenders=args.print_offenders)
+    exit_code, output = check(rules, repo_root)
     sys.stdout.write(output)
     return exit_code
 

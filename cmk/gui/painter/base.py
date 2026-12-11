@@ -357,6 +357,7 @@ class CellDrilldown:
     url: Callable[[Row], str]
     includes_time_range: bool
     joined_columns: Sequence[ColumnName] = ()
+    hover_text: str | None = None
 
 
 def columns_of_cells(cells: Sequence[Cell], permitted_views: PermittedViewSpecs) -> set[ColumnName]:
@@ -596,6 +597,7 @@ class Cell:
             content = HTMLWriter.render_a(
                 content,
                 href=self._drilldown.url({**view_row, **joined}),
+                title=self._drilldown.hover_text,
                 data_cmk_includes_time_range="" if self._drilldown.includes_time_range else None,
             )
 

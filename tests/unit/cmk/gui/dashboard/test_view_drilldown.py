@@ -15,6 +15,7 @@ from cmk.gui.dashboard.view_drilldown import column_drilldowns
 from cmk.gui.http import request
 from cmk.gui.permissions import all_permissions
 from cmk.gui.type_defs import (
+    ColumnHoverMenu,
     ColumnSpec,
     ContextFilterConfig,
     ContextualLinkEntryConfig,
@@ -91,6 +92,23 @@ def _view_spec(name: str) -> ViewSpec:
 def _linked(view_spec: ViewSpec, link: ContextualLinkEntryConfig) -> ViewSpec:
     first, *others = view_spec["painters"]
     return {**view_spec, "painters": [dataclasses.replace(first, column_link=link), *others]}
+
+
+def _hover_text_of_first_column(
+    link: ContextualLinkEntryConfig,
+    user_permissions: UserPermissions,
+    *,
+    hover_menu: ColumnHoverMenu | None = None,
+    tooltip: str | None = None,
+    context: VisualContext = _CONTEXT,
+) -> str | None:
+    view_spec = _view_spec("allhosts")
+    first, *others = view_spec["painters"]
+    painter = dataclasses.replace(first, column_link=link, hover_menu=hover_menu, tooltip=tooltip)
+    drilldowns = column_drilldowns(
+        {**view_spec, "painters": [painter, *others]}, context, user_permissions
+    )
+    return drilldowns[0].hover_text
 
 
 def _url_of_first_column(
@@ -763,3 +781,84 @@ def test_column_drilldowns_link_includes_the_time_range_as_its_link_does(
     )
 
     assert drilldowns[0].includes_time_range is link["include_time_range"]
+
+
+@pytest.mark.usefixtures("request_context")
+def test_column_drilldowns_hover_names_the_target_its_filters_and_what_travels_along(
+    admin_permissions: UserPermissions,
+) -> None:
+    link = _custom(
+        ContextFilterConfig(filter_id="host"),
+        ContextFilterConfig(filter_id="service"),
+        ContextFilterConfig(filter_id="wato_folder"),
+        include_context=True,
+    )
+
+    assert _hover_text_of_first_column(link, admin_permissions) == (
+        "Open: All hosts\n"
+        "With filters from this item: Host name (exact match), Service name (exact match), +1\n"
+        "Plus 1 dashboard & widget filter · Dashboard time range"
+    )
+
+
+@pytest.mark.usefixtures("request_context")
+def test_column_drilldowns_hover_of_an_inherited_link_names_the_clicked_object(
+    admin_permissions: UserPermissions,
+) -> None:
+    link = _inherited(include_context=False, include_time_range=False)
+
+    assert _hover_text_of_first_column(link, admin_permissions) == (
+        "Open: Services of host\nWith filters from this item: Host name (exact match), Site"
+    )
+
+
+@pytest.mark.usefixtures("request_context")
+def test_column_drilldowns_hover_counts_the_context_without_filters_from_the_item(
+    admin_permissions: UserPermissions,
+) -> None:
+    link = _custom(ContextFilterConfig(filter_id="log_class"), include_context=True)
+
+    assert _hover_text_of_first_column(link, admin_permissions) == (
+        "Open: All hosts\n1 dashboard & widget filter · Dashboard time range"
+    )
+
+
+@pytest.mark.usefixtures("request_context")
+def test_column_drilldowns_hover_does_not_count_a_dashboard_filter_the_item_replaces(
+    admin_permissions: UserPermissions,
+) -> None:
+    link = _custom(ContextFilterConfig(filter_id="host"), include_context=True)
+    context: VisualContext = {**_CONTEXT, "host": {"host": "heute"}}
+
+    assert _hover_text_of_first_column(link, admin_permissions, context=context) == (
+        "Open: All hosts\n"
+        "With filters from this item: Host name (exact match)\n"
+        "Plus 1 dashboard & widget filter · Dashboard time range"
+    )
+
+
+@pytest.mark.usefixtures("request_context")
+def test_column_drilldowns_hover_without_filters_and_time_range_names_only_the_target(
+    admin_permissions: UserPermissions,
+) -> None:
+    assert (
+        _hover_text_of_first_column(_inherited(), admin_permissions, hover_menu="target_only")
+        == "Open: Services of host"
+    )
+
+
+@pytest.mark.usefixtures("request_context")
+def test_column_drilldowns_hover_turned_off_says_nothing(
+    admin_permissions: UserPermissions,
+) -> None:
+    assert _hover_text_of_first_column(_inherited(), admin_permissions, hover_menu="off") is None
+
+
+@pytest.mark.usefixtures("request_context")
+def test_column_drilldowns_hover_leaves_the_title_to_a_tooltip(
+    admin_permissions: UserPermissions,
+) -> None:
+    assert (
+        _hover_text_of_first_column(_inherited(), admin_permissions, tooltip="host_addresses")
+        is None
+    )

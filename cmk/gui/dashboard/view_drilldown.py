@@ -9,9 +9,11 @@ from functools import partial
 
 from cmk.gui.data_source import ABCDataSource, data_source_registry
 from cmk.gui.http import request
+from cmk.gui.i18n import _, ungettext
 from cmk.gui.painter import CellDrilldown
 from cmk.gui.top_heading import DRILLED_FROM_VAR
 from cmk.gui.type_defs import (
+    ColumnHoverMenu,
     ColumnName,
     ContextualLinkEntryConfig,
     ContextualLinkTargetType,
@@ -35,7 +37,12 @@ from cmk.gui.views.drilldown_filters import (
     row_has_columns,
 )
 from cmk.gui.visual_link import may_add_site_hint
-from cmk.gui.visuals import get_single_info_keys
+from cmk.gui.visuals import (
+    filled_context_filters,
+    get_single_info_keys,
+    visual_title_without_context,
+)
+from cmk.gui.visuals.filter import filter_registry
 from cmk.gui.visuals.filter.drilldowns import Drilldown
 from cmk.gui.visuals.info import visual_info_registry
 from cmk.shared_typing.drill_up_button import DrillUpButton
@@ -57,11 +64,63 @@ _PAGE_BY_TARGET_TYPE: Mapping[ContextualLinkTargetType, tuple[str, str]] = {
     "dashboards": ("dashboard.py", "name"),
 }
 
+_SHOWN_FILTERS = 2
+
 
 @dataclass(frozen=True)
 class _CarriedFilter:
     drilldown: Drilldown
     keys: Sequence[str]
+
+
+@dataclass(frozen=True)
+class _Hover:
+    target_title: str
+    menu: ColumnHoverMenu | None
+
+    def text(
+        self,
+        link: ContextualLinkEntryConfig,
+        context: VisualContext,
+        filter_names: Sequence[FilterName],
+    ) -> str | None:
+        if self.menu == "off":
+            return None
+        lines = [_("Open: %(target)s") % {"target": self.target_title}]
+        if self.menu == "target_only":
+            return lines[0]
+        if filter_names:
+            hidden = len(filter_names) - _SHOWN_FILTERS
+            filters = [
+                *(_filter_title(name) for name in filter_names[:_SHOWN_FILTERS]),
+                *([f"+{hidden}"] if hidden > 0 else []),
+            ]
+            lines.append(
+                _("With filters from this item: %(filters)s") % {"filters": ", ".join(filters)}
+            )
+        along = []
+        if context_filters := len(filled_context_filters(context) - set(filter_names)):
+            along.append(
+                (
+                    ungettext(
+                        "Plus %(n)d dashboard & widget filter",
+                        "Plus %(n)d dashboard & widget filters",
+                        context_filters,
+                    )
+                    if filter_names
+                    else ungettext(
+                        "%(n)d dashboard & widget filter",
+                        "%(n)d dashboard & widget filters",
+                        context_filters,
+                    )
+                )
+                % {"n": context_filters}
+            )
+        if link["include_time_range"]:
+            along.append(_("Dashboard time range"))
+        if along:
+            lines.append(" · ".join(along))
+        return "\n".join(lines)
 
 
 def column_drilldowns(
@@ -87,10 +146,15 @@ def column_drilldowns(
             continue
         link_context = context if link["include_context"] else {}
         joined = painter.column_type == "join_column"
+        hover = _Hover(
+            visual_title_without_context(target, {}),
+            "off" if painter.tooltip else painter.hover_menu,
+        )
         if link["filters"]:
             drilldowns[index] = _filter_drilldown(
                 data_source,
                 location,
+                hover,
                 link,
                 link_context,
                 filter_keys(link["filters"]),
@@ -102,6 +166,7 @@ def column_drilldowns(
             drilldowns[index] = _inherited_drilldown(
                 location,
                 target,
+                hover,
                 link,
                 link_context,
                 object_infos,
@@ -114,6 +179,7 @@ def column_drilldowns(
             drilldowns[index] = _filter_drilldown(
                 data_source,
                 location,
+                hover,
                 link,
                 link_context,
                 {name: [] for name in row_filters},
@@ -127,6 +193,7 @@ def column_drilldowns(
 def _filter_drilldown(
     data_source: ABCDataSource,
     location: VisualLocation,
+    hover: _Hover,
     link: ContextualLinkEntryConfig,
     context: VisualContext,
     configured: Mapping[FilterName, Sequence[str]],
@@ -159,12 +226,14 @@ def _filter_drilldown(
             carries_site=carries_site,
         ),
         includes_time_range=link["include_time_range"],
+        hover_text=hover.text(link, context, [*carried, *_site_filter(carries_site)]),
     )
 
 
 def _inherited_drilldown(
     location: VisualLocation,
     target: Visual,
+    hover: _Hover,
     link: ContextualLinkEntryConfig,
     context: VisualContext,
     object_infos: Sequence[InfoName],
@@ -174,6 +243,8 @@ def _inherited_drilldown(
 ) -> CellDrilldown:
     # A joined column's object is its joined service.
     carried_infos = _taken_infos(target, ("host", "service") if joined else object_infos)
+    object_filters = get_single_info_keys(carried_infos)
+    carries_site = _carries_site(target, object_filters)
     return CellDrilldown(
         columns=["host_name"] if joined else _object_columns(object_infos),
         joined_columns=["service_description"] if joined else [],
@@ -182,12 +253,21 @@ def _inherited_drilldown(
             location,
             context,
             carried_infos,
-            carries_site=_carries_site(target, get_single_info_keys(carried_infos)),
+            carries_site=carries_site,
             show_filter_form=link["show_filter_form"],
             drilled_from=drilled_from,
         ),
         includes_time_range=link["include_time_range"],
+        hover_text=hover.text(link, context, [*object_filters, *_site_filter(carries_site)]),
     )
+
+
+def _site_filter(carries_site: bool) -> list[FilterName]:
+    return ["siteopt"] if carries_site else []
+
+
+def _filter_title(filter_name: FilterName) -> str:
+    return filter_type.title if (filter_type := filter_registry.get(filter_name)) else filter_name
 
 
 def _taken_infos(target: Visual, object_infos: Sequence[InfoName]) -> list[InfoName]:

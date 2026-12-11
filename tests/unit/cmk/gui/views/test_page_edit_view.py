@@ -5,6 +5,7 @@
 
 import dataclasses
 from http import HTTPStatus
+from typing import cast
 
 import pytest
 
@@ -14,6 +15,7 @@ from cmk.gui.exceptions import MKUserError
 from cmk.gui.painter import PainterContext
 from cmk.gui.permissions import all_permissions
 from cmk.gui.type_defs import (
+    ColumnHoverMenu,
     ColumnSpec,
     ContextFilterConfig,
     ContextualLinkEntryConfig,
@@ -39,6 +41,8 @@ from cmk.ruleset_matcher.tags import (
 )
 from tests.testlib.unit.gui.web_test_app import WebTestAppForCMK
 from tests.unit.cmk.gui.helpers.painter_context_test_helper import make_painter_context
+
+type _JSONColumns = dict[str, list[tuple[str, dict[str, object]]]]
 
 
 def _link(
@@ -313,6 +317,67 @@ def test_view_editor_column_spec_with_drilldown_keeps_a_custom_drilldown(
     }
 
     assert vs.transform_value(value) == value
+
+
+@pytest.mark.parametrize(
+    "tooltip, hover_menu, column_link",
+    [
+        pytest.param(
+            None,
+            "target_only",
+            _link(("views", "allhosts")),
+            id="menu without filters and time range",
+        ),
+        pytest.param("alias", None, _link(("views", "allhosts")), id="tooltip"),
+        pytest.param(None, "off", _link(("views", "allhosts")), id="nothing"),
+        pytest.param(None, "off", None, id="nothing before a drilldown"),
+    ],
+)
+@pytest.mark.usefixtures("request_context")
+def test_view_editor_column_spec_with_drilldown_keeps_what_hovering_shows(
+    admin_painter_context: PainterContext,
+    tooltip: str | None,
+    hover_menu: ColumnHoverMenu | None,
+    column_link: ContextualLinkEntryConfig | None,
+) -> None:
+    vs = view_editor_column_spec("columns", "hosts", admin_painter_context, with_drilldown=True)
+    value = {
+        "columns": [
+            ColumnSpec(
+                "host",
+                parameters=PainterParameters(color_choices=[]),
+                tooltip=tooltip,
+                column_title="",
+                _column_type="column",
+                column_link=column_link,
+                hover_menu=hover_menu,
+            )
+        ]
+    }
+
+    assert vs.transform_value(value) == value
+
+
+@pytest.mark.usefixtures("request_context")
+def test_view_editor_column_spec_with_drilldown_shows_the_menu_of_a_drilldown_added_later(
+    admin_painter_context: PainterContext,
+) -> None:
+    vs = view_editor_column_spec("columns", "hosts", admin_painter_context, with_drilldown=True)
+    column = ColumnSpec(
+        "host",
+        parameters=PainterParameters(color_choices=[]),
+        column_title="",
+        _column_type="column",
+    )
+    linked = dataclasses.replace(column, column_link=_link(("views", "allhosts")))
+    form = cast(_JSONColumns, vs.value_to_json({"columns": [column]}))
+    form["columns"][0][1]["link_spec"] = cast(
+        _JSONColumns, vs.value_to_json({"columns": [linked]})
+    )["columns"][0][1]["link_spec"]
+
+    value = vs.value_from_json(form)
+
+    assert value["columns"] == [linked]
 
 
 def _column_linked_to(target: VisualLinkSpec) -> ColumnSpec:

@@ -326,6 +326,15 @@ def test_column_spec_keeps_its_column_link_through_raw() -> None:
     assert ColumnSpec.from_raw(column_spec.to_raw()).column_link == column_spec.column_link
 
 
+def test_column_spec_keeps_its_hover_menu_through_raw() -> None:
+    column_spec = ColumnSpec(
+        name="host",
+        hover_menu="target_only",
+    )
+
+    assert ColumnSpec.from_raw(column_spec.to_raw()).hover_menu == column_spec.hover_menu
+
+
 def test_dialog_dismissal_keys_match_dismissable_warning() -> None:
     """The dismissal keys are declared twice and nothing generates one from the other.
 

@@ -100,6 +100,22 @@ def test_cell_render_marks_a_drilldown_that_includes_the_time_range() -> None:
     )
 
 
+def test_cell_render_says_on_hover_where_its_drilldown_leads() -> None:
+    drilldown = CellDrilldown(
+        columns=[],
+        url=lambda _row: "dashboard.py",
+        includes_time_range=False,
+        hover_text="Open: Main\nDashboard time range",
+    )
+    cell = _cell(ColumnSpec("alias"), drilldown)
+
+    _tdclass, content = cell.render(_ROW, _link_to_view, Mock(spec=LoggedInUser))
+
+    assert str(content) == (
+        '<a href="dashboard.py" title="Open: Main\nDashboard time range">heute</a>'
+    )
+
+
 def test_cell_render_follows_the_link_spec_over_the_drilldown() -> None:
     cell = _cell(
         ColumnSpec("alias", link_spec=VisualLinkSpec("views", "host")),

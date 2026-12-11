@@ -500,6 +500,7 @@ class _RawCommonColumnSpec(TypedDict):
     column_title: str | None
     column_type: ColumnTypes | None
     column_link: NotRequired[ContextualLinkEntryConfig]
+    hover_menu: NotRequired[ColumnHoverMenu]
 
 
 class _RawLegacyColumnSpec(_RawCommonColumnSpec):
@@ -520,6 +521,7 @@ class ColumnSpec:
     column_title: str | None = None
     _column_type: ColumnTypes | None = None
     column_link: ContextualLinkEntryConfig | None = None
+    hover_menu: ColumnHoverMenu | None = None
 
     @property
     def column_type(self) -> ColumnTypes:
@@ -572,6 +574,7 @@ class ColumnSpec:
                 column_title=value["column_title"],
                 _column_type=value.get("column_type"),
                 column_link=value.get("column_link"),
+                hover_menu=value.get("hover_menu"),
             )
 
         # Some legacy views have optional fields like "tooltip" set to "" instead of None
@@ -613,6 +616,8 @@ class ColumnSpec:
         }
         if self.column_link is not None:
             raw["column_link"] = self.column_link
+        if self.hover_menu is not None:
+            raw["hover_menu"] = self.hover_menu
         return raw
 
     @override
@@ -697,6 +702,9 @@ class ContextualLinkEntryConfig(TypedDict):
     include_context: bool
     include_time_range: bool
     show_filter_form: bool
+
+
+type ColumnHoverMenu = Literal["off", "target_only"]
 
 
 # NOTE: keep in sync with `ViewSpec`

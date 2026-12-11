@@ -42,6 +42,7 @@ from cmk.gui.painter_options import PainterOptions
 from cmk.gui.permissions import all_permissions
 from cmk.gui.theme.current_theme import theme
 from cmk.gui.type_defs import (
+    ColumnHoverMenu,
     ColumnName,
     ColumnSpec,
     ColumnTypes,
@@ -393,7 +394,8 @@ def _get_common_vs_column_choice(
         title=_("Column"),
         vs=Dictionary(
             elements=elements,
-            optional_keys=["link_spec", "tooltip"],
+            optional_keys=["link_spec", "tooltip", "hover"],
+            default_keys=["hover"],
         ),
     )
 
@@ -441,7 +443,8 @@ def _get_join_vs_column_choice(
                 _get_vs_column_title(),
             ]
             + _get_vs_link_or_tooltip_elements(join_painters, painter_context, drilldown_choices),
-            optional_keys=["link_spec", "tooltip"],
+            optional_keys=["link_spec", "tooltip", "hover"],
+            default_keys=["hover"],
         ),
     )
 
@@ -520,7 +523,8 @@ def _get_join_inv_vs_column_choice(
         vs=Dictionary(
             elements=elements
             + _get_vs_link_or_tooltip_elements({}, painter_context, drilldown_choices),
-            optional_keys=["link_spec", "tooltip"],
+            optional_keys=["link_spec", "tooltip", "hover"],
+            default_keys=["hover"],
         ),
     )
 
@@ -616,13 +620,64 @@ def _get_vs_link_or_tooltip_elements(
             ),
         ),
         (
-            "tooltip",
-            DropdownChoice(
-                title=_("Tooltip"),
-                choices=_painter_choices(painters, painter_context),
-            ),
+            (
+                "tooltip",
+                DropdownChoice(
+                    title=_("Tooltip"),
+                    choices=_painter_choices(painters, painter_context),
+                ),
+            )
+            if drilldown_choices is None
+            else ("hover", _hover_valuespec(painters, painter_context))
         ),
     ]
+
+
+def _hover_valuespec(
+    painters: Mapping[str, InternalPainter], painter_context: PainterContext
+) -> CascadingDropdown:
+    return CascadingDropdown(
+        title=_("Show on hover"),
+        label=_("Type"),
+        choices=[
+            (
+                "menu",
+                _("Menu"),
+                Dictionary(
+                    title=_("Shows the target pages of the hovered item."),
+                    elements=[
+                        (
+                            "show_filters_and_time_range",
+                            Checkbox(
+                                label=_("Show filters and time range per target page"),
+                                default_value=True,
+                            ),
+                        )
+                    ],
+                    optional_keys=[],
+                ),
+            ),
+            (
+                "tooltip",
+                _("Tooltip"),
+                Dictionary(
+                    title=_("Shows another value of the hovered item."),
+                    elements=[
+                        (
+                            "value",
+                            DropdownChoice(
+                                title=_("Value"),
+                                choices=_painter_choices(painters, painter_context),
+                            ),
+                        )
+                    ],
+                    optional_keys=[],
+                ),
+            ),
+        ],
+        sorted=False,
+        show_title_of_choices=True,
+    )
 
 
 type _RawVSDrilldownFilter = FilterName | tuple[FilterName, str]
@@ -647,9 +702,23 @@ class _RawVSDrilldown(TypedDict):
 type _RawVSLinkSpec = tuple[VisualTypeName, VisualName] | tuple[_DrilldownMode, _RawVSDrilldown]
 
 
+class _RawVSHoverMenu(TypedDict):
+    show_filters_and_time_range: bool
+
+
+class _RawVSHoverTooltip(TypedDict):
+    value: ColumnName
+
+
+type _RawVSHover = (
+    tuple[Literal["menu"], _RawVSHoverMenu] | tuple[Literal["tooltip"], _RawVSHoverTooltip]
+)
+
+
 class _RawVSColumnSpecOptional(TypedDict, total=False):
     link_spec: _RawVSLinkSpec
     tooltip: ColumnName
+    hover: _RawVSHover
 
 
 def _is_drilldown(link_spec: _RawVSLinkSpec) -> TypeIs[tuple[_DrilldownMode, _RawVSDrilldown]]:
@@ -699,6 +768,36 @@ def _drilldown_link_spec(link: ContextualLinkEntryConfig) -> _RawVSLinkSpec:
         for config in link["filters"]
     ]
     return "drilldown_custom", drilldown
+
+
+def _hover_tooltip(hover: _RawVSHover | None) -> ColumnName | None:
+    match hover:
+        case ("tooltip", tooltip):
+            return tooltip["value"]
+        case _:
+            return None
+
+
+def _hover_menu(hover: _RawVSHover | None) -> ColumnHoverMenu | None:
+    match hover:
+        case ("menu", {"show_filters_and_time_range": True}):
+            return None
+        case ("menu", _):
+            return "target_only"
+        case ("tooltip", _):
+            return None
+        case None:
+            return "off"
+
+
+def _raw_hover(column_spec: ColumnSpec) -> _RawVSHover | None:
+    if column_spec.tooltip:
+        return "tooltip", _RawVSHoverTooltip(value=column_spec.tooltip)
+    if column_spec.hover_menu == "off":
+        return None
+    return "menu", _RawVSHoverMenu(
+        show_filters_and_time_range=column_spec.hover_menu != "target_only"
+    )
 
 
 class _RawVSColumnSpec(_RawVSColumnSpecOptional):
@@ -865,12 +964,23 @@ def _view_editor_spec(
         # Emptied filters stay raw as well, so that validation reports them at their list
         if isinstance(column_spec := _from_vs(value), tuple) or _has_emptied_filters(link_spec):
             return value
-        return dataclasses.replace(column_spec, column_link=_drilldown_link(link_spec))
+        hover = value[1].get("hover")
+        return dataclasses.replace(
+            column_spec,
+            tooltip=_hover_tooltip(hover),
+            column_link=_drilldown_link(link_spec),
+            hover_menu=_hover_menu(hover),
+        )
 
     def _to_vs_with_drilldown(column_spec: ColumnSpec | _RawVSColumn | None) -> _RawVSColumn | None:
         raw = _to_vs(column_spec)
-        if raw is not None and isinstance(column_spec, ColumnSpec) and column_spec.column_link:
+        if raw is None or not isinstance(column_spec, ColumnSpec):
+            return raw
+        if column_spec.column_link:
             raw[1]["link_spec"] = _drilldown_link_spec(column_spec.column_link)
+        raw[1].pop("tooltip", None)
+        if (hover := _raw_hover(column_spec)) is not None:
+            raw[1]["hover"] = hover
         return raw
 
     vs_column = (

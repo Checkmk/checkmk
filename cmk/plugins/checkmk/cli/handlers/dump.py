@@ -20,7 +20,7 @@ from cmk.base.app import make_app
 from cmk.base.config import handle_ip_lookup_failure
 from cmk.base.configlib.servicename import make_final_service_name_config
 from cmk.ccc.exceptions import MKGeneralException, OnError
-from cmk.ccc.hostaddress import HostAddress
+from cmk.ccc.hostaddress import Cluster, HostAddress, resolve_host
 from cmk.checkengine.fetcher_abc import Mode as FetchMode
 from cmk.checkengine.fetcher_utils.secrets import AdHocSecrets, StoredSecrets
 from cmk.checkengine.fetchers.snmp import NoSelectedSNMPSections
@@ -91,7 +91,7 @@ def _dump_agent(
     label_manager = loading_result.config_cache.label_manager
     hosts_config = loading_result.hosts_config
 
-    if hostname in hosts_config.clusters:
+    if isinstance(resolve_host(hosts_config.clusters, hostname), Cluster):
         raise _ClusterHostError("Can not be used with cluster hosts")
 
     config_cache = loading_result.config_cache
@@ -344,14 +344,13 @@ def _dump_hosts(request: DumpHostsRequest, *, debug: bool) -> None:
         for hostname in sorted(hosts & all_hosts):
             cmk.base.dump_host.dump_host(
                 loading_result.loaded_config,
-                loading_result.hosts_config,
                 loading_result.host_tags,
                 config_cache,
                 core_objects_config,
                 service_name_config,
                 enforced_services_table,
                 plugins,
-                hostname,
+                resolve_host(loading_result.hosts_config.clusters, hostname),
                 ip_lookup_config.ip_stack_config(hostname),
                 ip_lookup_config.default_address_family(hostname),
                 ip_address_of=ip_address_of,

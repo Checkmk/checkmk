@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 
 import pytest
 
-from cmk.plugins.aws_v2.constants import AWS_REGIONS
+from cmk.plugins.aws_v2.constants import AWS_REGIONS, SHOW_DEFAULT_SDK_CREDENTIALS_OPTION
 from cmk.plugins.aws_v2.rulesets.aws import (
     configuration_authentication,
     configuration_regions_and_tags,
@@ -131,7 +131,12 @@ def test_every_login_offers_an_account_list() -> None:
         if isinstance(form, Dictionary) and "accounts" in form.elements
     }
 
-    assert offering == {"access_key", "native", "profile"}
+    assert offering == {
+        "access_key",
+        "native",
+        "profile",
+        *(["default_sdk"] if SHOW_DEFAULT_SDK_CREDENTIALS_OPTION else []),
+    }
 
 
 @pytest.mark.parametrize("account_id", ["12345678901", "1234567890123", "12345678901a"])

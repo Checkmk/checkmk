@@ -113,8 +113,18 @@ class NamedProfile:
 
 
 @dataclass(frozen=True)
+class DefaultCredentials:
+    """The default credential chain of the AWS SDK.
+
+    Environment variables, the ~/.aws files, then the identity of the instance or workload,
+    of the machine that runs the agent: the site or the Relay. The first that the SDK finds
+    wins.
+    """
+
+
+@dataclass(frozen=True)
 class HubCredentials:
-    login: AccessKey | NativeIdentity | NamedProfile
+    login: AccessKey | NativeIdentity | NamedProfile | DefaultCredentials
     session_name: str = "checkmk"
 
 
@@ -210,7 +220,7 @@ _NATIVE_PROVIDERS: Final[Mapping[Literal["instance", "workload"], Sequence[str]]
 
 
 def _login_session(
-    login: AccessKey | NativeIdentity | NamedProfile, region: str
+    login: AccessKey | NativeIdentity | NamedProfile | DefaultCredentials, region: str
 ) -> boto3.session.Session:
     # Reads the shared config, so a missing profile or a bad config file raises a
     # BotoCoreError here. The callers build the session inside their own try.
@@ -221,6 +231,8 @@ def _login_session(
             return _new_session(region, credential_resolvers=_NATIVE_PROVIDERS[identity])
         case NamedProfile(name=name):
             return _new_session(region, profile_name=name)
+        case DefaultCredentials():
+            return _new_session(region)
 
 
 def _assume_role(

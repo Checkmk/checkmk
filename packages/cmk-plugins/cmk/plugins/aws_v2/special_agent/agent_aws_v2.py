@@ -46,6 +46,7 @@ from .credentials import (
     AwsAccount,
     AwsCredentials,
     CLIENT_LOCK,
+    DefaultCredentials,
     HubCredentials,
     NamedProfile,
     NativeIdentity,
@@ -298,6 +299,12 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         " (EKS pod identity, IRSA, ECS task role). Neither falls back to the other.",
     )
     parser.add_argument(
+        "--auth-default-chain",
+        action="store_true",
+        help="Log in with the default credential chain of the AWS SDK: environment variables,"
+        " the ~/.aws files, then the identity of the instance or workload.",
+    )
+    parser.add_argument(
         "--proxy",
         type=str,
         default="FROM_ENVIRONMENT",
@@ -521,10 +528,12 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.access_key_identity and args.secret is None and args.secret_id is None:
         parser.error("--access-key-identity requires --secret or --secret-id")
-    if not args.access_key_identity and not args.profile and not args.auth_native:
+    if not (
+        args.access_key_identity or args.profile or args.auth_native or args.auth_default_chain
+    ):
         parser.error(
             "No authentication method given: Must provide --access-key-identity, --profile, "
-            "or --auth-native"
+            "--auth-native or --auth-default-chain"
         )
     spokes = args.accounts or args.organization
     if spokes and not args.spoke_role_name:
@@ -723,7 +732,7 @@ def configure_aws(args: argparse.Namespace) -> AWSConfig:
 
 
 def _hub_credentials_from_args(args: argparse.Namespace) -> HubCredentials:
-    login: AccessKey | NativeIdentity | NamedProfile
+    login: AccessKey | NativeIdentity | NamedProfile | DefaultCredentials
     if args.access_key_identity:
         login = AccessKey(
             args.access_key_identity,
@@ -733,6 +742,8 @@ def _hub_credentials_from_args(args: argparse.Namespace) -> HubCredentials:
         login = NamedProfile(args.profile)
     elif args.auth_native:
         login = NativeIdentity(args.auth_native)
+    elif args.auth_default_chain:
+        login = DefaultCredentials()
     else:
         # Flags are checked at arg parse, so this shouldn't happen
         raise ValueError("No authentication flag given")

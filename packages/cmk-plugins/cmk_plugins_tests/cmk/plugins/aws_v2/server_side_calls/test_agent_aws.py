@@ -56,6 +56,10 @@ def test_named_profile_is_passed() -> None:
     assert arguments == ["--profile", "checkmk", *_HOST_ARGS]
 
 
+def test_default_sdk_credentials_are_passed() -> None:
+    assert _arguments(auth=("default_sdk", {})) == ["--auth-default-chain", *_HOST_ARGS]
+
+
 def test_native_identity_is_passed() -> None:
     assert _arguments(auth=("native", {"identity": "workload"})) == [
         "--auth-native",

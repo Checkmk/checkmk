@@ -3,7 +3,16 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+from typing import Final
+
 from cmk.rulesets.v1 import Title
+
+# Whether the rule offers the login "Default SDK credentials". The agent supports the login
+# either way, so the rules saved while the rule offered it keep working.
+# Once a release offered it, turning it off needs more than this switch: the GUI shows rules
+# saved with this login as invalid until the user chooses another one. Plan a werk, and a
+# migration or update action for these rules.
+SHOW_DEFAULT_SDK_CREDENTIALS_OPTION: Final = True
 
 # .
 #   .--for imports---------------------------------------------------------.

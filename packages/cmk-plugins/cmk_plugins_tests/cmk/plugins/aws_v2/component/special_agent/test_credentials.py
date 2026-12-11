@@ -20,6 +20,7 @@ from cmk.plugins.aws_v2.special_agent.credentials import (
     AccessKey,
     AccountListStore,
     AwsCredentials,
+    DefaultCredentials,
     HubCredentials,
     NamedProfile,
     NativeIdentity,
@@ -47,6 +48,16 @@ def _session_account_id(hub: HubCredentials) -> str:
 @pytest.mark.usefixtures("fake_sts")
 def test_access_key_logs_in_to_the_hub_account() -> None:
     assert _session_account_id(HubCredentials(AccessKey("AKIAHUB", "secret"))) == HUB_ACCOUNT
+
+
+@pytest.mark.usefixtures("fake_sts")
+def test_default_sdk_credentials_use_keys_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIAENV")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secret")
+
+    assert _session_account_id(HubCredentials(DefaultCredentials())) == HUB_ACCOUNT
 
 
 @pytest.mark.usefixtures("fake_sts")

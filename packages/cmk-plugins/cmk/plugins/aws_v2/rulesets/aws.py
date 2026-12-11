@@ -13,7 +13,7 @@ integration uses the same builders, so that the rule and the Quick Setup stay th
 from collections.abc import Mapping, Sequence
 from typing import Final
 
-from cmk.plugins.aws_v2.constants import AWS_REGIONS
+from cmk.plugins.aws_v2.constants import AWS_REGIONS, SHOW_DEFAULT_SDK_CREDENTIALS_OPTION
 from cmk.rulesets.v1 import Help, Label, Message, Title
 from cmk.rulesets.v1.form_specs import (
     BooleanChoice,
@@ -656,6 +656,58 @@ def _native_identity() -> Mapping[str, DictElement]:
     }
 
 
+def _authentication_help() -> Help:
+    help_text = Help(
+        "Choose how Checkmk logs in to AWS. Then choose the accounts to monitor under "
+        "<b>Accounts</b>.<br><br>"
+        "<b>IAM role of the server (Checkmk on AWS)</b>: the role of the EC2 "
+        "instance, EKS pod or ECS task Checkmk runs on. No secret is stored. "
+        "<br>"
+        "<b>AWS profile</b>: a profile in <tt>~/.aws/config</tt> of the site user. "
+        "Also works outside AWS."
+        "<br>"
+    )
+    if SHOW_DEFAULT_SDK_CREDENTIALS_OPTION:
+        help_text += Help(
+            "<b>Default SDK credentials</b>: the first credentials the AWS SDK finds, "
+            "for example in environment variables. The rule does not show which "
+            "credentials are used, and they can change without anyone editing the rule. "
+            "Set environment variables in <tt>~/etc/environment</tt> of the site and "
+            "restart the site. <b>Warning:</b> on EKS or ECS without a role for the pod or "
+            "task, it can use the role of the node or host, which every workload there "
+            "shares. Choose <b>IAM role of the server (Checkmk on AWS)</b> there instead."
+            "<br>"
+        )
+    return help_text + Help(
+        "<b>Access key</b>: the access key of an IAM user."
+        "<br>"
+        "Without an access key, the agent takes the credentials from the system "
+        "that runs it: the Checkmk site, or the Relay if the host is monitored "
+        "through one.<br>"
+        "Checkmk needs read permissions in every account it monitors. For details on "
+        "how to set up the necessary permissions refer to the user guide section on "
+        "<a href='https://docs.checkmk.com/latest/en/monitoring_aws.html#preparation'>"
+        "Preparing AWS for Checkmk</a>."
+    )
+
+
+def _default_sdk_credentials() -> list[CascadingSingleChoiceElement]:
+    if not SHOW_DEFAULT_SDK_CREDENTIALS_OPTION:
+        return []
+    return [
+        CascadingSingleChoiceElement(
+            name="default_sdk",
+            title=Title("Default SDK credentials"),
+            parameter_form=Dictionary(
+                elements=_accounts(
+                    Title("Account of the credentials found"),
+                    Help("Account of the credentials found"),
+                )
+            ),
+        )
+    ]
+
+
 def configuration_authentication(
     prefill: DefaultValue[str] | InputHint[Title] = InputHint(Title("Please choose")),
 ) -> Mapping[str, DictElement]:
@@ -663,25 +715,7 @@ def configuration_authentication(
         "auth": DictElement(
             parameter_form=CascadingSingleChoice(
                 title=Title("Authentication type"),
-                help_text=Help(
-                    "Choose how Checkmk logs in to AWS. Then choose the accounts to monitor under "
-                    "<b>Accounts</b>.<br><br>"
-                    "<b>IAM role of the server (Checkmk on AWS)</b>: the role of the EC2 "
-                    "instance, EKS pod or ECS task Checkmk runs on. No secret is stored. "
-                    "<br>"
-                    "<b>AWS profile</b>: a profile in <tt>~/.aws/config</tt> of the site user. "
-                    "Also works outside AWS."
-                    "<br>"
-                    "<b>Access key</b>: the access key of an IAM user."
-                    "<br>"
-                    "Without an access key, the agent takes the credentials from the system "
-                    "that runs it: the Checkmk site, or the Relay if the host is monitored "
-                    "through one.<br>"
-                    "Checkmk needs read permissions in every account it monitors. For details on "
-                    "how to set up the necessary permissions refer to the user guide section on "
-                    "<a href='https://docs.checkmk.com/latest/en/monitoring_aws.html#preparation'>"
-                    "Preparing AWS for Checkmk</a>."
-                ),
+                help_text=_authentication_help(),
                 elements=[
                     CascadingSingleChoiceElement(
                         name="native",
@@ -709,6 +743,7 @@ def configuration_authentication(
                             }
                         ),
                     ),
+                    *_default_sdk_credentials(),
                     CascadingSingleChoiceElement(
                         name="access_key",
                         title=Title("Access key"),

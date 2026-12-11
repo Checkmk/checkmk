@@ -77,6 +77,12 @@ class NamedProfile(BaseModel):
     accounts: Accounts = ("single", SingleAccount())
 
 
+class DefaultCredentials(BaseModel):
+    """The default credential chain of the AWS SDK"""
+
+    accounts: Accounts = ("single", SingleAccount())
+
+
 class ProxyDetails(BaseModel):
     proxy: URLProxy | NoProxy | EnvProxy | None = None
     proxy_credential_process: bool = False
@@ -135,6 +141,7 @@ class AwsParams(BaseModel):
         tuple[Literal["access_key"], AccessKeyLogin]
         | tuple[Literal["native"], NativeIdentity]
         | tuple[Literal["profile"], NamedProfile]
+        | tuple[Literal["default_sdk"], DefaultCredentials]
     )
     global_service_region: str = "default"
     proxy_details: ProxyDetails | None = None
@@ -161,7 +168,9 @@ def _service_from_formspec_name(formspec_name: str) -> str:
     return "lambda" if formspec_name == "aws_lambda" else formspec_name
 
 
-def _auth_args(auth: AccessKey | NativeIdentity | NamedProfile) -> list[str | Secret]:
+def _auth_args(
+    auth: AccessKey | NativeIdentity | NamedProfile | DefaultCredentials,
+) -> list[str | Secret]:
     match auth:
         case AccessKey():
             return [
@@ -174,9 +183,13 @@ def _auth_args(auth: AccessKey | NativeIdentity | NamedProfile) -> list[str | Se
             return ["--profile", auth.profile_name]
         case NativeIdentity(identity=identity):
             return ["--auth-native", identity]
+        case DefaultCredentials():
+            return ["--auth-default-chain"]
 
 
-def _account_args(login: AccessKeyLogin | NativeIdentity | NamedProfile) -> list[str]:
+def _account_args(
+    login: AccessKeyLogin | NativeIdentity | NamedProfile | DefaultCredentials,
+) -> list[str]:
     accounts = login.accounts[1]
     match accounts:
         case SingleAccount():

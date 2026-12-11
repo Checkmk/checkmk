@@ -350,16 +350,15 @@ def _iter_check_table_candidates(
     # process all entries that are specific to the host
     # in search (single host) or that might match the host.
     if not config_cache.is_ping_host(host_name):
-        match resolve_host(hosts_config.clusters, host_name):
+        match host := resolve_host(hosts_config.clusters, host_name):
             case RealHost():
                 yield from configure_autochecks(host_name, get_autochecks(host_name))
             case Cluster():
                 # Add checks a cluster might receive from its nodes
                 yield from _get_clustered_services(
-                    hosts_config,
+                    host,
                     config_cache,
                     service_name_config,
-                    host_name,
                     get_autochecks,
                     configure_autochecks,
                     enforced_services_table,
@@ -480,14 +479,13 @@ def _get_services_from_cluster_nodes(
     # Failing to exclude node3 might add an undesired service to it.
     # For node1 it was added from the autochecks of the calling function.
     # The effective_host check below adds it for node2 and excludes it for node3.
-    for cluster in hosts_config.clusters_of_nodes.get(node_name, ()):
+    for cluster_name in hosts_config.clusters_of_nodes.get(node_name, ()):
         yield from (
             s
             for s in _get_clustered_services(
-                hosts_config,
+                Cluster(cluster_name, tuple(hosts_config.clusters[cluster_name])),
                 config_cache,
                 service_name_config,
-                cluster,
                 get_autochecks,
                 configure_autochecks,
                 enforced_services_table,
@@ -499,10 +497,9 @@ def _get_services_from_cluster_nodes(
 
 
 def _get_clustered_services(
-    hosts_config: Hosts,
+    cluster: Cluster,
     config_cache: ConfigCache,
     service_name_config: Callable[[HostName, ServiceID, str | None], ServiceName],
-    cluster_name: HostName,
     get_autochecks: Callable[[HostAddress], Sequence[AutocheckEntry]],
     configure_autochecks: Callable[
         [HostName, Sequence[AutocheckEntry]],
@@ -513,9 +510,7 @@ def _get_clustered_services(
     ],
     plugins: Mapping[CheckPluginName, CheckPlugin],
 ) -> Iterable[ConfiguredService]:
-    nodes = hosts_config.clusters.get(cluster_name, ())
-
-    if not config_cache.is_ping_host(cluster_name):
+    if not config_cache.is_ping_host(cluster.name):
         # No ignore filter here: a clustered service is disabled by the rules of the
         # cluster, and those are applied to the cluster's check table.
         def appears_on_cluster(node_name: HostAddress, entry: AutocheckEntry) -> bool:
@@ -537,19 +532,19 @@ def _get_clustered_services(
 
             return (
                 config_cache.clustering.effective_host(node_name, service_name, service_labels)
-                == cluster_name
+                == cluster.name
             )
 
         yield from configure_autochecks(
-            cluster_name,
+            cluster.name,
             merge_cluster_autochecks(
-                {node: get_autochecks(node) for node in nodes},
+                {node: get_autochecks(node) for node in cluster.nodes},
                 appears_on_cluster,
             ),
         )
 
     yield from merge_enforced_services(
-        {node_name: enforced_services_table(node_name) for node_name in nodes},
+        {node_name: enforced_services_table(node_name) for node_name in cluster.nodes},
         # same as appears_on_cluster
         lambda node_name, service_name, discovered_labels: (
             config_cache.clustering.effective_host(
@@ -559,10 +554,10 @@ def _get_clustered_services(
                     node_name, service_name, discovered_labels
                 ),
             )
-            == cluster_name
+            == cluster.name
         ),
         lambda description, disovered_labels: config_cache.label_manager.labels_of_service(
-            cluster_name, description, disovered_labels
+            cluster.name, description, disovered_labels
         ),
     )
 

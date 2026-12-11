@@ -1191,18 +1191,21 @@ def _execute_autodiscovery(
     hosts_config = env.hosts_config
     all_hosts = frozenset(itertools.chain(hosts_config.hosts, hosts_config.shadow_hosts))
     for host_name in autodiscovery_queue:
-        if host_name in hosts_config.clusters:
-            logger.debug(
-                "Removing host from autodiscovery queue: '%(host_name)s' (host is a cluster)",
-                {"host_name": host_name},
-            )
-            autodiscovery_queue.remove(host_name)
-        elif host_name not in all_hosts:
-            logger.debug(
-                "Removing host from autodiscovery queue: '%(host_name)s' (host not configured)",
-                {"host_name": host_name},
-            )
-            autodiscovery_queue.remove(host_name)
+        match resolve_host(hosts_config.clusters, host_name):
+            case RealHost():
+                if host_name not in all_hosts:
+                    logger.debug(
+                        "Removing host from autodiscovery queue: '%(host_name)s'"
+                        " (host not configured)",
+                        {"host_name": host_name},
+                    )
+                    autodiscovery_queue.remove(host_name)
+            case Cluster():
+                logger.debug(
+                    "Removing host from autodiscovery queue: '%(host_name)s' (host is a cluster)",
+                    {"host_name": host_name},
+                )
+                autodiscovery_queue.remove(host_name)
 
     if (oldest_queued := autodiscovery_queue.oldest()) is None:
         logger.debug("No hosts marked by discovery check for autodiscovery")
@@ -3293,31 +3296,35 @@ class AutomationDiagHost:
                     return DiagHostResult(*self._execute_ping(ipaddress, ip_family))
 
                 if test == "agent":
-                    if host_name in env.hosts_config.clusters:
-                        return DiagHostResult(0, "")
-                    return DiagHostResult(
-                        *self._execute_agent(
-                            state.app,
-                            env.loaded_config,
-                            env.config_cache,
-                            env.host_tags,
-                            env.label_manager,
-                            env.passive_service_name_config,
-                            env.service_configurer,
-                            env.plugins,
-                            host_name,
-                            ipaddress,
-                            agent_port=agent_port,
-                            cmd=cmd,
-                            tcp_connect_timeout=tcp_connect_timeout,
-                            file_cache_options=file_cache_options,
-                            # This is needed because we might need more than just the primary IP address
-                            # Also: This class might write to console. The de-serializer of the automation call will
-                            # not be able to handle this I think? At best it will ignore it. We should fix this.
-                            ip_address_of=env.ip_address_of(on_failure=IPLookupFailureMode.HANDLE),
-                            debug=state.debug,
-                        )
-                    )
+                    match resolve_host(env.hosts_config.clusters, host_name):
+                        case RealHost():
+                            return DiagHostResult(
+                                *self._execute_agent(
+                                    state.app,
+                                    env.loaded_config,
+                                    env.config_cache,
+                                    env.host_tags,
+                                    env.label_manager,
+                                    env.passive_service_name_config,
+                                    env.service_configurer,
+                                    env.plugins,
+                                    host_name,
+                                    ipaddress,
+                                    agent_port=agent_port,
+                                    cmd=cmd,
+                                    tcp_connect_timeout=tcp_connect_timeout,
+                                    file_cache_options=file_cache_options,
+                                    # This is needed because we might need more than just the primary IP address
+                                    # Also: This class might write to console. The de-serializer of the automation call will
+                                    # not be able to handle this I think? At best it will ignore it. We should fix this.
+                                    ip_address_of=env.ip_address_of(
+                                        on_failure=IPLookupFailureMode.HANDLE
+                                    ),
+                                    debug=state.debug,
+                                )
+                            )
+                        case Cluster():
+                            return DiagHostResult(0, "")
 
                 if test == "traceroute":
                     return DiagHostResult(*self._execute_traceroute(ipaddress, ip_family))
@@ -4111,7 +4118,7 @@ def _automation_get_agent_output(
         )
 
         if ty == "agent":
-            if hostname in hosts_config.clusters:
+            if isinstance(resolve_host(hosts_config.clusters, hostname), Cluster):
                 return GetAgentOutputResult(success, output, AgentRawData(info))
 
             active_secrets_path = cmk.utils.password_store.active_secrets_path_site(

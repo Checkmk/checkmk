@@ -335,7 +335,7 @@ def test_http_access_login_screen(checkmk: CheckmkApp) -> None:
     )
 
     assert response.status_code == HTTPStatus.OK, "Invalid HTTP status code!"
-    assert 'name="_login"' in response.text, "Login field not found!"
+    assert "<cmk-login-page" in response.text, "Login form not found!"
 
 
 def test_container_agent(checkmk: CheckmkApp) -> None:

@@ -35,16 +35,16 @@ from rich.status import Status
 from trickkiste.logging_helper import apply_common_logging_cli_args, setup_logging
 
 try:
-    import cmk.utils.paths  # type: ignore[import-not-found]
-    from cmk.agent_based.v1.value_store import set_value_store_manager  # type: ignore[import-not-found]
-    from cmk.agent_based.v2 import IgnoreResultsError  # type: ignore[import-not-found]
-    from cmk.base import config  # type: ignore[import-not-found]
+    import cmk.utils.paths  # type: ignore[import-not-found, unused-ignore]
+    from cmk.agent_based.v1.value_store import set_value_store_manager  # type: ignore[import-not-found, unused-ignore]
+    from cmk.agent_based.v2 import IgnoreResultsError  # type: ignore[import-not-found, unused-ignore]
+    from cmk.base import config  # type: ignore[import-not-found, unused-ignore]
 
     try:  # master
-        from cmk.agent_based.internal import evaluate_snmp_detection  # type: ignore[import-not-found]
-        from cmk.checkengine.plugin_backend import load_all_plugins  # type: ignore[import-not-found]
-        from cmk.checkengine.snmp_backends.stored_walk import StoredWalkSNMPBackend  # type: ignore[import-not-found]
-        from cmk.checkengine.snmplib import (  # type: ignore[import-not-found]
+        from cmk.agent_based.internal import evaluate_snmp_detection  # type: ignore[import-not-found, unused-ignore]
+        from cmk.checkengine.plugin_backend import load_all_plugins  # type: ignore[import-not-found, unused-ignore]
+        from cmk.checkengine.snmp_backends.stored_walk import StoredWalkSNMPBackend  # type: ignore[import-not-found, unused-ignore]
+        from cmk.checkengine.snmplib import (  # type: ignore[import-not-found, unused-ignore]
             BackendSNMPTree,
             ensure_str,
             get_snmp_table,
@@ -53,9 +53,9 @@ try:
             SNMPVersion,
         )
     except ModuleNotFoundError:  # 2.5.0, 2.4.0
-        from cmk.fetchers._snmpscan import _evaluate_snmp_detection as evaluate_snmp_detection  # type: ignore[import-not-found]
-        from cmk.fetchers.snmp_backend import StoredWalkSNMPBackend  # type: ignore[import-not-found]
-        from cmk.snmplib import (  # type: ignore[import-not-found]
+        from cmk.fetchers._snmpscan import _evaluate_snmp_detection as evaluate_snmp_detection  # type: ignore[import-not-found, no-redef, unused-ignore]
+        from cmk.fetchers.snmp_backend import StoredWalkSNMPBackend  # type: ignore[import-not-found, no-redef, unused-ignore]
+        from cmk.snmplib import (  # type: ignore[import-not-found, no-redef, unused-ignore]
             BackendSNMPTree,
             ensure_str,
             get_snmp_table,
@@ -64,7 +64,7 @@ try:
             SNMPVersion,
         )
 
-        load_all_plugins = None
+        load_all_plugins = None  # type: ignore[assignment, unused-ignore]
     try:  # 2.4.0
         from cmk.base.api.agent_based.register import get_previously_loaded_plugins  # type: ignore[import-not-found]
     except ModuleNotFoundError:
@@ -203,10 +203,10 @@ def frozen_time(timestamp: float) -> AbstractContextManager[object]:
 
 def loaded_plugins() -> tuple[Plugin, Sequence[str]]:
     """All agent-based plugins of the checkout and the errors loading them"""
-    if load_all_plugins is not None:  # master
+    if load_all_plugins is not None:  # type: ignore[comparison-overlap, unused-ignore]  # master
         plugins = load_all_plugins(raise_errors=False)
         return plugins, plugins.errors
-    if get_previously_loaded_plugins is None:  # 2.5.0
+    if get_previously_loaded_plugins is None:  # type: ignore[unreachable, unused-ignore]  # 2.5.0
         plugins = config.load_all_pluginX(cmk.utils.paths.checks_dir)  # sic, that's its name
         return plugins, plugins.errors
     errors = config.load_all_plugins(  # 2.4.0

@@ -126,7 +126,7 @@ from trickkiste.tui_widgets import (
 if TYPE_CHECKING:
     from types import TracebackType
 
-    from playwright.sync_api import Browser, BrowserContext, Locator, Page, Playwright  # type: ignore[import-not-found]
+    from playwright.sync_api import Browser, BrowserContext, Locator, Page, Playwright  # type: ignore[import-not-found, unused-ignore]
     from textual.widgets.tree import TreeNode
 
 EXIT_OK = 0

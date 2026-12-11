@@ -146,8 +146,9 @@ STAGES:
       # only shrink.
       #
       # The mypy-module-names check requires each module name to belong to one file
-      # in one mypy run over all code, and each file to have the name there that the
-      # runs of its own targets give it.
+      # in one mypy run over all code, each file to have the name there that the
+      # runs of its own targets give it, and only the files of the top-level tests/
+      # to have names below tests.
       #
       # The py-extension check scans all git-tracked files (the aspect only sees
       # declared srcs) and is unguarded on purpose: adding a plain file matches

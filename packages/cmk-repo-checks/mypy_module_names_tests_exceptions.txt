@@ -1,0 +1,14 @@
+# Folders outside the top-level tests/ whose files one mypy run over all code names below tests,
+# checked by //packages/cmk-repo-checks:mypy_module_names. They are to be cleaned up, so this list
+# may only shrink: give new files names of their own instead, a package's tests in
+# <package>_tests/ in its directory.
+agents/wnx/test-vm/tests/
+bazel/rules/tests/
+bazel/tools/buildbarn/tests/
+bazel/tools/delta/tests/
+bazel/tools/devserver/tests/
+bazel/tools/shared_typing/tests/
+bazel/tools/windows_vm/tests/
+buildscripts/docker_image_aliases/tests/
+non-free/packages/cmc/helpers/tests/
+omd/non-free/relay/tests/

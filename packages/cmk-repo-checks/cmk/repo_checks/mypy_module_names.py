@@ -21,6 +21,11 @@ transitive deps, as its own run does, and fails on files that one run names diff
 an import by the other name would find the file twice, and relative imports and the sections of
 mypy.ini would see the other name.
 
+It also fails on files outside the top-level tests/ that one run names below tests, before their
+names collide with those of the top-level tests or of other such files. The folders listed in
+BELOW_TESTS_EXCEPTIONS_FILE hold such files until they are cleaned up, and it fails on a listed
+folder that holds none anymore.
+
 Run it from the repository root:
     bazel run //packages/cmk-repo-checks:mypy_module_names
 """
@@ -45,9 +50,12 @@ from mypy.find_sources import InvalidSourceList, SourceFinder
 from mypy.fscache import FileSystemCache
 from mypy.main import process_options
 
-from cmk.repo_checks.bazel_lint_coverage import label_to_path
+from cmk.repo_checks.bazel_lint_coverage import label_to_path, parse_known_offenders
 
 MYPY_INI: Final = Path("mypy.ini")
+BELOW_TESTS_EXCEPTIONS_FILE: Final = Path(
+    "packages/cmk-repo-checks/mypy_module_names_tests_exceptions.txt"
+)
 PYTHON_RULE_CLASSES: Final = ("py_library", "py_binary", "py_test")
 PYTHON_RULES: Final = f'kind("^({"|".join(PYTHON_RULE_CLASSES)}) rule$", //...)'
 PY_EXTENSIONS: Final = (".py", ".pyi")
@@ -57,6 +65,13 @@ HINT: Final = (
     " doc/documentation/dev-testing-classification.rst). A test folder that is an import root"
     " gives its modules bare names: drop the imports of its target, and import them by their full"
     " name."
+)
+BELOW_TESTS_HINT: Final = (
+    "Only the files of the top-level tests/ get module names below tests. Other tests/ folders get"
+    " them right below an import root, or with an __init__.py below a directory that is no valid"
+    " package name: give their files names of their own. A package's tests go into"
+    " <package>_tests/ in its directory, with _ for -, e.g. packages/cmk-ec/cmk_ec_tests/ (see"
+    " doc/documentation/dev-testing-classification.rst)."
 )
 RENAMED_HINT: Final = (
     "Give each file the same module name in all runs. A name that is shorter in one run comes from"
@@ -315,6 +330,39 @@ def collisions(names: Mapping[RepoPath, Name]) -> dict[ModuleName, dict[RepoPath
 
 
 @dataclass(frozen=True)
+class NamedBelowTests:
+    # The files outside the top-level tests/ that one run names below tests, but for those in the
+    # folders of the exceptions, with their names.
+    offenders: Mapping[RepoPath, ModuleName]
+    # The exceptions whose folders hold no such file, as listed.
+    stale_exceptions: Sequence[RepoPath]
+
+
+def named_below_tests(
+    names: Mapping[RepoPath, Name], exceptions: Collection[RepoPath]
+) -> NamedBelowTests:
+    """The files outside the top-level tests/ that one run names below tests, and the exceptions
+    whose folders hold none of them."""
+    named = sorted(
+        (path, name.module)
+        for path, name in names.items()
+        if name.module.partition(".")[0] == "tests" and not path.startswith("tests/")
+    )
+    # The entries as listed, with their folders.
+    folders = {entry: f"{entry.rstrip('/')}/" for entry in exceptions}
+    return NamedBelowTests(
+        offenders={
+            path: module for path, module in named if not path.startswith(tuple(folders.values()))
+        },
+        stale_exceptions=sorted(
+            entry
+            for entry, folder in folders.items()
+            if not any(path.startswith(folder) for path, _ in named)
+        ),
+    )
+
+
+@dataclass(frozen=True)
 class Renaming:
     # The name in one run over all code.
     name: Name
@@ -355,6 +403,7 @@ def format_report(
     renamed: Mapping[RepoPath, Renaming],
     refused: Mapping[RepoPath, str],
     roots: Mapping[RepoPath, Sequence[str]],
+    below_tests: NamedBelowTests,
 ) -> str:
     lines = []
     if refused:
@@ -388,6 +437,19 @@ def format_report(
                 for module, labels in renaming.other_names.items()
             )
         lines.append(RENAMED_HINT)
+    if below_tests.offenders:
+        lines.append(
+            f"Found {len(below_tests.offenders)} file(s) outside the top-level tests/ that one mypy"
+            " run over all code names below tests:"
+        )
+        lines.extend(f" -- {path} ({module})" for path, module in below_tests.offenders.items())
+        lines.append(BELOW_TESTS_HINT)
+    if below_tests.stale_exceptions:
+        lines.append(
+            f"Found {len(below_tests.stale_exceptions)} exception(s) without files that one run"
+            f" names below tests. Remove them from {BELOW_TESTS_EXCEPTIONS_FILE}:"
+        )
+        lines.extend(f" -- {path}" for path in below_tests.stale_exceptions)
     if not lines:
         lines.append("mypy module names: no offenders.")
     return "\n".join(lines)
@@ -402,8 +464,13 @@ def check(rules: Mapping[str, Rule], repo_root: Path) -> tuple[int, str]:
     collided = collisions(names)
     target_names = target_module_names(sources, target_import_roots(rules), repo_root / MYPY_INI)
     renamed = renamings(names, target_names)
-    failed = refused or collided or renamed
-    return (1 if failed else 0), format_report(collided, renamed, refused, roots) + "\n"
+    exceptions = parse_known_offenders(
+        (repo_root / BELOW_TESTS_EXCEPTIONS_FILE).read_text(encoding="utf-8")
+    )
+    below_tests = named_below_tests(names, exceptions)
+    failed = refused or collided or renamed or below_tests.offenders or below_tests.stale_exceptions
+    report = format_report(collided, renamed, refused, roots, below_tests)
+    return (1 if failed else 0), report + "\n"
 
 
 def _query(repo_root: Path, expression: str) -> dict[str, Rule]:

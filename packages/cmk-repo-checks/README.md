@@ -138,6 +138,10 @@ A generated file counts at its path in the source tree, which gives it the same 
 Files whose names only the analysis of their rule knows, such as the outputs of `_python_types`, stay unseen.
 
 The check fails on each such collision and each file with another name in one run, and on a file that mypy refuses to name.
+It also fails on files outside the top-level `tests/` that one run names below `tests`, before their names collide with those of the top-level tests or of other such files.
+Other `tests/` folders get such names right below an import root, such as `agents/wnx/test-vm/tests/`, or with an `__init__.py` below a directory that is no valid package name, as `non-free/tests/` did.
+The folders listed in `mypy_module_names_tests_exceptions.txt` hold such files until they are cleaned up.
+The list may only shrink, and the check fails on a listed folder that holds none of them anymore.
 
 ### Usage
 

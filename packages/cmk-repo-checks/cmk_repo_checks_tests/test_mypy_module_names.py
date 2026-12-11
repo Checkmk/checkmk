@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from cmk.repo_checks.mypy_module_names import (
+    BELOW_TESTS_EXCEPTIONS_FILE,
     check,
     collisions,
     format_report,
@@ -18,6 +19,8 @@ from cmk.repo_checks.mypy_module_names import (
     main,
     module_names,
     Name,
+    named_below_tests,
+    NamedBelowTests,
     parse_rules,
     Renaming,
     renamings,
@@ -428,6 +431,63 @@ def test_file_with_the_same_name_in_its_targets_is_not_renamed() -> None:
     assert renamings(names, {"//a:lib": {"a/x.py": Name("x", "a")}}) == {}
 
 
+@pytest.mark.parametrize(
+    ("path", "module"),
+    [
+        ("packages/a/tests/test_a.py", "tests.test_a"),
+        ("packages/a/tests/unit/conftest.py", "tests.unit.conftest"),
+        ("a/tests.py", "tests"),
+        ("testsfoo/tests/x.py", "tests.x"),
+    ],
+)
+def test_file_outside_tests_named_below_tests_is_reported(path: str, module: str) -> None:
+    names = {path: Name(module, "x")}
+
+    assert named_below_tests(names, exceptions=[]) == NamedBelowTests({path: module}, [])
+
+
+@pytest.mark.parametrize(
+    ("path", "module"),
+    [
+        ("tests/unit/test_x.py", "tests.unit.test_x"),
+        ("packages/a/tests/test_a.py", "packages.a.tests.test_a"),
+        ("packages/a/a_tests/test_a.py", "a_tests.test_a"),
+        ("a/testsuite/x.py", "testsuite.x"),
+    ],
+)
+def test_other_file_is_not_reported(path: str, module: str) -> None:
+    names = {path: Name(module, "x")}
+
+    assert named_below_tests(names, exceptions=[]) == NamedBelowTests({}, [])
+
+
+def test_file_in_the_folder_of_an_exception_is_not_reported() -> None:
+    names = {"a/tests/unit/test_a.py": Name("tests.unit.test_a", "a")}
+
+    assert named_below_tests(names, exceptions=["a/tests/"]) == NamedBelowTests({}, [])
+
+
+def test_exception_is_a_folder_not_a_prefix() -> None:
+    names = {"a/tests_x/tests/y.py": Name("tests.y", "a/tests_x")}
+
+    assert named_below_tests(names, exceptions=["a/tests"]).offenders == {
+        "a/tests_x/tests/y.py": "tests.y"
+    }
+
+
+def test_exception_without_such_files_is_stale() -> None:
+    names = {"a/a_tests/test_a.py": Name("a_tests.test_a", "a")}
+
+    assert named_below_tests(names, exceptions=["a/a_tests/"]) == NamedBelowTests(
+        {}, ["a/a_tests/"]
+    )
+
+
+def test_stale_exception_is_reported_as_listed() -> None:
+    assert named_below_tests({}, exceptions=["a/tests"]).stale_exceptions == ["a/tests"]
+
+
+_NONE_BELOW_TESTS = NamedBelowTests({}, [])
 _RENAMED = {"a/sub/x.py": Renaming(name=Name("x", "a/sub"), other_names={"sub.x": ["//a:lib"]})}
 
 
@@ -435,7 +495,7 @@ def test_report_names_each_file_of_a_collision_with_its_import_root() -> None:
     collided = {"tests.conftest": {"a/tests/conftest.py": "a", "b/tests/conftest.py": "b"}}
     roots = {"a": ["//a:test"]}
 
-    report = format_report(collided, {}, refused={}, roots=roots)
+    report = format_report(collided, {}, refused={}, roots=roots, below_tests=_NONE_BELOW_TESTS)
 
     assert report.splitlines()[1:4] == [
         " -- tests.conftest",
@@ -448,7 +508,7 @@ def test_report_names_at_most_three_rules_that_add_an_import_root() -> None:
     collided = {"tests.conftest": {"a/tests/conftest.py": "a", "b/tests/conftest.py": "b"}}
     roots = {"a": [f"//a:t{i}" for i in range(5)]}
 
-    report = format_report(collided, {}, refused={}, roots=roots)
+    report = format_report(collided, {}, refused={}, roots=roots, below_tests=_NONE_BELOW_TESTS)
 
     assert (
         "      a/tests/conftest.py (import root a, from //a:t0, //a:t1, //a:t2 and 2 more)"
@@ -459,7 +519,7 @@ def test_report_names_at_most_three_rules_that_add_an_import_root() -> None:
 def test_report_names_files_mypy_refuses() -> None:
     refused = {"a/my-pkg/x.py": "bad name"}
 
-    report = format_report({}, {}, refused=refused, roots={})
+    report = format_report({}, {}, refused=refused, roots={}, below_tests=_NONE_BELOW_TESTS)
 
     assert " -- a/my-pkg/x.py: bad name" in report.splitlines()
 
@@ -467,7 +527,7 @@ def test_report_names_files_mypy_refuses() -> None:
 def test_report_names_renamed_file_with_its_names() -> None:
     roots = {"a/sub": ["//a/sub:lib"]}
 
-    report = format_report({}, _RENAMED, refused={}, roots=roots)
+    report = format_report({}, _RENAMED, refused={}, roots=roots, below_tests=_NONE_BELOW_TESTS)
 
     assert report.splitlines()[1:4] == [
         " -- a/sub/x.py",
@@ -476,8 +536,27 @@ def test_report_names_renamed_file_with_its_names() -> None:
     ]
 
 
+def test_report_names_files_named_below_tests_with_their_names() -> None:
+    below_tests = NamedBelowTests({"a/tests/test_a.py": "tests.test_a"}, [])
+
+    report = format_report({}, {}, refused={}, roots={}, below_tests=below_tests)
+
+    assert " -- a/tests/test_a.py (tests.test_a)" in report.splitlines()
+
+
+def test_report_names_stale_exceptions() -> None:
+    below_tests = NamedBelowTests({}, ["a/tests/"])
+
+    report = format_report({}, {}, refused={}, roots={}, below_tests=below_tests)
+
+    assert " -- a/tests/" in report.splitlines()
+
+
 def test_report_without_offenders_says_so() -> None:
-    assert format_report({}, {}, refused={}, roots={}) == "mypy module names: no offenders."
+    assert (
+        format_report({}, {}, refused={}, roots={}, below_tests=_NONE_BELOW_TESTS)
+        == "mypy module names: no offenders."
+    )
 
 
 _TWO_CONFTESTS = {
@@ -486,13 +565,16 @@ _TWO_CONFTESTS = {
 }
 
 
-def _repo(tmp_path: Path) -> Path:
+def _repo(tmp_path: Path, exceptions: str = "") -> Path:
     _mypy_ini(tmp_path)
+    exceptions_file = tmp_path / BELOW_TESTS_EXCEPTIONS_FILE
+    exceptions_file.parent.mkdir(parents=True)
+    exceptions_file.write_text(exceptions)
     return tmp_path
 
 
 def test_check_passes_without_offenders(tmp_path: Path) -> None:
-    rules = {"//a:test": _rule("py_test", srcs=("//a:tests/conftest.py",), imports=(".",))}
+    rules = {"//a:test": _rule("py_test", srcs=("//a:a_tests/conftest.py",), imports=(".",))}
 
     assert check(rules, _repo(tmp_path)) == (0, "mypy module names: no offenders.\n")
 
@@ -515,6 +597,32 @@ def test_check_fails_on_a_renamed_file(tmp_path: Path) -> None:
 
     assert exit_code == 1
     assert " -- a/sub/x.py" in output.splitlines()
+
+
+def test_check_fails_on_a_file_named_below_tests(tmp_path: Path) -> None:
+    rules = {"//a:test": _rule("py_test", srcs=("//a:tests/test_a.py",), imports=(".",))}
+
+    exit_code, output = check(rules, _repo(tmp_path))
+
+    assert exit_code == 1
+    assert " -- a/tests/test_a.py (tests.test_a)" in output.splitlines()
+
+
+def test_check_reads_the_exceptions(tmp_path: Path) -> None:
+    rules = {"//a:test": _rule("py_test", srcs=("//a:tests/test_a.py",), imports=(".",))}
+
+    exit_code, output = check(rules, _repo(tmp_path, exceptions="# Comment\na/tests/\n"))
+
+    assert (exit_code, output) == (0, "mypy module names: no offenders.\n")
+
+
+def test_check_fails_on_a_stale_exception(tmp_path: Path) -> None:
+    rules = {"//a:test": _rule("py_test", srcs=("//a:a_tests/test_a.py",), imports=(".",))}
+
+    exit_code, output = check(rules, _repo(tmp_path, exceptions="a/tests/\n"))
+
+    assert exit_code == 1
+    assert " -- a/tests/" in output.splitlines()
 
 
 def test_check_fails_on_a_file_mypy_refuses(tmp_path: Path) -> None:

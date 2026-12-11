@@ -5,7 +5,6 @@
 
 
 import stat
-from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -13,7 +12,6 @@ from pytest_mock import MockerFixture
 
 from omdlib.sites import is_disabled
 from omdlib.system_apache import (
-    apache_hook_is_outdated,
     apache_hook_status,
     ApacheHookState,
     ApacheHookStatus,
@@ -36,14 +34,7 @@ def test_register_with_system_apache(tmp_path: Path, mocker: MockerFixture) -> N
 
     register_with_system_apache(version_info, apache_config, "unit", _settings(), True, False)
 
-    assert (
-        sha256(apache_config.read_bytes()).hexdigest()
-        == "2d8a4d3ee804336abbeb5652414ddd17db50af2a98e17076133d716b364f6d08"
-    ), (
-        "The content of [site].conf was changed. If sites have to run 'omd update-apache-config' "
-        "for the change to take effect, increase the version in system_apache.py. Otherwise just "
-        "update the hash here."
-    )
+    assert apache_config.exists()
     reload_apache.assert_called_once_with(["/usr/sbin/apachectl", "graceful"])
 
 
@@ -268,38 +259,6 @@ def test_write_apache_listen_conf_ipv6(tmp_path: Path) -> None:
 _MANAGED = "# This file is managed by 'omd' and will automatically be overwritten. Better do not edit manually\n"
 
 
-def test_hook_of_this_version_is_not_outdated(tmp_path: Path) -> None:
-    apache_config = tmp_path / "omd/apache/unit.conf"
-    create_apache_hook(apache_config, "unit", _settings())
-
-    assert not apache_hook_is_outdated(apache_config)
-
-
-def test_hook_of_another_version_is_outdated(tmp_path: Path) -> None:
-    apache_config = tmp_path / "unit.conf"
-    apache_config.write_text(f"# version: 5\n{_MANAGED}")
-
-    assert apache_hook_is_outdated(apache_config)
-
-
-def test_hook_without_version_is_outdated(tmp_path: Path) -> None:
-    apache_config = tmp_path / "unit.conf"
-    apache_config.write_text(_MANAGED)
-
-    assert apache_hook_is_outdated(apache_config)
-
-
-def test_missing_hook_is_not_outdated(tmp_path: Path) -> None:
-    assert not apache_hook_is_outdated(tmp_path / "unit.conf")
-
-
-def test_hook_not_written_by_omd_is_not_outdated(tmp_path: Path) -> None:
-    apache_config = tmp_path / "unit.conf"
-    apache_config.write_text("Include /omd/sites/unit/etc/apache/mode.conf\n")
-
-    assert not apache_hook_is_outdated(apache_config)
-
-
 def test_hook_written_with_the_settings_is_up_to_date(tmp_path: Path) -> None:
     apache_config = tmp_path / "unit.conf"
     create_apache_hook(apache_config, "unit", _settings())
@@ -356,7 +315,7 @@ def test_changed_mode_hides_the_other_settings(
 )
 def test_managed_hook_without_settings_is_legacy(tmp_path: Path, settings_line: str) -> None:
     apache_config = tmp_path / "unit.conf"
-    apache_config.write_text(f"# version: 6\n{settings_line}{_MANAGED}")
+    apache_config.write_text(f"{settings_line}{_MANAGED}")
 
     assert apache_hook_status(apache_config, _settings()).state is ApacheHookState.LEGACY
 

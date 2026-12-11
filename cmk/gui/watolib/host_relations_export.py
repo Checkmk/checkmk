@@ -89,7 +89,7 @@ def _write_export_file(path: Path, macro_values: dict[str, str]) -> bool:
     newer than the last core compilation switches the CMC back to a full recompilation of every
     host (only autochecks, discovered labels and the ``hosts.mk`` of the hosts being updated are
     allowed to be newer, see
-    :meth:`cmk.base.nonfree.cmc._create_config.HelperConfig._files_allowed_to_be_newer`). Since
+    :meth:`cmk.base.nonfree.cmc.helper_config.HelperCacheValidator._files_allowed_to_be_newer`). Since
     this runs on every activation, rewriting the file unconditionally would cost every Checkmk
     site its incremental activation. Only relations that really changed may do that.
     """

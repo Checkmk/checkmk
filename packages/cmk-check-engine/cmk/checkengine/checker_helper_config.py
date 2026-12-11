@@ -11,7 +11,7 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast, Final
 
-from cmk.ccc.hostaddress import HostName, Hosts
+from cmk.ccc.hostaddress import Cluster, HostName, Hosts, resolve_host
 
 
 def load_packed_config(config_path: Path) -> Mapping[str, object]:
@@ -145,7 +145,9 @@ class PackedConfigGenerator:
                 clustername = HostName(cluster_entry.split("|", 1)[0])
                 # Include offline cluster HOSTS.
                 # Otherwise, services clustered to those hosts will wrongly be checked by the NODES.
-                if clustername in self._hosts_config.clusters and self._is_active(clustername):
+                if isinstance(
+                    resolve_host(self._hosts_config.clusters, clustername), Cluster
+                ) and self._is_active(clustername):
                     # But exclude offline cluster NODES.
                     # Otherwise, the check on the cluster HOST will fail.
                     clusters_red[cluster_entry] = [

@@ -44,7 +44,15 @@ from cmk.base.configlib.servicename import PassiveServiceNameConfig
 from cmk.base.parent_scan import ScanConfig as ParentScanConfig
 from cmk.ccc import tty
 from cmk.ccc.exceptions import MKGeneralException
-from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, Hosts, MonitoredHost
+from cmk.ccc.hostaddress import (
+    Cluster,
+    HostAddress,
+    HostName,
+    Hosts,
+    MonitoredHost,
+    RealHost,
+    resolve_host,
+)
 from cmk.ccc.regex import regex
 from cmk.ccc.site import omd_site, SiteId
 from cmk.checkengine.checkerplugin import ConfiguredService
@@ -339,25 +347,24 @@ def _iter_check_table_candidates(
     The order matters: enforced services come last, so that they win over a
     discovered service with the same id when the table is built.
     """
-    is_cluster = host_name in hosts_config.clusters
-
     # process all entries that are specific to the host
     # in search (single host) or that might match the host.
     if not config_cache.is_ping_host(host_name):
-        if is_cluster:
-            # Add checks a cluster might receive from its nodes
-            yield from _get_clustered_services(
-                hosts_config,
-                config_cache,
-                service_name_config,
-                host_name,
-                get_autochecks,
-                configure_autochecks,
-                enforced_services_table,
-                plugins,
-            )
-        else:
-            yield from configure_autochecks(host_name, get_autochecks(host_name))
+        match resolve_host(hosts_config.clusters, host_name):
+            case RealHost():
+                yield from configure_autochecks(host_name, get_autochecks(host_name))
+            case Cluster():
+                # Add checks a cluster might receive from its nodes
+                yield from _get_clustered_services(
+                    hosts_config,
+                    config_cache,
+                    service_name_config,
+                    host_name,
+                    get_autochecks,
+                    configure_autochecks,
+                    enforced_services_table,
+                    plugins,
+                )
 
     yield from (svc for _, svc in enforced_services_table(host_name).values())
 
@@ -1763,14 +1770,12 @@ class ConfigCache:
             if tag_groups[TagGroupID("piggyback")] == TagID("no-piggyback"):
                 return False
 
-            if host_name in self._hosts_config.clusters:
-                return any(
-                    self._has_piggyback_data(node)
-                    for node in self._hosts_config.clusters[host_name]
-                )
-
-            # Legacy automatic detection
-            return self._has_piggyback_data(host_name)
+            match host := resolve_host(self._hosts_config.clusters, host_name):
+                case RealHost():
+                    # Legacy automatic detection
+                    return self._has_piggyback_data(host_name)
+                case Cluster():
+                    return any(self._has_piggyback_data(node) for node in host.nodes)
 
         with contextlib.suppress(KeyError):
             return self.__is_piggyback_host[host_name]
@@ -2886,14 +2891,17 @@ class ClusteringConfig:
 
         # 1. New style: explicitly assigned services
         for cluster, is_clustered_service in self._clustered_services_of.items():
-            if cluster not in self._hosts_config.clusters:
-                raise MKGeneralException(
-                    f"Invalid entry clustered_services_of['{cluster}']: {cluster} is not a cluster."
-                )
-            if node_name in self._hosts_config.clusters[cluster] and is_clustered_service(
-                node_name, service_name, service_labels
-            ):
-                return cluster
+            match host := resolve_host(self._hosts_config.clusters, cluster):
+                case RealHost():
+                    raise MKGeneralException(
+                        f"Invalid entry clustered_services_of['{cluster}']: {cluster} is not a"
+                        " cluster."
+                    )
+                case Cluster():
+                    if node_name in host.nodes and is_clustered_service(
+                        node_name, service_name, service_labels
+                    ):
+                        return cluster
 
         # 1. Old style: clustered_services assumes that each host belong to
         #    exactly on cluster

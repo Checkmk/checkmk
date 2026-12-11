@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from cmk.base.configlib.loaded_config import BaseConfig
-from cmk.ccc.hostaddress import HostName, Hosts
+from cmk.ccc.hostaddress import Cluster, HostName, Hosts, RealHost, resolve_host
 from cmk.checkengine.inventory import HWSWInventoryParameters
 from cmk.checkengine.plugins import InventoryPlugin
 from cmk.inventory.config import InvHostLabelsConfig, RawIntervalFromConfig
@@ -59,9 +59,11 @@ def make_inventory_config(
         return HWSWInventoryParameters.from_raw(rule_value(host_name))
 
     def status_data_inventory(host_name: HostName) -> bool:
-        return host_name not in hosts_config.clusters and bool(
-            rule_value(host_name).get("status_data_inventory", False)
-        )
+        match resolve_host(hosts_config.clusters, host_name):
+            case RealHost():
+                return bool(rule_value(host_name).get("status_data_inventory", False))
+            case Cluster():
+                return False
 
     def plugin_parameters(host_name: HostName, plugin: InventoryPlugin) -> Mapping[str, object]:
         if plugin.ruleset_name is None:

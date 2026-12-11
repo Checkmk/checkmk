@@ -833,7 +833,7 @@ mod tests {
         no_agent_updates_message(&site.parse().unwrap(), NoAgentUpdates::CommunityEdition)
     }
 
-    /// CMK-41723 AC4
+    /// CMK-41723 AC4, TC-AU-121
     #[test]
     fn test_without_configuration_a_community_site_is_named() {
         let registry =
@@ -961,7 +961,7 @@ mod tests {
         );
     }
 
-    /// CMK-41723 AC4
+    /// CMK-41723 AC4, TC-AU-121
     #[test]
     fn test_report_a_host_without_an_update_source_at_a_community_site() {
         let registry =
@@ -997,8 +997,8 @@ mod tests {
         );
     }
 
-    /// CMK-41723 AC4: the run that gets the statement of the site and the later
-    /// runs print the same line.
+    /// CMK-41723 AC4, TC-AU-121: the run that gets the statement of the site and
+    /// the later runs print the same line.
     #[test]
     fn test_report_a_site_without_agent_updates_alike_in_every_run() {
         let site_id: SiteID = "server/site".parse().unwrap();
@@ -1023,7 +1023,7 @@ mod tests {
         assert_eq!(later_run, first_run);
     }
 
-    /// CMK-41723 AC4
+    /// CMK-41723 AC4, TC-AU-121
     #[test]
     fn test_report_an_update_source_whose_site_has_no_license() {
         let site_id: SiteID = "server/site".parse().unwrap();
@@ -1357,7 +1357,7 @@ mod tests {
             );
         }
 
-        /// CMK-41723 AC3: only the statement of the site latches its source.
+        /// CMK-41723 AC3, TC-AU-006: only the statement of the site latches its source.
         #[test]
         fn test_a_501_without_a_statement_is_asked_again_by_the_next_cycle() {
             let host = Host::new();
@@ -1377,7 +1377,7 @@ mod tests {
             assert_eq!(host.state().source.unwrap().no_agent_updates, None);
         }
 
-        /// CMK-41723 AC3
+        /// CMK-41723 AC3, TC-AU-120
         #[test]
         fn test_a_site_without_the_license_is_asked_again_by_the_next_cycle() {
             let host = Host::new();
@@ -1395,7 +1395,7 @@ mod tests {
             assert_eq!(host.state().source.unwrap().no_agent_updates, None);
         }
 
-        /// CMK-41723 AC3
+        /// CMK-41723 AC3, TC-AU-120
         #[test]
         fn test_a_site_without_the_license_is_recorded_as_the_last_error() {
             let host = Host::new();

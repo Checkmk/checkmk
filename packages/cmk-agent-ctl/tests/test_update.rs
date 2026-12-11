@@ -151,7 +151,7 @@ fn assert_exits_with_1_on_a_broken_configuration(args: &[&str]) {
     test_dir.close().unwrap();
 }
 
-/// CMK-41723 AC4
+/// CMK-41723 AC4, TC-AU-121
 #[test]
 fn test_update_names_a_registered_site_that_offers_no_agent_updates() {
     if agent::is_elevation_required() {

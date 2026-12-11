@@ -4,8 +4,8 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 """The internal agent deployment endpoints on a site of the Community edition
 
-The agent receiver calls them on a site of every edition. It reports a URL that matches no
-endpoint as 501 to the agent controller, which then stops asking this site for agent updates.
+Such a site serves none of them. Its agent receiver does not call them either: it answers an
+update request itself, with 501 and the reason "community_edition".
 """
 
 from http import HTTPStatus

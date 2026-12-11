@@ -27,5 +27,6 @@ py_cmk_test(
         requirement("starlette"),
         requirement("httpx2"),
         requirement("python-dateutil"),
+        requirement("websockets"),
     ],
 )

@@ -10,14 +10,18 @@ import { sync_box_column_header_offsets, sync_column_header_offsets } from '@/mo
 // jsdom has no ResizeObserver
 const original_resize_observer = globalThis.ResizeObserver
 let trigger_resize: () => void
+let resize_observers: { is_disconnected: boolean }[]
 
 beforeEach(() => {
+  resize_observers = []
   // Like the real one, the stub reports the initial sizes once, and tests can report later size
-  // changes via trigger_resize.
+  // changes via trigger_resize. The stubs created are kept in resize_observers.
   globalThis.ResizeObserver = class {
     has_reported = false
+    is_disconnected = false
     constructor(callback: () => void) {
       trigger_resize = callback
+      resize_observers.push(this)
     }
     observe() {
       if (!this.has_reported) {
@@ -26,7 +30,9 @@ beforeEach(() => {
       }
     }
     unobserve() {}
-    disconnect() {}
+    disconnect() {
+      this.is_disconnected = true
+    }
   } as unknown as typeof ResizeObserver
 })
 
@@ -112,6 +118,32 @@ describe('sync_box_column_header_offsets', () => {
       sync_box_column_header_offsets(document.querySelector<HTMLElement>('table.boxlayout')!)
     ).not.toThrow()
   })
+
+  test('the observer of a box layout replaced by a view reload is disconnected', () => {
+    sync_box_column_header_offsets(box_layout)
+    document.body.innerHTML = box_layout.outerHTML
+
+    sync_box_column_header_offsets(document.querySelector<HTMLElement>('table.boxlayout')!)
+
+    expect(resize_observers.map(({ is_disconnected }) => is_disconnected)).toEqual([true, false])
+  })
+
+  test('the observer of a box layout that is still shown is kept', () => {
+    sync_box_column_header_offsets(box_layout)
+    sync_box_column_header_offsets(box_layout)
+
+    expect(resize_observers.map(({ is_disconnected }) => is_disconnected)).toEqual([false, false])
+  })
+
+  test('the observer of a replaced box layout is disconnected without new groups', () => {
+    sync_box_column_header_offsets(box_layout)
+    document.body.innerHTML =
+      '<table class="boxlayout"><tr><td class="boxcolumn"></td></tr></table>'
+
+    sync_box_column_header_offsets(document.querySelector<HTMLElement>('table.boxlayout')!)
+
+    expect(resize_observers.map(({ is_disconnected }) => is_disconnected)).toEqual([true])
+  })
 })
 
 describe('sync_column_header_offsets', () => {
@@ -168,6 +200,15 @@ describe('sync_column_header_offsets', () => {
     sync_column_header_offsets(table_without_column_headers)
 
     expect(sticky_offset(data_row)).toBe('')
+  })
+
+  test('the observer of a table replaced by a view reload is disconnected', () => {
+    sync_column_header_offsets(table)
+    document.body.innerHTML = table.outerHTML
+
+    sync_column_header_offsets(document.querySelector<HTMLElement>('table')!)
+
+    expect(resize_observers.map(({ is_disconnected }) => is_disconnected)).toEqual([true, false])
   })
 })
 

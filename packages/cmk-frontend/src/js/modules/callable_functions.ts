@@ -37,14 +37,22 @@ export function init_callable_ts_functions(element: Element | Document) {
   element.querySelectorAll<HTMLElement>('*[data-cmk_call_ts_function]').forEach((container, _) => {
     const data = container.dataset
     const function_name: string = data.cmk_call_ts_function!
-    let args: CallableFunctionArguments // arguments is a restricted name in JavaScript
-    if (data.cmk_call_ts_arguments) {
-      args = JSON.parse(data.cmk_call_ts_arguments)
-    } else {
-      args = {}
+    // One function that fails must neither keep the others from being called nor, when the content
+    // of a view is reloaded, stop the view from refreshing itself.
+    const log_failure = (error: unknown) =>
+      console.error(`Calling the TS function ${function_name} failed:`, error)
+    try {
+      let args: CallableFunctionArguments // arguments is a restricted name in JavaScript
+      if (data.cmk_call_ts_arguments) {
+        args = JSON.parse(data.cmk_call_ts_arguments)
+      } else {
+        args = {}
+      }
+      const ts_function = callable_functions[function_name]
+      // The function has the responsibility to take the container and do it's thing with it.
+      Promise.resolve(ts_function(container, args)).catch(log_failure)
+    } catch (error) {
+      log_failure(error)
     }
-    const ts_function = callable_functions[function_name]
-    // The function has the responsibility to take the container and do it's thing with it.
-    ts_function(container, args)
   })
 }

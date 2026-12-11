@@ -74,9 +74,11 @@ $(() => {
   const keyShortcuts = getKeyShortcutServiceInstance()
   main_menu_shortcut_handler.register_shortcuts(keyShortcuts)
 
-  // add a confirmation popup for each for that has a valid confirmation text
+  // set up the functions the HTML calls (data-cmk_call_ts_function), also in reloaded content
+  utils.set_init_reloaded_content(callable_functions.init_callable_ts_functions)
   callable_functions.init_callable_ts_functions(document)
 
+  // add a confirmation popup for each for that has a valid confirmation text
   document
     .querySelectorAll<HTMLFormElement>('form[data-cmk_form_confirmation]')
     .forEach((form, _) => {

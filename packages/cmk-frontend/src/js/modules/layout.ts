@@ -31,6 +31,7 @@ type StickyGroup = { header: HTMLElement; column_headers: HTMLElement }
 // All groups share one observer, which reports the changes of all headers at once. So all heights
 // are read before any is written, instead of forcing a layout per group.
 function keep_column_headers_below(groups: StickyGroup[]) {
+  disconnect_observers_of_detached_headers()
   if (groups.length === 0) {
     return
   }
@@ -44,6 +45,21 @@ function keep_column_headers_below(groups: StickyGroup[]) {
     })
   })
   groups.forEach(({ header }) => observer.observe(header))
+  observers.set(observer, groups[0].header)
+}
+
+// The observers of the group headers, each with one of the headers it watches. A view reload
+// replaces the tables with all their headers, but their observers would stay and pile up with every
+// reload. So the observers of the replaced headers are disconnected when the next ones register.
+const observers = new Map<ResizeObserver, HTMLElement>()
+
+function disconnect_observers_of_detached_headers() {
+  observers.forEach((header, observer) => {
+    if (!header.isConnected) {
+      observer.disconnect()
+      observers.delete(observer)
+    }
+  })
 }
 
 // Keeps the column headers of every group of a box layout sticking right below the group header

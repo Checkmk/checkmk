@@ -500,6 +500,13 @@ let g_reload_interval = 0 // seconds
 // error message about outdated data to the content container or not.
 // The error message is only being added on the first error.
 let g_reload_error = false
+// The callable TS functions of freshly reloaded content have to be initialised, but importing the
+// module providing them here would create an import cycle. So the entry point registers it here.
+let g_init_reloaded_content: ((container: HTMLElement) => void) | null = null
+
+export function set_init_reloaded_content(init_reloaded_content: (container: HTMLElement) => void) {
+  g_init_reloaded_content = init_reloaded_content
+}
 
 // Reschedule the global timer to the given interval.
 export function set_reload(secs: number, url?: string) {
@@ -665,6 +672,7 @@ function handle_content_reload(_unused: any, code: string) {
   /* eslint-disable-next-line no-unsanitized/property -- Highlight existing violations CMK-17846 */
   o.innerHTML = code
   execute_javascript_by_object(o)
+  g_init_reloaded_content?.(o)
 
   // Update the header time
   update_header_timer()
@@ -675,12 +683,12 @@ function handle_content_reload(_unused: any, code: string) {
 function handle_content_reload_error(_unused: any, status_code: number | string) {
   if (!g_reload_error) {
     const o = document.getElementById('data_container')!
-    /* eslint-disable-next-line no-unsanitized/property -- Highlight existing violations CMK-17846 */
-    o.innerHTML =
-      '<div class=error>Update failed (' +
-      status_code +
-      '). The shown data might be outdated</div>' +
-      o.innerHTML
+    // Not by rewriting innerHTML: That would replace all nodes of the content, and with them lose
+    // what the callable TS functions set up for them (see set_init_reloaded_content).
+    const error = document.createElement('div')
+    error.className = 'error'
+    error.textContent = `Update failed (${status_code}). The shown data might be outdated`
+    o.prepend(error)
     g_reload_error = true
   }
 

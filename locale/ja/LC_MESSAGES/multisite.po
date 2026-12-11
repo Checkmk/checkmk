@@ -66430,6 +66430,10 @@ msgstr ""
 "ホスト名の競合を回避できます。また「動的ホスト管理」と併用することで、ホスト"
 "を場所別のフォルダに分類することも可能です。"
 
+#, fuzzy
+msgid "The OAuth2 connection does not exist or you may not edit it."
+msgstr "要求された接続は存在しません。"
+
 msgid ""
 "The Oracle System Identifier (SID) that identifies a specific database "
 "instance on the host. "
@@ -69152,6 +69156,14 @@ msgstr ""
 "この名前'%s'はすでに使用されています。管理対象ロボットの名前は一意でなければ"
 "なりません。"
 
+#, fuzzy, python-format
+msgid ""
+"The name <tt>%s</tt> is reserved for internal use. Please choose a different "
+"name."
+msgstr ""
+"%sという名前のホストが%sフォルダに既に存在します。別のホスト名を選択してくだ"
+"さい。"
+
 msgid ""
 "The name is the individual part of the used service name. Choose a human "
 "readable and unique title to be able to find your service later in Checkmk."
@@ -70107,6 +70119,10 @@ msgstr "この接続のID。"
 
 msgid "The request is missing the filter infos to render"
 msgstr "このリクエストには、レンダリングに必要なフィルター情報が欠けています"
+
+#, fuzzy
+msgid "The request path must not contain '.' or '..' segments."
+msgstr "コメントにセミコロンを含めることはできません。"
 
 msgid ""
 "The request reached the site without an X-Forwarded-Proto header, so the "
@@ -80651,6 +80667,10 @@ msgstr "UUID"
 
 msgid "UUID and mount point"
 msgstr "UUIDとマウントポイント"
+
+#, fuzzy
+msgid "UUID is already linked to a host"
+msgstr "このルールIDはすでに使用されています。"
 
 msgid "UUID links for TLS-encrypting agent communication"
 msgstr "TLS暗号化エージェント通信用UUIDリンク"

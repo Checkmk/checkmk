@@ -67595,6 +67595,10 @@ msgstr ""
 "Verwaltung\" verwenden, um die Hosts in standortspezifischen Ordnern zu "
 "sortieren."
 
+#, fuzzy
+msgid "The OAuth2 connection does not exist or you may not edit it."
+msgstr "Die angeforderte Verbindung existiert nicht."
+
 msgid ""
 "The Oracle System Identifier (SID) that identifies a specific database "
 "instance on the host. "
@@ -70479,6 +70483,14 @@ msgstr ""
 "Der Name '%s' wird bereits verwendet. Die Namen verwalteter Roboter müssen "
 "eindeutig sein."
 
+#, fuzzy, python-format
+msgid ""
+"The name <tt>%s</tt> is reserved for internal use. Please choose a different "
+"name."
+msgstr ""
+"Ein Host mit dem Namen %s existiert bereits im Ordner %s. Bitte wählen Sie "
+"einen anderen Host-Namen."
+
 msgid ""
 "The name is the individual part of the used service name. Choose a human "
 "readable and unique title to be able to find your service later in Checkmk."
@@ -71480,6 +71492,10 @@ msgstr "Das Aktualisierungstoken für diese OAuth2-Verbindung."
 #, fuzzy
 msgid "The request is missing the filter infos to render"
 msgstr "Die erste Zeile der Datei beinhaltet Titel."
+
+#, fuzzy
+msgid "The request path must not contain '.' or '..' segments."
+msgstr "Der Kommentar darf keine Semikola enthalten."
 
 msgid ""
 "The request reached the site without an X-Forwarded-Proto header, so the "
@@ -82332,6 +82348,10 @@ msgstr "UUID"
 
 msgid "UUID and mount point"
 msgstr "UUID und Mount-Punkt"
+
+#, fuzzy
+msgid "UUID is already linked to a host"
+msgstr "Diese ID wird bereits verwendet."
 
 msgid "UUID links for TLS-encrypting agent communication"
 msgstr "UUID-Verknüpfungen für die TLS-verschlüsselte Agentenkommunikation"

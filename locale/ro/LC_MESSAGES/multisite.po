@@ -70442,6 +70442,10 @@ msgid ""
 "\"Dynamic host management\" to sort the host in location specific folders."
 msgstr ""
 
+#, fuzzy
+msgid "The OAuth2 connection does not exist or you may not edit it."
+msgstr "Conexiunea solicitată nu există."
+
 msgid ""
 "The Oracle System Identifier (SID) that identifies a specific database "
 "instance on the host. "
@@ -73165,6 +73169,14 @@ msgid ""
 "The name '%s' is already in use. The names of managed robots must be unique."
 msgstr "Acest nume este deja utilizat. Vă rugăm să alegeți un alt nume."
 
+#, fuzzy, python-format
+msgid ""
+"The name <tt>%s</tt> is reserved for internal use. Please choose a different "
+"name."
+msgstr ""
+"O gazdă cu numele <b><tt>%s</tt></b> există deja în folderul <a "
+"href=\"%s\">%s</a>."
+
 msgid ""
 "The name is the individual part of the used service name. Choose a human "
 "readable and unique title to be able to find your service later in Checkmk."
@@ -74121,6 +74133,10 @@ msgstr "ID-ul acestei conexiuni."
 #, fuzzy
 msgid "The request is missing the filter infos to render"
 msgstr "Prima linie din fișier conține titlurile."
+
+#, fuzzy
+msgid "The request path must not contain '.' or '..' segments."
+msgstr "Comentariul nu trebuie să conțină punct și virgulă."
 
 msgid ""
 "The request reached the site without an X-Forwarded-Proto header, so the "
@@ -85480,6 +85496,10 @@ msgstr "UUID"
 #, fuzzy
 msgid "UUID and mount point"
 msgstr "UUID și punctul de montare"
+
+#, fuzzy
+msgid "UUID is already linked to a host"
+msgstr "Acest ID de regulă este deja utilizat."
 
 msgid "UUID links for TLS-encrypting agent communication"
 msgstr "Legături UUID pentru comunicarea agentului cu criptare TLS"

@@ -69960,6 +69960,10 @@ msgid ""
 "\"Dynamic host management\" to sort the host in location specific folders."
 msgstr ""
 
+#, fuzzy
+msgid "The OAuth2 connection does not exist or you may not edit it."
+msgstr "La connessione richiesta non esiste."
+
 msgid ""
 "The Oracle System Identifier (SID) that identifies a specific database "
 "instance on the host. "
@@ -72669,6 +72673,14 @@ msgid ""
 "The name '%s' is already in use. The names of managed robots must be unique."
 msgstr "Questo nome è già usato. Per favore sceglietene un altro."
 
+#, fuzzy, python-format
+msgid ""
+"The name <tt>%s</tt> is reserved for internal use. Please choose a different "
+"name."
+msgstr ""
+"Un host con il nome %s esiste già nella cartella %s. Per favore scegli un "
+"nome host diverso."
+
 msgid ""
 "The name is the individual part of the used service name. Choose a human "
 "readable and unique title to be able to find your service later in Checkmk."
@@ -73647,6 +73659,10 @@ msgstr "L'ID di questa connessione."
 #, fuzzy
 msgid "The request is missing the filter infos to render"
 msgstr "La prima riga del file contiene i titoli."
+
+#, fuzzy
+msgid "The request path must not contain '.' or '..' segments."
+msgstr "Il commento non deve contenere punti e virgola."
 
 msgid ""
 "The request reached the site without an X-Forwarded-Proto header, so the "
@@ -84924,6 +84940,10 @@ msgstr "UUID"
 
 msgid "UUID and mount point"
 msgstr "UUID e punto di montaggio"
+
+#, fuzzy
+msgid "UUID is already linked to a host"
+msgstr "Questo ID regola è già utilizzato."
 
 msgid "UUID links for TLS-encrypting agent communication"
 msgstr ""

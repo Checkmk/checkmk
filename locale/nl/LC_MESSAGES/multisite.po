@@ -70210,6 +70210,10 @@ msgid ""
 "\"Dynamic host management\" to sort the host in location specific folders."
 msgstr ""
 
+#, fuzzy
+msgid "The OAuth2 connection does not exist or you may not edit it."
+msgstr "De gevraagde verbinding bestaat niet."
+
 msgid ""
 "The Oracle System Identifier (SID) that identifies a specific database "
 "instance on the host. "
@@ -72911,6 +72915,14 @@ msgid ""
 "The name '%s' is already in use. The names of managed robots must be unique."
 msgstr "Deze naam is al in gebruik. Gelieve een andere te kiezen."
 
+#, fuzzy, python-format
+msgid ""
+"The name <tt>%s</tt> is reserved for internal use. Please choose a different "
+"name."
+msgstr ""
+"Een host met de naam <b><tt>%s</tt></b> bestaat al in de map <a "
+"href=\"%s\">%s</a>."
+
 msgid ""
 "The name is the individual part of the used service name. Choose a human "
 "readable and unique title to be able to find your service later in Checkmk."
@@ -73866,6 +73878,10 @@ msgstr "Het ID van deze verbinding."
 #, fuzzy
 msgid "The request is missing the filter infos to render"
 msgstr "De eerste regel in het bestand bevat titels."
+
+#, fuzzy
+msgid "The request path must not contain '.' or '..' segments."
+msgstr "Het commentaar mag geen puntkomma's bevatten."
 
 msgid ""
 "The request reached the site without an X-Forwarded-Proto header, so the "
@@ -85143,6 +85159,10 @@ msgstr "UUID"
 
 msgid "UUID and mount point"
 msgstr "UUID en koppelpunt"
+
+#, fuzzy
+msgid "UUID is already linked to a host"
+msgstr "Deze regel ID wordt al gebruikt."
 
 msgid "UUID links for TLS-encrypting agent communication"
 msgstr "UUID-koppelingen voor TLS-gecodeerde agentcommunicatie"

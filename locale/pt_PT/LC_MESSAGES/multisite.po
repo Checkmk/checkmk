@@ -4,7 +4,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: Checkmk user interface translation 0.1\n"
-"Report-Msgid-Bugs-To: martin.hirschvogel@checkmk.com\n"
+"Report-Msgid-Bugs-To: feedback@checkmk.com\n"
 "POT-Creation-Date: 2011-05-13 09:42+0200\n"
 "PO-Revision-Date: 2026-12-10 08:01+0000\n"
 "Language-Team: Portuguese (Portugal) <https://translate.checkmk.com/projects/"
@@ -70234,6 +70234,10 @@ msgid ""
 "\"Dynamic host management\" to sort the host in location specific folders."
 msgstr ""
 
+#, fuzzy
+msgid "The OAuth2 connection does not exist or you may not edit it."
+msgstr "A conexão solicitada não existe."
+
 msgid ""
 "The Oracle System Identifier (SID) that identifies a specific database "
 "instance on the host. "
@@ -72928,6 +72932,14 @@ msgid ""
 "The name '%s' is already in use. The names of managed robots must be unique."
 msgstr "Este nome já é usado. Por favor, escolha outro."
 
+#, fuzzy, python-format
+msgid ""
+"The name <tt>%s</tt> is reserved for internal use. Please choose a different "
+"name."
+msgstr ""
+"Já existe um hospedeiro com o nome <b><tt>%s</tt></b> na pasta <a "
+"href=\"%s\">%s</a>."
+
 msgid ""
 "The name is the individual part of the used service name. Choose a human "
 "readable and unique title to be able to find your service later in Checkmk."
@@ -73869,6 +73881,10 @@ msgstr "O ID desta ligação."
 #, fuzzy
 msgid "The request is missing the filter infos to render"
 msgstr "A primeira linha do arquivo contém títulos."
+
+#, fuzzy
+msgid "The request path must not contain '.' or '..' segments."
+msgstr "O comentário não deve conter ponto-e-vírgula."
 
 msgid ""
 "The request reached the site without an X-Forwarded-Proto header, so the "
@@ -85130,6 +85146,10 @@ msgstr "UUID"
 msgid "UUID and mount point"
 msgstr "UUID e ponto de montagem"
 
+#, fuzzy
+msgid "UUID is already linked to a host"
+msgstr "Este ID de regra já está a ser utilizado."
+
 msgid "UUID links for TLS-encrypting agent communication"
 msgstr "Ligações UUID para comunicação de agentes com encriptação TLS"
 
@@ -95070,7 +95090,6 @@ msgstr "contando"
 msgid "cp437"
 msgstr "cp437"
 
-#, fuzzy
 msgid "crash report"
 msgid_plural "crash reports"
 msgstr[0] ""
@@ -95592,7 +95611,6 @@ msgstr "os anfitriões estão de pé e não têm problemas de serviço"
 msgid "hosts in total"
 msgstr "anfitriões no total"
 
-#, fuzzy
 msgid "hour"
 msgid_plural "hours"
 msgstr[0] ""

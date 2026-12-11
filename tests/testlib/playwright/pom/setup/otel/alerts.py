@@ -13,7 +13,7 @@ from tests.testlib.playwright.pom.page import CmkPage
 
 logger = logging.getLogger(__name__)
 
-type AlertsColumn = Literal["Alert name", "Service match", "Thresholds"]
+type AlertsColumn = Literal["Configuration name", "Service match", "Thresholds"]
 
 
 class Alerts(CmkPage):
@@ -55,7 +55,7 @@ class Alerts(CmkPage):
         return self.main_area.locator("table.data")
 
     def alert_row(self, alert_name: str) -> Locator:
-        """The row of the alert named exactly `alert_name`; "Alert #1" does not match "Alert #10"."""
+        """The row of the alert named exactly `alert_name`; "alert_1" does not match "alert_10"."""
         return self.alerts_table.locator("tr.data").filter(
             has=self.page.get_by_role("cell", name=alert_name, exact=True)
         )

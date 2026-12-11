@@ -55,7 +55,7 @@ export interface ThresholdsValue {
 }
 
 export interface AlertModel {
-  name: string
+  configurationName: string
   matchType: ServiceNameMatch
   servicePattern: string
   conditions: HostConditions
@@ -87,11 +87,7 @@ export function emptyAlert(
   conditions: HostConditions = { folder_path: '' },
   thresholds: ThresholdsValue = {}
 ): AlertModel {
-  return { name: '', matchType: 'exact', servicePattern: '', conditions, thresholds }
-}
-
-export function alertName(model: AlertModel): string {
-  return model.name.trim()
+  return { configurationName: '', matchType: 'exact', servicePattern: '', conditions, thresholds }
 }
 
 export function servicePattern(model: AlertModel): string {
@@ -290,13 +286,14 @@ function levelsValue(levels: Levels, periods: PredictionPeriods): LevelsValue {
 
 /** The stored alert, as the wizard edits it: the inverse of what creating it sends. */
 export function alertModelFrom(
+  configurationName: string,
   extensions: AlertExtensions,
   folderPaths: FolderPaths,
   periods: PredictionPeriods
 ): AlertModel {
   const { upper, lower } = extensions.thresholds
   return {
-    name: extensions.alert_name,
+    configurationName,
     matchType: extensions.service_match.mode,
     servicePattern: extensions.service_match.pattern,
     conditions: hostConditions(extensions.conditions, folderPaths),

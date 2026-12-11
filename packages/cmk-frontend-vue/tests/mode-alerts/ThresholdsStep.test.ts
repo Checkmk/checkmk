@@ -80,7 +80,7 @@ function renderStep(
 ) {
   const model = ref<AlertModel>({
     ...emptyAlert({ folder_path: '' }, thresholds),
-    name: 'Latency too high',
+    configurationName: 'latency_too_high',
     servicePattern: 'HTTP request duration'
   })
   const context: WizardContext = {

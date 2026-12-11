@@ -86,7 +86,12 @@ onMounted(async () => {
       return
     }
     try {
-      model.value = alertModelFrom(result.extensions, props.folder_paths, props.prediction_periods)
+      model.value = alertModelFrom(
+        configurationName,
+        result.extensions,
+        props.folder_paths,
+        props.prediction_periods
+      )
     } catch {
       // The stored alert was read, but the wizard has no choice to show part of it in.
       loadError.value = _t(

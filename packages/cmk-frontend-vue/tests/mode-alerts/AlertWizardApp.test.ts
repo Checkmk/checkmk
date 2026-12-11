@@ -25,6 +25,7 @@ const PREVIEW_ENDPOINT = `${API_BASE}/domain-types/telemetry_alert/actions/previ
 const ALERT_ENDPOINT = `${API_BASE}/objects/telemetry_alert/:name`
 
 const server = useMswServer(
+  untypedHttp.get(CREATE_ENDPOINT, () => HttpResponse.json({ value: [] })),
   untypedHttp.post(SEARCH_ENDPOINT, () => {
     const found = {
       host_name: 'web01',
@@ -91,7 +92,7 @@ function renderApp(
 test('the wizard opens on naming the alert', () => {
   renderApp()
 
-  expect(screen.getByRole('textbox', { name: /Alert name/ })).toBeVisible()
+  expect(screen.getByRole('textbox', { name: /Configuration name/ })).toBeVisible()
 })
 
 test('the service and threshold steps are offered alongside it', () => {
@@ -102,7 +103,10 @@ test('the service and threshold steps are offered alongside it', () => {
 })
 
 async function completeNameAndServiceSteps(beforeNext: () => Promise<void> = async () => {}) {
-  await userEvent.type(screen.getByRole('textbox', { name: /Alert name/ }), 'Latency too high')
+  // Wait for the suggested name, so it cannot land after the typed one.
+  const name = await screen.findByDisplayValue('alert_config_1')
+  await userEvent.clear(name)
+  await userEvent.type(name, 'latency_too_high')
   await userEvent.click(screen.getByRole('button', { name: /next step/i }))
 
   const serviceName = screen.getByRole('combobox', { name: 'Service name' })
@@ -176,7 +180,7 @@ test('creating the alert sends its name, service match, conditions and threshold
   expect(sentBodies).toEqual([
     {
       configuration_name: 'latency_too_high',
-      alert_name: 'Latency too high',
+      alert_name: 'latency_too_high',
       service_match: { mode: 'exact', pattern: 'HTTP request duration' },
       conditions: { folder: '/', host_tags: [], host_label_groups: [] },
       thresholds: { upper: { type: 'fixed', warn: 80, crit: 90 } }
@@ -290,7 +294,7 @@ test('editing an alert does not offer naming it', async () => {
   await waitForServicesStep()
 
   // The wizard lists every step by its heading, even while showing another one.
-  expect(screen.queryByRole('heading', { name: 'Name the alert' })).toBeNull()
+  expect(screen.queryByRole('heading', { name: 'Set configuration properties' })).toBeNull()
 })
 
 test('editing an alert offers no step before its services', async () => {
@@ -430,7 +434,10 @@ const PREFILL: AlertPrefill = {
 }
 
 async function nameAlertForCustomService() {
-  await userEvent.type(screen.getByRole('textbox', { name: /Alert name/ }), 'Latency too high')
+  // Wait for the suggested name, so it cannot land after the typed one.
+  const name = await screen.findByDisplayValue('alert_config_1')
+  await userEvent.clear(name)
+  await userEvent.type(name, 'latency_too_high')
   await userEvent.click(screen.getByRole('button', { name: /next step/i }))
   await waitForServicesStep()
 }

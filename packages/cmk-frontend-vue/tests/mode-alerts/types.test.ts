@@ -9,7 +9,6 @@ import {
   type AlertExtensions,
   alertConditions,
   alertModelFrom,
-  alertName,
   alertThresholds,
   emptyAlert,
   hasCompleteThresholds,
@@ -23,16 +22,8 @@ import { PREDICTION_PERIODS } from './thresholds-spec'
 // The folder choice's option ids and the folder paths they stand for.
 const FOLDERS = { '': '', web: 'linux/web' }
 
-test('surrounding whitespace is not part of the alert name', () => {
-  expect(alertName({ ...emptyAlert(), name: '  Latency too high  ' })).toBe('Latency too high')
-})
-
 test('surrounding whitespace is not part of the service name', () => {
   expect(servicePattern({ ...emptyAlert(), servicePattern: '  HTTP  ' })).toBe('HTTP')
-})
-
-test('a name of only whitespace counts as no name', () => {
-  expect(alertName({ ...emptyAlert(), name: '   ' })).toBe('')
 })
 
 test('without further conditions an alert applies to the Main folder and everything below', () => {
@@ -261,13 +252,13 @@ const STORED: AlertExtensions = {
 }
 
 test('a stored alert is edited with its service match', () => {
-  const model = alertModelFrom(STORED, FOLDERS, PREDICTION_PERIODS)
+  const model = alertModelFrom('high_pod_cpu', STORED, FOLDERS, PREDICTION_PERIODS)
 
   expect([model.matchType, model.servicePattern]).toEqual(['regex', '^Pod .* usage$'])
 })
 
 test('a stored alert without further conditions is edited with only its folder set', () => {
-  expect(alertModelFrom(STORED, FOLDERS, PREDICTION_PERIODS).conditions).toEqual({
+  expect(alertModelFrom('high_pod_cpu', STORED, FOLDERS, PREDICTION_PERIODS).conditions).toEqual({
     folder_path: ''
   })
 })
@@ -288,7 +279,12 @@ test('a stored alert is edited with the conditions it was created with', () => {
     host_name: { match_on: ['web01', '~db'], operator: 'none_of' }
   }
 
-  const model = alertModelFrom({ ...STORED, conditions }, FOLDERS, PREDICTION_PERIODS)
+  const model = alertModelFrom(
+    'high_pod_cpu',
+    { ...STORED, conditions },
+    FOLDERS,
+    PREDICTION_PERIODS
+  )
 
   expect(alertConditions(model, FOLDERS)).toEqual(conditions)
 })
@@ -296,9 +292,9 @@ test('a stored alert is edited with the conditions it was created with', () => {
 test('a stored alert in an unknown folder is refused rather than moved to the Main folder', () => {
   const conditions = { ...STORED.conditions, folder: '/gone' }
 
-  expect(() => alertModelFrom({ ...STORED, conditions }, FOLDERS, PREDICTION_PERIODS)).toThrow(
-    'gone'
-  )
+  expect(() =>
+    alertModelFrom('high_pod_cpu', { ...STORED, conditions }, FOLDERS, PREDICTION_PERIODS)
+  ).toThrow('gone')
 })
 
 test('a stored alert is edited with the thresholds it was created with', () => {
@@ -318,7 +314,12 @@ test('a stored alert is edited with the thresholds it was created with', () => {
     }
   }
 
-  const model = alertModelFrom({ ...STORED, thresholds }, FOLDERS, PREDICTION_PERIODS)
+  const model = alertModelFrom(
+    'high_pod_cpu',
+    { ...STORED, thresholds },
+    FOLDERS,
+    PREDICTION_PERIODS
+  )
 
   expect(alertThresholds(model, PREDICTION_PERIODS)).toEqual(thresholds)
 })
@@ -329,13 +330,18 @@ test('stored fixed levels and "No levels" are edited as they were created', () =
     lower: { type: 'no_levels' }
   }
 
-  const model = alertModelFrom({ ...STORED, thresholds }, FOLDERS, PREDICTION_PERIODS)
+  const model = alertModelFrom(
+    'high_pod_cpu',
+    { ...STORED, thresholds },
+    FOLDERS,
+    PREDICTION_PERIODS
+  )
 
   expect(alertThresholds(model, PREDICTION_PERIODS)).toEqual(thresholds)
 })
 
 test('a side without stored levels stays unset', () => {
-  expect(alertModelFrom(STORED, FOLDERS, PREDICTION_PERIODS).thresholds).toEqual({
+  expect(alertModelFrom('high_pod_cpu', STORED, FOLDERS, PREDICTION_PERIODS).thresholds).toEqual({
     upper_levels: ['fixed', [80, 90]]
   })
 })

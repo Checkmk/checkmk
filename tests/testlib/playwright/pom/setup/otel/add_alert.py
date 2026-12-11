@@ -33,7 +33,7 @@ _LEVEL_TITLES: dict[LevelsBound, tuple[str, str]] = {
 class AlertWizard(CmkPage):
     """The wizard of an alert: name the alert, select the custom services, define thresholds.
 
-    Editing an alert opens it at the services step; the alert name stays as it is.
+    Editing an alert opens it at the services step; the configuration name stays as it is.
     """
 
     page_title: str
@@ -68,15 +68,17 @@ class AlertWizard(CmkPage):
             self.step_heading(heading), f"The wizard did not move on to the step {heading!r}"
         ).to_be_visible()
 
-    # Step 1: Name the alert
+    # Step 1: Set configuration properties
 
     @property
-    def alert_name_input(self) -> Locator:
-        return self.main_area.locator().get_by_role("textbox", name=re.compile("Alert name"))
+    def configuration_name_input(self) -> Locator:
+        return self.main_area.locator().get_by_role(
+            "textbox", name=re.compile("Configuration name")
+        )
 
     def complete_name_step(self, name: str) -> None:
         logger.info("Name the alert '%s'", name)
-        self.alert_name_input.fill(name)
+        self.configuration_name_input.fill(name)
         self.next_step_button.click()
         expect(
             self.service_name_select, message="The wizard did not move on to the service step"

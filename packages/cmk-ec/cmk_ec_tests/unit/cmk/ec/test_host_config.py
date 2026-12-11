@@ -14,7 +14,8 @@ from typing import Any
 import pytest
 
 from cmk.ccc.hostaddress import HostAddress, HostName
-from cmk.ec.core_queries import HostInfo
+from cmk.ccc.user import UserId
+from cmk.ec.core_queries import HostInfo, query_hosts_infos
 from cmk.ec.host_config import HostConfig
 
 type Rows = Sequence[Sequence[Any]]
@@ -206,6 +207,38 @@ def test_a_designation_belongs_to_the_last_host_having_it() -> None:
         designations = host_config.get_designations("heute")
 
     assert designations == frozenset({"heute", "127.0.0.1"})
+
+
+def test_query_hosts_infos_excludes_the_artificial_check_mk_notify_contact() -> None:
+    # "check-mk-notify" is an artificial contact used internally for rule based
+    # notifications. It has no email address, so it must not end up in the
+    # notification context, or notification plugins that join contact email
+    # addresses by comma will produce a broken, leading-empty recipient list.
+    connection = ObservedConnection()
+    with connection.expect(
+        [
+            QueryAndResponse(
+                query_lines=[
+                    "GET hosts",
+                    "Columns: name alias address custom_variables contacts contact_groups groups",
+                ],
+                response=[
+                    [
+                        "heute",
+                        "heute alias",
+                        "127.0.0.1",
+                        {},
+                        ["check-mk-notify", "hans"],
+                        ["all"],
+                        [],
+                    ],
+                ],
+            )
+        ]
+    ):
+        (host_info,) = query_hosts_infos(connection)
+
+    assert host_info.contacts == {UserId("hans")}
 
 
 def test_the_designations_follow_a_core_restart() -> None:

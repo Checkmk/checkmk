@@ -19,8 +19,8 @@ Component      One package with its real package-level      In-process fixtures.
                collaborators wired together. May start
                the package's own processes, but nothing
                from another package.
-Integration    The contract between two or more             Mocks, sockets, lightweight in-process      ``tests/integration/``,
-               first-party packages, e.g. agent             setups. No site, no real monitored          ``non-free/tests/integration/``
+Integration    The contract between two or more             Mocks, sockets, lightweight in-process      ``tests/integration/``
+               first-party packages, e.g. agent             setups. No site, no real monitored
                controller and agent receiver.               systems.
 System         The whole system through its external        Running site(s), real monitored systems,    ``tests/system/<feature>/``, run via
                interfaces: GUI via Playwright, REST API     browser, HTTP client.                       ``tests/run_tests.sh test-system-<suite>``

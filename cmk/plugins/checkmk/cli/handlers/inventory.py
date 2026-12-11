@@ -200,7 +200,7 @@ def _inventorize(request: InventoryRequest, *, omd_root: Path, debug: bool) -> N
         section_plugins = SectionPluginMapper({**plugins.agent_sections, **plugins.snmp_sections})
         inventory_plugins = plugins.inventory_plugins
 
-        tree_store = TreeStore(cmk.utils.paths.omd_root)
+        tree_store = TreeStore(omd_root)
 
         for hostname in hostnames:
 
@@ -238,7 +238,7 @@ def _inventorize(request: InventoryRequest, *, omd_root: Path, debug: bool) -> N
                 else:
                     check_results = inventory.inventorize_host(
                         hostname,
-                        omd_root=cmk.utils.paths.omd_root,
+                        omd_root=omd_root,
                         fetched=recording_fetcher(RealHost(hostname), ip_address=None),
                         parser=parser,
                         summarizer=summarizer,
@@ -290,12 +290,12 @@ def _inventorize_marked_hosts(request: FetchRequest, *, omd_root: Path, debug: b
     app = make_app(omd_root)
     file_cache_options = make_file_cache_options(request.file_cache)
 
-    if not (queue := AutoQueue(InventoryPaths(cmk.utils.paths.omd_root).auto_dir)):
+    if not (queue := AutoQueue(InventoryPaths(omd_root).auto_dir)):
         console.verbose("Autoinventory: No hosts marked by inventory check")
         return
 
     # We do not resolve the `latest` link here, as any given serial might be removed by the core.
-    latest_config_path = VersionedConfigPath.make_latest_path(cmk.utils.paths.omd_root)
+    latest_config_path = VersionedConfigPath.make_latest_path(omd_root)
 
     plugins = load_checks(debug=debug)
     loading_result = config.load(validate_hosts=True, omd_root=omd_root, debug=debug)

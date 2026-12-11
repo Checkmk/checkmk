@@ -1626,7 +1626,7 @@ class _EmptyDiscoveryConfig(ABCDiscoveryConfig):
 
 
 @pytest.mark.usefixtures("patch_omd_site")
-def test_commandline_discovery(monkeypatch: MonkeyPatch) -> None:
+def test_commandline_discovery(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
     """End-to-end test of the commandline_discovery() entrypoint with a
     minimal fake plug-in set. Beyond the discovered service result, this is
     the only test in the module that covers:
@@ -1751,6 +1751,7 @@ def test_commandline_discovery(monkeypatch: MonkeyPatch) -> None:
         enforced_services={},
         arg_only_new=False,
         on_error=OnError.RAISE,
+        omd_root=tmp_path,
         autochecks_dir=cmk.utils.paths.autochecks_dir,
         discovered_host_labels_dir=cmk.utils.paths.discovered_host_labels_dir,
         inventorized_host_labels_dir=cmk.utils.paths.inventorized_host_labels_dir,
@@ -1794,6 +1795,7 @@ def test_commandline_discovery_reports_failure(tmp_path: Path) -> None:
         enforced_services={},
         arg_only_new=False,
         on_error=OnError.RAISE,
+        omd_root=tmp_path,
         autochecks_dir=tmp_path / "autochecks",
         discovered_host_labels_dir=tmp_path / "host_labels",
         inventorized_host_labels_dir=tmp_path / "inventorized_host_labels",
@@ -1842,6 +1844,7 @@ def test_commandline_discovery_reports_failed_source(tmp_path: Path) -> None:
         enforced_services={},
         arg_only_new=False,
         on_error=OnError.RAISE,
+        omd_root=tmp_path,
         autochecks_dir=autochecks_dir,
         discovered_host_labels_dir=tmp_path / "host_labels",
         inventorized_host_labels_dir=tmp_path / "inventorized_host_labels",
@@ -1896,6 +1899,7 @@ def test_commandline_discovery_ii_keeps_services_and_labels_when_a_source_failed
         enforced_services={},
         arg_only_new=False,
         on_error=OnError.RAISE,
+        omd_root=tmp_path,
         autochecks_dir=_autochecks_dir(tmp_path),
         discovered_host_labels_dir=labels_dir,
         inventorized_host_labels_dir=tmp_path / "inventorized_host_labels",
@@ -1980,6 +1984,7 @@ def test_commandline_discovery_discovers_inventorized_host_labels(tmp_path: Path
         arg_only_new=False,
         only_host_labels=True,
         on_error=OnError.RAISE,
+        omd_root=tmp_path,
         autochecks_dir=tmp_path / "autochecks",
         discovered_host_labels_dir=tmp_path / "host_labels",
         inventorized_host_labels_dir=tmp_path / "inventorized_host_labels",

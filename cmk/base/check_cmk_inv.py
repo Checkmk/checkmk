@@ -164,14 +164,16 @@ def main(argv: Sequence[str]) -> int:
 
     # This is not race condition free, but we can not resolve the latest link:
     # The core may choose to remove the currently latest one at any time.
-    active_config_path = VersionedConfigPath.make_latest_path(cmk.utils.paths.omd_root)
+    omd_root = cmk.utils.paths.omd_root
+    active_config_path = VersionedConfigPath.make_latest_path(omd_root)
 
     return _inventory_as_check(
-        make_app(cmk.utils.paths.omd_root),
+        make_app(omd_root),
         parameters,
         active_config_path,
         args.hostname,
         load_plugins_from_index(active_config_path) if args.use_indexed_plugins else load_checks(),
+        omd_root=omd_root,
     )
 
 
@@ -181,20 +183,28 @@ def _inventory_as_check(
     latest_config_path: Path,
     hostname: HostName,
     plugins: AgentBasedPlugins,
+    *,
+    omd_root: Path,
 ) -> ServiceState:
-    loading_result = config.load(
-        validate_hosts=True, omd_root=cmk.utils.paths.omd_root, debug=False
-    )
+    loading_result = config.load(validate_hosts=True, omd_root=omd_root, debug=False)
     with loading_result.config_cache.ruleset_matcher.ruleset_optimizer.processed_hosts({hostname}):
         match host := resolve_host(loading_result.hosts_config.clusters, hostname):
             case RealHost():
                 return _report(
                     _inventory_of_real_host(
-                        app, loading_result, parameters, latest_config_path, host, plugins
+                        app,
+                        loading_result,
+                        parameters,
+                        latest_config_path,
+                        host,
+                        plugins,
+                        omd_root=omd_root,
                     )
                 )
             case Cluster():
-                return _report(_inventory_of_cluster(loading_result, parameters, host))
+                return _report(
+                    _inventory_of_cluster(loading_result, parameters, host, omd_root=omd_root)
+                )
 
 
 def _report(check_results: Sequence[ActiveCheckResult]) -> ServiceState:
@@ -252,6 +262,8 @@ def _inventory_of_cluster(
     loading_result: config.LoadingResult,
     parameters: HWSWInventoryParameters,
     cluster: Cluster,
+    *,
+    omd_root: Path,
 ) -> Sequence[ActiveCheckResult]:
     return _run_inventory(
         _inventory_error_handler(
@@ -260,7 +272,7 @@ def _inventory_of_cluster(
         lambda: (),
         lambda _fetched: execute_active_check_inventory_of_cluster(
             cluster.name,
-            omd_root=cmk.utils.paths.omd_root,
+            omd_root=omd_root,
             nodes=cluster.nodes,
             parameters=parameters,
         ),
@@ -275,6 +287,8 @@ def _inventory_of_real_host(
     latest_config_path: Path,
     host: RealHost,
     plugins: AgentBasedPlugins,
+    *,
+    omd_root: Path,
 ) -> Sequence[ActiveCheckResult]:
     hostname = host.name
     loaded_config = loading_result.loaded_config
@@ -320,7 +334,7 @@ def _inventory_of_real_host(
                 missing_sys_description=config_cache.missing_sys_description,
                 selected_sections=NoSelectedSNMPSections(),
                 backend_override=None,
-                base_path=cmk.utils.paths.omd_root,
+                base_path=omd_root,
                 relative_stored_walk_path=cmk.utils.paths.relative_snmpwalks_dir,
                 relative_walk_cache_path=cmk.utils.paths.relative_walk_cache_dir,
                 relative_section_cache_path=cmk.utils.paths.relative_snmp_section_cache_dir,
@@ -382,7 +396,7 @@ def _inventory_of_real_host(
         lambda: recording_fetcher(host, ip_address=None),
         lambda fetched: execute_active_check_inventory(
             hostname,
-            omd_root=cmk.utils.paths.omd_root,
+            omd_root=omd_root,
             fetched=fetched,
             parser=parser,
             summarizer=summarizer,

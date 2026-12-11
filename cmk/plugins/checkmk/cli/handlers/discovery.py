@@ -97,7 +97,7 @@ def _check_discovery(
     file_cache_options = make_file_cache_options(request.fetch.file_cache)
 
     # We do not resolve the `latest` link here, as any given serial might be removed by the core.
-    latest_config_path = VersionedConfigPath.make_latest_path(cmk.utils.paths.omd_root)
+    latest_config_path = VersionedConfigPath.make_latest_path(omd_root)
 
     plugins = load_checks(debug=debug)
     loading_result = config.load(validate_hosts=True, omd_root=omd_root, debug=debug)
@@ -116,7 +116,7 @@ def _check_discovery(
         loaded_config,
         ruleset_matcher,
         label_manager,
-        omd_root=cmk.utils.paths.omd_root,
+        omd_root=omd_root,
         var_dir=cmk.utils.paths.var_dir,
         debug=debug,
     )
@@ -238,7 +238,7 @@ def _check_discovery(
             with CPUTracker(console.debug) as tracker:
                 check_results = execute_check_discovery(
                     host,
-                    omd_root=cmk.utils.paths.omd_root,
+                    omd_root=omd_root,
                     autodiscovery_dir=cmk.utils.paths.autodiscovery_dir,
                     params=config_cache.discovery_check_parameters(hostname),
                     fetched=fetched,
@@ -347,7 +347,7 @@ def _discover(request: DiscoverRequest, *, omd_root: Path, debug: bool) -> bool:
         loaded_config,
         ruleset_matcher,
         label_manager,
-        omd_root=cmk.utils.paths.omd_root,
+        omd_root=omd_root,
         var_dir=cmk.utils.paths.var_dir,
         debug=debug,
     )
@@ -529,6 +529,7 @@ def _discover(request: DiscoverRequest, *, omd_root: Path, debug: bool) -> bool:
                 arg_only_new=request.discover == 1,
                 only_host_labels=request.only_host_labels,
                 on_error=on_error,
+                omd_root=omd_root,
                 autochecks_dir=cmk.utils.paths.autochecks_dir,
                 discovered_host_labels_dir=cmk.utils.paths.discovered_host_labels_dir,
                 inventorized_host_labels_dir=cmk.utils.paths.inventorized_host_labels_dir,

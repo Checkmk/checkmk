@@ -230,6 +230,7 @@ def discover_services(
         arg_only_new=False,
         only_host_labels=False,
         on_error=OnError.RAISE,
+        omd_root=cmk.utils.paths.omd_root,
         autochecks_dir=cmk.utils.paths.autochecks_dir,
         discovered_host_labels_dir=cmk.utils.paths.discovered_host_labels_dir,
         inventorized_host_labels_dir=cmk.utils.paths.inventorized_host_labels_dir,

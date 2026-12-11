@@ -10,7 +10,6 @@ from collections.abc import Callable, Container, Mapping, Sequence
 from pathlib import Path
 
 import cmk.ccc.cleanup
-import cmk.utils.paths
 from cmk.ccc import tty
 from cmk.ccc.exceptions import MKGeneralException, OnError
 from cmk.ccc.hostaddress import RealHost
@@ -60,6 +59,7 @@ def commandline_discovery(
     arg_only_new: bool,
     only_host_labels: bool = False,
     on_error: OnError,
+    omd_root: Path,
     autochecks_dir: Path,
     discovered_host_labels_dir: Path,
     inventorized_host_labels_dir: Path,
@@ -91,7 +91,7 @@ def commandline_discovery(
         host_sections_by_host = group_by_host(
             ((HostKey(s.hostname, s.source_type), r.ok) for s, r in host_sections if r.is_ok())
         )
-        store_piggybacked_sections(host_sections_by_host, cmk.utils.paths.omd_root)
+        store_piggybacked_sections(host_sections_by_host, omd_root)
         only_new = arg_only_new or bool(failed_sources)
         if only_new and not arg_only_new:
             console.warning(

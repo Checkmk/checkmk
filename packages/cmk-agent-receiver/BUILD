@@ -222,6 +222,7 @@ py_test(
         requirement("starlette"),
         requirement("httpx"),
         requirement("python-dateutil"),
+        requirement("websockets"),
     ],
 )
 

@@ -190,4 +190,7 @@ class ClientCertWorker(UvicornWorker):
     CONFIG_KWARGS = {
         **UvicornWorker.CONFIG_KWARGS,
         "http": _ClientCertProtocol,
+        # websockets is in the site, so uvicorn would otherwise refuse requests that
+        # carry WebSocket upgrade headers instead of serving them as plain HTTP.
+        "ws": "none",
     }

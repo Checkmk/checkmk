@@ -122,7 +122,7 @@ class AwsParams(BaseModel):
     global_services: Mapping[str, ServiceSelection] = {}
     regional_services: Mapping[str, ServiceSelection] = {}
     piggyback_naming_convention: PiggybackNaming
-    non_ec2_piggyback_template: Literal["short", "long"] = "long"
+    non_ec2_piggyback_template: Literal["short", "long", "name"] = "long"
     connection_test: bool = False  # only used by the Quick Setup
 
 

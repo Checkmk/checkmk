@@ -427,11 +427,12 @@ def _hostname_with_hashed_arn(
     template: NonEC2PiggybackTemplate,
 ) -> TargetHost:
     """
-    Given an AWS resource type, a name and an ARN from AWS, create a unique piggyback host name.
+    Given an AWS resource type, a name and an ARN from AWS, create a piggyback host name.
 
     Template:
     LONG: aws_<resource type>_<name>_<ARN hash>
     SHORT: <name>_<ARN hash>
+    NAME: <name>, which is not unique: resources that share a name share the host
     """
 
     name = _sanitize_name(name)
@@ -442,3 +443,12 @@ def _hostname_with_hashed_arn(
         case NonEC2PiggybackTemplate.SHORT:
             # Checkmk ignores piggyback hosts whose name starts with "-" or ".".
             return TargetHost(f"{name.lstrip('-.')}_{arn_hash}")
+        case NonEC2PiggybackTemplate.NAME:
+            # Checkmk ignores piggyback hosts whose name starts with "-" or ".".
+            stripped = name.lstrip("-.")
+            if not stripped:
+                # Nothing is left of the name, so it cannot be a host name on its own.
+                return _hostname_with_hashed_arn(
+                    resource_type, name, arn, NonEC2PiggybackTemplate.SHORT
+                )
+            return TargetHost(stripped)

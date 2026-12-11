@@ -406,16 +406,50 @@ def test_lambda_function_host_follows_the_short_template() -> None:
     assert target_host(function, naming) == "function_6086769b"
 
 
-@pytest.mark.parametrize("name", [".function", "-function", "-.function"])
-def test_short_template_drops_the_characters_a_host_name_cannot_start_with(name: str) -> None:
+def test_lambda_function_host_follows_the_name_template() -> None:
     naming = HostNaming(
         ec2=NamingConvention.ip_region_instance,
-        non_ec2=NonEC2PiggybackTemplate.SHORT,
+        non_ec2=NonEC2PiggybackTemplate.NAME,
+        cloudfront=CloudFrontHostAssignment.account,
+    )
+    function = LambdaFunction(
+        "function", "arn:aws:lambda:eu-central-1:123456789012:function:function"
+    )
+
+    assert target_host(function, naming) == "function"
+
+
+@pytest.mark.parametrize("name", [".function", "-function", "-.function"])
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        pytest.param(NonEC2PiggybackTemplate.SHORT, "function_6086769b", id="short"),
+        pytest.param(NonEC2PiggybackTemplate.NAME, "function", id="name"),
+    ],
+)
+def test_template_drops_the_characters_a_host_name_cannot_start_with(
+    name: str, template: NonEC2PiggybackTemplate, expected: str
+) -> None:
+    naming = HostNaming(
+        ec2=NamingConvention.ip_region_instance,
+        non_ec2=template,
         cloudfront=CloudFrontHostAssignment.account,
     )
     function = LambdaFunction(name, "arn:aws:lambda:eu-central-1:123456789012:function:function")
 
-    assert target_host(function, naming) == "function_6086769b"
+    assert target_host(function, naming) == expected
+
+
+@pytest.mark.parametrize("name", ["---", "-.-", "..."])
+def test_unusable_name_falls_back_to_short_template(name: str) -> None:
+    naming = HostNaming(
+        ec2=NamingConvention.ip_region_instance,
+        non_ec2=NonEC2PiggybackTemplate.NAME,
+        cloudfront=CloudFrontHostAssignment.account,
+    )
+    function = LambdaFunction(name, "arn:aws:lambda:eu-central-1:123456789012:function:function")
+
+    assert target_host(function, naming) == "_6086769b"
 
 
 def test_ebs_attachment_goes_to_the_host_of_its_monitored_instance() -> None:

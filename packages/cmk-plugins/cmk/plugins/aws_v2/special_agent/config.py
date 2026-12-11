@@ -127,6 +127,7 @@ class NonEC2PiggybackTemplate(Enum):
 
     LONG = "long"
     SHORT = "short"
+    NAME = "name"
 
 
 @dataclass(frozen=True)

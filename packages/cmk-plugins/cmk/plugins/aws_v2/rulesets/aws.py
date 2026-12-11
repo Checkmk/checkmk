@@ -881,8 +881,8 @@ def configuration_piggyback_naming() -> Mapping[str, DictElement]:
                 title=Title("Other (non-EC2) piggyback names"),
                 help_text=Help(
                     "Select the piggyback host name template to use for AWS "
-                    "objects that are <i>not</i> EC2 instances. There are two "
-                    "templates to choose from:"
+                    "objects that are <i>not</i> EC2 instances. There are "
+                    "three templates to choose from:"
                     "<ul>"
                     "  <li>"
                     "    <b>Short:</b> <tt>[object name from AWS]_[unique id]</tt>"
@@ -897,15 +897,26 @@ def configuration_piggyback_naming() -> Mapping[str, DictElement]:
                     "      <li>example: <b><tt>aws_s3_my-s3-bucket_3f40ba0d</tt></b>"
                     "    </ul>"
                     "  </li>"
+                    "  <li>"
+                    "    <b>Name:</b> "
+                    "    <tt>[object name from AWS]</tt>"
+                    "    <ul>"
+                    "      <li>example: <b><tt>my-s3-bucket</tt></b>"
+                    "    </ul>"
+                    "  </li>"
                     "</ul>"
                     "The unique id is a truncated SHA256 of the object's ARN "
                     "when an ARN is provided by AWS. In all other cases it is "
                     "computed internally by Checkmk using the available "
-                    "(permanent) information about the object."
+                    "(permanent) information about the object.<br>"
+                    "Note that 'Name' does not make piggyback names unique: objects "
+                    "of different types, regions or accounts that share a name are "
+                    "merged into the same host."
                 ),
                 elements=[
                     SingleChoiceElement(name="short", title=Title("Short")),
                     SingleChoiceElement(name="long", title=Title("Long")),
+                    SingleChoiceElement(name="name", title=Title("Name")),
                 ],
                 prefill=DefaultValue("long"),
             ),

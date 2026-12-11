@@ -438,9 +438,10 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         type=NonEC2PiggybackTemplate,
         default=NonEC2PiggybackTemplate.LONG,
         help="The piggyback host name template to use for AWS objects other than EC2 instances. "
-        "Can be 'long' or 'short'. See the field help text in the special agent rule set for "
-        "details about the options. Defaults to 'long'. Changes in the piggyback name will cause "
-        "the piggyback host to be reset.",
+        "Can be 'long', 'short', 'name'. See the field help text in the special agent rule set for "
+        "details about the options. Defaults to 'long'. Setting to 'name' uses the raw name of the "
+        "object without applying a template. Changes in the piggyback name will cause the "
+        "piggyback host to be reset.",
     )
 
     group_import_tags = parser.add_mutually_exclusive_group()

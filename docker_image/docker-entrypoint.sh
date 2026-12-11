@@ -114,6 +114,12 @@ if [ ! -e "/omd/sites/$CMK_SITE_ID/version" ]; then
     exec_hook post-update
 fi
 
+# The entrypoint writes to the site's etc/environment as root. A missing file would
+# then be created owned by root, and the site user could no longer edit it.
+if [ ! -e "/opt/omd/sites/$CMK_SITE_ID/etc/environment" ]; then
+    install -o "$CMK_SITE_ID" -g "$CMK_SITE_ID" -m 640 /dev/null "/opt/omd/sites/$CMK_SITE_ID/etc/environment"
+fi
+
 # Save the timezone configured at container level to the site environment
 if [ -n "$TZ" ]; then
     if grep -E '^TZ=' "/opt/omd/sites/$CMK_SITE_ID/etc/environment" >/dev/null; then

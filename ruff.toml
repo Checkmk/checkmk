@@ -189,11 +189,11 @@ banned-module-level-imports = [
   "T201",
 ]
 # TODO: lint debt imported with cmk-werk-zeug, burn it down, module by module
-"packages/cmk-dev/{cmk_components,tests/cmk_components}/**" = [
+"packages/cmk-dev/{cmk_components,cmk_dev_tests/cmk_components}/**" = [
   "ARG001",
   "SLF001",
 ]
-"packages/cmk-dev/{cmk_up,tests/cmk_up}/**" = [
+"packages/cmk-dev/{cmk_up,cmk_dev_tests/cmk_up}/**" = [
   "ARG002",
   "G004",
   "PLC0415",
@@ -202,11 +202,11 @@ banned-module-level-imports = [
   "TRY400",
   "pytest-fixture-autouse",
 ]
-"packages/cmk-dev/{cmk_dev_lib/credentials,tests/cmk_dev_lib/credentials}/**" = [
+"packages/cmk-dev/{cmk_dev_lib/credentials,cmk_dev_tests/cmk_dev_lib/credentials}/**" = [
   "SLF001",
   "pytest-fixture-autouse",
 ]
-"packages/cmk-dev/{gmine,tests/gmine}/**" = [
+"packages/cmk-dev/{gmine,cmk_dev_tests/gmine}/**" = [
   "A002",
   "ARG001",
   "ARG002",
@@ -221,7 +221,7 @@ banned-module-level-imports = [
   "SLF001",
   "pytest-fixture-autouse",
 ]
-"packages/cmk-dev/{incubator,tests/incubator}/**" = [
+"packages/cmk-dev/{incubator,cmk_dev_tests/incubator}/**" = [
   "ARG001",
   "ARG002",
   "C401",
@@ -232,7 +232,7 @@ banned-module-level-imports = [
   "SIM118",
   "SLF001",
 ]
-"packages/cmk-dev/{cmk_dev_lib/jenkins,tests/cmk_dev_lib/jenkins}/**" = [
+"packages/cmk-dev/{cmk_dev_lib/jenkins,cmk_dev_tests/cmk_dev_lib/jenkins}/**" = [
   "C417",
   "SLF001",
 ]

@@ -11,7 +11,7 @@ Bazel sandbox has no root: `bazel test //packages/cmk-dev:cmk_up_system` (tagged
 manual) skips every test. Run it by hand instead:
 
     sudo -v && pytest -p no:xdist \
-        packages/cmk-dev/tests/cmk_up/system/test_cmk_up_system.py -v --durations=0
+        packages/cmk-dev/cmk_dev_tests/cmk_up/system/test_cmk_up_system.py -v --durations=0
 
 The times land in packages/cmk-dev/cmk-up-system-times.json (ignored by git).
 """

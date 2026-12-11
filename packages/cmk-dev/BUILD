@@ -47,7 +47,11 @@ py_library(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["cmk_dev_tests/**/*.py"]),
+    srcs = glob([
+        "cmk_dev_tests/*.py",
+        "cmk_dev_tests/omd/**/*.py",
+        "cmk_dev_tests/utils/**/*.py",
+    ]),
     data = [
         "//scripts:cmk-dev-install.py",
         "//scripts:cmk-dev-install-site.py",
@@ -232,7 +236,7 @@ sh_library(
 py_cmk_test(
     name = "cmk_dev_lib_unit",
     size = "small",
-    srcs = glob(["tests/cmk_dev_lib/**/*.py"]),
+    srcs = glob(["cmk_dev_tests/cmk_dev_lib/**/*.py"]),
     deps = [
         ":cmk-dev-lib",
         requirement("aiohttp"),
@@ -244,21 +248,21 @@ py_cmk_test(
 py_cmk_test(
     name = "cmk_components_unit",
     size = "small",
-    srcs = glob(["tests/cmk_components/*.py"]),
+    srcs = glob(["cmk_dev_tests/cmk_components/*.py"]),
     deps = [":cmk-components"],
 )
 
 py_cmk_test(
     name = "code_ownership_system",
     size = "medium",
-    srcs = ["tests/cmk_components/system/test_code_ownership_system.py"],
+    srcs = ["cmk_dev_tests/cmk_components/system/test_code_ownership_system.py"],
     deps = [":code-ownership"],
 )
 
 py_cmk_test(
     name = "cmk_components_system",
     size = "medium",
-    srcs = ["tests/cmk_components/system/test_cmk_components_system.py"],
+    srcs = ["cmk_dev_tests/cmk_components/system/test_cmk_components_system.py"],
     tags = ["manual"],
     deps = [":cmk-components"],
 )
@@ -266,7 +270,7 @@ py_cmk_test(
 py_cmk_test(
     name = "cmk_up_unit",
     size = "large",
-    srcs = glob(["tests/cmk_up/*.py"]),
+    srcs = glob(["cmk_dev_tests/cmk_up/*.py"]),
     data = ["docs/cmk-up.md"],
     deps = [
         ":cmk-up",
@@ -281,7 +285,7 @@ py_cmk_test(
 py_cmk_test(
     name = "cmk_up_system",
     size = "enormous",
-    srcs = glob(["tests/cmk_up/system/*.py"]),
+    srcs = glob(["cmk_dev_tests/cmk_up/system/*.py"]),
     tags = ["manual"],
     deps = [":cmk-up"],
 )
@@ -289,7 +293,7 @@ py_cmk_test(
 py_cmk_test(
     name = "gmine_unit",
     size = "large",
-    srcs = glob(["tests/gmine/*.py"]),
+    srcs = glob(["cmk_dev_tests/gmine/*.py"]),
     deps = [
         ":gmine",
         requirement("aiohttp"),
@@ -301,7 +305,7 @@ py_cmk_test(
 py_cmk_test(
     name = "incubator_unit",
     size = "medium",
-    srcs = glob(["tests/incubator/*.py"]),
+    srcs = glob(["cmk_dev_tests/incubator/*.py"]),
     deps = [
         ":incubator",
         requirement("aiohttp"),

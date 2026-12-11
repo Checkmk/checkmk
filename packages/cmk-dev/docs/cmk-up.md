@@ -1533,7 +1533,7 @@ repository.
   the way, `worklog.md` every prompt with its questions and answers,
   `prompts.md` the prompts alone, `ideas.md` the owner's list. None of them is
   in this repository.
-- Tests: `tests/cmk_up/test_cmk_up.py` (pytest, run by
+- Tests: `cmk_dev_tests/cmk_up/test_cmk_up.py` (pytest, run by
   `bazel test //packages/cmk-dev:cmk_up_unit`). The older sixteen scratch suites (about 600
   checks: demos, visible output, TUI, enroll, flapping, revert of versions,
   dev-site steps, service classes, distributed, stopped sites, flags, crash

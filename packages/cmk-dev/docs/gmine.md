@@ -1394,7 +1394,7 @@ another host's traffic into them would make the numbers lie.
 
 `GMINE_FAKE=1 gmine` runs against built-in sample data with no network.
 
-`tests/gmine/test_gmine.py` is a pytest suite (pure helpers + headless `run_test`
+`cmk_dev_tests/gmine/test_gmine.py` is a pytest suite (pure helpers + headless `run_test`
 pilot flows; it sets `GMINE_FAKE=1` itself). Run it with
 `bazel test //packages/cmk-dev:gmine_unit`, or a single test with
 `--test_arg=-k --test_arg=<name>`.

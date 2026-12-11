@@ -11,7 +11,6 @@ recorded as ADRs (Architecture Decision Records) in `docs/adr/`; see
   `cmk_dev_site.cmk_dev_site:main`, `cmk_dev_site.cmk_dev_install:main`,
   `cmk_dev_site.cmk_dev_install_site:main`,
   `cmk_dev_site.saas.oidc_service:run`.
-- `cmk_dev_tests/`: its unit tests, run by Bazel.
 - `scripts/cmk-dev-site.py` (repo root) and its symlinks
   `cmk-dev-install.py`, `cmk-dev-install-site.py`, `cmk-dev-site-mock-auth.py`:
   run each command from the checkout on the repo `.venv`.
@@ -30,8 +29,9 @@ recorded as ADRs (Architecture Decision Records) in `docs/adr/`; see
     stays with it, even if others borrow it (`cmk_up/frame.py`,
     `cmk_components/code_ownership.py`).
 - `docs/<tool>.md`: the docs of a tool. Read them before changing it.
-- `tests/<module>/`: the unit tests of the other modules, run by Bazel;
-  tests that need a site or the network are in `tests/<module>/system/`.
+- `cmk_dev_tests/`: the unit tests, run by Bazel. cmk-dev-site's are at the
+  top, the other modules have `cmk_dev_tests/<module>/`, and tests that need
+  a site or the network `cmk_dev_tests/<module>/system/`.
 - `docs/adr/`: the ADRs.
 
 The standalone cmk-dev-site repo still publishes the PyPI package and only

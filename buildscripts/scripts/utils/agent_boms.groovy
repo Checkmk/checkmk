@@ -51,7 +51,6 @@ def create(Map args) {
     }
 }
 
-
 def with_dependencyscanner(checkout_dir, Closure body) {
     dir("${WORKSPACE}/dependencyscanner") {
         def scanner_image_tag = "dependencyscanner:agent-boms-${env.BUILD_ID}";

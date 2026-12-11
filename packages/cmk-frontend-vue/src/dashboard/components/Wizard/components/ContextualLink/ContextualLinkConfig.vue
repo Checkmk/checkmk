@@ -400,6 +400,11 @@ function confirmDelete() {
               <CmkCheckbox
                 v-model="link.includeClickedElement"
                 :label="_t('Filters from the clicked item')"
+                :help="
+                  _t(
+                    'Choose the filter type only. Its value is taken from the clicked item in the widget.'
+                  )
+                "
               />
               <CmkIndent
                 v-if="link.includeClickedElement"
@@ -473,7 +478,7 @@ function confirmDelete() {
         v-if="selectedChoice !== 'default'"
         v-model="handler.showFiltersAndTimeRange.value"
         :label="_t('Show filters and time range')"
-        :help="_t('In the link menu, each target page also lists what it passes on.')"
+        :help="_t('Shows the filters and time range each link passes to its target page.')"
       />
       <div class="db-contextual-link-config__menu" role="group" :aria-label="_t('Menu users see')">
         <span class="db-contextual-link-config__menu-heading">{{ _t('Open') }}</span>
@@ -530,7 +535,7 @@ function confirmDelete() {
 }
 
 .db-contextual-link-config__pass-on {
-  margin-top: var(--dimension-4);
+  margin-top: var(--dimension-6);
 }
 
 .db-contextual-link-config__pass-on-heading {
@@ -573,7 +578,7 @@ function confirmDelete() {
 }
 
 .db-contextual-link-config__link-body.db-contextual-link-config__indent {
-  margin-top: var(--dimension-6);
+  margin-top: var(--dimension-4);
 }
 
 .db-contextual-link-config__filter {

@@ -45,6 +45,7 @@
         "**/.tox/**"
       ],
       "python.analysis.autoSearchPaths": false,
+      "python.analysis.extraPaths": ["non-free"],
       "python.analysis.packageIndexDepths": [
         { "name": "", "depth": 2, "includeAllSymbols": false }
       ],

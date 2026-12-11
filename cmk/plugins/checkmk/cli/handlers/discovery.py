@@ -169,6 +169,7 @@ def _check_discovery(
                 snmp_fetcher_config(
                     loading_result,
                     NoSelectedSNMPSections(),
+                    omd_root=omd_root,
                     on_error=OnError.RAISE,
                     backend_override=request.fetch.snmp_backend,
                     force_stored_walks=request.fetch.usewalk,
@@ -440,6 +441,7 @@ def _discover(request: DiscoverRequest, *, omd_root: Path, debug: bool) -> bool:
                 snmp_fetcher_config(
                     loading_result,
                     snmp_section_selection(selected_sections, plugins.snmp_sections),
+                    omd_root=omd_root,
                     on_error=on_error,
                     backend_override=request.fetch.snmp_backend,
                     force_stored_walks=request.fetch.usewalk,

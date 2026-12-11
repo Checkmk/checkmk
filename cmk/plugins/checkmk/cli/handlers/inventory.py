@@ -147,6 +147,7 @@ def _inventorize(request: InventoryRequest, *, omd_root: Path, debug: bool) -> N
                 snmp_fetcher_config(
                     loading_result,
                     snmp_section_selection(selected_sections, plugins.snmp_sections),
+                    omd_root=omd_root,
                     on_error=OnError.RAISE,
                     backend_override=request.fetch.snmp_backend,
                     force_stored_walks=request.fetch.usewalk,
@@ -354,6 +355,7 @@ def _inventorize_marked_hosts(request: FetchRequest, *, omd_root: Path, debug: b
             snmp_fetcher_config(
                 loading_result,
                 NoSelectedSNMPSections(),
+                omd_root=omd_root,
                 on_error=OnError.RAISE,
                 backend_override=request.snmp_backend,
                 force_stored_walks=request.usewalk,

@@ -167,6 +167,7 @@ def _dump_agent(
                 snmp_fetcher_config(
                     loading_result,
                     NoSelectedSNMPSections(),
+                    omd_root=omd_root,
                     on_error=OnError.RAISE,
                     backend_override=request.snmp_backend,
                     force_stored_walks=False,
@@ -181,7 +182,7 @@ def _dump_agent(
                 inventory=1.5 * check_interval,
             ),
             snmp_backend=config_cache.get_snmp_backend(hostname),
-            file_cache_path_base=cmk.utils.paths.omd_root,
+            file_cache_path_base=omd_root,
             file_cache_path_relative=cmk.utils.paths.relative_data_source_cache_dir,
             tcp_cache_path_relative=cmk.utils.paths.relative_tcp_cache_dir,
             tls_config=tls_config,
@@ -211,7 +212,7 @@ def _dump_agent(
             is_pull_host=config_cache.is_pull_host(hostname),
             check_mk_check_interval=config_cache.check_mk_check_interval(hostname),
             metrics_association=config_cache.metrics_association(hostname),
-            omd_root=cmk.utils.paths.omd_root,
+            omd_root=omd_root,
         ).sources:
             source_info = source.source_info()
             if source_info.fetcher_type is FetcherType.SNMP:
@@ -239,7 +240,7 @@ def _dump_agent(
                     source_info.ipaddress,
                     source_info.fetcher_type,
                     cached_at=None,
-                    omd_root=cmk.utils.paths.omd_root,
+                    omd_root=omd_root,
                     persisted_section_dir=SectionStore.make_persisted_section_dir(
                         source_info.hostname,
                         ident=source_info.ident,

@@ -4,6 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 from collections.abc import Container
+from pathlib import Path
 
 import cmk.utils.paths
 from cmk.base.config import LoadingResult
@@ -27,6 +28,7 @@ def snmp_fetcher_config(
     loading_result: LoadingResult,
     selected_sections: frozenset[SNMPSectionName] | NoSelectedSNMPSections,
     *,
+    omd_root: Path,
     on_error: OnError,
     backend_override: SNMPBackendEnum | None,
     force_stored_walks: bool,
@@ -38,7 +40,7 @@ def snmp_fetcher_config(
         missing_sys_description=config_cache.missing_sys_description,
         selected_sections=selected_sections,
         backend_override=backend_override,
-        base_path=cmk.utils.paths.omd_root,
+        base_path=omd_root,
         relative_stored_walk_path=cmk.utils.paths.relative_snmpwalks_dir,
         relative_walk_cache_path=cmk.utils.paths.relative_walk_cache_dir,
         relative_section_cache_path=cmk.utils.paths.relative_snmp_section_cache_dir,

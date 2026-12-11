@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 from collections.abc import Mapping, Sequence
 
-from requests import Response
+from requests import Request, Response
 
 type GenMapVal = bool | str | float | int | GenMapArray | GenMap | None
 type GenMapArray = Sequence[GenMapVal]
@@ -40,3 +40,13 @@ class Jenkins:
     def run_script(self, script: str) -> str: ...
     def stop_build(self, name: str, number: int) -> None: ...
     def get_build_console_output(self, job_full_path: str, number: int) -> str: ...
+    def jenkins_request(
+        self,
+        req: Request,
+        add_crumb: bool = True,
+        resolve_auth: bool = True,
+        stream: bool | None = None,
+    ) -> Response: ...
+    def _build_url(
+        self, format_spec: str, variables: dict[str, str | int] | None = None
+    ) -> str: ...

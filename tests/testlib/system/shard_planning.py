@@ -191,14 +191,12 @@ def fetch_durations(reference: str, timeout: int = FETCH_TIMEOUT_SECONDS) -> Dur
     job_path = "/".join(f"job/{part}" for part in job.split("/"))
     try:
         with jenkins_client(timeout) as jenkins:
-            # No typed wrapper for testReport in jenkins_utils, and python-jenkins
-            # itself is untyped, hence the ignores rather than a hand-rolled request.
-            url = jenkins.client._build_url(  # type: ignore[no-untyped-call, unused-ignore]  # noqa: SLF001
+            # jenkins_utils has no wrapper for testReport, so python-jenkins'
+            # own helpers build and send the request.
+            url = jenkins.client._build_url(  # noqa: SLF001
                 f"/{job_path}/{number}/testReport/api/json?tree={REPORT_TREE}"
             )
-            response = jenkins.client.jenkins_request(  # type: ignore[no-untyped-call, unused-ignore]
-                requests.Request("GET", url)
-            )
+            response = jenkins.client.jenkins_request(requests.Request("GET", url))
             response.raise_for_status()
             report: JenkinsTestReport = response.json()
     except Exception as exc:

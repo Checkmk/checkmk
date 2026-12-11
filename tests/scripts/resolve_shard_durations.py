@@ -25,6 +25,7 @@ Credentials come from JENKINS_URL, JENKINS_USERNAME and JENKINS_PASSWORD.
 import argparse
 import logging
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -44,13 +45,15 @@ def last_successful_build(job: str) -> int:
     does not take the gate down with it.
     """
     with jenkins_client() as jenkins:
-        # The typed wrappers in jenkins_utils are async, and python-jenkins itself
-        # is untyped, hence the ignore rather than an asyncio round trip here.
-        info = jenkins.client.get_job_info(job)  # type: ignore[no-untyped-call, unused-ignore]
+        # The wrappers in jenkins_utils are async, hence python-jenkins itself
+        # rather than an asyncio round trip here.
+        info = jenkins.client.get_job_info(job)
 
-    if not (last_successful := info.get("lastSuccessfulBuild") or {}).get("number"):
+    last_successful = info.get("lastSuccessfulBuild")
+    number = last_successful.get("number") if isinstance(last_successful, Mapping) else None
+    if not isinstance(number, int) or not number:
         raise RuntimeError(f"{job} has no successful build to read runtimes from")
-    return int(last_successful["number"])
+    return number
 
 
 def main() -> None:

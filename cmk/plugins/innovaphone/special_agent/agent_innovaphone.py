@@ -21,10 +21,20 @@ from cmk.server_side_programs.v1 import vcrtrace
 
 PASSWORD_OPTION = "password"
 
+# Seconds to wait for each connect or read on a request.
+REQUEST_TIMEOUT = 10
+
 
 class InnovaphoneConnection:
     def __init__(
-        self, *, host: str, protocol: str, user: str, password: str, verify_ssl: bool
+        self,
+        *,
+        host: str,
+        protocol: str,
+        user: str,
+        password: str,
+        verify_ssl: bool,
+        timeout: float = REQUEST_TIMEOUT,
     ) -> None:
         self._base_url = f"{protocol}://{host}"
         self._user = user
@@ -33,6 +43,7 @@ class InnovaphoneConnection:
         # we cannot use self._session.verify because it will be overwritten by
         # the REQUESTS_CA_BUNDLE env variable
         self._verify_ssl = verify_ssl
+        self._timeout = timeout
 
     def get(self, endpoint: str) -> str | None:
         url = urllib.parse.urljoin(self._base_url, endpoint)
@@ -42,6 +53,7 @@ class InnovaphoneConnection:
                 url,
                 verify=self._verify_ssl,
                 auth=(self._user, self._password),
+                timeout=self._timeout,
             )
         except requests.exceptions.RequestException as e:
             sys.stderr.write(f"ERROR while connecting to {url}: {e}\n")

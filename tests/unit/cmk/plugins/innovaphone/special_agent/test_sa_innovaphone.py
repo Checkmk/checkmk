@@ -3,6 +3,8 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import socket
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -31,3 +33,28 @@ PRI2 Up Up 12 30
 """
 
     assert value == expected
+
+
+def test_request_to_unresponsive_device_gives_up(capsys: pytest.CaptureFixture[str]) -> None:
+    # The kernel accepts connections to the listening socket, but nothing ever
+    # answers the request. The socket closes before the executor shuts down,
+    # so a request without a timeout fails the test instead of hanging it.
+    with (
+        ThreadPoolExecutor(max_workers=1) as executor,
+        socket.create_server(("127.0.0.1", 0)) as silent_device,
+    ):
+        host, port = silent_device.getsockname()
+        connection = agent_innovaphone.InnovaphoneConnection(
+            host=f"{host}:{port}",
+            protocol="http",
+            user="USER",
+            password="PASSWORD",
+            verify_ssl=True,
+            timeout=0.1,
+        )
+
+        pending = executor.submit(connection.get, "LOG0/CNT/mod_cmd.xml")
+        response = pending.result(timeout=10)
+
+    assert response is None
+    assert "timed out" in capsys.readouterr().err

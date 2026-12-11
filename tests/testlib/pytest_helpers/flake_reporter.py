@@ -33,7 +33,8 @@ logger = logging.getLogger(__name__)
 _FLAKES_FILENAME = "flakes.json"
 _REPORTER_PLUGIN_NAME = f"{__name__}.reporter"
 _ALL_TEST_PHASES = {"setup", "call", "teardown"}
-_TESTSUITE_DEPTH = 3  # tests/<testsuite-type>/<testsuite-name>
+# Test paths below these get a testsuite: <root>/<testsuite-type>/<testsuite-name>
+_TESTSUITE_ROOTS = (Path("tests"), Path("non-free/nonfree_tests"))
 
 
 # ---------------------------------------------------------------------------
@@ -49,7 +50,10 @@ class FlakeRecord(BaseModel):
     )
     test_name: str = Field(description="Test-case name")
     testsuite: str | None = Field(
-        description=("tests/<type>/<name> when test_path is rooted at 'tests/', otherwise null")
+        description=(
+            "<root>/<type>/<name> when test_path is below 'tests/' or 'non-free/nonfree_tests/',"
+            " otherwise null"
+        )
     )
     stack_trace: str = Field(description="Stack trace captured from the first failing run")
 
@@ -204,24 +208,26 @@ def _format_longrepr(longrepr: object) -> str:
 
 
 def _extract_testsuite(test_path: str) -> str | None:
-    """Return ``tests/<type>/<name>``.
+    """Return ``<root>/<type>/<name>``.
 
-    Only if `test_path` is rooted at `tests`.
+    Only if `test_path` is below one of the roots ``tests`` and ``non-free/nonfree_tests``.
     Deeper nesting (e.g. ``nonfree/ultimate/``) is intentionally excluded.
 
     Examples,
 
         "tests/system/singlesite/nonfree/test_foo.py"  →  "tests/system/singlesite"
         "tests/system/multisite/test_baz.py"          →  "tests/system/multisite"
+        "non-free/nonfree_tests/system/relay/test_qux.py"  →  "non-free/nonfree_tests/system/relay"
     """
-    parts = Path(test_path).parts
-    if not parts or parts[0] != "tests":
-        return None
-    # Exclude the filename, then cap at _TESTSUITE_DEPTH components
-    directory_parts = parts[:-1]
-    if len(directory_parts) < _TESTSUITE_DEPTH:
-        return None
-    return "/".join(directory_parts[:_TESTSUITE_DEPTH])
+    path = Path(test_path)
+    for root in _TESTSUITE_ROOTS:
+        if path.is_relative_to(root):
+            # Exclude the filename, then cap at <type>/<name>
+            directory_parts = path.relative_to(root).parts[:-1]
+            if len(directory_parts) < 2:
+                return None
+            return root.joinpath(*directory_parts[:2]).as_posix()
+    return None
 
 
 def _build_record(nodeid: str, stack_trace: str) -> FlakeRecord:

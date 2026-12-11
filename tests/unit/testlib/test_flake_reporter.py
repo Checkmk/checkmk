@@ -228,8 +228,19 @@ def test_testsuite_extracted_for_paths_under_tests(tmp_path: Path) -> None:
     assert _read_report(tmp_path).flakes[0].testsuite == "tests/system/singlesite"
 
 
+def test_testsuite_extracted_for_paths_under_nonfree_tests(tmp_path: Path) -> None:
+    """testsuite is non-free/nonfree_tests/<type>/<name> for the suites that need non-free code."""
+    nodeid = "non-free/nonfree_tests/system/relay/test_foo.py::test_bar"
+    reporter = _make_reporter()
+    _simulate_rerun(reporter, nodeid, "call")
+    _pass_all_phases(reporter, nodeid)
+    _finish(reporter, tmp_path)
+
+    assert _read_report(tmp_path).flakes[0].testsuite == "non-free/nonfree_tests/system/relay"
+
+
 def test_testsuite_is_null_for_paths_not_rooted_at_tests(tmp_path: Path) -> None:
-    """testsuite is null when the test path does not start at the tests/ directory."""
+    """testsuite is null when the test path is below neither tests/ nor non-free/nonfree_tests/."""
     nodeid = "packages/foo/test_bar.py::test_baz"
     reporter = _make_reporter()
     _simulate_rerun(reporter, nodeid, "call")

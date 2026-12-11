@@ -180,7 +180,6 @@ test('creating the alert sends its name, service match, conditions and threshold
   expect(sentBodies).toEqual([
     {
       configuration_name: 'latency_too_high',
-      alert_name: 'latency_too_high',
       service_match: { mode: 'exact', pattern: 'HTTP request duration' },
       conditions: { folder: '/', host_tags: [], host_label_groups: [] },
       thresholds: { upper: { type: 'fixed', warn: 80, crit: 90 } }
@@ -266,10 +265,9 @@ test('a rejected alert shows the reason', async () => {
 const STORED_ALERT = {
   domainType: 'telemetry_alert',
   id: 'latency_too_high',
-  title: 'Latency too high',
+  title: 'latency_too_high',
   links: [],
   extensions: {
-    alert_name: 'Latency too high',
     service_match: { mode: 'exact', pattern: 'HTTP request duration' },
     conditions: { folder: '/linux', host_tags: [], host_label_groups: [] },
     thresholds: { upper: { type: 'fixed', warn: 80, crit: 90 } }

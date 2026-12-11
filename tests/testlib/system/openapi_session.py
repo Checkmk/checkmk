@@ -3047,21 +3047,18 @@ class CustomServiceAPI(BaseAPI):
 class AlertsAPI(BaseAPI):
     """Alerts on custom services; only registered at ``APIVersion.UNSTABLE``.
 
-    An alert is addressed by its configuration name. The "Add alert" wizard derives it from
-    the alert name, e.g. ``alert_1`` from "Alert #1".
+    An alert is addressed and named by its configuration name.
     """
 
     def create(
         self,
         configuration_name: str,
-        alert_name: str,
         service_match: Mapping[str, object],
         thresholds: Mapping[str, object],
         conditions: Mapping[str, object] | None = None,
     ) -> dict[str, Any]:
         body: dict[str, object] = {
             "configuration_name": configuration_name,
-            "alert_name": alert_name,
             "service_match": service_match,
             "thresholds": thresholds,
         }

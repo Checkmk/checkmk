@@ -245,7 +245,6 @@ test('an empty fixed limit of predictive levels is incomplete', () => {
 })
 
 const STORED: AlertExtensions = {
-  alert_name: 'High pod CPU',
   service_match: { mode: 'regex', pattern: '^Pod .* usage$' },
   conditions: { folder: '/', host_tags: [], host_label_groups: [] },
   thresholds: { upper: { type: 'fixed', warn: 80, crit: 90 } }

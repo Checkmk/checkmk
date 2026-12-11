@@ -5547,7 +5547,6 @@ class AlertClient(RestApiClient):
     def create(
         self,
         configuration_name: str,
-        alert_name: str,
         service_match: Mapping[str, Any],
         conditions: Mapping[str, Any] | None = None,
         thresholds: Mapping[str, Any] | None = None,
@@ -5555,7 +5554,6 @@ class AlertClient(RestApiClient):
     ) -> Response:
         body: dict[str, Any] = {
             "configuration_name": configuration_name,
-            "alert_name": alert_name,
             "service_match": dict(service_match),
         }
         if conditions is not None:

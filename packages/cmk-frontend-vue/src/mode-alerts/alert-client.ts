@@ -37,7 +37,6 @@ export async function createAlert(
         params: { header: { 'Content-Type': 'application/json' } },
         body: {
           configuration_name: model.configurationName,
-          alert_name: model.configurationName,
           service_match: { mode: model.matchType, pattern: servicePattern(model) },
           conditions: alertConditions(model, folderPaths),
           thresholds: alertThresholds(model, predictionPeriods)
@@ -78,7 +77,6 @@ export async function loadAlert(configurationName: string): Promise<LoadResult> 
   }
 }
 
-// The alert name is not sent: the update endpoint keeps the one the alert was created with.
 export async function updateAlert(
   configurationName: string,
   model: AlertModel,

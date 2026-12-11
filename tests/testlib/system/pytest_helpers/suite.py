@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
-"""The plugins of every system test suite, below tests/system/ and non-free/tests/system/.
+"""The plugins of every system test suite, below tests/system/ and non-free/nonfree_tests/system/.
 
 System tests run against a Checkmk site (or container) under test. These plugins are
 about that: which package is tested, how long a run may take, what to report when it

@@ -3296,7 +3296,7 @@ signature_keys = [\"-----BEGIN CERTIFICATE-----\\nabc\\n-----END CERTIFICATE----
         LOGGED.take()
     }
 
-    /// The system tests in non-free/tests/system/agent_updates wait for this
+    /// The system tests in non-free/nonfree_tests/system/agent_updates wait for this
     /// line (DAEMON_SKIPPED_LOG). A skipped cycle leaves no other trace.
     #[test]
     fn test_maybe_update_agent_without_config_logs_the_skip() {

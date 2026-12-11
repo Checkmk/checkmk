@@ -3,7 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 """The plugins of every artifact test suite, below tests/packaging/ and
-non-free/tests/packaging/.
+non-free/nonfree_tests/packaging/.
 
 pytest loads a conftest only for the tests below its own directory, so the
 conftest of each tree registers this module.

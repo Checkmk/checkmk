@@ -82,10 +82,11 @@ heavy-chain runs, resulting in quicker feedback.
   into packages yet is tested in `tests/unit/`; run by Bazel.
 - **Component** — next to the code under test, for Python usually
   `[non-free/]packages/<package>/<package>_tests/component/`; run by Bazel.
-- **System** — `tests/system/<suite>/`, or `non-free/tests/system/<suite>/` for
-  suites that only test non-free components; run by pytest directly, targets
-  defined in `tests/run_tests.sh` or `non-free/tests/run_tests.sh` respectively
-  (e.g. `test-system-singlesite`, `test-system-relay`).
+- **System** — `tests/system/<suite>/`, or
+  `non-free/nonfree_tests/system/<suite>/` for suites that only test non-free
+  components; run by pytest directly, targets defined in `tests/run_tests.sh` or
+  `non-free/nonfree_tests/run_tests.sh` respectively (e.g.
+  `test-system-singlesite`, `test-system-relay`).
 
 ### CI
 

@@ -31,9 +31,9 @@ flowchart LR
 | Bazel test sandbox             | the Rust and Python unit tests, the Rust integration tests        |
 | Wine in the Bazel sandbox      | the Windows test binaries of the controller and the Windows agent |
 | Test container without systemd | the multisite and singlesite suites                               |
-| Test container with systemd    | `non-free/tests/system/agent_updates/`                            |
+| Test container with systemd    | `non-free/nonfree_tests/system/agent_updates/`                    |
 | Windows build nodes            | the Windows agent and controller builds, with their tests         |
-| Windows test host              | `non-free/tests/system/agent_updates/windows/`                    |
+| Windows test host              | `non-free/nonfree_tests/system/agent_updates/windows/`            |
 
 <!-- TODO: add the virtual machine for cases that need kernel enforcement, once it exists. -->
 
@@ -64,7 +64,7 @@ the private cgroup namespace, and cgroup v2.
 The command is the same as in CI:
 
 ```bash
-non-free/tests/run_tests.sh test-system-agent-updates-docker
+non-free/nonfree_tests/run_tests.sh test-system-agent-updates-docker
 ```
 
 These environment variables select what is tested:
@@ -87,16 +87,16 @@ before it could log anything.
 To look around in the container yourself, open a shell in it:
 
 ```bash
-non-free/tests/run_tests.sh test-system-agent-updates-docker-debug
+non-free/nonfree_tests/run_tests.sh test-system-agent-updates-docker-debug
 ```
 
 systemd runs as PID 1 in that shell's container, so `systemctl` and `journalctl` work.
-`non-free/tests/run_tests.sh test-system-agent-updates` runs the suite from there.
+`non-free/nonfree_tests/run_tests.sh test-system-agent-updates` runs the suite from there.
 
 ## The Windows test host
 
-The tests in `non-free/tests/system/agent_updates/windows/` install the Windows agent from its
-MSI and register the controller with a site. Wine cannot run an MSI installation or the agent
+The tests in `non-free/nonfree_tests/system/agent_updates/windows/` install the Windows agent from
+its MSI and register the controller with a site. Wine cannot run an MSI installation or the agent
 service, so these tests need a real Windows host. One shared host serves every run.
 
 ### The host
@@ -110,7 +110,7 @@ service, so these tests need a real Windows host. One shared host serves every r
 The host has no Python and no git. The tests drive it from the test container.
 
 The owner, the logins and the maintenance of the host are described in
-`non-free/tests/system/agent_updates/windows/README.md`.
+`non-free/nonfree_tests/system/agent_updates/windows/README.md`.
 
 ### How a run uses the host
 
@@ -164,7 +164,7 @@ To run the Windows tests locally, take these steps:
 
    ```console
    WINDOWS_HOST_SSH_KEY_FILE=~/.ssh/win-agenttest-ci \
-       non-free/tests/run_tests.sh test-system-agent-updates-docker
+       non-free/nonfree_tests/run_tests.sh test-system-agent-updates-docker
    ```
 
    Set `WINDOWS_HOST_SSH_KEY_FILE` for this one command only, never in a shell profile.

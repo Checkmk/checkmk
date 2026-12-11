@@ -36,10 +36,10 @@ py_library(
     ] + select({
         "//:gpl+nonfree_repo": [
             "//cmk/gui/nonfree/pro",
+            "//non-free/nonfree_tests/testlib/system:data_backend",
+            "//non-free/nonfree_tests/testlib/system:telemetry_custom_services",
+            "//non-free/nonfree_tests/testlib/system/licensing",
             "//non-free/packages/cmk-telemetry:cmk-telemetry-disabled-sections-rule-value",
-            "//non-free/tests/testlib/system:data_backend",
-            "//non-free/tests/testlib/system:telemetry_custom_services",
-            "//non-free/tests/testlib/system/licensing",
         ],
         "//:gpl_repo": [],
     }),

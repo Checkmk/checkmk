@@ -45,6 +45,7 @@ class LoggingFormatterChecker(ASTVisitorChecker):
             "packages/cmk-plugin-apis/**",
             "**/tests/**",
             "**/packages/*/*_tests/**",
+            "non-free/nonfree_tests/**",
             "**/testlib/**",
             "doc/**",  # standalone example scripts for customers, also excluded from ruff
             "packages/cmk-astrein/**",  # may import nothing else, see module_layers.toml

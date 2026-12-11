@@ -6,8 +6,8 @@
 """Heuristic detection of test files in a list of changed paths.
 
 Mirrors the heuristic from gerrit 133576 / ``bugfix_kpi_trend.py``, plus the
-``<package>_tests/`` folders: presence of *any* test path in the change is
-enough to mark it as tested.
+``<package>_tests/`` folders and ``non-free/nonfree_tests/``: presence of *any*
+test path in the change is enough to mark it as tested.
 """
 
 import re
@@ -16,6 +16,7 @@ from collections.abc import Iterable
 _TEST_PAT = re.compile(
     r"(^|/)tests?/"  # .../tests/... or .../test/...
     r"|(^|/)packages/[^/]+/[^/]+_tests/"  # a package's <package>_tests/
+    r"|^non-free/nonfree_tests/"  # the tests that need non-free code
     r"|(^|/)__tests__/"  # Jest __tests__/ convention
     r"|(^|/)test_[^/]+\.(py|sh)$"  # test_<name>.py/sh
     r"|_test\.(py|sh|go)$"  # <name>_test.py/sh/go

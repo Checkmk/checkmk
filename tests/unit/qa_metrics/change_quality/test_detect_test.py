@@ -20,6 +20,7 @@ from tests.qa_metrics.change_quality.detect_test import (
         "tests/composition/test_x.py",
         "test/test_legacy.py",
         "packages/cmk-ec/cmk_ec_tests/unit/conftest.py",
+        "non-free/nonfree_tests/system/relay/active_checks_helpers.py",
         "cmk/plugins/foo/agent_based/test_check.py",
         "cmk/plugins/foo/agent_based/check_foo_test.py",
         "frontend/src/components/Button.test.tsx",

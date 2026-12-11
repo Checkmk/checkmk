@@ -26,11 +26,11 @@ py_library(
     imports = ["."],
     visibility = [
         "//cmk:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//non-free/packages/cmk-data-backend:__pkg__",
         "//non-free/packages/cmk-licensing-nonfree:__pkg__",
         "//non-free/packages/cmk-plugins-nonfree:__subpackages__",
         "//non-free/packages/cmk-robotmk:__pkg__",
-        "//non-free/tests:__subpackages__",
         "//tests:__subpackages__",
     ],
     deps = [

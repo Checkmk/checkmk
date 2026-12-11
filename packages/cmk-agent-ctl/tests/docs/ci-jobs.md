@@ -48,7 +48,7 @@ flowchart TD
 | Job                                             | What concerns the controller                                         | Where               |
 | :---------------------------------------------- | :------------------------------------------------------------------- | :------------------ |
 | `cv/test-gerrit-single`, stage "All unit tests" | the Linux Rust tests and the Python unit tests around the controller | Kubernetes pod      |
-| `cv/test-system-agent-updates`                  | the suite `non-free/tests/system/agent_updates/`                     | classic Docker node |
+| `cv/test-system-agent-updates`                  | the suite `non-free/nonfree_tests/system/agent_updates/`             | classic Docker node |
 | `winagt-build-cmk-agent-ctl`                    | builds the controller and runs its Rust tests on Windows             | Windows node        |
 | `cv/winagt-test-build`                          | builds the Windows agent, `watest` included                          | Windows node        |
 
@@ -67,7 +67,7 @@ flowchart TD
   [test-systems.md](test-systems.md).
 - **The suite tests the baked package and the prebuilt package.** `agents/BUILD`,
   `agents/debian/` and the `.spec` files build the prebuilt package, and the site of every
-  edition ships it. The cases in `non-free/tests/system/agent_updates/prebuilt/` download it
+  edition ships it. The cases in `non-free/nonfree_tests/system/agent_updates/prebuilt/` download it
   from the site and install it.
 - **The suite also installs the agent package of the newest released Checkmk 2.5.** The cases of
   the update start from it. Every run downloads the Community site package of that version and
@@ -92,8 +92,8 @@ None of these jobs runs with faked artifacts. In the Pro jobs, the cases that ne
 edition skip themselves.
 
 The nightly build chain of the Ultimate edition also runs `test-system-agent-updates`, the
-suite `non-free/tests/system/agent_updates/`, twice: on `ubuntu-24.04` for the deb packages and
-on `almalinux-10` for the rpm packages. The baked package is the same in every edition that
+suite `non-free/nonfree_tests/system/agent_updates/`, twice: on `ubuntu-24.04` for the deb packages
+and on `almalinux-10` for the rpm packages. The baked package is the same in every edition that
 bakes, and the prebuilt package is the same in every edition, so one edition suffices. All cases
 run only in the Ultimate edition, because the registration with `register-new` needs the
 Ultimate edition. No job runs the suite against a Community site. The job runs on a classic

@@ -23,9 +23,8 @@ py_library(
     ],
 )
 
-# Shared with the non-free update tests below non-free/tests/system/update/.
-# Holds no conftest: both suites have one with the module name
-# tests.system.update.conftest.
+# Shared with the non-free update tests below non-free/nonfree_tests/system/update/.
+# Holds no conftest: each suite registers pytest_plugin from its own one.
 py_library(
     name = "helpers",
     testonly = True,
@@ -36,7 +35,7 @@ py_library(
     imports = ["../../.."],
     visibility = [
         ":__subpackages__",
-        "//non-free/tests/system/update:__subpackages__",
+        "//non-free/nonfree_tests/system/update:__subpackages__",
     ],
     deps = [
         requirement("pytest"),

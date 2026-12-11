@@ -125,7 +125,7 @@ UTILITIES
   what-gerrit-makes                       Run validate_changes.py in live mode
   help                                    Show this help message
 
-Targets of the suites below non-free/tests/ are in non-free/tests/run_tests.sh.
+Targets of the suites below non-free/nonfree_tests/ are in non-free/nonfree_tests/run_tests.sh.
 
 ENVIRONMENT VARIABLES
   EDITION           Edition to use (default: pro)
@@ -676,7 +676,7 @@ main() {
     fi
 }
 
-# non-free/tests/run_tests.sh sources this file for its helpers and dispatches itself.
+# non-free/nonfree_tests/run_tests.sh sources this file for its helpers and dispatches itself.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     main "$@"
 fi

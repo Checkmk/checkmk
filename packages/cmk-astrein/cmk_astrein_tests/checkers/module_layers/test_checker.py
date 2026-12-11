@@ -355,7 +355,7 @@ def test_non_free_top_level_tests_excluded(check_imports: _CheckImports) -> None
     source_code = """from cmk.data_backend.config import Foo
 from cmk.testlib.data_backend.telemetry_metrics.data import bar
 """
-    errors = check_imports("non-free/tests/system/data_backend/test_ttl.py", source_code)
+    errors = check_imports("non-free/nonfree_tests/system/data_backend/test_ttl.py", source_code)
 
     assert len(errors) == 0
 

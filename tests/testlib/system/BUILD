@@ -14,7 +14,7 @@ py_library(
     ),
     imports = ["../../.."],
     visibility = [
-        "//non-free/tests:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//tests:__subpackages__",
     ],
     deps = [
@@ -54,7 +54,7 @@ py_library(
     srcs = ["shard_planning.py"],
     imports = ["../../.."],
     visibility = [
-        "//non-free/tests:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//tests:__subpackages__",
     ],
     deps = [

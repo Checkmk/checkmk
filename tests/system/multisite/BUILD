@@ -32,10 +32,10 @@ py_library(
     ] + select({
         "//:gpl+nonfree_repo": [
             "//cmk/gui/job_scheduler",
+            "//non-free/nonfree_tests/testlib/system:data_backend",
+            "//non-free/nonfree_tests/testlib/system:opentelemetry",
             "//non-free/packages/cmk-otel-collector:testlib",
             "//non-free/packages/cmk-update-agent:cmk-update-agent-py",
-            "//non-free/tests/testlib/system:data_backend",
-            "//non-free/tests/testlib/system:opentelemetry",
         ],
         "//:gpl_repo": [],
     }),

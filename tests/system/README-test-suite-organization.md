@@ -29,17 +29,19 @@ owning component, with one `OWNERS` file each. A feature uses the same folder
 name in every bucket (e.g. `singlesite/otel`, `multisite/otel`, `gui/otel`),
 so dissolving the buckets merges them into `tests/system/<feature>/`. The
 non-free tests of a feature are in `<feature>/nonfree/<edition>/` for now; they
-move below `non-free/tests/system/<feature>/` in that step. Only the setup the
-features share stays at the bucket level: the conftests. Shared helpers are
-in `tests/testlib/system/`, the page objects in `tests/testlib/playwright/`.
+move below `non-free/nonfree_tests/system/<feature>/` in that step. Only the
+setup the features share stays at the bucket level: the conftests. Shared
+helpers are in `tests/testlib/system/`, the page objects in
+`tests/testlib/playwright/`.
 
 Put a new test of such a suite into the folder of its feature, or create the
 folder, with an `OWNERS` file naming the component.
 
 # Pytest setup
 
-`tests/system/conftest.py` (and its copy `non-free/tests/system/conftest.py` for
-the suites below `non-free/tests/system/`) registers
+`tests/system/conftest.py` (and its copy
+`non-free/nonfree_tests/system/conftest.py` for the suites below
+`non-free/nonfree_tests/system/`) registers
 `tests.testlib.system.pytest_helpers.suite`, the setup every system suite needs:
 the package under test (`--cmk-edition`, edition skips, crash reports), the
 session timeout, sharding, CI selection and failure diagnostics. Each of those is

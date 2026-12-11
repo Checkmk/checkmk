@@ -5,7 +5,7 @@
 """Pytest setup of the artifact tests: the plugins of
 tests.testlib.pytest_helpers.artifact_suite, and the packages to test.
 
-non-free/tests/packaging/conftest.py registers the same plugins for the non-free
+non-free/nonfree_tests/packaging/conftest.py registers the same plugins for the non-free
 suites.
 """
 

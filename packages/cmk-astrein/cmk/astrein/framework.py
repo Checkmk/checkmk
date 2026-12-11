@@ -26,11 +26,13 @@ class CheckerError:
 
 
 def is_test_directory(parts: Sequence[str], index: int) -> bool:
-    """Whether parts[index] of a path holds tests: a tests/, or a <package>_tests/ right in the
-    directory of a package below a packages/ directory."""
+    """Whether parts[index] of a path holds tests: a tests/, a <package>_tests/ right in the
+    directory of a package below a packages/ directory, or non-free/nonfree_tests/."""
     name = parts[index]
-    return name == "tests" or (
-        name.endswith("_tests") and index >= 2 and parts[index - 2] == "packages"
+    return (
+        name == "tests"
+        or (name.endswith("_tests") and index >= 2 and parts[index - 2] == "packages")
+        or (name == "nonfree_tests" and index == 1 and parts[0] == "non-free")
     )
 
 

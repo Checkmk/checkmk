@@ -5,7 +5,7 @@ load("//bazel/rules:doctest.bzl", "py_doc_test")
 package(
     default_visibility = [
         "//cmk:__subpackages__",
-        "//non-free/tests:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//tests:__subpackages__",
     ],
 )
@@ -19,8 +19,8 @@ py_library(
     srcs = ["paths.py"],
     visibility = [
         "//cmk:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//non-free/packages:__subpackages__",
-        "//non-free/tests:__subpackages__",
         "//omd/packages:__subpackages__",
         "//packages:__subpackages__",
         "//tests:__subpackages__",
@@ -33,8 +33,8 @@ py_library(
     visibility = [
         "//bin:__subpackages__",
         "//cmk:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//non-free/packages:__subpackages__",
-        "//non-free/tests:__subpackages__",
         "//omd/packages:__subpackages__",
         "//packages:__subpackages__",
         "//tests:__subpackages__",
@@ -50,8 +50,8 @@ py_library(
     srcs = ["man_pages.py"],
     visibility = [
         "//cmk:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//non-free/packages:__subpackages__",
-        "//non-free/tests:__subpackages__",
         "//omd/packages:__subpackages__",
         "//packages:__subpackages__",
         "//tests:__subpackages__",
@@ -68,8 +68,8 @@ py_library(
     srcs = ["encryption.py"],
     visibility = [
         "//cmk:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//non-free/packages:__subpackages__",
-        "//non-free/tests:__subpackages__",
         "//omd/packages:__subpackages__",
         "//packages:__subpackages__",
         "//tests:__subpackages__",
@@ -86,8 +86,8 @@ py_library(
     srcs = ["msi_patch.py"],
     visibility = [
         "//cmk:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//non-free/packages:__subpackages__",
-        "//non-free/tests:__subpackages__",
         "//omd/packages:__subpackages__",
         "//packages:__subpackages__",
         "//tests:__subpackages__",
@@ -100,8 +100,8 @@ py_library(
     srcs = ["redis.py"],
     visibility = [
         "//cmk:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//non-free/packages:__subpackages__",
-        "//non-free/tests:__subpackages__",
         "//omd/packages:__subpackages__",
         "//packages:__subpackages__",
         "//tests:__subpackages__",
@@ -118,8 +118,8 @@ py_library(
     srcs = ["unixsocket_http.py"],
     visibility = [
         "//cmk:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//non-free/packages:__subpackages__",
-        "//non-free/tests:__subpackages__",
         "//omd/packages:__subpackages__",
         "//packages:__subpackages__",
         "//tests:__subpackages__",
@@ -139,8 +139,8 @@ py_library(
     ],
     visibility = [
         "//cmk:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//non-free/packages:__subpackages__",
-        "//non-free/tests:__subpackages__",
         "//omd/packages:__subpackages__",
         "//packages:__subpackages__",
         "//tests:__subpackages__",
@@ -176,6 +176,7 @@ py_library(
     # The ones listed here are just the sad status quo
     visibility = [
         "//cmk:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//non-free/packages/cmk-agent-registration-extended:__subpackages__",
         "//non-free/packages/cmk-bakery:__subpackages__",
         "//non-free/packages/cmk-check-engine-nonfree:__subpackages__",
@@ -187,7 +188,6 @@ py_library(
         "//non-free/packages/cmk-plugins-nonfree:__subpackages__",
         "//non-free/packages/cmk-robotmk:__subpackages__",
         "//non-free/packages/cmk-telemetry:__subpackages__",
-        "//non-free/tests:__subpackages__",
         "//omd/packages:__subpackages__",
         "//packages/cmk-backup:__subpackages__",
         "//packages/cmk-check-engine:__subpackages__",

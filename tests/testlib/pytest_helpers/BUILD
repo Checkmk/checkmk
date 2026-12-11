@@ -7,7 +7,7 @@ py_library(
     srcs = glob(["**/*.py"]),
     imports = ["../../.."],
     visibility = [
-        "//non-free/tests:__subpackages__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//tests:__subpackages__",
     ],
     deps = [

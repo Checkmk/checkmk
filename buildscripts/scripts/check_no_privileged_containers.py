@@ -28,7 +28,7 @@ from pathlib import Path
 
 SCAN_DIR = "buildscripts"
 SHELL_SCRIPT_DIRS = ("buildscripts", "scripts")
-RUN_TESTS = ("tests/run_tests.sh", "non-free/tests/run_tests.sh")
+RUN_TESTS = ("tests/run_tests.sh", "non-free/nonfree_tests/run_tests.sh")
 STAGES = "buildscripts/scripts/stages.yml"
 
 ###########################################

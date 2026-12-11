@@ -22,7 +22,7 @@ py_library(
         "//tests/testlib/system",
     ] + select({
         "//:gpl+nonfree_repo": [
-            "//non-free/tests/testlib/system/licensing",
+            "//non-free/nonfree_tests/testlib/system/licensing",
         ],
         "//:gpl_repo": [],
     }),

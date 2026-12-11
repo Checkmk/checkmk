@@ -2,11 +2,3 @@
 # "renamed", that differ from the names in the runs of the files' own targets, checked by
 # //packages/cmk-repo-checks:mypy_module_names. This list may only shrink: give a new file a name
 # of its own, the same in all runs.
-
-# The conftest.py files of tests/ that non-free/tests/ has, too: pytest needs both copies.
-tests.packaging.conftest non-free/tests/packaging/conftest.py
-tests.packaging.conftest tests/packaging/conftest.py
-tests.system.conftest non-free/tests/system/conftest.py
-tests.system.conftest tests/system/conftest.py
-tests.system.update.conftest non-free/tests/system/update/conftest.py
-tests.system.update.conftest tests/system/update/conftest.py

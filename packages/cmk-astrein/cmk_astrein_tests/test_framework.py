@@ -46,6 +46,7 @@ def test_skips_files_matching_excluded_glob(relative_path: str, expected_visited
         "packages/cmk-ec/tests",
         "packages/cmk-ec/cmk_ec_tests",
         "omd/packages/cmk-maps/omd_cmk_maps_tests",
+        "non-free/nonfree_tests",
     ],
 )
 def test_test_directories_are_tests_and_package_test_folders(relative_path: str) -> None:
@@ -54,7 +55,14 @@ def test_test_directories_are_tests_and_package_test_folders(relative_path: str)
     assert is_test_directory(parts, len(parts) - 1)
 
 
-def test_test_directories_exclude_other_test_suffixes_in_packages() -> None:
-    parts = Path("packages/cmk-ec/cmk/ec/rules_tests").parts
+@pytest.mark.parametrize(
+    "relative_path",
+    [
+        "packages/cmk-ec/cmk/ec/rules_tests",
+        "cmk/gui/nonfree_tests",
+    ],
+)
+def test_test_directories_exclude_other_test_suffixes(relative_path: str) -> None:
+    parts = Path(relative_path).parts
 
     assert not is_test_directory(parts, len(parts) - 1)

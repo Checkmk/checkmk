@@ -2,8 +2,8 @@
 
 /// file: test-system-agent-updates.groovy
 
-/// Runs non-free/tests/system/agent_updates/. The job starts a sibling container on the host docker
-/// daemon, so it runs on a classic build node rather than in a k8s pod.
+/// Runs non-free/nonfree_tests/system/agent_updates/. The job starts a sibling container on the
+/// host docker daemon, so it runs on a classic build node rather than in a k8s pod.
 void main() {
     check_job_parameters([
         "CIPARAM_OVERRIDE_DOCKER_TAG_BUILD",  // the docker tag to use for building and testing, forwarded to packages build job
@@ -87,7 +87,7 @@ void main() {
                     distro: distro,
                     branch_name: setup_values.safe_branch_name,
                     make_target: make_target,
-                    run_tests_script: "non-free/tests/run_tests.sh",
+                    run_tests_script: "non-free/nonfree_tests/run_tests.sh",
                     test_filter: params.TEST_FILTER,
                     faked_artifacts: fake_artifacts,
                     // Covers the pytest session (--session-timeout 3600 in run_tests.sh) and the setup

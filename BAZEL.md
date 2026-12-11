@@ -120,9 +120,9 @@ Scope them to your change and leave `//...` to CI.
   `buildscripts/scripts/stages.yml`: search it for the name of a failed stage to
   see its `COMMAND`.
 - The other test jobs (`buildscripts/scripts/test-*.groovy`) run targets of
-  `tests/run_tests.sh` or `non-free/tests/run_tests.sh`, each a shell function
-  of the same name, e.g. `test-unit()`. Running the target locally, e.g.
-  `tests/run_tests.sh test-unit`, reproduces the job.
+  `tests/run_tests.sh` or `non-free/nonfree_tests/run_tests.sh`, each a shell
+  function of the same name, e.g. `test-unit()`. Running the target locally,
+  e.g. `tests/run_tests.sh test-unit`, reproduces the job.
 
 ## From files to targets
 

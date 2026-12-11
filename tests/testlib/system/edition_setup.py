@@ -6,10 +6,10 @@
 
 Some editions need more than `omd create` to get a working site, e.g. config
 files on the host or fake services next to the site. The code for that lives
-with the edition below non-free/tests/, so the generic system test code does
-not depend on it. It is found through the namespace package
-`tests.testlib.system.edition_setups`: the module named after the edition
-(e.g. non-free/tests/testlib/system/edition_setups/cloud.py) provides `SETUP`.
+with the edition below non-free/nonfree_tests/, so the generic system test code does
+not depend on it. It is found through the package
+`nonfree_tests.testlib.system.edition_setups`: the module named after the edition
+(e.g. non-free/nonfree_tests/testlib/system/edition_setups/cloud.py) provides `SETUP`.
 
 Editions without such a module need no preparation.
 """
@@ -22,7 +22,7 @@ from typing import Protocol
 from tests.testlib.common.version import TypeCMKEdition
 from tests.testlib.system.site import Site
 
-_NAMESPACE = "tests.testlib.system.edition_setups"
+_NAMESPACE = "nonfree_tests.testlib.system.edition_setups"
 
 
 class EditionSetup(Protocol):
@@ -50,13 +50,14 @@ def edition_setup(edition: TypeCMKEdition) -> EditionSetup:
     try:
         module = importlib.import_module(module_name)
     except ModuleNotFoundError as e:
-        # Only a missing setup module means "nothing to do", not a missing
-        # import inside of it.
-        if e.name not in (_NAMESPACE, module_name):
+        # Only a missing setup module or package of it means "nothing to do",
+        # not a missing import inside of it. Without non-free/, even the
+        # package nonfree_tests is missing.
+        if e.name is None or not f"{module_name}.".startswith(f"{e.name}."):
             raise
         if edition.is_cloud_edition():
             raise RuntimeError(
-                f"The cloud edition needs {module_name}, which is part of non-free/tests/"
+                f"The cloud edition needs {module_name}, which is part of non-free/nonfree_tests/"
             ) from e
         return _NoEditionSetup()
     setup: EditionSetup = module.SETUP

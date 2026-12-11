@@ -7,7 +7,7 @@ tests.testlib.system.pytest_helpers.suite and the site fixtures of its sites
 and distributed modules. Suite specific setup lives in the suites' own
 conftests.
 
-non-free/tests/system/conftest.py registers the same suite module for the
+non-free/nonfree_tests/system/conftest.py registers the same suite module for the
 non-free suites. The site fixtures (`sites`, `distributed`) are registered here
 only: the non-free suites bring their own sites.
 """

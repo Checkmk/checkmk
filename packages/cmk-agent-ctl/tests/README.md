@@ -27,10 +27,10 @@ at the repository root.
 | Integration | The built controller: CLI, pull mode, status                                          | `tests/test_cli.rs`, `tests/test_pull.rs`, `tests/test_status.rs`, helpers in `tests/common/` | `//packages/cmk-agent-ctl:cmk-agent-ctl-lib-external`                       |
 | Integration | The Rust unit and integration tests above, cross-built for Windows and run under Wine | as above                                                                                      | `//packages/cmk-agent-ctl:cmk-agent-ctl-tests-wine`, tagged `manual`        |
 | Integration | The `install-agent` mode, with stand-ins for `dpkg` and `rpm`                         | `tests/scripts/smoke-install-agent.sh`                                                        | `//packages/cmk-agent-ctl:smoke_install_agent`                              |
-| System      | The deployment of the site's agent package on a host with systemd                     | `non-free/tests/system/agent_updates/`                                                        | `non-free/tests/run_tests.sh test-system-agent-updates-docker`              |
-| System      | Privileged install step: trust anchors, unit lifetime, privileges, update permission  | `non-free/tests/system/agent_updates/install_step/`                                           | `non-free/tests/run_tests.sh test-system-agent-updates-docker`              |
-| System      | The agent MSI and the registration of the controller on a real Windows host           | `non-free/tests/system/agent_updates/windows/`                                                | `non-free/tests/run_tests.sh test-system-agent-updates-docker`              |
-| System      | The prebuilt agent package: fresh install, update from a released 2.5 package         | `non-free/tests/system/agent_updates/prebuilt/`                                               | `non-free/tests/run_tests.sh test-system-agent-updates-docker`              |
+| System      | The deployment of the site's agent package on a host with systemd                     | `non-free/nonfree_tests/system/agent_updates/`                                                | `non-free/nonfree_tests/run_tests.sh test-system-agent-updates-docker`      |
+| System      | Privileged install step: trust anchors, unit lifetime, privileges, update permission  | `non-free/nonfree_tests/system/agent_updates/install_step/`                                   | `non-free/nonfree_tests/run_tests.sh test-system-agent-updates-docker`      |
+| System      | The agent MSI and the registration of the controller on a real Windows host           | `non-free/nonfree_tests/system/agent_updates/windows/`                                        | `non-free/nonfree_tests/run_tests.sh test-system-agent-updates-docker`      |
+| System      | The prebuilt agent package: fresh install, update from a released 2.5 package         | `non-free/nonfree_tests/system/agent_updates/prebuilt/`                                       | `non-free/nonfree_tests/run_tests.sh test-system-agent-updates-docker`      |
 | System      | Registration and status against real sites                                            | `tests/system/multisite/agent_controller/`                                                    | `tests/run_tests.sh test-system-multisite-docker`                           |
 
 Several other system suites install the agent as a prerequisite, through the helpers in
@@ -54,7 +54,7 @@ bazel test //packages/cmk-agent-ctl:cmk-agent-ctl-tests-wine   # Windows, under 
 they run on, so they run in a container:
 
 ```bash
-non-free/tests/run_tests.sh test-system-agent-updates-docker
+non-free/nonfree_tests/run_tests.sh test-system-agent-updates-docker
 ```
 
 The suite needs a host that runs systemd and that it may change. The `-docker` target provides
@@ -73,6 +73,6 @@ The documents under `docs/` are the maintained overview of the controller's test
   [`docs/test-systems.md`](docs/test-systems.md).
 - Changing the Windows test host, its access or its scripts → update the section "The Windows
   test host" in [`docs/test-systems.md`](docs/test-systems.md) and
-  `non-free/tests/system/agent_updates/windows/README.md`.
+  `non-free/nonfree_tests/system/agent_updates/windows/README.md`.
 - Open questions are marked as `TODO` comments inside the documents. Resolve them when the answer
   is known.

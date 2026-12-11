@@ -17,13 +17,14 @@ under ``tests/``.
   ``tests/testlib/system/pytest_helpers/`` if it needs the site under test.
 * Each suite's conftest registers the plugins it needs from its
   ``pytest_addoption``. ``tests/system/conftest.py`` does this for all system
-  suites, ``non-free/tests/system/conftest.py`` for those below ``non-free/``.
+  suites, ``non-free/nonfree_tests/system/conftest.py`` for those below
+  ``non-free/``.
 * Setup that only one suite needs stays in that suite's conftest.
 
 **Only tests assert.** Helpers in ``tests/testlib`` and
-``non-free/tests/testlib`` raise instead: ``AssertionError`` with a message
-when they check something for the test, ``RuntimeError`` when their own setup
-fails. Pytest does not rewrite asserts in these libraries, so a bare
+``non-free/nonfree_tests/testlib`` raise instead: ``AssertionError`` with a
+message when they check something for the test, ``RuntimeError`` when their own
+setup fails. Pytest does not rewrite asserts in these libraries, so a bare
 ``assert`` there fails without saying why.
 
 Test through the public surface

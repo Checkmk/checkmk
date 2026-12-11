@@ -5,7 +5,7 @@
 String build_make_target(edition, cross_edition_target="") {
     switch (edition) {
         // The make targets are written without the -docker suffix in tests/run_tests.sh and
-        // non-free/tests/run_tests.sh.
+        // non-free/nonfree_tests/run_tests.sh.
         case 'cloud':
             return "test-system-update-cloud";
         case 'community':
@@ -71,8 +71,8 @@ void main() {
         distro = "ubuntu-24.04";
     }
     def make_target = build_make_target(edition, cross_edition_target);
-    // Only the community update tests are below tests/, the others below non-free/tests/.
-    def run_tests_script = edition == "community" ? "tests/run_tests.sh" : "non-free/tests/run_tests.sh";
+    // Only the community update tests are below tests/, the others below non-free/nonfree_tests/.
+    def run_tests_script = edition == "community" ? "tests/run_tests.sh" : "non-free/nonfree_tests/run_tests.sh";
 
     def setup_values = single_tests.common_prepare(
         version: params.VERSION,

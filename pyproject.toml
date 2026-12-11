@@ -1,9 +1,8 @@
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# tests.system and tests.packaging span their non-free counterparts below non-free/tests/
-# as namespace packages (see tests/__init__.py). Keep the module names rooted at the
-# repository for both trees.
-pythonpath = ["."]
+# The tests that need non-free code are the package nonfree_tests below non-free/, as in
+# their Bazel targets.
+pythonpath = [".", "non-free"]
 consider_namespace_packages = true
 # An xfail test that passes fails, so that the mark goes once the test works.
 xfail_strict = true

@@ -183,6 +183,7 @@ banned-module-level-imports = [
 "**/packages/*/*_tests/**" = ["S"]
 "**/tests/**" = ["S"]
 "bazel/rules/*_tests/**" = ["S"]
+"non-free/nonfree_tests/**" = ["S"]
 "agents/windows/unit_tests_ps1/**" = ["S"]
 # The command line tools of cmk-dev print.
 "packages/cmk-dev/{cmk_components,cmk_dev_lib,cmk_up,gmine,incubator}/**" = [

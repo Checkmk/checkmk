@@ -136,6 +136,6 @@ Free and non-free code
 
 Targets that depend on non-free libraries live below ``non-free/``. A system
 test target that depends on both free and non-free code lives in
-``non-free/tests/``. The legacy ``tests/`` tree still keeps such tests in
-``nonfree/`` subdirectories, e.g. ``tests/unit/cmk/gui/nonfree/``. Follow the
-placement of the neighboring tests.
+``non-free/nonfree_tests/``. The legacy ``tests/`` tree still keeps such tests
+in ``nonfree/`` subdirectories, e.g. ``tests/unit/cmk/gui/nonfree/``. Follow
+the placement of the neighboring tests.

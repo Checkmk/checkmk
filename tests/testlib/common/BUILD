@@ -11,8 +11,8 @@ py_library(
     imports = ["../../.."],
     visibility = [
         "//buildscripts/scripts:__pkg__",
+        "//non-free/nonfree_tests:__subpackages__",
         "//non-free/packages/cmk-data-backend:__pkg__",
-        "//non-free/tests:__subpackages__",
         "//tests:__subpackages__",
     ],
     deps = [

@@ -16,8 +16,8 @@ py_library(
         "deballast-keep=//cmk/schema_migrations:oauth",  # discovered at runtime via discover_db_migrations, not imported
     ],
     visibility = [
+        "//non-free/nonfree_tests:__subpackages__",
         "//non-free/packages/cmk-robotmk:__pkg__",
-        "//non-free/tests:__subpackages__",
         "//tests:__subpackages__",
     ],
     deps = [

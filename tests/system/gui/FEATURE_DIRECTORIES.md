@@ -33,7 +33,7 @@ staging step towards `tests/system/<feature>/` (see
 - Non-free tests of a feature live in `<feature>/nonfree/<edition>/`.
   `test-system-gui` skips them, `test-system-gui-non-free` (ultimate,
   ultimatemt, cloud) collects every `<feature>/nonfree/`. Moving them to a
-  separate `non-free/tests/system/gui/` tree is not part of this step.
+  separate `non-free/nonfree_tests/system/gui/` tree is not part of this step.
 - Fixtures used by one feature live in that feature's `conftest.py`. Fixtures
   shared across features live in `tests/system/gui/conftest.py`.
 - Support directories that are not features: `testlib/` (page objects and

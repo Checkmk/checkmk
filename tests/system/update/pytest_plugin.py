@@ -4,7 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 """Options, site setup and parametrization shared by the update test suites.
 
-The conftests of tests/system/update/ and non-free/tests/system/update/
+The conftests of tests/system/update/ and non-free/nonfree_tests/system/update/
 register this module as plugin. pytest loads only one of them per run.
 """
 

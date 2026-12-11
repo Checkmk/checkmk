@@ -121,8 +121,8 @@ def connect(hostname: str, user: str, key_file: Path) -> Iterator[WindowsHost]:
     host that its owners redeploy, and a redeploy changes its host key.
 
     connect() takes no lock. Runs share the host win-agenttest-ci.lan.checkmk.net, so tests reach
-    it only through the fixtures in non-free/tests/system/agent_updates/windows/conftest.py, which
-    hold the lock of the host.
+    it only through the fixtures in non-free/nonfree_tests/system/agent_updates/windows/conftest.py,
+    which hold the lock of the host.
     """
     with tempfile.TemporaryDirectory(prefix="winssh-") as tmp:
         # A Unix socket path must stay below 108 bytes, so the control socket lives in a short

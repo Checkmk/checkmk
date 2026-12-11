@@ -495,6 +495,15 @@ msgstr ""
 "%(removed_version)s entfernt wird (Datei: %(rel_path)s)."
 
 #, fuzzy, python-format
+msgid ""
+"%(api_name)s (deprecated in Checkmk %(deprecated_version)s, will be removed "
+"in a future version of Checkmk, use %(successor)s instead)"
+msgstr ""
+"%(title_entity)s verwendet eine API (%(title_api)s), die in Checkmk "
+"%(deprecated_version)s als veraltet markiert wurde und in Checkmk "
+"%(removed_version)s entfernt wird (Datei: %(rel_path)s)."
+
+#, fuzzy, python-format
 msgid "%(area)s (lower)"
 msgstr "Warnung (untere Stufe)"
 
@@ -1414,8 +1423,28 @@ msgstr ""
 
 #, fuzzy, python-format
 msgid ""
+"'%(path)s' uses %(used)s which is deprecated in Checkmk "
+"%(deprecated_version)s and will be removed in a future version of Checkmk. "
+"Use %(successor)s instead."
+msgstr ""
+"%(title_entity)s verwendet eine API (%(title_api)s), die in Checkmk "
+"%(deprecated_version)s als veraltet markiert ist und in Checkmk "
+"%(removed_version)s entfernt werden wird (Datei: %(rel_path)s)."
+
+#, fuzzy, python-format
+msgid ""
 "'%(path)s' uses %(used)s which will be deprecated in Checkmk "
 "%(deprecated_version)s and removed in Checkmk %(removed_version)s. Use "
+"%(successor)s instead."
+msgstr ""
+"%(title_entity)s verwendet eine API (%(title_api)s), die in Checkmk "
+"%(deprecated_version)s als veraltet markiert wurde und in Checkmk "
+"%(removed_version)s entfernt wird (Datei: %(rel_path)s)."
+
+#, fuzzy, python-format
+msgid ""
+"'%(path)s' uses %(used)s which will be deprecated in Checkmk "
+"%(deprecated_version)s and removed in a future version of Checkmk. Use "
 "%(successor)s instead."
 msgstr ""
 "%(title_entity)s verwendet eine API (%(title_api)s), die in Checkmk "
@@ -5080,6 +5109,14 @@ msgstr "Verifizierung fehlgeschlagen (%(error)s)"
 #, fuzzy
 msgid "Activation finished"
 msgstr "Aktivierung ist abgeschlossen."
+
+#. weblate-flags: read-only, domain-specific
+#, python-brace-format
+msgid ""
+"Activation has been blocked to prevent unintended schema upgrades, because "
+"data backend database schemas are in an unexpected state. {problems} If an "
+"upgrade fails, please contact Checkmk support."
+msgstr ""
 
 msgid "Activation has finished."
 msgstr "Aktivierung ist abgeschlossen."
@@ -9529,9 +9566,6 @@ msgstr "Attribut"
 msgid "Attribute filter"
 msgstr "Attribut-Filter"
 
-msgid "Attribute key"
-msgstr "Attribut-Schlüssel"
-
 msgid "Attribute match value"
 msgstr "Attribut-Match-Wert"
 
@@ -9549,9 +9583,6 @@ msgstr "Zu suchendes Attribut"
 
 msgid "Attribute to set"
 msgstr "Zu setzendes Attribut"
-
-msgid "Attribute value"
-msgstr "Attribut-Wert"
 
 #, python-brace-format
 msgid "Attribute {diff_path} with value {val_t1} removed."
@@ -19661,6 +19692,19 @@ msgstr ""
 "Datenbankdateien anzeigt.Dieser Service zeigt die Anzahl der Einzelblock-"
 "Lese- und Schreibanforderungen an, die an Datenbankdateien gestellt werden."
 
+msgid ""
+"Creates host labels from the HW/SW inventory tree of a host. The <i>Check_MK "
+"HW/SW Inventory</i> service computes them on each successful run and reports "
+"new, vanished and changed labels until the service discovery accepts them. A "
+"periodic service discovery that updates host labels accepts them "
+"automatically. A label of a discovery plug-in with the same name takes "
+"precedence. To look up paths, keys and columns, open the HW/SW inventory "
+"page of a host and enable <tt>Modify display options > Show internal tree "
+"paths</tt>. They are then shown in brackets behind the titles (a trailing "
+"<tt>*</tt> only marks key columns), and the raw value is shown in brackets "
+"behind each value."
+msgstr ""
+
 msgid "Creating dump file failed"
 msgstr "Erstellen der Dump-Datei fehlgeschlagen"
 
@@ -20904,9 +20948,6 @@ msgstr "Verfügbarkeit des Datenpfads"
 
 msgid "Data path availability lower levels"
 msgstr "Untergrenzen für Datenpfadverfügbarkeit"
-
-msgid "Data point attributes"
-msgstr "Attribute des Datenpunkts"
 
 msgid "Data read"
 msgstr "Gelesene Daten"
@@ -25331,7 +25372,7 @@ msgid ""
 msgstr ""
 
 msgid ""
-"Each rule selects OpenTelemetry data for this host by its attribute filters. "
+"Each rule selects OpenTelemetry data for this host by its attribute filter. "
 "A host may carry more than one rule: every rule is evaluated independently "
 "and the host receives the union of the series each matching rule selects. "
 "Rules are evaluated top to bottom; if two rules would contribute the same "
@@ -26119,6 +26160,10 @@ msgid "Enable MCP server"
 msgstr "SMTP-Server"
 
 msgid "Enable OpenTelemetry Collector"
+msgstr "OpenTelemetry Collector aktivieren"
+
+#, fuzzy
+msgid "Enable OpenTelemetry metrics for Azure hosts"
 msgstr "OpenTelemetry Collector aktivieren"
 
 msgid "Enable SMTP AUTH (LOGIN)"
@@ -27723,6 +27768,10 @@ msgstr "Exception beim Aktualisieren des Elements ('%(type_name)s')"
 msgid "Exception in icon '%(icon_id)s': %(traceback)s"
 msgstr "Exception im Symbol '%(icon_id)s': %(traceback)s"
 
+#, fuzzy, python-format
+msgid "Exception while collecting the data of element '%(type_name)s'"
+msgstr "Exception beim Aktualisieren des Elements ('%(type_name)s')"
+
 #, python-format
 msgid "Exception(s) caught during snapshot preparation: %(errors)s"
 msgstr "Bei der Snapshot-Erstellung abgefangene Exception(s): %(errors)s"
@@ -28653,6 +28702,14 @@ msgstr "Fehler beim Erstellen der Cronjob-Konfiguration: %(output)s"
 #, python-format
 msgid "Failed to bake the agents: %(error)s"
 msgstr "Fehler beim Backen der Agenten: %(error)s"
+
+#. weblate-flags: read-only, domain-specific
+#, python-brace-format
+msgid ""
+"Failed to check the state of the data backend database schema of the feature "
+"{feature} after activating the service. Please check the logs for details, "
+"in particular the web and ui-job-scheduler logs."
+msgstr ""
 
 #, python-format
 msgid "Failed to compile your module: %(error)s"
@@ -31736,10 +31793,6 @@ msgstr "Plugin der HW-/SW-Inventur"
 msgid "HW/SW inventory history"
 msgstr "Historie der HW-/SW-Inventur"
 
-#, fuzzy
-msgid "HW/SW inventory label picker"
-msgstr "Bereinigung der HW-/SW-Inventur"
-
 msgid "HW/SW inventory rules"
 msgstr "Regeln der HW-/SW-Inventur"
 
@@ -34301,9 +34354,6 @@ msgstr "Host-Label"
 msgid "Host labels"
 msgstr "Host-Labels"
 
-msgid "Host labels picked from the HW/SW inventory"
-msgstr ""
-
 #, python-format
 msgid ""
 "Host labels: %(total)d total (%(added)d added, %(changed)d changed, "
@@ -36275,6 +36325,14 @@ msgid ""
 msgstr ""
 "Wenn die automatische Erkennung der Link-Geschwindigkeit nicht funktioniert, "
 "geben Sie hier einen Wert dafür ein."
+
+msgid ""
+"If the certificate of the Splunk instance is not trusted, add the issuing CA "
+"under 'Global settings > Trusted certificate authorities for SSL'. The "
+"certificate must also name the queried host in its Subject Alternative Name. "
+"The default certificate shipped with Splunk does not. Only skip the "
+"verification if you cannot replace the certificate."
+msgstr ""
 
 msgid ""
 "If the configured string/regex searches fail, this will result in a CRIT "
@@ -39380,6 +39438,10 @@ msgstr "Ungültige Aktion: %(action)s"
 msgid "Invalid activation_id"
 msgstr "Ungültige activation_id"
 
+#, fuzzy, python-format
+msgid "Invalid attribute filter: %(errors)s"
+msgstr "Ungültiger regulärer Ausdruck: %(error)s"
+
 msgid ""
 "Invalid attribute name. Only the characters a-z, A-Z, 0-9, _ and - are "
 "allowed."
@@ -39959,6 +40021,10 @@ msgstr "Inventartabelle: %(long_title)s"
 
 msgid "Inventory tree"
 msgstr "Inventurbaum"
+
+#, fuzzy
+msgid "Inventory-based host labels"
+msgstr "Inventurhistorien"
 
 msgid "Invert matching"
 msgstr "Bedingung invertieren"
@@ -44802,6 +44868,10 @@ msgstr "Verwaltungsansicht"
 msgid "Management board config"
 msgstr "Konfiguration der Verwaltungsansicht"
 
+#, fuzzy
+msgid "Management boards"
+msgstr "Verwaltungsansicht"
+
 msgid "Management type"
 msgstr "Art der Verwaltung"
 
@@ -47697,6 +47767,24 @@ msgstr ""
 "Die Überwachung über eine IAM-Rolle wird empfohlen, erfordert jedoch, dass "
 "sich die Monitoring-Instanz auf einer AWS EC2-Instanz mit den entsprechenden "
 "Berechtigungen für die zu überwachenden Konten befindet."
+
+msgid ""
+"Monitors Azure resources of the selected types via OpenTelemetry metrics. "
+"Select the same types as configured in the Azure Monitor receiver of your "
+"OpenTelemetry collector, because Checkmk cannot detect them.<p>The metrics "
+"are assigned to the hosts by the rule 'OpenTelemetry data routing via "
+"identity labels' and the host attribute 'OpenTelemetry data'. The Azure "
+"Quick Setup creates both when you save and keeps them in sync when you edit "
+"the configuration. With the special agent rule, create them manually.</"
+"p><p>Required additional configuration that must be done manually:</"
+"p><ul><li>In the global settings, enable the OpenTelemetry Collector and "
+"configure the data backend.</li><li>Add an OpenTelemetry Collector "
+"configuration with an OTLP receiver.</li><li>Run an OpenTelemetry collector "
+"that sends the Azure metrics to this site with the resource attribute "
+"cmk.otel.metric_group = azure.</li></ul><p><b>Important:</b> Without a "
+"configured data backend, service discovery fails on all hosts with the host "
+"attribute 'OpenTelemetry data'.</p>"
+msgstr ""
 
 msgid ""
 "Monitors Nutanix through the Prism Central v4 APIs. API v4 requires Prism "
@@ -51685,6 +51773,10 @@ msgstr "OPTIONEN"
 msgid "OS host"
 msgstr "1 Host"
 
+#, fuzzy
+msgid "OS hosts"
+msgstr "1 Host"
+
 msgid "OS image"
 msgstr "OS-Image"
 
@@ -52500,6 +52592,15 @@ msgstr "Name der OpenTelemetry Metrik"
 #, fuzzy
 msgid "OpenTelemetry metrics"
 msgstr "Name der OpenTelemetry Metrik"
+
+msgid ""
+"OpenTelemetry metrics require the OpenTelemetry Collector and the data "
+"backend to be enabled on this site. If they are not, Azure hosts report an "
+"error in their Check_MK service and their services are not discovered "
+"automatically. To enable them, go to Setup > General > Global settings and "
+"configure the settings \"Enable OpenTelemetry Collector\" and \"Data "
+"backend\"."
+msgstr ""
 
 msgid "OpenVMS processes"
 msgstr "OpenVMS-Prozesse"
@@ -55733,19 +55834,6 @@ msgid ""
 "Pick Local site for the Livestatus of the site Maps runs on, which is each "
 "remote site's own in a distributed setup. Pick Unix socket for another "
 "socket path, and TCP for remote Livestatus / xinetd setups."
-msgstr ""
-
-msgid ""
-"Picks host labels from the HW/SW inventory tree of a host. The <i>Check_MK "
-"HW/SW Inventory</i> service picks them on each successful run and reports "
-"new, vanished and changed labels until the service discovery accepts them. A "
-"periodic service discovery that updates host labels accepts them "
-"automatically. A label of a discovery plug-in with the same name takes "
-"precedence. To look up paths, keys and columns, open the HW/SW inventory "
-"page of a host and enable <tt>Modify display options > Show internal tree "
-"paths</tt>. They are then shown in brackets behind the titles (a trailing "
-"<tt>*</tt> only marks key columns), and the raw value is shown in brackets "
-"behind each value."
 msgstr ""
 
 msgid "Piggyback"
@@ -59555,7 +59643,7 @@ msgid ""
 "string, e.g. <tt>True</tt> or <tt>1073741824</tt>. Anchor them with <tt>^</"
 "tt> and <tt>$</tt>, and prefix them with <tt>(?i)</tt> to ignore the case. A "
 "replacement replaces the whole value; <tt>\\1</tt>, <tt>\\2</tt>, ... refer "
-"to the groups. A missing, empty or non-matching value picks no label."
+"to the groups. A missing, empty or non-matching value creates no label."
 msgstr ""
 
 msgid "Regular expressions for message classification"
@@ -60949,9 +61037,6 @@ msgstr "Ressourcenname"
 msgid "Resource attribute for host name lookup"
 msgstr "Ressource-Attribut für die Suche nach Host-Namen"
 
-msgid "Resource attributes"
-msgstr "Ressource-Attribute"
-
 msgid "Resource consumption of Windows processes"
 msgstr "Ressourcenverbrauch von Windows-Prozessen"
 
@@ -60962,10 +61047,6 @@ msgid "Resource pinning: Ensure monitored resources are unchanged"
 msgstr ""
 "Ressourcen-Pinning: Sicherstellen, dass überwachte Ressourcen sich nicht "
 "ändern"
-
-#, fuzzy
-msgid "Resource types monitored via OpenTelemetry metrics"
-msgstr "Einen Service pro Alert-Regel erstellen"
 
 msgid "Resources matching tag based criteria"
 msgstr "Ressourcen, die den merkmalbasierten Kriterien entsprechen"
@@ -62954,9 +63035,6 @@ msgstr "Umfang"
 msgid "Scope ID"
 msgstr "Umfang-ID"
 
-msgid "Scope attributes"
-msgstr "Umfang-Attribute"
-
 msgid ""
 "Scope to be used in LDAP searches. In most cases <i>Search whole subtree "
 "below the base DN</i> is the best choice. It searches for matching objects "
@@ -63664,12 +63742,6 @@ msgstr ""
 "ist möglich, Patterns mit <tt>*</tt>, <tt>?</tt> und <tt>[]</tt> als "
 "Platzhalter zu verwenden. Merkmale und Patterns können auch mit den "
 "Operatoren <tt>AND</tt>, <tt>OR</tt>, und <tt>NOT</tt> kombiniert werden."
-
-msgid ""
-"Select the Azure resource types for which your OpenTelemetry collector "
-"delivers metrics. Checkmk cannot detect them, so select the same resource "
-"types as in the collector configuration."
-msgstr ""
 
 msgid ""
 "Select the Kubernetes objects you would like to monitor. Pods controlled by "
@@ -65038,11 +65110,6 @@ msgstr "Legen Sie mindestens ein Ziel fest."
 
 msgid "Set by rule pack"
 msgstr "Von Regelpaket festgelegt"
-
-msgid ""
-"Set by the dynamic host management connection that created this host. When "
-"present it selects this rule's metrics instead of the attribute lists above."
-msgstr ""
 
 msgid "Set cache age for plug-ins (Linux, Unix)"
 msgstr "Cache-Alter für Plugins (Linux, Unix) setzen"
@@ -69491,7 +69558,7 @@ msgstr "Zustand eines Hosts"
 msgid "State of a service"
 msgstr "Zustand eines Services"
 
-msgid "State of accepted labels no longer picked"
+msgid "State of accepted inventory-based host labels that vanished"
 msgstr ""
 
 msgid "State of event changed by user"
@@ -69533,11 +69600,11 @@ msgid "State of incident if downtime is set (predefined)"
 msgstr ""
 "Zustand des Ereignisses, wenn eine Wartungszeit gesetzt ist (vordefiniert)"
 
-msgid "State of picked labels not accepted yet"
+msgid "State of inventory-based host labels not accepted yet"
 msgstr ""
 
 #, fuzzy
-msgid "State of picked labels with a changed value"
+msgid "State of inventory-based host labels with a changed value"
 msgstr "Ereigniszustand durch Benutzer geändert"
 
 msgid "State of remaining services"
@@ -74210,27 +74277,14 @@ msgid ""
 "user with 'cmk-cert init data-backend'."
 msgstr ""
 
-#. weblate-flags: read-only, domain-specific
-#, fuzzy
-msgid ""
-"The data backend database schema of the feature {feature} is in an "
-"unexpected state: revision {current_revision_id!r} is applied, but the "
-"expected revision is {head_revision_id!r}. Activation has been blocked to "
-"prevent unintended schema upgrades. To resolve this, upgrade the schema "
-"manually as the site user: `cmk-data-backend-schema-manager upgrade --config "
-"default --feature {feature_id} HEAD` If the upgrade fails, please contact "
-"Checkmk support."
-msgstr ""
-"Das Datenbankschema des Metrik-Backends befindet sich in einem unerwarteten "
-"Zustand: Die Revision {current_revision_id!r} ist angewendet, die erwartete "
-"Revision ist jedoch {head_revision_id!r}. Die Aktivierung wurde blockiert, "
-"um unbeabsichtigte Schema-Upgrades zu verhindern. Um dieses Problem zu "
-"beheben, führen Sie das Schema-Upgrade manuell als Instanzbenutzer durch: "
-"`cmk-metric-backend-schema-manager upgrade --config default HEAD`. Sollte "
-"das Upgrade fehlschlagen, wenden Sie sich bitte an den Checkmk-Support."
-
 #, fuzzy, python-format
 msgid "The data backend instance of site %(site)s was disabled."
+msgstr "Das Metrik-Backend der Instanz %s ist deaktiviert"
+
+#, fuzzy, python-format
+msgid ""
+"The data backend instance of the central site changed its address or ports. "
+"Site %(site)s receives them on activation."
 msgstr "Das Metrik-Backend der Instanz %s ist deaktiviert"
 
 #, fuzzy
@@ -77379,6 +77433,10 @@ msgstr "Das Aktualisierungstoken für diese OAuth2-Verbindung."
 msgid "The request is missing the filter infos to render"
 msgstr "Die erste Zeile der Datei beinhaltet Titel."
 
+#, fuzzy
+msgid "The request path must not contain '.' or '..' segments."
+msgstr "Der Kommentar darf keine Semikola enthalten."
+
 msgid ""
 "The request reached the site without an X-Forwarded-Proto header, so the "
 "system Apache does not set it. Run <tt>omd update-apache-config</tt> for the "
@@ -77726,6 +77784,22 @@ msgstr "Der Eintrag, den Sie löschen möchten, existiert nicht."
 
 msgid "The schedule you are trying to edit does not exist."
 msgstr "Der Eintrag, den Sie bearbeiten möchten, existiert nicht."
+
+#. weblate-flags: read-only, domain-specific
+#, fuzzy
+msgid ""
+"The schema of the feature {feature} is at revision {current_revision_id!r}, "
+"but the expected revision is {head_revision_id!r}. To resolve this, upgrade "
+"the schema manually as the site user: `cmk-data-backend-schema-manager "
+"upgrade --config default --feature {feature_id} HEAD`."
+msgstr ""
+"Das Datenbankschema des Metrik-Backends befindet sich in einem unerwarteten "
+"Zustand: Die Revision {current_revision_id!r} ist angewendet, die erwartete "
+"Revision ist jedoch {head_revision_id!r}. Die Aktivierung wurde blockiert, "
+"um unbeabsichtigte Schema-Upgrades zu verhindern. Um dieses Problem zu "
+"beheben, führen Sie das Schema-Upgrade manuell als Instanzbenutzer durch: "
+"`cmk-metric-backend-schema-manager upgrade --config default HEAD`. Sollte "
+"das Upgrade fehlschlagen, wenden Sie sich bitte an den Checkmk-Support."
 
 msgid "The scrape interval must be an integer higher than 0."
 msgstr "Das Scrape-Intervall muss eine ganze Zahl größer als 0 sein."
@@ -91272,7 +91346,7 @@ msgid "Use the default time range (%(time_range)s)"
 msgstr "Standard-Temperatureinheit verwenden"
 
 #, fuzzy
-msgid "Use the filters to select the metrics this rule applies to."
+msgid "Use the filter to select the data this rule applies to."
 msgstr ""
 "Die Filter verwenden, um die Metriken auszuwählen, auf welche die "
 "Konfiguration angewendet werden soll."
@@ -104792,8 +104866,20 @@ msgstr "Ressource"
 msgid "Data point"
 msgstr "Datenpunkt"
 
+msgid "Resource attributes"
+msgstr "Ressource-Attribute"
+
+msgid "Scope attributes"
+msgstr "Umfang-Attribute"
+
+msgid "Data point attributes"
+msgstr "Attribute des Datenpunkts"
+
 msgid "Attribute name"
 msgstr "Attribut-Name"
+
+msgid "Attribute value"
+msgstr "Attribut-Wert"
 
 #, fuzzy
 msgid "Attribute kind"
@@ -108936,6 +109022,9 @@ msgstr "Erstellt am"
 msgid "New host creation"
 msgstr "Host-Erstellung"
 
+msgid "Consolidation"
+msgstr "Konsolidierung"
+
 #, fuzzy
 msgid "No metric selected."
 msgstr "Kein Symbol ausgewählt"
@@ -112738,6 +112827,10 @@ msgstr ""
 msgid "Open in new tab"
 msgstr "An den Bildschirm anpassen"
 
+#, fuzzy
+msgid "%{service} on %{host}"
+msgstr "Services von Host"
+
 msgid "Image not loaded: %{url}"
 msgstr ""
 
@@ -113315,6 +113408,10 @@ msgstr "Snapin ${props.name} hinzufügen"
 msgid "Add \"${props.title}\" to sidebar"
 msgstr "\"${props.title}\" zur Seitenleiste hinzufügen"
 
+#, fuzzy
+msgid "This snap-in cannot be displayed in this version."
+msgstr "Der Filter kann nicht dargestellt werden"
+
 msgid "No data recieved"
 msgstr "Es wurden keine Daten empfangen"
 
@@ -113335,9 +113432,6 @@ msgstr ""
 msgid "Service name template"
 msgstr "Vorlage für den Service-Namen"
 
-msgid "Consolidation"
-msgstr "Konsolidierung"
-
 msgid "Group by"
 msgstr "gruppieren nach"
 
@@ -113353,6 +113447,9 @@ msgstr "Bedingung bearbeiten"
 
 msgid "Remove condition"
 msgstr "Bedingung entfernen"
+
+msgid "Attribute key"
+msgstr "Attribut-Schlüssel"
 
 msgid "Attribute operator"
 msgstr "Attribut-Operator"
@@ -114759,6 +114856,14 @@ msgstr ""
 #, fuzzy
 msgid "To explore"
 msgstr "Erkundete Themen"
+
+#, fuzzy
+#~ msgid "HW/SW inventory label picker"
+#~ msgstr "Bereinigung der HW-/SW-Inventur"
+
+#, fuzzy
+#~ msgid "Resource types monitored via OpenTelemetry metrics"
+#~ msgstr "Einen Service pro Alert-Regel erstellen"
 
 #, fuzzy
 #~ msgid "Redirects to"

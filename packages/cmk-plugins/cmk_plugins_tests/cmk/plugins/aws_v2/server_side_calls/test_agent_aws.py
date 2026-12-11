@@ -13,7 +13,7 @@ from cmk.server_side_calls.v1 import EnvProxy, HostConfig, NoProxy, Secret, URLP
 
 _MINIMAL_PARAMS: Mapping[str, object] = {
     "auth": ("none", None),
-    "piggyback_naming_convention": ("ip_region_instance", None),
+    "piggyback_naming_convention": {"ec2": ("ip_region_instance", None)},
 }
 
 _HOST_ARGS = [
@@ -234,7 +234,7 @@ def test_tag_import_follows_the_rule(
 def test_ec2_host_naming_follows_the_rule(
     naming: tuple[str, object], expected: Sequence[str]
 ) -> None:
-    assert _arguments(piggyback_naming_convention=naming) == [
+    assert _arguments(piggyback_naming_convention={"ec2": naming}) == [
         "--hostname",
         "testhost",
         *expected,
@@ -290,7 +290,7 @@ def test_agent_accepts_the_arguments_of_every_option() -> None:
         },
         overall_tags=[{"key": "team", "values": ["cloud"]}],
         import_tags=("filter_tags", "^cmk"),
-        piggyback_naming_convention=("aws_tag", {"key": "Name", "add_instance_id": True}),
+        piggyback_naming_convention={"ec2": ("aws_tag", {"key": "Name", "add_instance_id": True})},
         connection_test=True,
     )
     # The backend replaces every secret with a reference to the password store.

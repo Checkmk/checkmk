@@ -791,90 +791,102 @@ def configuration_services() -> Mapping[str, DictElement]:
 def configuration_piggyback_naming() -> Mapping[str, DictElement]:
     return {
         "piggyback_naming_convention": DictElement(
-            parameter_form=CascadingSingleChoice(
-                title=Title("EC2 instance piggyback names"),
-                help_text=Help(
-                    "Each EC2 instance creates a piggyback host.<br><b>Note:</b> "
-                    "Not every host name is pingable and changing the piggyback name "
-                    "will reset the piggyback host.<br><br><b>IP - Region - Instance "
-                    'ID:</b><br>The name consists of "{Private IPv4 '
-                    'address}-{Region}-{Instance ID}". This uniquely identifies the '
-                    "EC2 instance. It is not possible to ping this host name."
-                    "<br><br><b>AWS tag:</b><br>The name is the value of the AWS tag "
-                    "with the key that you enter. By default, <tt>_</tt> and the "
-                    "instance ID are added."
-                ),
-                elements=[
-                    CascadingSingleChoiceElement(
-                        name="ip_region_instance",
-                        title=Title("IP - region - instance ID"),
-                        parameter_form=FixedValue(value=None),
-                    ),
-                    CascadingSingleChoiceElement(
-                        name="private_dns_name",
-                        title=Title("Private IP DNS name"),
-                        parameter_form=FixedValue(value=None),
-                    ),
-                    CascadingSingleChoiceElement(
-                        name="aws_tag",
-                        title=Title("AWS tag"),
-                        parameter_form=Dictionary(
-                            elements={
-                                "key": DictElement(
-                                    required=True,
-                                    parameter_form=String(
-                                        title=Title("Tag key"),
-                                        help_text=Help(
-                                            "The key of the AWS tag whose value is the host "
-                                            "name. AWS tag keys are case-sensitive, so the key "
-                                            "must match exactly: <tt>Name</tt> does not match "
-                                            "<tt>name</tt>."
-                                            "<br><br>Checkmk replaces each character that a "
-                                            "host name cannot contain with <tt>_</tt>. A host "
-                                            "name can contain only the letters a-z and A-Z, the "
-                                            "digits 0-9, <tt>-</tt>, <tt>_</tt> and <tt>.</tt>. "
-                                            "For example, the tag value <tt>web server/01</tt> "
-                                            "gives the host name <tt>web_server_01</tt>, and "
-                                            "<tt>Müller</tt> gives <tt>M_ller</tt>."
-                                            "<br><br>An EC2 instance gets no host if it does "
-                                            "not have the tag, or if the tag value is empty, "
-                                            "longer than 240 characters (220 characters with "
-                                            "the instance ID) or starts with <tt>-</tt> or "
-                                            "<tt>.</tt>."
-                                        ),
-                                        prefill=DefaultValue("Name"),
-                                        custom_validate=(
-                                            validators.LengthInRange(min_value=1, max_value=128),
-                                        ),
+            required=True,
+            parameter_form=Dictionary(
+                title=Title("Piggyback host names"),
+                elements={
+                    "ec2": DictElement(
+                        required=True,
+                        parameter_form=CascadingSingleChoice(
+                            title=Title("EC2 instance piggyback names"),
+                            help_text=Help(
+                                "Each EC2 instance creates a piggyback host.<br><b>Note:</b> "
+                                "Not every host name is pingable and changing the piggyback name "
+                                "will reset the piggyback host.<br><br><b>IP - Region - Instance "
+                                'ID:</b><br>The name consists of "{Private IPv4 '
+                                'address}-{Region}-{Instance ID}". This uniquely identifies the '
+                                "EC2 instance. It is not possible to ping this host name."
+                                "<br><br><b>AWS tag:</b><br>The name is the value of the AWS tag "
+                                "with the key that you enter. By default, <tt>_</tt> and the "
+                                "instance ID are added."
+                            ),
+                            elements=[
+                                CascadingSingleChoiceElement(
+                                    name="ip_region_instance",
+                                    title=Title("IP - region - instance ID"),
+                                    parameter_form=FixedValue(value=None),
+                                ),
+                                CascadingSingleChoiceElement(
+                                    name="private_dns_name",
+                                    title=Title("Private IP DNS name"),
+                                    parameter_form=FixedValue(value=None),
+                                ),
+                                CascadingSingleChoiceElement(
+                                    name="aws_tag",
+                                    title=Title("AWS tag"),
+                                    parameter_form=Dictionary(
+                                        elements={
+                                            "key": DictElement(
+                                                required=True,
+                                                parameter_form=String(
+                                                    title=Title("Tag key"),
+                                                    help_text=Help(
+                                                        "The key of the AWS tag whose value is the host "
+                                                        "name. AWS tag keys are case-sensitive, so the key "
+                                                        "must match exactly: <tt>Name</tt> does not match "
+                                                        "<tt>name</tt>."
+                                                        "<br><br>Checkmk replaces each character that a "
+                                                        "host name cannot contain with <tt>_</tt>. A host "
+                                                        "name can contain only the letters a-z and A-Z, the "
+                                                        "digits 0-9, <tt>-</tt>, <tt>_</tt> and <tt>.</tt>. "
+                                                        "For example, the tag value <tt>web server/01</tt> "
+                                                        "gives the host name <tt>web_server_01</tt>, and "
+                                                        "<tt>Müller</tt> gives <tt>M_ller</tt>."
+                                                        "<br><br>An EC2 instance gets no host if it does "
+                                                        "not have the tag, or if the tag value is empty, "
+                                                        "longer than 240 characters (220 characters with "
+                                                        "the instance ID) or starts with <tt>-</tt> or "
+                                                        "<tt>.</tt>."
+                                                    ),
+                                                    prefill=DefaultValue("Name"),
+                                                    custom_validate=(
+                                                        validators.LengthInRange(
+                                                            min_value=1, max_value=128
+                                                        ),
+                                                    ),
+                                                ),
+                                            ),
+                                            "add_instance_id": DictElement(
+                                                required=True,
+                                                parameter_form=BooleanChoice(
+                                                    label=Label(
+                                                        "Add the instance ID to the host name"
+                                                    ),
+                                                    help_text=Help(
+                                                        "Tag values do not have to be unique. If two or "
+                                                        "more EC2 instances in the same region and account "
+                                                        "get the same host name, none of them is "
+                                                        "monitored, and the service <i>AWS agent info</i> "
+                                                        "reports it as CRIT. Instances in different "
+                                                        "regions or accounts with the same host name share "
+                                                        "one host. With this option, each "
+                                                        "host name ends with <tt>_</tt> and the instance "
+                                                        "ID, for example "
+                                                        "<tt>web01_i-0abc12345def67890</tt>. Then each "
+                                                        "EC2 instance gets its own host name."
+                                                    ),
+                                                    prefill=DefaultValue(True),
+                                                ),
+                                            ),
+                                        },
                                     ),
                                 ),
-                                "add_instance_id": DictElement(
-                                    required=True,
-                                    parameter_form=BooleanChoice(
-                                        label=Label("Add the instance ID to the host name"),
-                                        help_text=Help(
-                                            "Tag values do not have to be unique. If two or "
-                                            "more EC2 instances in the same region and account "
-                                            "get the same host name, none of them is "
-                                            "monitored, and the service <i>AWS agent info</i> "
-                                            "reports it as CRIT. Instances in different "
-                                            "regions or accounts with the same host name share "
-                                            "one host. With this option, each "
-                                            "host name ends with <tt>_</tt> and the instance "
-                                            "ID, for example "
-                                            "<tt>web01_i-0abc12345def67890</tt>. Then each "
-                                            "EC2 instance gets its own host name."
-                                        ),
-                                        prefill=DefaultValue(True),
-                                    ),
-                                ),
-                            },
+                            ],
+                            prefill=DefaultValue("ip_region_instance"),
                         ),
                     ),
-                ],
-                prefill=DefaultValue("ip_region_instance"),
+                },
             ),
-            required=True,
         ),
         "non_ec2_piggyback_template": DictElement(
             parameter_form=SingleChoice(

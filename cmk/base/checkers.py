@@ -446,17 +446,18 @@ class CMKFetcher(FetcherFunction):
         self, host: MonitoredHost, ip_address: HostAddress | None
     ) -> Sequence[_FetchTarget]:
         match host:
-            case RealHost(name=host_name):
+            case RealHost():
                 return [
                     self._fetch_target(
-                        host_name,
+                        host.name,
                         ip_address,
                         force_snmp_cache_refresh=self.force_snmp_cache_refresh,
                     )
                 ]
-            case Cluster(nodes=nodes):
+            case Cluster():
                 return [
-                    self._fetch_target(node, None, force_snmp_cache_refresh=False) for node in nodes
+                    self._fetch_target(node, None, force_snmp_cache_refresh=False)
+                    for node in host.nodes
                 ]
 
     @override
@@ -815,6 +816,8 @@ def _plugin_check_function(
     value_store_manager: ValueStoreManager,
 ) -> FinalCheckFunction:
     match host:
+        case RealHost():
+            return plugin.check_function
         case Cluster():
             return cluster_mode.get_cluster_check_function(
                 *get_clustered_service_configuration(),
@@ -822,8 +825,6 @@ def _plugin_check_function(
                 service_id=service.id(),
                 value_store_manager=value_store_manager,
             )
-        case RealHost():
-            return plugin.check_function
 
 
 def _get_check_function(  # type: ignore[explicit-any]
@@ -977,6 +978,15 @@ def _get_monitoring_data_kwargs(
         )
 
     match host:
+        case RealHost():
+            return (
+                get_section_kwargs(
+                    providers,
+                    HostKey(host.name, source_type),
+                    sections,
+                ),
+                UnsubmittableServiceCheckResult.received_no_data(),
+            )
         case Cluster():
             nodes = _get_clustered_service_node_keys(
                 host,
@@ -993,15 +1003,6 @@ def _get_monitoring_data_kwargs(
                 UnsubmittableServiceCheckResult.cluster_received_no_data(
                     [nk.hostname for nk in nodes]
                 ),
-            )
-        case RealHost(name=host_name):
-            return (
-                get_section_kwargs(
-                    providers,
-                    HostKey(host_name, source_type),
-                    sections,
-                ),
-                UnsubmittableServiceCheckResult.received_no_data(),
             )
 
 

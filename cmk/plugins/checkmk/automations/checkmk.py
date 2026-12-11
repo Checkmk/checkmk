@@ -324,14 +324,14 @@ def _trigger_discovery_check(
         return
 
     match host:
-        case Cluster():
-            return
-        case RealHost(name=host_name):
-            if config_cache.discovery_check_parameters(host_name).commandline_only:
+        case RealHost():
+            if config_cache.discovery_check_parameters(host.name).commandline_only:
                 return
             _schedule_discovery_check(
-                host_name, monitoring_core, use_new_descriptions_for, debug=debug
+                host.name, monitoring_core, use_new_descriptions_for, debug=debug
             )
+        case Cluster():
+            return
 
 
 def _extract_directive(directive: str, args: list[str]) -> tuple[bool, list[str]]:
@@ -1449,21 +1449,21 @@ def _automation_set_autochecks_v2(
     )
 
     match host := resolve_host(env.hosts_config.clusters, set_autochecks_input.discovered_host):
-        case RealHost(name=host_name):
+        case RealHost():
             set_autochecks_for_effective_host(
-                autochecks_owner=host_name,
-                effective_host=host_name,
+                autochecks_owner=host.name,
+                effective_host=host.name,
                 new_services=set_autochecks_input.target_services.values(),
                 get_effective_host=get_effective_host_of_autocheck,
                 autochecks_dir=autochecks_dir,
                 debug=state.debug,
             )
-        case Cluster(name=cluster_name):
+        case Cluster():
             desired_on_cluster = {s.id() for s in set_autochecks_input.target_services.values()}
             for node, services in set_autochecks_input.nodes_services.items():
                 set_autochecks_for_effective_host(
                     autochecks_owner=node,
-                    effective_host=cluster_name,
+                    effective_host=host.name,
                     new_services=(s for s in services.values() if s.id() in desired_on_cluster),
                     get_effective_host=get_effective_host_of_autocheck,
                     autochecks_dir=autochecks_dir,

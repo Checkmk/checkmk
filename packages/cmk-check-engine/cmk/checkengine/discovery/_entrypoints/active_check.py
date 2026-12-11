@@ -98,10 +98,21 @@ def _analyse_host_labels(
     read_discovered_host_labels: Callable[[HostName], Sequence[HostLabel]],
 ) -> QualifiedDiscovery[HostLabel]:
     match host:
-        case Cluster(name=cluster_name, nodes=nodes):
+        case RealHost():
+            return QualifiedDiscovery[HostLabel](
+                preexisting=_discovered_by_plugins(read_discovered_host_labels(host.name)),
+                current=discover_host_labels(
+                    host.name,
+                    host_label_plugins,
+                    providers=providers,
+                    on_error=OnError.RAISE,
+                    inventorized_host_labels={},
+                ),
+            )
+        case Cluster():
             host_labels, _kept_labels = analyse_cluster_labels(
-                cluster_name,
-                nodes,
+                host.name,
+                host.nodes,
                 discovered_host_labels={
                     node_name: discover_host_labels(
                         node_name,
@@ -110,25 +121,14 @@ def _analyse_host_labels(
                         on_error=OnError.RAISE,
                         inventorized_host_labels={},
                     )
-                    for node_name in nodes
+                    for node_name in host.nodes
                 },
                 existing_host_labels={
                     node_name: _discovered_by_plugins(read_discovered_host_labels(node_name))
-                    for node_name in nodes
+                    for node_name in host.nodes
                 },
             )
             return host_labels
-        case RealHost(name=host_name):
-            return QualifiedDiscovery[HostLabel](
-                preexisting=_discovered_by_plugins(read_discovered_host_labels(host_name)),
-                current=discover_host_labels(
-                    host_name,
-                    host_label_plugins,
-                    providers=providers,
-                    on_error=OnError.RAISE,
-                    inventorized_host_labels={},
-                ),
-            )
 
 
 def execute_check_discovery(

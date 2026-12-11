@@ -105,10 +105,26 @@ def _analyse_host_labels(
     debug: bool,
 ) -> tuple[QualifiedDiscovery[HostLabel], Mapping[HostName, Sequence[HostLabel]]]:
     match host:
-        case Cluster(name=cluster_name, nodes=nodes):
+        case RealHost():
+            host_labels = QualifiedDiscovery[HostLabel](
+                preexisting=DiscoveredHostLabelsStore(host.name, discovered_host_labels_dir).load(
+                    debug=debug
+                ),
+                current=discover_host_labels(
+                    host.name,
+                    host_label_plugins,
+                    providers=providers,
+                    on_error=on_error,
+                    inventorized_host_labels=InventorizedHostLabelsStore(
+                        host.name, inventorized_host_labels_dir
+                    ).load(),
+                ),
+            )
+            return host_labels, {host.name: host_labels.present}
+        case Cluster():
             return analyse_cluster_labels(
-                cluster_name,
-                nodes,
+                host.name,
+                host.nodes,
                 discovered_host_labels={
                     node_name: discover_host_labels(
                         node_name,
@@ -119,31 +135,15 @@ def _analyse_host_labels(
                             node_name, inventorized_host_labels_dir
                         ).load(),
                     )
-                    for node_name in nodes
+                    for node_name in host.nodes
                 },
                 existing_host_labels={
                     node_name: DiscoveredHostLabelsStore(
                         node_name, discovered_host_labels_dir
                     ).load(debug=debug)
-                    for node_name in nodes
+                    for node_name in host.nodes
                 },
             )
-        case RealHost(name=host_name):
-            host_labels = QualifiedDiscovery[HostLabel](
-                preexisting=DiscoveredHostLabelsStore(host_name, discovered_host_labels_dir).load(
-                    debug=debug
-                ),
-                current=discover_host_labels(
-                    host_name,
-                    host_label_plugins,
-                    providers=providers,
-                    on_error=on_error,
-                    inventorized_host_labels=InventorizedHostLabelsStore(
-                        host_name, inventorized_host_labels_dir
-                    ).load(),
-                ),
-            )
-            return host_labels, {host_name: host_labels.present}
 
 
 def get_check_preview(

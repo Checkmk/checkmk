@@ -126,17 +126,24 @@ def _stored_host_labels(
     host: MonitoredHost, discovered_host_labels_dir: Path, *, debug: bool
 ) -> Sequence[HostLabel]:
     match host:
-        case RealHost(name=host_name):
-            return DiscoveredHostLabelsStore(host_name, discovered_host_labels_dir).load(
+        case RealHost():
+            return DiscoveredHostLabelsStore(host.name, discovered_host_labels_dir).load(
                 debug=debug
             )
-        case Cluster(nodes=nodes):
+        case Cluster():
             return merge_cluster_labels(
                 [
                     DiscoveredHostLabelsStore(node, discovered_host_labels_dir).load(debug=debug)
-                    for node in nodes
+                    for node in host.nodes
                 ]
             )
+
+
+def _unchanged_host_labels(
+    host: MonitoredHost, discovered_host_labels_dir: Path, *, debug: bool
+) -> QualifiedDiscovery[HostLabel]:
+    stored = _stored_host_labels(host, discovered_host_labels_dir, debug=debug)
+    return QualifiedDiscovery(preexisting=stored, current=stored)
 
 
 # determine changed services on host.
@@ -198,36 +205,36 @@ def automation_discovery(
             debug=debug,
         )
 
+        host_labels: QualifiedDiscovery[HostLabel]
         match host:
-            case RealHost() if settings.update_host_labels:
-                host_labels = QualifiedDiscovery[HostLabel](
-                    preexisting=DiscoveredHostLabelsStore(
-                        host_name, discovered_host_labels_dir
-                    ).load(debug=debug),
-                    current=discover_host_labels(
-                        host_name,
-                        host_label_plugins,
-                        providers=providers,
-                        on_error=on_error,
-                        inventorized_host_labels=InventorizedHostLabelsStore(
-                            host_name, inventorized_host_labels_dir
-                        ).load(),
-                    ),
-                )
-                DiscoveredHostLabelsStore(host_name, discovered_host_labels_dir).save(
-                    host_labels.present
-                )
-                if not service_changes_requested:
-                    result.diff_text = _make_diff(host_labels.vanished, host_labels.new, (), ())
-                    return result
-            case _:
-                unchanged_labels = _stored_host_labels(
-                    host, discovered_host_labels_dir, debug=debug
-                )
-                host_labels = QualifiedDiscovery(
-                    preexisting=unchanged_labels,
-                    current=unchanged_labels,
-                )
+            case RealHost():
+                if settings.update_host_labels:
+                    host_labels = QualifiedDiscovery[HostLabel](
+                        preexisting=DiscoveredHostLabelsStore(
+                            host.name, discovered_host_labels_dir
+                        ).load(debug=debug),
+                        current=discover_host_labels(
+                            host.name,
+                            host_label_plugins,
+                            providers=providers,
+                            on_error=on_error,
+                            inventorized_host_labels=InventorizedHostLabelsStore(
+                                host.name, inventorized_host_labels_dir
+                            ).load(),
+                        ),
+                    )
+                    DiscoveredHostLabelsStore(host.name, discovered_host_labels_dir).save(
+                        host_labels.present
+                    )
+                    if not service_changes_requested:
+                        result.diff_text = _make_diff(host_labels.vanished, host_labels.new, (), ())
+                        return result
+                else:
+                    host_labels = _unchanged_host_labels(
+                        host, discovered_host_labels_dir, debug=debug
+                    )
+            case Cluster():
+                host_labels = _unchanged_host_labels(host, discovered_host_labels_dir, debug=debug)
 
         if host_labels.new or host_labels.vanished or host_labels.changed:
             # Rulesets for service discovery can match based on the hosts labels.
@@ -263,9 +270,13 @@ def automation_discovery(
             keep_clustered_vanished_services,
         )
         match host:
-            case Cluster(nodes=nodes):
+            case RealHost():
+                set_autochecks_of_real_hosts(
+                    host_name, list(final_services.values()), autochecks_dir, debug=debug
+                )
+            case Cluster():
                 set_autochecks_of_cluster(
-                    nodes,
+                    host.nodes,
                     host_name,
                     {
                         node: _node_services_following_cluster(
@@ -276,15 +287,11 @@ def automation_discovery(
                             effective_host=autochecks_config.effective_host,
                             settings=settings,
                         )
-                        for node in nodes
+                        for node in host.nodes
                     },
                     autochecks_config.effective_host,
                     autochecks_dir,
                     debug=debug,
-                )
-            case RealHost():
-                set_autochecks_of_real_hosts(
-                    host_name, list(final_services.values()), autochecks_dir, debug=debug
                 )
 
         result.host_labels = TransitionCounter(
@@ -753,6 +760,20 @@ def get_host_services_by_host_name(
     # `EVERYTHING` default.
     services_by_host_name: Mapping[HostName, ServicesTable[Transition]]
     match host:
+        case RealHost():
+            services_by_host_name = {
+                host.name: make_table(
+                    host.name,
+                    analyse_services(
+                        existing_services=existing_services[host.name],
+                        discovered_services=discovered_services[host.name],
+                        run_plugin_names=run_plugin_names,
+                        forget_existing=False,
+                        keep_vanished=False,
+                    ),
+                    autochecks_config,
+                )
+            }
         case Cluster():
             services_by_host_name = _get_cluster_services(
                 host,
@@ -761,20 +782,6 @@ def get_host_services_by_host_name(
                 autochecks_config=autochecks_config,
                 run_plugin_names=run_plugin_names,
             )
-        case RealHost(name=host_name):
-            services_by_host_name = {
-                host_name: make_table(
-                    host_name,
-                    analyse_services(
-                        existing_services=existing_services[host_name],
-                        discovered_services=discovered_services[host_name],
-                        run_plugin_names=run_plugin_names,
-                        forget_existing=False,
-                        keep_vanished=False,
-                    ),
-                    autochecks_config,
-                )
-            }
 
     # remove the ones shadowed by enforced services
     return {

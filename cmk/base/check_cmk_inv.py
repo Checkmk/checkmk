@@ -186,15 +186,15 @@ def _inventory_as_check(
         validate_hosts=True, omd_root=cmk.utils.paths.omd_root, debug=False
     )
     with loading_result.config_cache.ruleset_matcher.ruleset_optimizer.processed_hosts({hostname}):
-        match resolve_host(loading_result.hosts_config.clusters, hostname):
-            case Cluster() as cluster:
-                return _report(_inventory_of_cluster(loading_result, parameters, cluster))
-            case RealHost() as host:
+        match host := resolve_host(loading_result.hosts_config.clusters, hostname):
+            case RealHost():
                 return _report(
                     _inventory_of_real_host(
                         app, loading_result, parameters, latest_config_path, host, plugins
                     )
                 )
+            case Cluster():
+                return _report(_inventory_of_cluster(loading_result, parameters, host))
 
 
 def _report(check_results: Sequence[ActiveCheckResult]) -> ServiceState:

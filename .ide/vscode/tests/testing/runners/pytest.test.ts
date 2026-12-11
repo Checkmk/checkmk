@@ -16,6 +16,12 @@ describe('PYTEST_FILE_REGEX', () => {
     expect(PYTEST_FILE_REGEX.test('/ws/packages/cmk-ec/tests/unit/conftest.py')).toBe(true)
   })
 
+  it('matches any file of the tests that need non-free code', () => {
+    expect(PYTEST_FILE_REGEX.test('/ws/non-free/nonfree_tests/testlib/system/helpers.py')).toBe(
+      true
+    )
+  })
+
   it('does not match a folder ending in _tests deeper in a package', () => {
     expect(PYTEST_FILE_REGEX.test('/ws/packages/cmk-ec/cmk/ec/rules_tests/x.py')).toBe(false)
   })

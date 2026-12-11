@@ -20,7 +20,8 @@ const TOP_LEVEL_TEST_TREES = [
   'tests/code_quality',
   'tests/agent-plugin-unit',
   'tests/extension_compatibility',
-  'tests/packaging'
+  'tests/packaging',
+  'non-free/nonfree_tests'
 ]
 
 // agents/plugins is Python 3.4+ compatible — strict mypy (configured for

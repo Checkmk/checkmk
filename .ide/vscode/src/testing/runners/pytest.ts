@@ -9,7 +9,7 @@ import * as path from 'path'
 import type { DiscoveredTest, JUnitTestCase, RunOptions } from '../types'
 
 export const PYTEST_FILE_REGEX =
-  /(?:^|\/)test_[^/]+\.py$|_test\.py$|\/tests?\/|\/packages\/[^/]+\/[^/]+_tests\//
+  /(?:^|\/)test_[^/]+\.py$|_test\.py$|\/tests?\/|\/packages\/[^/]+\/[^/]+_tests\/|(?:^|\/)non-free\/nonfree_tests\//
 
 export const PY_TEST_RULE_REGEX = /\b(?:py_cmk_test|py_test)\s*\(\s*[\s\S]*?name\s*=\s*"([^"]+)"/g
 

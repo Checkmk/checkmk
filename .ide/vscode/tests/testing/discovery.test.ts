@@ -7,8 +7,10 @@ import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type * as vscode from 'vscode'
 
-import { discoverTargetsFromFilesystem } from '../../src/testing/discovery'
+import { discoverTargetsFromFilesystem, populateRootPackages } from '../../src/testing/discovery'
+import type { DiscoveredTarget } from '../../src/testing/types'
 
 let wsPath: string
 
@@ -43,6 +45,22 @@ py_cmk_test(
     const targets = await discoverTargetsFromFilesystem(wsPath)
 
     expect(targets).toEqual([{ label: '//tests/unit:repo_community', kind: 'py_test' }])
+  })
+
+  it('discovers the tests that need non-free code', async () => {
+    writeBuild(
+      'non-free/nonfree_tests/unit/testlib/cloud',
+      `py_cmk_test(
+    name = "cloud",
+)
+`
+    )
+
+    const targets = await discoverTargetsFromFilesystem(wsPath)
+
+    expect(targets).toEqual([
+      { label: '//non-free/nonfree_tests/unit/testlib/cloud:cloud', kind: 'py_test' }
+    ])
   })
 
   it('discovers plain py_test targets alongside py_cmk_test ones', async () => {
@@ -101,5 +119,24 @@ vitest_bin.vitest_test(
       { label: '//packages/app:legacy', kind: 'vitest_test' },
       { label: '//packages/app:unit-test', kind: 'vitest_test' }
     ])
+  })
+})
+
+describe('populateRootPackages', () => {
+  it('shows each directory below non-free/ as a group of its own', () => {
+    const groups: string[] = []
+    const controller = {
+      createTestItem: (id: string) => ({ id }),
+      items: { replace: (items: Array<{ id: string }>) => groups.push(...items.map((i) => i.id)) }
+    } as unknown as vscode.TestController
+    const targets: DiscoveredTarget[] = [
+      { label: '//non-free/packages/cmk-dcd:unit', kind: 'py_test' },
+      { label: '//non-free/nonfree_tests/unit/testlib/cloud:cloud', kind: 'py_test' },
+      { label: '//tests/unit:smoke', kind: 'py_test' }
+    ]
+
+    populateRootPackages(controller, targets, wsPath)
+
+    expect(groups).toEqual(['//non-free/nonfree_tests', '//non-free/packages', '//tests'])
   })
 })

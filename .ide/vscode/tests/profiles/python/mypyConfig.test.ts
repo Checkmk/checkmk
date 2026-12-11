@@ -227,6 +227,14 @@ describe('discoverMypyTargets', () => {
     expect(targets).toContain('packages/cmk-ec/cmk_ec_tests')
   })
 
+  it('adds the tests that need non-free code', () => {
+    fs.mkdirSync(path.join(wsPath, 'non-free/nonfree_tests'), { recursive: true })
+
+    const targets = discoverMypyTargets(wsPath)
+
+    expect(targets).toContain('non-free/nonfree_tests')
+  })
+
   it('adds the <package>_tests directory also as a regular package', () => {
     fs.mkdirSync(path.join(wsPath, 'packages/cmk-ec/cmk_ec_tests'))
     fs.writeFileSync(path.join(wsPath, 'packages/cmk-ec/cmk_ec_tests/__init__.py'), '')

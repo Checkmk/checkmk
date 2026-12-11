@@ -24,6 +24,10 @@ export const workspace = {
   })
 }
 
+export const Uri = {
+  file: (fsPath: string) => ({ fsPath })
+}
+
 export class RelativePattern {
   constructor(
     public base: string,

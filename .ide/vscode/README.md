@@ -331,7 +331,7 @@ The test runner asks `bazel query` which test targets run the file, including th
 
 A dedicated **CMK Tests** group appears in the Test Explorer view. It discovers Bazel targets across the workspace and groups them by package path (e.g. `tests / unit / cmk / gui / :tests`). Click Run on any node — a leaf, a folder, or the whole tree — to spawn `bazel test` for the selected targets. Output streams into the **Test Results** panel; per-test pass/fail is parsed from each target's JUnit `test.xml` so failing tests jump to the assertion line.
 
-Supported test rules (auto-discovered from `BUILD` files under `tests/`, `packages/`, `non-free/packages/`, `.ide/`):
+Supported test rules (auto-discovered from `BUILD` files under `tests/`, `packages/`, `non-free/packages/`, `non-free/nonfree_tests/`, `.ide/`):
 
 | Rule          | Language | Notes                                                                           |
 | ------------- | -------- | ------------------------------------------------------------------------------- |
@@ -475,7 +475,7 @@ tr '\0' '\n' < /proc/$PID/environ | grep -E 'LD_PRELOAD|PYTHONMALLOC'
 
 ### 13. CMK Tests On-Demand Discovery
 
-Bazel test discovery scans `BUILD` / `BUILD.bazel` files under `tests/`, `packages/`, `non-free/packages/` and `.ide/` to build the **CMK Tests** Test Explorer tree. On a large monorepo that scan is expensive, so by default it is deferred until you actually need tests.
+Bazel test discovery scans `BUILD` / `BUILD.bazel` files under `tests/`, `packages/`, `non-free/packages/`, `non-free/nonfree_tests/` and `.ide/` to build the **CMK Tests** Test Explorer tree. On a large monorepo that scan is expensive, so by default it is deferred until you actually need tests.
 
 | Setting                   | Default | Triggers                                              |
 | ------------------------- | ------- | ----------------------------------------------------- |

@@ -30,7 +30,13 @@ const SKIP_DIR_NAMES = [
   '.ruff_cache'
 ]
 
-export const DISCOVERY_ROOTS = ['tests', 'packages', 'non-free/packages', '.ide']
+export const DISCOVERY_ROOTS = [
+  'tests',
+  'packages',
+  'non-free/packages',
+  'non-free/nonfree_tests',
+  '.ide'
+]
 
 const RULE_DEFS: Array<{ regex: RegExp; kind: RuleKind }> = [
   { regex: PY_TEST_RULE_REGEX, kind: 'py_test' },
@@ -109,7 +115,7 @@ export async function discoverTargetsFromFilesystem(wsPath: string): Promise<Dis
 
 function topLevelGrouping(pkg: string): string {
   const parts = pkg.split('/')
-  if (parts[0] === 'non-free' && parts[1] === 'packages') return 'non-free/packages'
+  if (parts[0] === 'non-free' && parts.length > 1) return `non-free/${parts[1]}`
   return parts[0]
 }
 

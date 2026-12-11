@@ -2,7 +2,7 @@
   "name": "cmk-vscode",
   "displayName": "CMK Dev Tools for VS Code",
   "description": "Build commands and helpers for Checkmk development",
-  "version": "0.4.63",
+  "version": "0.4.64",
   "publisher": "checkmk",
   "engines": {
     "vscode": "^1.85.0"
@@ -489,7 +489,7 @@
         "cmk.bazelTests.onDemand": {
           "type": "boolean",
           "default": true,
-          "description": "Defer Bazel test discovery (filesystem scan of tests/**/BUILD, packages/**/BUILD, non-free/packages/**/BUILD for py_test and vitest_test rules) until a test file is opened or the CMK ▸ Bazel Tests group in the Test Explorer is expanded. Each window reload starts with discovery off and waits for a trigger again. Set to false to discover eagerly at activation."
+          "description": "Defer Bazel test discovery (filesystem scan of tests/**/BUILD, packages/**/BUILD, non-free/packages/**/BUILD, non-free/nonfree_tests/**/BUILD for py_test and vitest_test rules) until a test file is opened or the CMK ▸ Bazel Tests group in the Test Explorer is expanded. Each window reload starts with discovery off and waits for a trigger again. Set to false to discover eagerly at activation."
         },
         "cmk.python.pylanceMemoryWarnMiB": {
           "type": "number",

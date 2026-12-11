@@ -243,6 +243,15 @@ def test_ec2_host_naming_follows_the_rule(
     ]
 
 
+def test_non_ec2_template_is_read_from_naming_convention() -> None:
+    assert _arguments(
+        piggyback_naming_convention={
+            "ec2": ("ip_region_instance", None),
+            "non_ec2_piggyback_template": "name",
+        }
+    )[-2:] == ["--non-ec2-piggyback-template", "name"]
+
+
 def test_connection_test_is_requested() -> None:
     assert _arguments(connection_test=True) == [*_HOST_ARGS, "--connection-test"]
 

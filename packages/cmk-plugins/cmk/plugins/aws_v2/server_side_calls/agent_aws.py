@@ -106,6 +106,7 @@ EC2PiggybackNaming = (
 
 class PiggybackNamingConvention(BaseModel):
     ec2: EC2PiggybackNaming
+    non_ec2_piggyback_template: Literal["short", "long", "name"] = "long"
 
 
 class AwsParams(BaseModel):
@@ -126,7 +127,6 @@ class AwsParams(BaseModel):
     global_services: Mapping[str, ServiceSelection] = {}
     regional_services: Mapping[str, ServiceSelection] = {}
     piggyback_naming_convention: PiggybackNamingConvention
-    non_ec2_piggyback_template: Literal["short", "long", "name"] = "long"
     connection_test: bool = False  # only used by the Quick Setup
 
 
@@ -229,13 +229,21 @@ def _import_tags_args(import_tags: tuple[str, str | None]) -> list[str]:
 
 
 def _piggyback_naming_args(naming: PiggybackNamingConvention) -> list[str]:
+    args = []
+
+    # EC2
     match naming.ec2:
         case ("aws_tag", TagNaming(key=key, add_instance_id=add_instance_id)):
-            return ["--ec2-piggyback-name-tag", key] + (
+            args += ["--ec2-piggyback-name-tag", key] + (
                 ["--ec2-piggyback-name-tag-add-instance-id"] if add_instance_id else []
             )
         case (convention, _):
-            return ["--piggyback-naming-convention", convention]
+            args += ["--piggyback-naming-convention", convention]
+
+    # Everything else
+    args += ["--non-ec2-piggyback-template", naming.non_ec2_piggyback_template]
+
+    return args
 
 
 def aws_arguments(params: AwsParams, host_config: HostConfig) -> Iterable[SpecialAgentCommand]:
@@ -258,7 +266,6 @@ def aws_arguments(params: AwsParams, host_config: HostConfig) -> Iterable[Specia
     args += _import_tags_args(params.import_tags)
     args += ["--hostname", host_config.name]
     args += _piggyback_naming_args(params.piggyback_naming_convention)
-    args += ["--non-ec2-piggyback-template", params.non_ec2_piggyback_template]
     if params.connection_test:
         args.append("--connection-test")
     yield SpecialAgentCommand(command_arguments=args)

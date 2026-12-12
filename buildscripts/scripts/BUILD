@@ -1,4 +1,4 @@
-load("@aspect_rules_py//py:defs.bzl", "py_binary")
+load("@aspect_rules_py//py:defs.bzl", "py_binary", "py_library")
 load("@cmk_requirements//:requirements.bzl", "requirement")
 load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 
@@ -21,10 +21,19 @@ py_library(
     ],
 )
 
+py_library(
+    name = "artifact_names",
+    srcs = [
+        "lib/__init__.py",
+        "lib/artifact_names.py",
+    ],
+)
+
 py_binary(
     name = "assert_build_artifacts",
     srcs = ["assert_build_artifacts.py"],
     deps = [
+        ":artifact_names",
         ":lib",
         "//packages/cmk-ccc:version",
         requirement("requests"),
@@ -39,6 +48,12 @@ py_binary(
         "//packages/cmk-ccc:tar-archive",
         requirement("docker"),
     ],
+)
+
+py_binary(
+    name = "docker_rebuild",
+    srcs = ["docker_rebuild.py"],
+    deps = [":artifact_names"],
 )
 
 py_binary(
@@ -157,6 +172,7 @@ py_cmk_test(
         ":check_thirdparty_modules",
         ":collect_rust_tests_lib",
         ":collect_type_errors_lib",
+        ":docker_rebuild",
         ":get_distros",
         ":lib",
         ":publish_cloud_images",

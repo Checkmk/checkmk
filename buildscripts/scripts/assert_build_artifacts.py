@@ -24,6 +24,13 @@ from typing import get_args, Literal, NamedTuple, Protocol, Self
 import requests
 
 sys.path.insert(0, Path(__file__).parent.parent.parent.as_posix())
+from buildscripts.scripts.lib.artifact_names import (
+    docker_bom_file_name,
+    docker_image_file_name,
+    latest_alias,
+    meta_file_name,
+    MetaFileExtension,
+)
 from buildscripts.scripts.lib.common import (
     flatten,
     load_editions_file,
@@ -53,7 +60,6 @@ BOM_ONLY_PSEUDO_EDITIONS = (
 )
 
 UseCase = Literal["release", "daily", "weekly"]
-MetaFileExtension = Literal["json", "csv"]
 
 # FQIN -> Fully Qualified Image Name
 # The format is: registryhost[:port]/repository/imagename[:tag]
@@ -120,10 +126,8 @@ def build_docker_artifacts(
     for edition, config in loaded_yaml["editions"].items():
         if not config.get(use_case):
             continue
-        file_name = f"check-mk-{edition}-docker-{version.version_without_rc}.tar.gz"
-        bom_file_name = meta_file_name(
-            docker_pseudo_edition(edition), version.version_without_rc, "json"
-        )
+        file_name = docker_image_file_name(edition, version.version_without_rc)
+        bom_file_name = docker_bom_file_name(edition, version.version_without_rc)
         internal_only = edition in loaded_yaml.get("internal_editions", [])
         for name in (file_name, bom_file_name):
             yield name, internal_only
@@ -211,15 +215,6 @@ def build_package_artifacts(
             yield hash_file(package_name), internal_only
 
 
-def meta_file_name(edition: str, version: str, extension: MetaFileExtension) -> str:
-    return f"check-mk-{edition}-{version}-bill-of-materials.{extension}"
-
-
-def docker_pseudo_edition(edition: str) -> str:
-    """The BOM of an edition's Docker image is published as a pseudo edition"""
-    return f"{edition}-docker"
-
-
 def build_meta_artifacts(
     version: Version, loaded_yaml: dict, use_case: UseCase
 ) -> Iterator[tuple[str, bool]]:
@@ -241,9 +236,7 @@ def build_meta_artifacts(
 
 
 def latest_version_alias(args: Args) -> str:
-    if args.version_agnostic:
-        return "latest"
-    return f"{Version.from_str(args.version).base}-latest"
+    return latest_alias(None if args.version_agnostic else str(Version.from_str(args.version).base))
 
 
 def build_meta_file_latest_mapping(
@@ -260,8 +253,8 @@ def build_meta_file_latest_mapping(
 
 def build_docker_meta_file_latest_mapping(args: Args, loaded_yaml: dict) -> dict[str, str]:
     return {
-        meta_file_name(docker_pseudo_edition(edition), latest_version_alias(args), "json"): (
-            meta_file_name(docker_pseudo_edition(edition), args.version, "json")
+        docker_bom_file_name(edition, latest_version_alias(args)): docker_bom_file_name(
+            edition, args.version
         )
         for edition in loaded_yaml["editions"]
         if edition not in loaded_yaml.get("internal_editions", [])

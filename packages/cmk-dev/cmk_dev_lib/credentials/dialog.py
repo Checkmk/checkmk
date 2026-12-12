@@ -3,7 +3,8 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
-# mypy: disable-error-code="explicit-override, unused-awaitable"
+# mypy: disable-error-code="explicit-override"
+# mypy: disable-error-code="unused-awaitable"
 
 """A Textual dialog asking for a service's credentials - the TUI end of
 `cmk_dev_lib.credentials.credentials.CredentialPrompt` (see `aresolve_credentials`).

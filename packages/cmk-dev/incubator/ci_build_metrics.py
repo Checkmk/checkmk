@@ -3,7 +3,15 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
-# mypy: disable-error-code="arg-type, assignment, comparison-overlap, explicit-any, no-any-return, no-untyped-call, no-untyped-def, possibly-undefined, unreachable"
+# mypy: disable-error-code="arg-type"
+# mypy: disable-error-code="assignment"
+# mypy: disable-error-code="comparison-overlap"
+# mypy: disable-error-code="explicit-any"
+# mypy: disable-error-code="no-any-return"
+# mypy: disable-error-code="no-untyped-call"
+# mypy: disable-error-code="no-untyped-def"
+# mypy: disable-error-code="possibly-undefined"
+# mypy: disable-error-code="unreachable"
 
 """ci-build-metrics - Fetch and extract insights from finished CI build info
 and generate queryable details

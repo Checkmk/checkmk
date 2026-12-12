@@ -2,7 +2,9 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
-# mypy: disable-error-code="explicit-any, no-any-return, type-arg"
+# mypy: disable-error-code="explicit-any"
+# mypy: disable-error-code="no-any-return"
+# mypy: disable-error-code="type-arg"
 
 """gmine's connections: the Gerrit remote, the Net object with its shared clients and the answers kept between reloads, `gerrit query` over ssh."""
 

@@ -3,7 +3,9 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
-# mypy: disable-error-code="explicit-any, misc, redundant-expr"
+# mypy: disable-error-code="explicit-any"
+# mypy: disable-error-code="misc"
+# mypy: disable-error-code="redundant-expr"
 
 """Provides access to a Gerrit instance with some convenience functionality"""
 

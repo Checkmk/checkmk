@@ -3,7 +3,12 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
-# mypy: disable-error-code="arg-type, explicit-any, index, no-any-return, operator, var-annotated"
+# mypy: disable-error-code="arg-type"
+# mypy: disable-error-code="explicit-any"
+# mypy: disable-error-code="index"
+# mypy: disable-error-code="no-any-return"
+# mypy: disable-error-code="operator"
+# mypy: disable-error-code="var-annotated"
 
 """cmk-check-plugins - runs the agent-based plugins of a Checkmk checkout (2.4.0, 2.5.0,
 master) against stored SNMP walks and agent outputs: parse, discover, check, inventorize.

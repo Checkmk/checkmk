@@ -2,7 +2,16 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
-# mypy: disable-error-code="arg-type, assignment, comparison-overlap, explicit-any, explicit-override, method-assign, misc, redundant-expr, type-arg, unreachable"
+# mypy: disable-error-code="arg-type"
+# mypy: disable-error-code="assignment"
+# mypy: disable-error-code="comparison-overlap"
+# mypy: disable-error-code="explicit-any"
+# mypy: disable-error-code="explicit-override"
+# mypy: disable-error-code="method-assign"
+# mypy: disable-error-code="misc"
+# mypy: disable-error-code="redundant-expr"
+# mypy: disable-error-code="type-arg"
+# mypy: disable-error-code="unreachable"
 
 """The change table, the diff view and the other widgets the app is built from."""
 

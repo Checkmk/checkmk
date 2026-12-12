@@ -2,7 +2,19 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
-# mypy: disable-error-code="arg-type, assignment, comparison-overlap, explicit-override, misc, mutable-override, no-any-return, no-untyped-call, redundant-expr, type-arg, unreachable, unused-awaitable, unused-coroutine"
+# mypy: disable-error-code="arg-type"
+# mypy: disable-error-code="assignment"
+# mypy: disable-error-code="comparison-overlap"
+# mypy: disable-error-code="explicit-override"
+# mypy: disable-error-code="misc"
+# mypy: disable-error-code="mutable-override"
+# mypy: disable-error-code="no-any-return"
+# mypy: disable-error-code="no-untyped-call"
+# mypy: disable-error-code="redundant-expr"
+# mypy: disable-error-code="type-arg"
+# mypy: disable-error-code="unreachable"
+# mypy: disable-error-code="unused-awaitable"
+# mypy: disable-error-code="unused-coroutine"
 
 """The modal screens: diff and comments, votes, prompts, pickers, history, help."""
 

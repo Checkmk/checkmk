@@ -2,7 +2,17 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
-# mypy: disable-error-code="arg-type, assignment, call-overload, explicit-override, func-returns-value, misc, no-untyped-call, truthy-bool, type-arg, unreachable, unused-awaitable"
+# mypy: disable-error-code="arg-type"
+# mypy: disable-error-code="assignment"
+# mypy: disable-error-code="call-overload"
+# mypy: disable-error-code="explicit-override"
+# mypy: disable-error-code="func-returns-value"
+# mypy: disable-error-code="misc"
+# mypy: disable-error-code="no-untyped-call"
+# mypy: disable-error-code="truthy-bool"
+# mypy: disable-error-code="type-arg"
+# mypy: disable-error-code="unreachable"
+# mypy: disable-error-code="unused-awaitable"
 
 """The Textual app: tabs, reloads, notifications, actions."""
 

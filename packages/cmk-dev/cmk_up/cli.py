@@ -3,7 +3,13 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
-# mypy: disable-error-code="attr-defined, exhaustive-match, explicit-any, explicit-override, mutable-override, unreachable, unused-awaitable"
+# mypy: disable-error-code="attr-defined"
+# mypy: disable-error-code="exhaustive-match"
+# mypy: disable-error-code="explicit-any"
+# mypy: disable-error-code="explicit-override"
+# mypy: disable-error-code="mutable-override"
+# mypy: disable-error-code="unreachable"
+# mypy: disable-error-code="unused-awaitable"
 
 """cmk-up - setup a Checkmk environment from a playbook"""
 

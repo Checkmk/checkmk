@@ -3,7 +3,10 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
-# mypy: disable-error-code="explicit-any, explicit-override, misc, no-untyped-call"
+# mypy: disable-error-code="explicit-any"
+# mypy: disable-error-code="explicit-override"
+# mypy: disable-error-code="misc"
+# mypy: disable-error-code="no-untyped-call"
 
 """Checkmk-code-owners CLI
 * [Brainstorming document](https://docs.google.com/document/d/1Yul9GjAIkJBowWhvIzwRFFtK-GIZfdTKMSllEzF4Juw)

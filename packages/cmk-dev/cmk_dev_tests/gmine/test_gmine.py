@@ -2,7 +2,23 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
-# mypy: disable-error-code="arg-type, attr-defined, comparison-overlap, dict-item, explicit-override, func-returns-value, index, misc, no-any-return, no-untyped-call, no-untyped-def, operator, redundant-expr, type-arg, unreachable, unused-awaitable, var-annotated"
+# mypy: disable-error-code="arg-type"
+# mypy: disable-error-code="attr-defined"
+# mypy: disable-error-code="comparison-overlap"
+# mypy: disable-error-code="dict-item"
+# mypy: disable-error-code="explicit-override"
+# mypy: disable-error-code="func-returns-value"
+# mypy: disable-error-code="index"
+# mypy: disable-error-code="misc"
+# mypy: disable-error-code="no-any-return"
+# mypy: disable-error-code="no-untyped-call"
+# mypy: disable-error-code="no-untyped-def"
+# mypy: disable-error-code="operator"
+# mypy: disable-error-code="redundant-expr"
+# mypy: disable-error-code="type-arg"
+# mypy: disable-error-code="unreachable"
+# mypy: disable-error-code="unused-awaitable"
+# mypy: disable-error-code="var-annotated"
 
 """Tests for gmine — run with `bazel test //packages/cmk-dev:gmine_unit`.
 

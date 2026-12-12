@@ -3,7 +3,8 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
-# mypy: disable-error-code="explicit-any, explicit-override"
+# mypy: disable-error-code="explicit-any"
+# mypy: disable-error-code="explicit-override"
 
 """Tests for cmk_dev_lib.jira against a local fake Jira REST API - no real Jira."""
 

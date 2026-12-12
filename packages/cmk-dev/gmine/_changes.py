@@ -2,7 +2,13 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 # TODO: typing debt imported with cmk-werk-zeug, burn it down
-# mypy: disable-error-code="arg-type, assignment, dict-item, misc, no-any-return, operator, type-arg"
+# mypy: disable-error-code="arg-type"
+# mypy: disable-error-code="assignment"
+# mypy: disable-error-code="dict-item"
+# mypy: disable-error-code="misc"
+# mypy: disable-error-code="no-any-return"
+# mypy: disable-error-code="operator"
+# mypy: disable-error-code="type-arg"
 
 """What gmine reads out of Gerrit's change data: votes, CI, gated submits, extras, probes, code owners, chains, backports, comments."""
 

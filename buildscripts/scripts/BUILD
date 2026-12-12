@@ -1,4 +1,4 @@
-load("@aspect_rules_py//py:defs.bzl", "py_binary", "py_pytest_main", "py_test")
+load("@aspect_rules_py//py:defs.bzl", "py_binary", "py_library", "py_pytest_main", "py_test")
 load("@cmk_requirements//:requirements.bzl", "requirement")
 
 py_binary(
@@ -9,6 +9,27 @@ py_binary(
 py_binary(
     name = "check_thirdparty_modules",
     srcs = ["check_thirdparty_modules.py"],
+)
+
+py_library(
+    name = "artifact_names",
+    srcs = [
+        "lib/__init__.py",
+        "lib/artifact_names.py",
+    ],
+)
+
+py_library(
+    name = "docker_rebuild_lib",
+    srcs = ["docker_rebuild.py"],
+    deps = [":artifact_names"],
+)
+
+py_binary(
+    name = "docker_rebuild",
+    srcs = [":docker_rebuild_lib"],
+    main = "docker_rebuild.py",
+    deps = [":artifact_names"],
 )
 
 py_binary(
@@ -33,6 +54,7 @@ py_test(
         ":__unit_test__",
         ":check_no_remote_cache_tags",
         ":check_thirdparty_modules",
+        ":docker_rebuild_lib",
         requirement("pytest"),
     ],
 )

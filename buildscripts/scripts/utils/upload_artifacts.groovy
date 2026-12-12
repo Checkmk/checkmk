@@ -378,6 +378,47 @@ void update_bom_symlinks(cmk_vers, branch_latest=false, latest=false) {
     }
 }
 
+/// Points the BOM symlinks of a Docker image to the BOM of a rebuild in the release
+/// directory. These are the symlinks update_bom_symlinks() sets for a release, the
+/// Dependency-Track collector reads the BOMs of the "latest" projects from them.
+/// symlinks maps the symlink names to the BOM file names, as printed by
+/// "docker_rebuild.py bom_symlinks", which builds them like the release mapping.
+void update_docker_bom_symlinks(cmk_version, symlinks) {
+    assert cmk_version : "cmk_version must not be empty (would make operations unsafe on ${downloads_path})";
+    symlinks.each { symlink, target ->
+        [symlink, target].each { name ->
+            assert name ==~ /[A-Za-z0-9_.+-]+/ : "Refusing to link '${name}'";
+        }
+        execute_cmd_on_archive_server(
+            "ln -sf --no-dereference ${downloads_path}${cmk_version}/${target} ${smb_base_path}${symlink};"
+        );
+    }
+}
+
+/// Lists the file names of a release directory on the archive server
+List<String> list_release_dir(cmk_version) {
+    withCredentials([file(credentialsId: 'Release_Key', variable: 'RELEASE_KEY')]) {    // groovylint-disable DuplicateMapLiteral
+        return sh(script: """
+            ssh -o StrictHostKeyChecking=no -i ${RELEASE_KEY} -p ${WEB_DEPLOY_PORT} ${WEB_DEPLOY_URL} \
+                "ls -1 ${downloads_path}${cmk_version}/"
+        """, returnStdout: true).readLines().findAll { it.trim() };
+    }
+}
+
+/// Deletes files from a release directory on the archive server
+void delete_from_release_dir(cmk_version, file_names) {
+    if (!file_names) {
+        return;
+    }
+    assert cmk_version : "cmk_version must not be empty (would make operations unsafe on ${downloads_path})";
+    file_names.each { name ->
+        assert name ==~ /[A-Za-z0-9_.+-]+/ : "Refusing to delete '${name}' from ${downloads_path}${cmk_version}";
+    }
+    execute_cmd_on_archive_server(
+        "cd ${downloads_path}${cmk_version} && rm -f -- ${file_names.join(' ')}"
+    );
+}
+
 void cleanup_rc_candidates_of_version(cmk_vers) {
     def target_version = versioning.strip_rc_number_from_version(cmk_vers);
     // 2.5.0p3-rc1, 3.0.1-rc.2, 3.0.0-beta.1.rc.2

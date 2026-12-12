@@ -6,10 +6,6 @@
 """The baseline checks of perftest_plot.py: the latest of the loaded jobs against the average of
 the earlier ones, per scenario, for runtime, CPU and memory usage."""
 
-# mypy: disable-error-code="comparison-overlap"
-# mypy: disable-error-code="no-any-return"
-# mypy: disable-error-code="type-arg"
-
 import logging
 import re
 from collections.abc import Sequence

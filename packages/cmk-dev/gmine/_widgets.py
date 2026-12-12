@@ -7,7 +7,6 @@
 # mypy: disable-error-code="comparison-overlap"
 # mypy: disable-error-code="explicit-any"
 # mypy: disable-error-code="explicit-override"
-# mypy: disable-error-code="method-assign"
 # mypy: disable-error-code="misc"
 # mypy: disable-error-code="redundant-expr"
 # mypy: disable-error-code="type-arg"

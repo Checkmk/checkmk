@@ -6,7 +6,6 @@
 
 Email server roundtrip active check"""
 
-# mypy: disable-error-code="comparison-overlap"
 # mypy: disable-error-code="type-arg"
 
 import argparse

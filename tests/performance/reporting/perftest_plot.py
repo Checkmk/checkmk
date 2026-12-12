@@ -56,9 +56,7 @@ Example:
         2.5.0-2025.09.10.ultimate
 """
 
-# mypy: disable-error-code="comparison-overlap"
 # mypy: disable-error-code="no-any-return"
-# mypy: disable-error-code="type-arg"
 
 import json
 import logging

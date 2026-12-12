@@ -6,9 +6,7 @@
 """The graphs perftest_plot.py draws: runtime per scenario and job, and CPU and memory usage
 over the course of each scenario."""
 
-# mypy: disable-error-code="comparison-overlap"
 # mypy: disable-error-code="no-any-return"
-# mypy: disable-error-code="type-arg"
 
 import logging
 from collections.abc import Sequence

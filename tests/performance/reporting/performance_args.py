@@ -5,8 +5,6 @@
 
 """The command line of perftest_plot.py."""
 
-# mypy: disable-error-code="comparison-overlap"
-# mypy: disable-error-code="no-any-return"
 # mypy: disable-error-code="type-arg"
 
 import argparse

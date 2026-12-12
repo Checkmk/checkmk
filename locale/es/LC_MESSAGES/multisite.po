@@ -302,6 +302,18 @@ msgstr ""
 msgid "\"%(hostname)s\" is not a valid host name"
 msgstr "\"%(hostname)s\" no es un nombre de host válido"
 
+#, python-format
+msgid ""
+"\"%(masked)s\" means \"keep the saved secret\", but there is no saved secret "
+"to keep here. Send the actual secret."
+msgstr ""
+
+#, python-format
+msgid ""
+"\"%(masked)s\" only keeps the saved secret if the parameters of the "
+"notification method are unchanged. Send the actual secrets to change them."
+msgstr ""
+
 #, fuzzy, python-format
 msgid "\"%(pattern)s\" is not a valid regular expression: %(error)s."
 msgstr "Expresión regular no válida"
@@ -401,6 +413,12 @@ msgstr "#Servicios"
 
 msgid "#Sites"
 msgstr "#Sitios"
+
+msgid "#{self.change['number']}  ·  {self.change.get('subject', '')[:62]}"
+msgstr ""
+
+msgid "#{self.num}  {self.subject[:74]}   —   Enter / click to copy"
+msgstr ""
 
 msgid "%"
 msgstr "%"
@@ -1606,6 +1624,9 @@ msgstr "sólo punto de montaje"
 
 msgid "(ignore)"
 msgstr "(ignorar)"
+
+msgid "(needed only once, then kept alive)"
+msgstr ""
 
 msgid "(never)"
 msgstr "(nunca)"
@@ -3951,327 +3972,239 @@ msgstr "Etiquetas AWS"
 msgid "AWS tags"
 msgstr "Etiquetas AWS"
 
-#, fuzzy
-msgid "AWS v2/CE costs and usage"
+msgid "AWS/CE costs and usage"
 msgstr "Costes y uso de AWS/CE"
 
 #, fuzzy
-msgid "AWS v2/CE total reservation utilization"
-msgstr "Utilización total de la memoria"
-
-#, fuzzy
-msgid "AWS v2/CloudFront"
-msgstr "AWS/CloudFront"
-
-#, fuzzy
-msgid "AWS v2/CloudFront distribution"
-msgstr "AWS/CloudFront"
-
-#, fuzzy
-msgid "AWS v2/CloudWatch alarms limits"
-msgstr "Límites de las alarmas de AWS/CloudWatch"
-
-#, fuzzy
-msgid "AWS v2/DynamoDB latency"
-msgstr "Latencia de AWS/DynamoDB"
-
-#, fuzzy
-msgid "AWS v2/DynamoDB limits"
-msgstr "Límites de AWS/DynamoDB"
-
-#, fuzzy
-msgid "AWS v2/DynamoDB read/write capacity"
-msgstr "Capacidad de lectura/escritura de AWS/DynamoDB"
-
-#, fuzzy
-msgid "AWS v2/EBS burst balance"
-msgstr "Balance de Ráfagas AWS/EBS"
-
-#, fuzzy
-msgid "AWS v2/EBS limits"
-msgstr "Límites de AWS/EBS"
-
-#, fuzzy
-msgid "AWS v2/EC2 CPU credits"
-msgstr "Créditos de la CPU de AWS/EC2"
-
-#, fuzzy
-msgid "AWS v2/EC2 limits"
-msgstr "Límites AWS/EC2"
-
-#, fuzzy
-msgid "AWS v2/ECS CPU reservation"
-msgstr "Reserva de CPU"
-
-#, fuzzy
-msgid "AWS v2/ECS CPU utilization"
-msgstr "Utilización de la CPU de AWS/ElastiCache"
-
-#, fuzzy
-msgid "AWS v2/ECS Limits"
-msgstr "Límites de AWS/ECS"
-
-#, fuzzy
-msgid "AWS v2/ECS memory reservation"
-msgstr "Reserva de memoria"
-
-#, fuzzy
-msgid "AWS v2/ECS memory utilization"
-msgstr "Reserva de memoria"
-
-#, fuzzy
-msgid "AWS v2/ELB HTTP errors"
-msgstr "Errores HTTP de AWS/ELB"
-
-#, fuzzy
-msgid "AWS v2/ELB application target errors"
-msgstr "Errores del objetivo de la aplicación AWS/ELBA"
-
-#, fuzzy
-msgid "AWS v2/ELB backend connection errors"
-msgstr "Errores de conexión del backend de AWS/ELB"
-
-#, fuzzy
-msgid "AWS v2/ELB healthy hosts"
-msgstr "Hosts saludables de AWS/ELB"
-
-#, fuzzy
-msgid "AWS v2/ELB latency"
-msgstr "Latencia de AWS/ELB"
-
-#, fuzzy
-msgid "AWS v2/ELB limits"
-msgstr "Límites AWS/ELB"
-
-#, fuzzy
-msgid "AWS v2/ELB statistics"
-msgstr "Estadísticas de AWS/ELB"
-
-#, fuzzy
-msgid "AWS v2/ELBv2 LCU"
-msgstr "AWS/ELBv2 LCU"
-
-#, fuzzy
-msgid "AWS v2/ELBv2 Limits"
-msgstr "Límites de AWS/ELBv2"
-
-#, fuzzy
-msgid "AWS v2/ElastiCache CPU utilization"
-msgstr "Utilización de la CPU de AWS/ElastiCache"
-
-#, fuzzy
-msgid "AWS v2/ElastiCache Memory"
-msgstr "Memoria AWS/ElastiCache"
-
-#, fuzzy
-msgid "AWS v2/ElastiCache connections"
-msgstr "Conexiones AWS/ElastiCache"
-
-#, fuzzy
-msgid "AWS v2/ElastiCache limits"
-msgstr "Límites de AWS/ElastiCache"
-
-#, fuzzy
-msgid "AWS v2/ElastiCache replication"
-msgstr "Conexiones AWS/ElastiCache"
-
-#, fuzzy
-msgid "AWS v2/Glacier limits"
-msgstr "Límites de AWS/Glaciar"
-
-#, fuzzy
-msgid "AWS v2/Glacier vault objects"
-msgstr "Objetos de AWS/Glacier Vault"
-
-#, fuzzy
-msgid "AWS v2/Glacier vaults"
-msgstr "Bóvedas AWS/Glaciar"
-
-#, fuzzy
-msgid "AWS v2/Lambda Concurrency"
-msgstr "Simultaneidad AWS/Lambda"
-
-#, fuzzy
-msgid "AWS v2/Lambda Concurrency of aliases and versions"
-msgstr "Simultaneidad AWS/Lambda"
-
-#, fuzzy
-msgid "AWS v2/Lambda Memory"
-msgstr "AWS/Lambda Memoria"
-
-#, fuzzy
-msgid "AWS v2/Lambda Performance"
-msgstr "Rendimiento de AWS/Lambda"
-
-#, fuzzy
-msgid "AWS v2/RDS CPU credits"
-msgstr "Créditos de CPU de AWS/RDS"
-
-#, fuzzy
-msgid "AWS v2/RDS CPU utilization"
-msgstr "Utilización de la CPU de AWS/ElastiCache"
-
-#, fuzzy
-msgid "AWS v2/RDS connections"
-msgstr "Conexiones AWS/RDS"
-
-#, fuzzy
-msgid "AWS v2/RDS disk IO"
-msgstr "Uso del disco de AWS/RDS"
-
-#, fuzzy
-msgid "AWS v2/RDS disk usage"
-msgstr "Uso del disco de AWS/RDS"
-
-#, fuzzy
-msgid "AWS v2/RDS limits"
-msgstr "Límites de AWS/RDS"
-
-#, fuzzy
-msgid "AWS v2/RDS network IO"
-msgstr "Conexiones AWS/RDS"
-
-#, fuzzy
-msgid "AWS v2/RDS replica lag"
-msgstr "Retraso en la réplica de AWS/RDS"
-
-#, fuzzy
-msgid "AWS v2/Route53"
-msgstr "AWS/Route53"
-
-#, fuzzy
-msgid "AWS v2/S3 HTTP errors"
-msgstr "Errores HTTP de AWS/S3"
-
-#, fuzzy
-msgid "AWS v2/S3 bucket objects"
-msgstr "Objetos de Bucket de AWS/S3"
-
-#, fuzzy
-msgid "AWS v2/S3 bucket requests"
-msgstr "Solicitudes de Bucket de AWS/S3"
-
-#, fuzzy
-msgid "AWS v2/S3 buckets"
-msgstr "AWS/S3 Buckets"
-
-#, fuzzy
-msgid "AWS v2/S3 latency"
-msgstr "Latencia de AWS/S3"
-
-#, fuzzy
-msgid "AWS v2/S3 limits"
-msgstr "Límites de AWS/EBS"
-
-#, fuzzy
-msgid "AWS v2/SNS"
-msgstr "AWS/SNS"
-
-#, fuzzy
-msgid "AWS v2/SNS Limits"
-msgstr "AWS/SNS Limites"
-
-#, fuzzy
-msgid "AWS v2/SNS topic"
-msgstr "AWS/SNS"
-
-#, fuzzy
-msgid "AWS v2/WAFV2 limits"
-msgstr "Límites AWS/WAFV2"
-
-#, fuzzy
-msgid "AWS v2/WAFV2 web ACL requests"
-msgstr "Solicitudes de ACL web de AWS/WAFV2"
-
-msgid "AWS/CE costs and usage"
+msgid "AWS/CE costs and usage (deprecated)"
 msgstr "Costes y uso de AWS/CE"
 
 #, fuzzy
 msgid "AWS/CE total reservation utilization"
 msgstr "Utilización total de la memoria"
 
+#, fuzzy
+msgid "AWS/CE total reservation utilization (deprecated)"
+msgstr "Utilización total de la memoria"
+
 msgid "AWS/CloudFront"
+msgstr "AWS/CloudFront"
+
+#, fuzzy
+msgid "AWS/CloudFront (deprecated)"
+msgstr "Disco Azure VM"
+
+#, fuzzy
+msgid "AWS/CloudFront distribution"
 msgstr "AWS/CloudFront"
 
 msgid "AWS/CloudWatch alarms limits"
 msgstr "Límites de las alarmas de AWS/CloudWatch"
 
+#, fuzzy
+msgid "AWS/CloudWatch alarms limits (deprecated)"
+msgstr "Límites de las alarmas de AWS/CloudWatch"
+
 msgid "AWS/DynamoDB latency"
+msgstr "Latencia de AWS/DynamoDB"
+
+#, fuzzy
+msgid "AWS/DynamoDB latency (deprecated)"
 msgstr "Latencia de AWS/DynamoDB"
 
 msgid "AWS/DynamoDB limits"
 msgstr "Límites de AWS/DynamoDB"
 
+#, fuzzy
+msgid "AWS/DynamoDB limits (deprecated)"
+msgstr "Límites de AWS/DynamoDB"
+
 msgid "AWS/DynamoDB read/write capacity"
+msgstr "Capacidad de lectura/escritura de AWS/DynamoDB"
+
+#, fuzzy
+msgid "AWS/DynamoDB read/write capacity (deprecated)"
 msgstr "Capacidad de lectura/escritura de AWS/DynamoDB"
 
 msgid "AWS/EBS burst balance"
 msgstr "Balance de Ráfagas AWS/EBS"
 
+#, fuzzy
+msgid "AWS/EBS burst balance (deprecated)"
+msgstr "Balance de Ráfagas AWS/EBS"
+
 msgid "AWS/EBS limits"
 msgstr "Límites de AWS/EBS"
 
+#, fuzzy
+msgid "AWS/EBS limits (deprecated)"
+msgstr "Desaprobado"
+
 msgid "AWS/EC2 CPU credits"
+msgstr "Créditos de la CPU de AWS/EC2"
+
+#, fuzzy
+msgid "AWS/EC2 CPU credits (deprecated)"
 msgstr "Créditos de la CPU de AWS/EC2"
 
 msgid "AWS/EC2 limits"
 msgstr "Límites AWS/EC2"
 
 #, fuzzy
+msgid "AWS/EC2 limits (deprecated)"
+msgstr "Desaprobado"
+
+#, fuzzy
+msgid "AWS/ECS CPU reservation"
+msgstr "Reserva de CPU"
+
+#, fuzzy
+msgid "AWS/ECS CPU utilization"
+msgstr "Utilización de la CPU de AWS/ElastiCache"
+
+#, fuzzy
 msgid "AWS/ECS Limits"
 msgstr "Límites de AWS/ECS"
 
+#, fuzzy
+msgid "AWS/ECS Limits (deprecated)"
+msgstr "Desaprobado"
+
+#, fuzzy
+msgid "AWS/ECS memory reservation"
+msgstr "Reserva de memoria"
+
+#, fuzzy
+msgid "AWS/ECS memory utilization"
+msgstr "Reserva de memoria"
+
 msgid "AWS/ELB HTTP errors"
+msgstr "Errores HTTP de AWS/ELB"
+
+#, fuzzy
+msgid "AWS/ELB HTTP errors (deprecated)"
 msgstr "Errores HTTP de AWS/ELB"
 
 msgid "AWS/ELB application target errors"
 msgstr "Errores del objetivo de la aplicación AWS/ELBA"
 
+#, fuzzy
+msgid "AWS/ELB application target errors (deprecated)"
+msgstr "Errores del objetivo de la aplicación AWS/ELBA"
+
 msgid "AWS/ELB backend connection errors"
+msgstr "Errores de conexión del backend de AWS/ELB"
+
+#, fuzzy
+msgid "AWS/ELB backend connection errors (deprecated)"
 msgstr "Errores de conexión del backend de AWS/ELB"
 
 msgid "AWS/ELB healthy hosts"
 msgstr "Hosts saludables de AWS/ELB"
 
+#, fuzzy
+msgid "AWS/ELB healthy hosts (deprecated)"
+msgstr "Hosts saludables de AWS/ELB"
+
 msgid "AWS/ELB latency"
+msgstr "Latencia de AWS/ELB"
+
+#, fuzzy
+msgid "AWS/ELB latency (deprecated)"
 msgstr "Latencia de AWS/ELB"
 
 msgid "AWS/ELB limits"
 msgstr "Límites AWS/ELB"
 
+#, fuzzy
+msgid "AWS/ELB limits (deprecated)"
+msgstr "Desaprobado"
+
 msgid "AWS/ELB statistics"
+msgstr "Estadísticas de AWS/ELB"
+
+#, fuzzy
+msgid "AWS/ELB statistics (deprecated)"
 msgstr "Estadísticas de AWS/ELB"
 
 msgid "AWS/ELBv2 LCU"
 msgstr "AWS/ELBv2 LCU"
 
+#, fuzzy
+msgid "AWS/ELBv2 LCU (deprecated)"
+msgstr "AWS/ELBv2 LCU"
+
 msgid "AWS/ELBv2 Limits"
+msgstr "Límites de AWS/ELBv2"
+
+#, fuzzy
+msgid "AWS/ELBv2 Limits (deprecated)"
 msgstr "Límites de AWS/ELBv2"
 
 msgid "AWS/ElastiCache CPU utilization"
 msgstr "Utilización de la CPU de AWS/ElastiCache"
 
 #, fuzzy
+msgid "AWS/ElastiCache CPU utilization (deprecated)"
+msgstr "Utilización de la CPU de AWS/ElastiCache"
+
+#, fuzzy
 msgid "AWS/ElastiCache Memory"
+msgstr "Memoria AWS/ElastiCache"
+
+#, fuzzy
+msgid "AWS/ElastiCache Memory (deprecated)"
 msgstr "Memoria AWS/ElastiCache"
 
 msgid "AWS/ElastiCache connections"
 msgstr "Conexiones AWS/ElastiCache"
 
+#, fuzzy
+msgid "AWS/ElastiCache connections (deprecated)"
+msgstr "Conexiones AWS/ElastiCache"
+
 msgid "AWS/ElastiCache limits"
 msgstr "Límites de AWS/ElastiCache"
+
+#, fuzzy
+msgid "AWS/ElastiCache limits (deprecated)"
+msgstr "Límites de AWS/ElastiCache"
+
+#, fuzzy
+msgid "AWS/ElastiCache replication"
+msgstr "Conexiones AWS/ElastiCache"
 
 msgid "AWS/Glacier limits"
 msgstr "Límites de AWS/Glaciar"
 
+#, fuzzy
+msgid "AWS/Glacier limits (deprecated)"
+msgstr "Límites de AWS/Glaciar"
+
 msgid "AWS/Glacier vault objects"
+msgstr "Objetos de AWS/Glacier Vault"
+
+#, fuzzy
+msgid "AWS/Glacier vault objects (deprecated)"
 msgstr "Objetos de AWS/Glacier Vault"
 
 msgid "AWS/Glacier vaults"
 msgstr "Bóvedas AWS/Glaciar"
 
 #, fuzzy
+msgid "AWS/Glacier vaults (deprecated)"
+msgstr "Objetos de AWS/Glacier Vault"
+
+#, fuzzy
 msgid "AWS/Lambda Concurrency"
+msgstr "Simultaneidad AWS/Lambda"
+
+#, fuzzy
+msgid "AWS/Lambda Concurrency (deprecated)"
+msgstr "Simultaneidad AWS/Lambda"
+
+#, fuzzy
+msgid "AWS/Lambda Concurrency of aliases and versions"
 msgstr "Simultaneidad AWS/Lambda"
 
 #, fuzzy
@@ -4279,56 +4212,144 @@ msgid "AWS/Lambda Memory"
 msgstr "AWS/Lambda Memoria"
 
 #, fuzzy
+msgid "AWS/Lambda Memory (deprecated)"
+msgstr "AWS/Lambda Memoria"
+
+#, fuzzy
 msgid "AWS/Lambda Performance"
+msgstr "Rendimiento de AWS/Lambda"
+
+#, fuzzy
+msgid "AWS/Lambda Performance (deprecated)"
 msgstr "Rendimiento de AWS/Lambda"
 
 msgid "AWS/RDS CPU credits"
 msgstr "Créditos de CPU de AWS/RDS"
 
+#, fuzzy
+msgid "AWS/RDS CPU credits (deprecated)"
+msgstr "Créditos de CPU de AWS/RDS"
+
+#, fuzzy
+msgid "AWS/RDS CPU utilization"
+msgstr "Utilización de la CPU de AWS/ElastiCache"
+
 msgid "AWS/RDS connections"
 msgstr "Conexiones AWS/RDS"
+
+#, fuzzy
+msgid "AWS/RDS connections (deprecated)"
+msgstr "Conexiones AWS/RDS"
+
+#, fuzzy
+msgid "AWS/RDS disk IO"
+msgstr "Uso del disco de AWS/RDS"
 
 msgid "AWS/RDS disk usage"
 msgstr "Uso del disco de AWS/RDS"
 
+#, fuzzy
+msgid "AWS/RDS disk usage (deprecated)"
+msgstr "Almacenamiento de Azure"
+
 msgid "AWS/RDS limits"
 msgstr "Límites de AWS/RDS"
 
+#, fuzzy
+msgid "AWS/RDS limits (deprecated)"
+msgstr "Desaprobado"
+
+#, fuzzy
+msgid "AWS/RDS network IO"
+msgstr "Conexiones AWS/RDS"
+
 msgid "AWS/RDS replica lag"
+msgstr "Retraso en la réplica de AWS/RDS"
+
+#, fuzzy
+msgid "AWS/RDS replica lag (deprecated)"
 msgstr "Retraso en la réplica de AWS/RDS"
 
 msgid "AWS/Route53"
 msgstr "AWS/Route53"
 
+#, fuzzy
+msgid "AWS/Route53 (deprecated)"
+msgstr "Disco Azure VM"
+
 msgid "AWS/S3 HTTP errors"
+msgstr "Errores HTTP de AWS/S3"
+
+#, fuzzy
+msgid "AWS/S3 HTTP errors (deprecated)"
 msgstr "Errores HTTP de AWS/S3"
 
 msgid "AWS/S3 bucket objects"
 msgstr "Objetos de Bucket de AWS/S3"
 
+#, fuzzy
+msgid "AWS/S3 bucket objects (deprecated)"
+msgstr "Objetos de Bucket de AWS/S3"
+
 msgid "AWS/S3 bucket requests"
+msgstr "Solicitudes de Bucket de AWS/S3"
+
+#, fuzzy
+msgid "AWS/S3 bucket requests (deprecated)"
 msgstr "Solicitudes de Bucket de AWS/S3"
 
 msgid "AWS/S3 buckets"
 msgstr "AWS/S3 Buckets"
 
+#, fuzzy
+msgid "AWS/S3 buckets (deprecated)"
+msgstr "Disco Azure VM"
+
 msgid "AWS/S3 latency"
+msgstr "Latencia de AWS/S3"
+
+#, fuzzy
+msgid "AWS/S3 latency (deprecated)"
 msgstr "Latencia de AWS/S3"
 
 msgid "AWS/S3 limits"
 msgstr "Límites de AWS/S3"
 
+#, fuzzy
+msgid "AWS/S3 limits (deprecated)"
+msgstr "Desaprobado"
+
 msgid "AWS/SNS"
 msgstr "AWS/SNS"
+
+#, fuzzy
+msgid "AWS/SNS (deprecated)"
+msgstr "Desaprobado"
 
 #, fuzzy
 msgid "AWS/SNS Limits"
 msgstr "AWS/SNS Limites"
 
+#, fuzzy
+msgid "AWS/SNS Limits (deprecated)"
+msgstr "Desaprobado"
+
+#, fuzzy
+msgid "AWS/SNS topic"
+msgstr "AWS/SNS"
+
 msgid "AWS/WAFV2 limits"
 msgstr "Límites AWS/WAFV2"
 
+#, fuzzy
+msgid "AWS/WAFV2 limits (deprecated)"
+msgstr "Límites AWS/WAFV2"
+
 msgid "AWS/WAFV2 web ACL requests"
+msgstr "Solicitudes de ACL web de AWS/WAFV2"
+
+#, fuzzy
+msgid "AWS/WAFV2 web ACL requests (deprecated)"
 msgstr "Solicitudes de ACL web de AWS/WAFV2"
 
 #, fuzzy
@@ -8600,12 +8621,12 @@ msgstr "Amazon S3 Glacier (Glaciar)"
 msgid "Amazon Web Services (AWS)"
 msgstr "Servicios web de Amazon (AWS)"
 
-msgid "Amazon Web Services (AWS) status"
+#, fuzzy
+msgid "Amazon Web Services (AWS) (deprecated)"
 msgstr "Estado de Amazon Web Services (AWS)"
 
-#, fuzzy
-msgid "Amazon Web Services (AWS) v2"
-msgstr "Servicios web de Amazon (AWS)"
+msgid "Amazon Web Services (AWS) status"
+msgstr "Estado de Amazon Web Services (AWS)"
 
 msgid "Amount in billed currency"
 msgstr "Importe en la divisa facturada"
@@ -11975,6 +11996,9 @@ msgstr ""
 msgid "Beamer lamp operation time"
 msgstr "Tiempo de funcionamiento de la lámpara Beamer"
 
+msgid "Before fixing a commit, wait until it is marked by:"
+msgstr ""
+
 msgid "Begin child reports on new page"
 msgstr "Comenzar los informes dependientes en una nueva página"
 
@@ -13664,6 +13688,10 @@ msgstr "La carga máxima de reescalado de la CPU no está especificada."
 
 msgid "CPU reservation"
 msgstr "Reserva de CPU"
+
+#, fuzzy
+msgid "CPU reservation (deprecated)"
+msgstr "Extensiones de la interfaz gráfica de usuario"
 
 msgid "CPU resources: DaemonSet"
 msgstr "Recursos de la CPU: DaemonSet"
@@ -16098,17 +16126,20 @@ msgid ""
 "Choose how Checkmk logs in to AWS.<br><b>Access key:</b> the access key ID "
 "and secret access key of an IAM user.<br><b>Default AWS credentials:</b> "
 "Checkmk stores no secret. The agent uses the default credential chain of the "
-"AWS SDK: environment variables, the files in <tt>~/.aws</tt> of the site "
-"user, and the instance profile or EKS Pod Identity when Checkmk runs on AWS. "
-"Recommended on AWS, because AWS renews the instance profile and EKS Pod "
-"Identity credentials itself.<br><b>Named profile:</b> Checkmk stores no "
-"secret. The agent uses a profile from <tt>~/.aws/config</tt> of the site "
-"user, for example one whose <tt>credential_process</tt> gets temporary "
-"credentials from IAM Roles Anywhere.<br>To monitor through an IAM role, "
-"choose <b>Explicit list of account IDs</b> under <b>Accounts</b>, and enter "
-"the account and the name of the role. The agent then assumes the role in "
-"that account. The AWS CloudTrail log shows these calls with the session name "
-"<tt>checkmk-&lt;site&gt;</tt>."
+"AWS SDK: environment variables, the files in <tt>~/.aws</tt>, and the "
+"instance profile or EKS Pod Identity when Checkmk runs on AWS. Recommended "
+"on AWS, because AWS renews the instance profile and EKS Pod Identity "
+"credentials itself.<br><b>Named profile:</b> Checkmk stores no secret. The "
+"agent uses a profile from <tt>~/.aws/config</tt>, for example one whose "
+"<tt>credential_process</tt> gets temporary credentials from IAM Roles "
+"Anywhere.<br>Without an access key, the agent takes the credentials from the "
+"system that runs it: the Checkmk site, or the Relay if the host is monitored "
+"through one.<br>To monitor through an IAM role, choose <b>Explicit list of "
+"account IDs</b> under <b>Accounts</b>, and enter the account and the name of "
+"the role. The agent then assumes the role in that account. The AWS "
+"CloudTrail log shows these calls with the session name <tt>checkmk-"
+"&lt;site&gt;</tt>, or <tt>checkmk</tt> if the host is monitored through a "
+"Relay."
 msgstr ""
 
 #, fuzzy
@@ -17768,6 +17799,10 @@ msgid "Configure"
 msgstr "Configurar"
 
 #, fuzzy
+msgid "Configure Amazon Web Services (AWS) (deprecated) monitoring in Checkmk"
+msgstr "Supervisión de Amazon Web Services (AWS)"
+
+#, fuzzy
 msgid "Configure Amazon Web Services (AWS) monitoring in Checkmk"
 msgstr "Supervisión de Amazon Web Services (AWS)"
 
@@ -19236,6 +19271,10 @@ msgstr "Copiar reglas del sitio central"
 
 #, fuzzy
 msgid "Copy secret to clipboard"
+msgstr "Secreto copiado en el portapapeles"
+
+#, fuzzy
+msgid "Copy to clipboard:"
 msgstr "Secreto copiado en el portapapeles"
 
 msgid "Core"
@@ -29651,8 +29690,8 @@ msgstr ""
 "a la vista \"%s\". Tendrás que migrarla al nuevo formato de cuadro de mando "
 "por tu cuenta para que funcione correctamente."
 
-#, python-format
-msgid "Failed to create a host from line %(index)d: %(exc)s"
+#, fuzzy, python-format
+msgid "Failed to create a host from row %(row_num)d: %(exc)s"
 msgstr "Fallo al crear un host de la línea %(index)d: %(exc)s"
 
 #, python-format
@@ -32028,6 +32067,10 @@ msgstr "Editar la conexión"
 #, fuzzy
 msgid "Gerrit instance to query."
 msgstr "Instancia de Jenkins a consultar."
+
+#, fuzzy
+msgid "Gerrit search query:"
+msgstr "Consulta de búsqueda en el registro"
 
 #, fuzzy
 msgid "Get commands"
@@ -41351,10 +41394,9 @@ msgstr "Valor no válido para el parámetro ack."
 msgid "Invalid value for ack parameter."
 msgstr "Valor no válido para el parámetro ack."
 
-#, python-format
+#, fuzzy, python-format
 msgid ""
-"Invalid value in column %(col_num)d (%(attr_name)s) of row %(row_num)d: "
-"%(exc)s"
+"Invalid value for attribute \"%(attr_name)s\" in row %(row_num)d: %(exc)s"
 msgstr ""
 "Valor no válido en la columna %(col_num)d (%(attr_name)s) de la fila "
 "%(row_num)d: %(exc)s"
@@ -46886,6 +46928,10 @@ msgstr "Marcar el controlador distinguido actualmente como preferido"
 msgid "Mark the nodes of the resources as preferred one"
 msgstr "Marcar los nodos de los recursos como preferidos"
 
+#, fuzzy
+msgid "Masked secret"
+msgstr "Secreto de vSphere"
+
 msgid "Master"
 msgstr "maestro"
 
@@ -48043,6 +48089,10 @@ msgid "Memory requests utilization"
 msgstr "Solicita la utilización"
 
 msgid "Memory reservation"
+msgstr "Reserva de memoria"
+
+#, fuzzy
+msgid "Memory reservation (deprecated)"
 msgstr "Reserva de memoria"
 
 msgid "Memory resources: Cluster"
@@ -65690,6 +65740,10 @@ msgstr ""
 msgid "Saved read-only settings"
 msgstr "Ajustes guardados de sólo lectura"
 
+#, fuzzy
+msgid "Saved secret cannot be read"
+msgstr "Estado si ha local Estado es Desactivado"
+
 msgid "Saved space"
 msgstr "Espacio ahorrado"
 
@@ -71756,6 +71810,9 @@ msgstr "Estrellas"
 
 msgid "Start"
 msgstr "Inicie"
+
+msgid "Start CI job — type to filter, ↓ into list, Enter to start:"
+msgstr ""
 
 msgid "Start Livestatus proxy"
 msgstr "Iniciar el proxy livestatus"
@@ -79072,10 +79129,11 @@ msgid ""
 msgstr ""
 
 msgid ""
-"The name of a profile in <tt>~/.aws/config</tt> of the site user, for "
-"example <tt>checkmk</tt> for the section <tt>[profile checkmk]</tt>. The "
-"profile is read on the site that runs the agent, so every site that monitors "
-"this host needs a profile of this name."
+"The name of a profile in <tt>~/.aws/config</tt>, for example <tt>checkmk</"
+"tt> for the section <tt>[profile checkmk]</tt>. The file is read on the "
+"system that runs the agent: the Checkmk site, or the Relay if the host is "
+"monitored through one. Every site and Relay that monitors this host needs a "
+"profile of this name."
 msgstr ""
 
 msgid "The name of the Datadog monitor."
@@ -80564,6 +80622,13 @@ msgstr "La clave secreta de acceso a su cuenta de AWS"
 msgid "The secret key for your AWS account"
 msgstr "La clave secreta de su cuenta AWS"
 
+#, python-format
+msgid ""
+"The secret of the notification method \"%(method)s\" of the rule %(rule_id)s "
+"is saved in a format that cannot be converted to a password. Save the "
+"notification parameter of this rule again in the Setup."
+msgstr ""
+
 #, fuzzy, python-format
 msgid ""
 "The section and the group name will be included in the item name. To use the "
@@ -81790,10 +81855,6 @@ msgid ""
 msgstr ""
 "Todavía no has definido ningún grupo %s. Por favor, <a href=\"wato.py?"
 "mode=edit_%s_group\">crea</a> al menos uno primero."
-
-#, fuzzy
-msgid "There are no passwords defined for this selection yet."
-msgstr "Todavía no hay elementos definidos para esta selección."
 
 msgid "There are no rule sets or rules matching your search."
 msgstr "No hay conjuntos de reglas o reglas que coincidan con su búsqueda."
@@ -85453,7 +85514,7 @@ msgstr "Esta regla está desactivada"
 msgid ""
 "This rule is for the CloudFront service of a piggyback host named as the "
 "distribution ID. For the CloudFront services on the AWS account host or on "
-"an origin domain host, use the rule 'AWS v2/CloudFront'."
+"an origin domain host, use the rule 'AWS/CloudFront'."
 msgstr ""
 
 msgid ""
@@ -99808,6 +99869,11 @@ msgstr "Grupo de trabajo o dominio utilizado (por defecto, <tt>WORKGROUP</tt>)"
 msgid "Workplace"
 msgstr "Lugar de trabajo"
 
+msgid ""
+"Workspaces — Enter attach to its session · x release · g open the change · "
+"Esc close"
+msgstr ""
+
 msgid "Worst - take worst of all node states"
 msgstr "Peor - toma el peor de todos los estados del nodo"
 
@@ -103125,6 +103191,10 @@ msgid "entry number"
 msgstr "Número de serie"
 
 #, fuzzy
+msgid "error-label"
+msgstr "Nombre de usuario"
+
+#, fuzzy
 msgid "established"
 msgstr "Conexiones establecidas"
 
@@ -104244,6 +104314,9 @@ msgstr "gama"
 msgid "range in the middle"
 msgstr "rango en el medio"
 
+msgid "rebase-busy"
+msgstr ""
+
 #, fuzzy
 msgid "received message has been acknowledged"
 msgid_plural "received messages have been acknowledged"
@@ -104477,6 +104550,9 @@ msgstr "Cerraduras"
 msgid "socks5h"
 msgstr "Cerraduras"
 
+msgid "space toggles · s saves · esc cancels"
+msgstr ""
+
 msgid "specify manually ->"
 msgstr "especificar manualmente ->"
 
@@ -104499,6 +104575,10 @@ msgstr "Restringir todo"
 
 msgid "sub categories"
 msgstr "subcategorías"
+
+#, python-brace-format
+msgid "sudo password (for sites/versions/deploy){again}"
+msgstr ""
 
 msgid "sum"
 msgstr "Suma"
@@ -104608,6 +104688,9 @@ msgstr "hilos"
 
 msgid "three levels"
 msgstr "tres niveles"
+
+msgid "tick playbooks - several merge, in the order ticked"
+msgstr ""
 
 msgid "timeout"
 msgstr "tiempo de espera"
@@ -104919,6 +105002,12 @@ msgstr "{actual} es demasiado bajo. El valor mínimo permitido es {bound}."
 msgid "{checkname} - {check['title']}"
 msgstr ""
 
+msgid "{lbl}   [dim]{ell(val, 50)}[/]"
+msgstr ""
+
+msgid "{len(self.nums)} selected changes  ·  "
+msgstr ""
+
 msgid "{property.capitalize()} "
 msgstr ""
 
@@ -104930,6 +105019,10 @@ msgstr ""
 
 #, python-brace-format
 msgid "{region} ({id_})"
+msgstr ""
+
+#, python-brace-format
+msgid "{scope} — Enter toggles reviewer in/out of attention"
 msgstr ""
 
 msgid "{timePeriodName} - {timePeriodSpec['alias']}"
@@ -104946,6 +105039,10 @@ msgstr ""
 msgid ""
 "‘Activate changes' is blocked until you go below your service limit. In case "
 "you want to increase your service limit, "
+msgstr ""
+
+#, python-brace-format
+msgid "🔍 {self._label}"
 msgstr ""
 
 msgid ""
@@ -106663,6 +106760,11 @@ msgid ""
 "folder."
 msgstr ""
 
+msgid ""
+"Choose the filter type only. Its value is taken from the clicked item in the "
+"widget."
+msgstr ""
+
 #, fuzzy
 msgid "Search filters ..."
 msgstr "Filtro de búsqueda"
@@ -106679,7 +106781,7 @@ msgstr "Enviar mensaje de usuario"
 msgid "Show filters and time range"
 msgstr "Mostrar el rango de tiempo del gráfico"
 
-msgid "In the link menu, each target page also lists what it passes on."
+msgid "Shows the filters and time range each link passes to its target page."
 msgstr ""
 
 #, fuzzy
@@ -108511,6 +108613,9 @@ msgstr ""
 "Mostrar las etiquetas de los ejes para el rango de datos seleccionado/"
 "automático"
 
+msgid "Pinned date: %{date}"
+msgstr ""
+
 #, fuzzy
 msgid "Graph menu"
 msgstr "Mostrar leyenda"
@@ -108586,6 +108691,10 @@ msgid_plural "%{visible} of %{total} metrics are visible"
 msgstr[0] ""
 msgstr[1] ""
 
+#, fuzzy
+msgid "Pinned: %{date} %{time}"
+msgstr "Añadir nueva etiqueta"
+
 msgid "Show all"
 msgstr "Mostrar todo"
 
@@ -108600,6 +108709,10 @@ msgstr "Mostrar todos los temas"
 #, fuzzy
 msgid "Hide all metrics"
 msgstr "Mostrar todos los temas"
+
+#, fuzzy
+msgid "Remove pin"
+msgstr "Eliminar todo"
 
 #, fuzzy
 msgid "Toggle attributes of %{metric}"
@@ -108659,10 +108772,6 @@ msgstr "Métricas de servicio"
 #, fuzzy
 msgid "Add pin"
 msgstr "Añadir plugin"
-
-#, fuzzy
-msgid "Remove pin"
-msgstr "Eliminar todo"
 
 #, fuzzy
 msgid "Hold to zoom the value axis"
@@ -109419,6 +109528,69 @@ msgstr "URL de la documentación"
 #, fuzzy
 msgid "Loading content..."
 msgstr "Cargando..."
+
+#, fuzzy
+msgid "Login with %{connection} failed"
+msgstr "Modo de conexión del agente Checkmk"
+
+#, fuzzy
+msgid "%{message} Please contact your administrator."
+msgstr "Póngase en contacto con su administrador."
+
+#, fuzzy
+msgid "Login failed"
+msgstr "Inicio de sesión desactivado"
+
+#, fuzzy
+msgid "Checkmk could not be reached. Try again, or reload the page."
+msgstr ""
+"No se ha encontrado el tipo de dashlet %s. Por favor, elimínelo de la "
+"configuración de su panel de control."
+
+#, fuzzy
+msgid "The identity provider could not be reached."
+msgstr "No se ha podido encontrar el DN de la base del grupo."
+
+msgid "Further steps are required to log in"
+msgstr ""
+
+msgid ""
+"Checkmk asks you to change your password or to set up two-factor "
+"authentication before you continue."
+msgstr ""
+
+#, fuzzy
+msgid "Further steps required"
+msgstr "es necesario"
+
+msgid ""
+"Your login needs a step that this dialog cannot show, such as a second "
+"factor or a new password. Continue on the login page."
+msgstr ""
+
+#, fuzzy
+msgid "Go to login page"
+msgstr "Ir a la página principal"
+
+#, fuzzy
+msgid "Login with %{connection}"
+msgstr "Editar esta conexión"
+
+#, fuzzy
+msgid "Log in again"
+msgstr "No mostrar el título"
+
+#, fuzzy
+msgid "Logging in..."
+msgstr "Cargando..."
+
+#, fuzzy
+msgid "Verifying..."
+msgstr "Esperando"
+
+#, fuzzy
+msgid "Try again"
+msgstr "Por favor, introduzca un nombre de archivo."
 
 #, fuzzy
 msgid "Activation of changes failed"
@@ -112626,6 +112798,36 @@ msgstr "No se ha podido mostrar el valor:"
 msgid "Failed to create the alert."
 msgstr "No se ha podido mostrar el valor:"
 
+msgid "%{group} is %{tag}"
+msgstr ""
+
+msgid "%{group} is not %{tag}"
+msgstr ""
+
+#, fuzzy
+msgid "%{group} is one of %{tags}"
+msgstr "Añadir nueva etiqueta"
+
+#, fuzzy
+msgid "%{group} is none of %{tags}"
+msgstr "Añadir nueva etiqueta"
+
+#, fuzzy
+msgid "%{n} condition"
+msgid_plural "%{n} conditions"
+msgstr[0] "%d condiciones"
+msgstr[1] "%d condiciones"
+
+#, fuzzy
+msgid "%{n} label"
+msgid_plural "%{n} labels"
+msgstr[0] "Añadir nueva etiqueta"
+msgstr[1] "Añadir nueva etiqueta"
+
+#, fuzzy
+msgid "All except %{hosts}"
+msgstr "Todos los hosts"
+
 #, fuzzy
 msgid "Unknown error"
 msgstr "Usuario desconocido: %s"
@@ -112674,6 +112876,10 @@ msgid ""
 "The selected services have different units: %{units}. You must select "
 "services with the same units to set levels on them."
 msgstr ""
+
+#, fuzzy
+msgid "Matching services"
+msgstr "Coincidir con los Servicios"
 
 #, fuzzy
 msgid "Select services"
@@ -113851,10 +114057,6 @@ msgstr "Opciones generales"
 #, fuzzy
 msgid "Error generating one-time token: %{message}"
 msgstr "Opciones generales"
-
-#, fuzzy
-msgid "Try again"
-msgstr "Por favor, introduzca un nombre de archivo."
 
 #, fuzzy
 msgid "Generate new token"
@@ -116318,6 +116520,22 @@ msgid_plural "No data could be retrieved from sites %{sites}."
 msgstr[0] ""
 msgstr[1] ""
 
+msgid "1 site runs an unsupported version"
+msgid_plural "%{count} sites run an unsupported version"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid ""
+"Site %{sites} runs an older version than the central site and is not shown "
+"here. Update it to the version of the central site, or use the classic "
+"views, which still show it."
+msgid_plural ""
+"Sites %{sites} run an older version than the central site and are not shown "
+"here. Update them to the version of the central site, or use the classic "
+"views, which still show them."
+msgstr[0] ""
+msgstr[1] ""
+
 msgid "Open the menu of the element in focus"
 msgstr ""
 
@@ -117049,6 +117267,37 @@ msgstr ""
 #, fuzzy
 msgid "Save actions"
 msgstr "Secciones"
+
+msgid ""
+"If you close this dialog instead, the page keeps showing what it showed "
+"before. It may be outdated, and the page cannot save changes until you "
+"reload it."
+msgstr ""
+
+msgid ""
+"Your session has expired, so the data on this page may be outdated. Log in "
+"again and reload the page to continue working, or close this dialog to stay "
+"on the page."
+msgstr ""
+
+#, fuzzy
+msgid "Session expired"
+msgstr "Tarifa de la sesión"
+
+#, fuzzy
+msgid "You are logged in again"
+msgstr "No ha iniciado la sesión en el sitio remoto."
+
+msgid "Reload the page to see current data and continue working."
+msgstr ""
+
+#, fuzzy
+msgid "Reload page"
+msgstr "Cargar paquete"
+
+#, fuzzy
+msgid "Close and stay on page"
+msgstr "Ha cambiado"
 
 #, fuzzy
 msgid "Agent communication failed during service discovery"
@@ -117789,6 +118038,10 @@ msgid "WebAuthn Error"
 msgstr "Error de agente"
 
 #, fuzzy
+msgid "Please try again."
+msgstr "Por favor, introduzca un nombre de archivo."
+
+#, fuzzy
 msgid "Incorrect or expired authenticator code"
 msgstr "Autenticación de VCenter"
 
@@ -117804,14 +118057,6 @@ msgid ""
 "Try a different backup code or contact your Checkmk admin to restore your "
 "account."
 msgstr ""
-
-#, fuzzy
-msgid "Please try again."
-msgstr "Por favor, introduzca un nombre de archivo."
-
-#, fuzzy
-msgid "Verifying..."
-msgstr "Esperando"
 
 #, fuzzy
 msgid "Your authenticator has been registered successfully."
@@ -117865,10 +118110,6 @@ msgstr "Horneando con éxito"
 #, fuzzy
 msgid "You have been authenticated successfully."
 msgstr "Nunca se ha activado"
-
-#, fuzzy
-msgid "Login failed"
-msgstr "Inicio de sesión desactivado"
 
 msgid "Your WebAuthn authentication could not be verified."
 msgstr ""
@@ -118542,6 +118783,202 @@ msgid "To explore"
 msgstr "La prueba ha caducado"
 
 #, fuzzy
+#~ msgid "AWS v2/CE costs and usage"
+#~ msgstr "Costes y uso de AWS/CE"
+
+#, fuzzy
+#~ msgid "AWS v2/CE total reservation utilization"
+#~ msgstr "Utilización total de la memoria"
+
+#, fuzzy
+#~ msgid "AWS v2/CloudFront"
+#~ msgstr "AWS/CloudFront"
+
+#, fuzzy
+#~ msgid "AWS v2/CloudWatch alarms limits"
+#~ msgstr "Límites de las alarmas de AWS/CloudWatch"
+
+#, fuzzy
+#~ msgid "AWS v2/DynamoDB latency"
+#~ msgstr "Latencia de AWS/DynamoDB"
+
+#, fuzzy
+#~ msgid "AWS v2/DynamoDB limits"
+#~ msgstr "Límites de AWS/DynamoDB"
+
+#, fuzzy
+#~ msgid "AWS v2/DynamoDB read/write capacity"
+#~ msgstr "Capacidad de lectura/escritura de AWS/DynamoDB"
+
+#, fuzzy
+#~ msgid "AWS v2/EBS burst balance"
+#~ msgstr "Balance de Ráfagas AWS/EBS"
+
+#, fuzzy
+#~ msgid "AWS v2/EBS limits"
+#~ msgstr "Límites de AWS/EBS"
+
+#, fuzzy
+#~ msgid "AWS v2/EC2 CPU credits"
+#~ msgstr "Créditos de la CPU de AWS/EC2"
+
+#, fuzzy
+#~ msgid "AWS v2/EC2 limits"
+#~ msgstr "Límites AWS/EC2"
+
+#, fuzzy
+#~ msgid "AWS v2/ECS Limits"
+#~ msgstr "Límites de AWS/ECS"
+
+#, fuzzy
+#~ msgid "AWS v2/ELB HTTP errors"
+#~ msgstr "Errores HTTP de AWS/ELB"
+
+#, fuzzy
+#~ msgid "AWS v2/ELB application target errors"
+#~ msgstr "Errores del objetivo de la aplicación AWS/ELBA"
+
+#, fuzzy
+#~ msgid "AWS v2/ELB backend connection errors"
+#~ msgstr "Errores de conexión del backend de AWS/ELB"
+
+#, fuzzy
+#~ msgid "AWS v2/ELB healthy hosts"
+#~ msgstr "Hosts saludables de AWS/ELB"
+
+#, fuzzy
+#~ msgid "AWS v2/ELB latency"
+#~ msgstr "Latencia de AWS/ELB"
+
+#, fuzzy
+#~ msgid "AWS v2/ELB limits"
+#~ msgstr "Límites AWS/ELB"
+
+#, fuzzy
+#~ msgid "AWS v2/ELB statistics"
+#~ msgstr "Estadísticas de AWS/ELB"
+
+#, fuzzy
+#~ msgid "AWS v2/ELBv2 LCU"
+#~ msgstr "AWS/ELBv2 LCU"
+
+#, fuzzy
+#~ msgid "AWS v2/ELBv2 Limits"
+#~ msgstr "Límites de AWS/ELBv2"
+
+#, fuzzy
+#~ msgid "AWS v2/ElastiCache CPU utilization"
+#~ msgstr "Utilización de la CPU de AWS/ElastiCache"
+
+#, fuzzy
+#~ msgid "AWS v2/ElastiCache Memory"
+#~ msgstr "Memoria AWS/ElastiCache"
+
+#, fuzzy
+#~ msgid "AWS v2/ElastiCache connections"
+#~ msgstr "Conexiones AWS/ElastiCache"
+
+#, fuzzy
+#~ msgid "AWS v2/ElastiCache limits"
+#~ msgstr "Límites de AWS/ElastiCache"
+
+#, fuzzy
+#~ msgid "AWS v2/Glacier limits"
+#~ msgstr "Límites de AWS/Glaciar"
+
+#, fuzzy
+#~ msgid "AWS v2/Glacier vault objects"
+#~ msgstr "Objetos de AWS/Glacier Vault"
+
+#, fuzzy
+#~ msgid "AWS v2/Glacier vaults"
+#~ msgstr "Bóvedas AWS/Glaciar"
+
+#, fuzzy
+#~ msgid "AWS v2/Lambda Concurrency"
+#~ msgstr "Simultaneidad AWS/Lambda"
+
+#, fuzzy
+#~ msgid "AWS v2/Lambda Memory"
+#~ msgstr "AWS/Lambda Memoria"
+
+#, fuzzy
+#~ msgid "AWS v2/Lambda Performance"
+#~ msgstr "Rendimiento de AWS/Lambda"
+
+#, fuzzy
+#~ msgid "AWS v2/RDS CPU credits"
+#~ msgstr "Créditos de CPU de AWS/RDS"
+
+#, fuzzy
+#~ msgid "AWS v2/RDS connections"
+#~ msgstr "Conexiones AWS/RDS"
+
+#, fuzzy
+#~ msgid "AWS v2/RDS disk usage"
+#~ msgstr "Uso del disco de AWS/RDS"
+
+#, fuzzy
+#~ msgid "AWS v2/RDS limits"
+#~ msgstr "Límites de AWS/RDS"
+
+#, fuzzy
+#~ msgid "AWS v2/RDS replica lag"
+#~ msgstr "Retraso en la réplica de AWS/RDS"
+
+#, fuzzy
+#~ msgid "AWS v2/Route53"
+#~ msgstr "AWS/Route53"
+
+#, fuzzy
+#~ msgid "AWS v2/S3 HTTP errors"
+#~ msgstr "Errores HTTP de AWS/S3"
+
+#, fuzzy
+#~ msgid "AWS v2/S3 bucket objects"
+#~ msgstr "Objetos de Bucket de AWS/S3"
+
+#, fuzzy
+#~ msgid "AWS v2/S3 bucket requests"
+#~ msgstr "Solicitudes de Bucket de AWS/S3"
+
+#, fuzzy
+#~ msgid "AWS v2/S3 buckets"
+#~ msgstr "AWS/S3 Buckets"
+
+#, fuzzy
+#~ msgid "AWS v2/S3 latency"
+#~ msgstr "Latencia de AWS/S3"
+
+#, fuzzy
+#~ msgid "AWS v2/S3 limits"
+#~ msgstr "Límites de AWS/EBS"
+
+#, fuzzy
+#~ msgid "AWS v2/SNS"
+#~ msgstr "AWS/SNS"
+
+#, fuzzy
+#~ msgid "AWS v2/SNS Limits"
+#~ msgstr "AWS/SNS Limites"
+
+#, fuzzy
+#~ msgid "AWS v2/WAFV2 limits"
+#~ msgstr "Límites AWS/WAFV2"
+
+#, fuzzy
+#~ msgid "AWS v2/WAFV2 web ACL requests"
+#~ msgstr "Solicitudes de ACL web de AWS/WAFV2"
+
+#, fuzzy
+#~ msgid "Amazon Web Services (AWS) v2"
+#~ msgstr "Servicios web de Amazon (AWS)"
+
+#, fuzzy
+#~ msgid "There are no passwords defined for this selection yet."
+#~ msgstr "Todavía no hay elementos definidos para esta selección."
+
+#, fuzzy
 #~ msgid "HW/SW inventory label picker"
 #~ msgstr "reglas de inventario de HW/SW"
 
@@ -118560,10 +118997,6 @@ msgstr "La prueba ha caducado"
 #, fuzzy
 #~ msgid "Pin the cheat sheet"
 #~ msgstr "¡en el pasado!"
-
-#, fuzzy
-#~ msgid "Matching services"
-#~ msgstr "Coincidir con los Servicios"
 
 #, fuzzy
 #~ msgid "Press [Enter] on a host name to open its details"
@@ -118955,13 +119388,6 @@ msgstr "La prueba ha caducado"
 #, fuzzy
 #~ msgid "Applied dashboard & widget filters"
 #~ msgstr "Filtros aplicados:"
-
-#, fuzzy
-#~ msgid ""
-#~ "Some hosts could not be created. Try again, or verify your configuration."
-#~ msgstr ""
-#~ "No se ha encontrado el tipo de dashlet %s. Por favor, elimínelo de la "
-#~ "configuración de su panel de control."
 
 #, fuzzy
 #~ msgid "Built-in images cannot be overwritten."
@@ -119543,10 +119969,6 @@ msgstr "La prueba ha caducado"
 #, fuzzy
 #~ msgid "edit failed"
 #~ msgstr "Fallo en la búsqueda"
-
-#, fuzzy
-#~ msgid "Stay on page"
-#~ msgstr "Ha cambiado"
 
 #, fuzzy
 #~ msgid "Do not deploy the Redis plug-in"
@@ -120349,10 +120771,6 @@ msgstr "La prueba ha caducado"
 #~ "2.1. Emparejamiento de los agentes Checkmk con el centro de supervisión. "
 #~ "Este paso establece la confianza entre el agente y el centro de "
 #~ "supervisión."
-
-#, fuzzy
-#~ msgid "SNAT usage (deprecated)"
-#~ msgstr "Almacenamiento de Azure"
 
 #, fuzzy
 #~ msgid "Protocols"
@@ -123466,10 +123884,6 @@ msgstr "La prueba ha caducado"
 #~ msgstr "%d cambios"
 
 #, python-format
-#~ msgid "%d conditions"
-#~ msgstr "%d condiciones"
-
-#, python-format
 #~ msgid "%d rows"
 #~ msgstr "%d filas"
 
@@ -126234,10 +126648,6 @@ msgstr "La prueba ha caducado"
 #~ msgid "A Multisite view"
 #~ msgstr "Una vista multisitio"
 
-#, fuzzy, python-format
-#~ msgid "Add %s (deprecated)"
-#~ msgstr "Desaprobado"
-
 #~ msgid "Allocate Requests Exceeding Port Limit"
 #~ msgstr "Asignación de solicitudes que superan el límite del puerto"
 
@@ -126973,10 +127383,6 @@ msgstr "La prueba ha caducado"
 #~ msgstr "Tipo de estado del servicio"
 
 #, fuzzy
-#~ msgid "Do not ask again"
-#~ msgstr "No mostrar el título"
-
-#, fuzzy
 #~ msgid "Confirm & proceed"
 #~ msgstr "Confirmar sobreescritura"
 
@@ -127586,10 +127992,6 @@ msgstr "La prueba ha caducado"
 #, fuzzy
 #~ msgid "Special States"
 #~ msgstr "Estado operativo"
-
-#, fuzzy
-#~ msgid "GUI extensions (deprecated)"
-#~ msgstr "Extensiones de la interfaz gráfica de usuario"
 
 #, fuzzy
 #~ msgid "Legacy GUI extensions (deprecated)"

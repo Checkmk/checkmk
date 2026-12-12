@@ -295,6 +295,18 @@ msgstr "「%(host)s」という名称には、「%(word)s」が含まれてい�
 msgid "\"%(hostname)s\" is not a valid host name"
 msgstr "\"%(hostname)s\"は有効なホスト名ではありません"
 
+#, python-format
+msgid ""
+"\"%(masked)s\" means \"keep the saved secret\", but there is no saved secret "
+"to keep here. Send the actual secret."
+msgstr ""
+
+#, python-format
+msgid ""
+"\"%(masked)s\" only keeps the saved secret if the parameters of the "
+"notification method are unchanged. Send the actual secrets to change them."
+msgstr ""
+
 #, fuzzy, python-format
 msgid "\"%(pattern)s\" is not a valid regular expression: %(error)s."
 msgstr "「%(value)s」は有効な正規表現ではありません。"
@@ -395,6 +407,12 @@ msgstr "#サービス"
 
 msgid "#Sites"
 msgstr "#サイト"
+
+msgid "#{self.change['number']}  ·  {self.change.get('subject', '')[:62]}"
+msgstr ""
+
+msgid "#{self.num}  {self.subject[:74]}   —   Enter / click to copy"
+msgstr ""
 
 msgid "%"
 msgstr "%"
@@ -1609,6 +1627,9 @@ msgstr "（ホストクライアントのみ）"
 
 msgid "(ignore)"
 msgstr "(無視)"
+
+msgid "(needed only once, then kept alive)"
+msgstr ""
 
 msgid "(never)"
 msgstr "(決してない)"
@@ -3860,330 +3881,377 @@ msgstr "AWSタグ"
 msgid "AWS tags"
 msgstr "AWSタグ"
 
-msgid "AWS v2/CE costs and usage"
-msgstr "AWS v2/CE のコストと使用状況"
-
-msgid "AWS v2/CE total reservation utilization"
-msgstr "AWS v2/CE 総予約利用率"
-
-msgid "AWS v2/CloudFront"
-msgstr "AWS v2/CloudFront"
-
-#, fuzzy
-msgid "AWS v2/CloudFront distribution"
-msgstr "AWS v2/CloudFront"
-
-msgid "AWS v2/CloudWatch alarms limits"
-msgstr "AWS v2/CloudWatch アラームの制限"
-
-msgid "AWS v2/DynamoDB latency"
-msgstr "AWS v2/DynamoDBのレイテンシー"
-
-msgid "AWS v2/DynamoDB limits"
-msgstr "AWS v2/DynamoDB の制限"
-
-msgid "AWS v2/DynamoDB read/write capacity"
-msgstr "AWS v2/DynamoDB の読込/書込容量"
-
-msgid "AWS v2/EBS burst balance"
-msgstr "AWS v2/EBS バーストバランス"
-
-msgid "AWS v2/EBS limits"
-msgstr "AWS v2/EBS の制限"
-
-msgid "AWS v2/EC2 CPU credits"
-msgstr "AWS v2/EC2 CPUクレジット"
-
-msgid "AWS v2/EC2 limits"
-msgstr "AWS v2/EC2 の制限"
-
-msgid "AWS v2/ECS CPU reservation"
-msgstr "AWS v2/ECS CPU予約"
-
-#, fuzzy
-msgid "AWS v2/ECS CPU utilization"
-msgstr "AWS v2/ElastiCache CPU利用率"
-
-msgid "AWS v2/ECS Limits"
-msgstr "AWS v2/ECS の制限"
-
-msgid "AWS v2/ECS memory reservation"
-msgstr "AWS v2/ECS メモリ予約"
-
-#, fuzzy
-msgid "AWS v2/ECS memory utilization"
-msgstr "AWS v2/ECS メモリ予約"
-
-msgid "AWS v2/ELB HTTP errors"
-msgstr "AWS v2/ELB HTTPエラー"
-
-msgid "AWS v2/ELB application target errors"
-msgstr "AWS/ELB application ターゲットエラー"
-
-msgid "AWS v2/ELB backend connection errors"
-msgstr "AWS v2/ELB バックエンド接続エラー"
-
-msgid "AWS v2/ELB healthy hosts"
-msgstr "AWS v2/ELB の正常なホスト"
-
-msgid "AWS v2/ELB latency"
-msgstr "AWS v2/ELBのレイテンシー"
-
-msgid "AWS v2/ELB limits"
-msgstr "AWS v2/ELBの制限"
-
-msgid "AWS v2/ELB statistics"
-msgstr "AWS v2/ELB 統計"
-
-msgid "AWS v2/ELBv2 LCU"
-msgstr "AWS v2/ELBv2 LCU"
-
-msgid "AWS v2/ELBv2 Limits"
-msgstr "AWS v2/ELBv2 の制限"
-
-msgid "AWS v2/ElastiCache CPU utilization"
-msgstr "AWS v2/ElastiCache CPU利用率"
-
-msgid "AWS v2/ElastiCache Memory"
-msgstr "AWS v2/ElastiCacheメモリ"
-
-msgid "AWS v2/ElastiCache connections"
-msgstr "AWS v2/ElastiCache 接続"
-
-msgid "AWS v2/ElastiCache limits"
-msgstr "AWS v2/ElastiCacherの制限"
-
-#, fuzzy
-msgid "AWS v2/ElastiCache replication"
-msgstr "AWS v2/ElastiCache 接続"
-
-msgid "AWS v2/Glacier limits"
-msgstr "AWS v2/Glacierの制限"
-
-msgid "AWS v2/Glacier vault objects"
-msgstr "AWS v2/Glacier Vaultオブジェクト"
-
-msgid "AWS v2/Glacier vaults"
-msgstr "AWS v2/Glacierボールト"
-
-msgid "AWS v2/Lambda Concurrency"
-msgstr "AWS v2/Lambda並行処理"
-
-#, fuzzy
-msgid "AWS v2/Lambda Concurrency of aliases and versions"
-msgstr "AWS v2/Lambda並行処理"
-
-msgid "AWS v2/Lambda Memory"
-msgstr "AWS v2/Lambda メモリー"
-
-msgid "AWS v2/Lambda Performance"
-msgstr "AWS v2/Lambda パフォーマンス"
-
-msgid "AWS v2/RDS CPU credits"
-msgstr "AWS v2/RDS CPUクレジット"
-
-#, fuzzy
-msgid "AWS v2/RDS CPU utilization"
-msgstr "AWS v2/ElastiCache CPU利用率"
-
-msgid "AWS v2/RDS connections"
-msgstr "AWS v2/RDS接続"
-
-#, fuzzy
-msgid "AWS v2/RDS disk IO"
-msgstr "AWS v2/RDSディスクの使用量"
-
-msgid "AWS v2/RDS disk usage"
-msgstr "AWS v2/RDSディスクの使用量"
-
-msgid "AWS v2/RDS limits"
-msgstr "AWS v2/RDSの制限"
-
-#, fuzzy
-msgid "AWS v2/RDS network IO"
-msgstr "AWS v2/RDS接続"
-
-msgid "AWS v2/RDS replica lag"
-msgstr "AWS v2/RDSレプリカラグ"
-
-#, fuzzy
-msgid "AWS v2/Route53"
-msgstr "AWS v2/Route53"
-
-msgid "AWS v2/S3 HTTP errors"
-msgstr "AWS v2/S3 HTTPエラー"
-
-msgid "AWS v2/S3 bucket objects"
-msgstr "AWS v2/S3バケットオブジェクト"
-
-msgid "AWS v2/S3 bucket requests"
-msgstr "AWS v2/S3バケットリクエスト"
-
-msgid "AWS v2/S3 buckets"
-msgstr "AWSv2/S3 バケット"
-
-msgid "AWS v2/S3 latency"
-msgstr "AWS v2/S3のレイテンシー"
-
-#, fuzzy
-msgid "AWS v2/S3 limits"
-msgstr "AWS v2/S3 の制限"
-
-msgid "AWS v2/SNS"
-msgstr "AWS v2/SNS"
-
-msgid "AWS v2/SNS Limits"
-msgstr "AWS v2/SNS の制限"
-
-#, fuzzy
-msgid "AWS v2/SNS topic"
-msgstr "AWS v2/SNS"
-
-msgid "AWS v2/WAFV2 limits"
-msgstr "AWS v2/WAFV2 の制限事項"
-
-msgid "AWS v2/WAFV2 web ACL requests"
-msgstr "AWS v2/WAFV2 web ACL リクエスト"
-
 msgid "AWS/CE costs and usage"
+msgstr "AWS/CEのコストと使用状況"
+
+#, fuzzy
+msgid "AWS/CE costs and usage (deprecated)"
 msgstr "AWS/CEのコストと使用状況"
 
 msgid "AWS/CE total reservation utilization"
 msgstr "AWS/CE 全体の予約利用率"
 
+#, fuzzy
+msgid "AWS/CE total reservation utilization (deprecated)"
+msgstr "AWS/CE 全体の予約利用率"
+
 msgid "AWS/CloudFront"
 msgstr "AWS/CloudFront"
 
+#, fuzzy
+msgid "AWS/CloudFront (deprecated)"
+msgstr "Azure（非推奨）"
+
+#, fuzzy
+msgid "AWS/CloudFront distribution"
+msgstr "AWS v2/CloudFront"
+
 msgid "AWS/CloudWatch alarms limits"
+msgstr "AWS/CloudWatch アラームの制限値"
+
+#, fuzzy
+msgid "AWS/CloudWatch alarms limits (deprecated)"
 msgstr "AWS/CloudWatch アラームの制限値"
 
 msgid "AWS/DynamoDB latency"
 msgstr "AWS/DynamoDBレイテンシー"
 
+#, fuzzy
+msgid "AWS/DynamoDB latency (deprecated)"
+msgstr "AWS/DynamoDBレイテンシー"
+
 msgid "AWS/DynamoDB limits"
+msgstr "AWS/DynamoDBの制限"
+
+#, fuzzy
+msgid "AWS/DynamoDB limits (deprecated)"
 msgstr "AWS/DynamoDBの制限"
 
 msgid "AWS/DynamoDB read/write capacity"
 msgstr "AWS/DynamoDBの読み取り/書き込み容量"
 
+#, fuzzy
+msgid "AWS/DynamoDB read/write capacity (deprecated)"
+msgstr "AWS/DynamoDBの読み取り/書き込み容量"
+
 msgid "AWS/EBS burst balance"
+msgstr "AWS/EBSバーストバランス"
+
+#, fuzzy
+msgid "AWS/EBS burst balance (deprecated)"
 msgstr "AWS/EBSバーストバランス"
 
 msgid "AWS/EBS limits"
 msgstr "AWS / EBSの制限"
 
+#, fuzzy
+msgid "AWS/EBS limits (deprecated)"
+msgstr "RCC(非推奨)"
+
 msgid "AWS/EC2 CPU credits"
+msgstr "AWS/EC2 CPUクレジット"
+
+#, fuzzy
+msgid "AWS/EC2 CPU credits (deprecated)"
 msgstr "AWS/EC2 CPUクレジット"
 
 msgid "AWS/EC2 limits"
 msgstr "AWS/EC2の制限"
 
+#, fuzzy
+msgid "AWS/EC2 limits (deprecated)"
+msgstr "RCC(非推奨)"
+
+#, fuzzy
+msgid "AWS/ECS CPU reservation"
+msgstr "AWS v2/ECS CPU予約"
+
+#, fuzzy
+msgid "AWS/ECS CPU utilization"
+msgstr "AWS v2/ElastiCache CPU利用率"
+
 msgid "AWS/ECS Limits"
 msgstr "AWS / ECSの制限"
 
+#, fuzzy
+msgid "AWS/ECS Limits (deprecated)"
+msgstr "RCC(非推奨)"
+
+#, fuzzy
+msgid "AWS/ECS memory reservation"
+msgstr "AWS v2/ECS メモリ予約"
+
+#, fuzzy
+msgid "AWS/ECS memory utilization"
+msgstr "AWS v2/ECS メモリ予約"
+
 msgid "AWS/ELB HTTP errors"
+msgstr "AWS/ELBHTTPエラー"
+
+#, fuzzy
+msgid "AWS/ELB HTTP errors (deprecated)"
 msgstr "AWS/ELBHTTPエラー"
 
 msgid "AWS/ELB application target errors"
 msgstr "AWS/ELBApplicationターゲットエラー"
 
+#, fuzzy
+msgid "AWS/ELB application target errors (deprecated)"
+msgstr "AWS/ELBApplicationターゲットエラー"
+
 msgid "AWS/ELB backend connection errors"
+msgstr "AWS/ELBバックエンド接続エラー"
+
+#, fuzzy
+msgid "AWS/ELB backend connection errors (deprecated)"
 msgstr "AWS/ELBバックエンド接続エラー"
 
 msgid "AWS/ELB healthy hosts"
 msgstr "AWS/ELBの正常なホスト"
 
+#, fuzzy
+msgid "AWS/ELB healthy hosts (deprecated)"
+msgstr "AWS/ELBの正常なホスト"
+
 msgid "AWS/ELB latency"
+msgstr "AWS/ELBレイテンシー"
+
+#, fuzzy
+msgid "AWS/ELB latency (deprecated)"
 msgstr "AWS/ELBレイテンシー"
 
 msgid "AWS/ELB limits"
 msgstr "AWS/ELBの制限"
 
+#, fuzzy
+msgid "AWS/ELB limits (deprecated)"
+msgstr "RCC(非推奨)"
+
 msgid "AWS/ELB statistics"
+msgstr "AWS/ELB 統計"
+
+#, fuzzy
+msgid "AWS/ELB statistics (deprecated)"
 msgstr "AWS/ELB 統計"
 
 msgid "AWS/ELBv2 LCU"
 msgstr "AWS/ELBv2 LCU"
 
+#, fuzzy
+msgid "AWS/ELBv2 LCU (deprecated)"
+msgstr "AWS/ELBv2 LCU"
+
 msgid "AWS/ELBv2 Limits"
+msgstr "AWS/ELBv2の制限"
+
+#, fuzzy
+msgid "AWS/ELBv2 Limits (deprecated)"
 msgstr "AWS/ELBv2の制限"
 
 msgid "AWS/ElastiCache CPU utilization"
 msgstr "AWS/ElastiCache CPU利用率"
 
+#, fuzzy
+msgid "AWS/ElastiCache CPU utilization (deprecated)"
+msgstr "AWS/ElastiCache CPU利用率"
+
 msgid "AWS/ElastiCache Memory"
+msgstr "AWS/ElastiCacheメモリ"
+
+#, fuzzy
+msgid "AWS/ElastiCache Memory (deprecated)"
 msgstr "AWS/ElastiCacheメモリ"
 
 msgid "AWS/ElastiCache connections"
 msgstr "AWS/ElastiCache 接続"
 
+#, fuzzy
+msgid "AWS/ElastiCache connections (deprecated)"
+msgstr "AWS/ElastiCache 接続"
+
 msgid "AWS/ElastiCache limits"
 msgstr "AWS/ElastiCacherの制限"
 
+#, fuzzy
+msgid "AWS/ElastiCache limits (deprecated)"
+msgstr "AWS/ElastiCacherの制限"
+
+#, fuzzy
+msgid "AWS/ElastiCache replication"
+msgstr "AWS v2/ElastiCache 接続"
+
 msgid "AWS/Glacier limits"
+msgstr "AWS/Glacierの制限"
+
+#, fuzzy
+msgid "AWS/Glacier limits (deprecated)"
 msgstr "AWS/Glacierの制限"
 
 msgid "AWS/Glacier vault objects"
 msgstr "AWS/Glacier Vaultオブジェクト"
 
+#, fuzzy
+msgid "AWS/Glacier vault objects (deprecated)"
+msgstr "AWS/Glacier Vaultオブジェクト"
+
 msgid "AWS/Glacier vaults"
 msgstr "AWS/Glacierボールト"
+
+#, fuzzy
+msgid "AWS/Glacier vaults (deprecated)"
+msgstr "AWS/Glacier Vaultオブジェクト"
 
 msgid "AWS/Lambda Concurrency"
 msgstr "AWS/Lambda並行処理"
 
+#, fuzzy
+msgid "AWS/Lambda Concurrency (deprecated)"
+msgstr "AWS/Lambda並行処理"
+
+#, fuzzy
+msgid "AWS/Lambda Concurrency of aliases and versions"
+msgstr "AWS v2/Lambda並行処理"
+
 msgid "AWS/Lambda Memory"
+msgstr "WS/Lambda メモリー"
+
+#, fuzzy
+msgid "AWS/Lambda Memory (deprecated)"
 msgstr "WS/Lambda メモリー"
 
 msgid "AWS/Lambda Performance"
 msgstr "AWS/Lambda パフォーマンス"
 
+#, fuzzy
+msgid "AWS/Lambda Performance (deprecated)"
+msgstr "AWS/Lambda パフォーマンス"
+
 msgid "AWS/RDS CPU credits"
 msgstr "AWS/RDS CPUクレジット"
+
+#, fuzzy
+msgid "AWS/RDS CPU credits (deprecated)"
+msgstr "AWS/RDS CPUクレジット"
+
+#, fuzzy
+msgid "AWS/RDS CPU utilization"
+msgstr "AWS v2/ElastiCache CPU利用率"
 
 msgid "AWS/RDS connections"
 msgstr "AWS/RDS接続"
 
+#, fuzzy
+msgid "AWS/RDS connections (deprecated)"
+msgstr "AWS/RDS接続"
+
+#, fuzzy
+msgid "AWS/RDS disk IO"
+msgstr "AWS v2/RDSディスクの使用量"
+
 msgid "AWS/RDS disk usage"
 msgstr "AWS/RDSディスクの使用量"
+
+#, fuzzy
+msgid "AWS/RDS disk usage (deprecated)"
+msgstr "SNAT使用状況（非推奨）"
 
 msgid "AWS/RDS limits"
 msgstr "AWS/RDSの制限"
 
+#, fuzzy
+msgid "AWS/RDS limits (deprecated)"
+msgstr "RCC(非推奨)"
+
+#, fuzzy
+msgid "AWS/RDS network IO"
+msgstr "AWS v2/RDS接続"
+
 msgid "AWS/RDS replica lag"
+msgstr "AWS/RDSレプリカラグ"
+
+#, fuzzy
+msgid "AWS/RDS replica lag (deprecated)"
 msgstr "AWS/RDSレプリカラグ"
 
 msgid "AWS/Route53"
 msgstr "AWS/ルート53"
 
+#, fuzzy
+msgid "AWS/Route53 (deprecated)"
+msgstr "Azure（非推奨）"
+
 msgid "AWS/S3 HTTP errors"
+msgstr "AWS/S3 HTTPエラー"
+
+#, fuzzy
+msgid "AWS/S3 HTTP errors (deprecated)"
 msgstr "AWS/S3 HTTPエラー"
 
 msgid "AWS/S3 bucket objects"
 msgstr "AWS/S3バケットオブジェクト"
 
+#, fuzzy
+msgid "AWS/S3 bucket objects (deprecated)"
+msgstr "AWS/S3バケットオブジェクト"
+
 msgid "AWS/S3 bucket requests"
+msgstr "AWS/S3バケットリクエスト"
+
+#, fuzzy
+msgid "AWS/S3 bucket requests (deprecated)"
 msgstr "AWS/S3バケットリクエスト"
 
 msgid "AWS/S3 buckets"
 msgstr "AWS/S3 バケット"
 
+#, fuzzy
+msgid "AWS/S3 buckets (deprecated)"
+msgstr "Azure（非推奨）"
+
 msgid "AWS/S3 latency"
+msgstr "AWS/S3レイテンシ"
+
+#, fuzzy
+msgid "AWS/S3 latency (deprecated)"
 msgstr "AWS/S3レイテンシ"
 
 msgid "AWS/S3 limits"
 msgstr "AWS/S3の制限"
 
+#, fuzzy
+msgid "AWS/S3 limits (deprecated)"
+msgstr "RCC(非推奨)"
+
 msgid "AWS/SNS"
 msgstr "AWS/SNS"
+
+#, fuzzy
+msgid "AWS/SNS (deprecated)"
+msgstr "(非推奨)"
 
 msgid "AWS/SNS Limits"
 msgstr "AWS/SNSの制限"
 
+#, fuzzy
+msgid "AWS/SNS Limits (deprecated)"
+msgstr "RCC(非推奨)"
+
+#, fuzzy
+msgid "AWS/SNS topic"
+msgstr "AWS v2/SNS"
+
 msgid "AWS/WAFV2 limits"
 msgstr "AWS/WAFV2の制限"
 
+#, fuzzy
+msgid "AWS/WAFV2 limits (deprecated)"
+msgstr "AWS/WAFV2の制限"
+
 msgid "AWS/WAFV2 web ACL requests"
+msgstr "AWS/WAFV2 Web ACLリクエスト"
+
+#, fuzzy
+msgid "AWS/WAFV2 web ACL requests (deprecated)"
 msgstr "AWS/WAFV2 Web ACLリクエスト"
 
 msgid "Abnormal terminated calls in"
@@ -8174,11 +8242,12 @@ msgstr "Amazon S3 Glacier (Glacier)"
 msgid "Amazon Web Services (AWS)"
 msgstr "Amazon Web Services (AWS)"
 
-msgid "Amazon Web Services (AWS) status"
+#, fuzzy
+msgid "Amazon Web Services (AWS) (deprecated)"
 msgstr "Amazon Web Services (AWS)ステータス"
 
-msgid "Amazon Web Services (AWS) v2"
-msgstr "Amazon Web サービス(AWS) v2"
+msgid "Amazon Web Services (AWS) status"
+msgstr "Amazon Web Services (AWS)ステータス"
 
 msgid "Amount in billed currency"
 msgstr "課金通貨での額"
@@ -11177,6 +11246,9 @@ msgstr "Bazelリモートキャッシュ"
 msgid "Beamer lamp operation time"
 msgstr "ビーマーランプの動作時間"
 
+msgid "Before fixing a commit, wait until it is marked by:"
+msgstr ""
+
 msgid "Begin child reports on new page"
 msgstr "新しいページで子レポートを開始します"
 
@@ -12813,6 +12885,10 @@ msgstr "CPUのリスケール最大負荷は未指定です。"
 
 msgid "CPU reservation"
 msgstr "CPU予約"
+
+#, fuzzy
+msgid "CPU reservation (deprecated)"
+msgstr "GUI拡張機能（非推奨）"
 
 msgid "CPU resources: DaemonSet"
 msgstr "CPUリソース: デーモンセット"
@@ -15047,17 +15123,20 @@ msgid ""
 "Choose how Checkmk logs in to AWS.<br><b>Access key:</b> the access key ID "
 "and secret access key of an IAM user.<br><b>Default AWS credentials:</b> "
 "Checkmk stores no secret. The agent uses the default credential chain of the "
-"AWS SDK: environment variables, the files in <tt>~/.aws</tt> of the site "
-"user, and the instance profile or EKS Pod Identity when Checkmk runs on AWS. "
-"Recommended on AWS, because AWS renews the instance profile and EKS Pod "
-"Identity credentials itself.<br><b>Named profile:</b> Checkmk stores no "
-"secret. The agent uses a profile from <tt>~/.aws/config</tt> of the site "
-"user, for example one whose <tt>credential_process</tt> gets temporary "
-"credentials from IAM Roles Anywhere.<br>To monitor through an IAM role, "
-"choose <b>Explicit list of account IDs</b> under <b>Accounts</b>, and enter "
-"the account and the name of the role. The agent then assumes the role in "
-"that account. The AWS CloudTrail log shows these calls with the session name "
-"<tt>checkmk-&lt;site&gt;</tt>."
+"AWS SDK: environment variables, the files in <tt>~/.aws</tt>, and the "
+"instance profile or EKS Pod Identity when Checkmk runs on AWS. Recommended "
+"on AWS, because AWS renews the instance profile and EKS Pod Identity "
+"credentials itself.<br><b>Named profile:</b> Checkmk stores no secret. The "
+"agent uses a profile from <tt>~/.aws/config</tt>, for example one whose "
+"<tt>credential_process</tt> gets temporary credentials from IAM Roles "
+"Anywhere.<br>Without an access key, the agent takes the credentials from the "
+"system that runs it: the Checkmk site, or the Relay if the host is monitored "
+"through one.<br>To monitor through an IAM role, choose <b>Explicit list of "
+"account IDs</b> under <b>Accounts</b>, and enter the account and the name of "
+"the role. The agent then assumes the role in that account. The AWS "
+"CloudTrail log shows these calls with the session name <tt>checkmk-"
+"&lt;site&gt;</tt>, or <tt>checkmk</tt> if the host is monitored through a "
+"Relay."
 msgstr ""
 
 msgid "Choose if this rule applies to plug-ins or local checks"
@@ -16641,6 +16720,10 @@ msgstr "構成"
 msgid "Configure"
 msgstr "設定"
 
+#, fuzzy
+msgid "Configure Amazon Web Services (AWS) (deprecated) monitoring in Checkmk"
+msgstr "CheckmkでAmazon Web Services (AWS)監視を設定する"
+
 msgid "Configure Amazon Web Services (AWS) monitoring in Checkmk"
 msgstr "CheckmkでAmazon Web Services (AWS)監視を設定する"
 
@@ -18019,6 +18102,10 @@ msgstr "セントラルサイトからルールをコピーする"
 
 msgid "Copy secret to clipboard"
 msgstr "秘密をクリップボードにコピーする"
+
+#, fuzzy
+msgid "Copy to clipboard:"
+msgstr "URLをクリップボードにコピー"
 
 msgid "Core"
 msgstr "コア"
@@ -27872,8 +27959,8 @@ msgstr ""
 "した。正しく機能させるには、自分で新しいダッシュボード形式に移行する必要があ"
 "ります。"
 
-#, python-format
-msgid "Failed to create a host from line %(index)d: %(exc)s"
+#, fuzzy, python-format
+msgid "Failed to create a host from row %(row_num)d: %(exc)s"
 msgstr "行 %(index)dからホストを作成できませんでした: %(exc)s"
 
 #, python-format
@@ -30146,6 +30233,10 @@ msgstr "Gerrit 接続"
 
 msgid "Gerrit instance to query."
 msgstr "クエリするGerritインスタンス。"
+
+#, fuzzy
+msgid "Gerrit search query:"
+msgstr "ログ検索クエリ"
 
 msgid "Get commands"
 msgstr "コマンドwを取得"
@@ -38750,10 +38841,9 @@ msgstr "「owned_by」の値が無効です。"
 msgid "Invalid value for ack parameter."
 msgstr "ackパラメーターの値が無効です。"
 
-#, python-format
+#, fuzzy, python-format
 msgid ""
-"Invalid value in column %(col_num)d (%(attr_name)s) of row %(row_num)d: "
-"%(exc)s"
+"Invalid value for attribute \"%(attr_name)s\" in row %(row_num)d: %(exc)s"
 msgstr "列 %(col_num)d (%(attr_name)s) 行 %(row_num)dの値が無効です: %(exc)s"
 
 #, python-format
@@ -43886,6 +43976,10 @@ msgstr "現在区別されているコントローラーを優先コントロー
 msgid "Mark the nodes of the resources as preferred one"
 msgstr "リソースのノードを優先ノードとしてマークします"
 
+#, fuzzy
+msgid "Masked secret"
+msgstr "vSphereシークレット"
+
 msgid "Master"
 msgstr "マスター"
 
@@ -44961,6 +45055,10 @@ msgid "Memory requests utilization"
 msgstr "メモリリクエスト利用率"
 
 msgid "Memory reservation"
+msgstr "メモリー予約"
+
+#, fuzzy
+msgid "Memory reservation (deprecated)"
 msgstr "メモリー予約"
 
 msgid "Memory resources: Cluster"
@@ -61172,6 +61270,10 @@ msgstr ""
 msgid "Saved read-only settings"
 msgstr "保存された読み取り専用設定"
 
+#, fuzzy
+msgid "Saved secret cannot be read"
+msgstr "そのホストの割り当て情報は読み取ることができません。"
+
 msgid "Saved space"
 msgstr "保存スペース"
 
@@ -66993,6 +67095,9 @@ msgstr "出演者"
 
 msgid "Start"
 msgstr "開始"
+
+msgid "Start CI job — type to filter, ↓ into list, Enter to start:"
+msgstr ""
 
 msgid "Start Livestatus proxy"
 msgstr "Livestatusプロキシの起動"
@@ -74056,10 +74161,11 @@ msgstr ""
 "KPIの名前はサービス名から読み取ることができます。それは`RMK`の後の部分です。"
 
 msgid ""
-"The name of a profile in <tt>~/.aws/config</tt> of the site user, for "
-"example <tt>checkmk</tt> for the section <tt>[profile checkmk]</tt>. The "
-"profile is read on the site that runs the agent, so every site that monitors "
-"this host needs a profile of this name."
+"The name of a profile in <tt>~/.aws/config</tt>, for example <tt>checkmk</"
+"tt> for the section <tt>[profile checkmk]</tt>. The file is read on the "
+"system that runs the agent: the Checkmk site, or the Relay if the host is "
+"monitored through one. Every site and Relay that monitors this host needs a "
+"profile of this name."
 msgstr ""
 
 msgid "The name of the Datadog monitor."
@@ -75584,6 +75690,13 @@ msgstr "AWSアカウントのシークレットアクセスキー"
 
 #, python-format
 msgid ""
+"The secret of the notification method \"%(method)s\" of the rule %(rule_id)s "
+"is saved in a format that cannot be converted to a password. Save the "
+"notification parameter of this rule again in the Setup."
+msgstr ""
+
+#, python-format
+msgid ""
 "The section and the group name will be included in the item name. To use the "
 "single file aggregation, add <tt>%s</tt> to the group name."
 msgstr ""
@@ -76826,9 +76939,6 @@ msgstr ""
 "このメソッドにはまだパラメーターが定義されていません。最初に少なくとも1つ <a "
 "href=\"wato.py?mode=notification_parameters&method=%(script_name)s\">作成</a>"
 "してください。"
-
-msgid "There are no passwords defined for this selection yet."
-msgstr "この選択項目には、まだパスワードが設定されていません。"
 
 msgid "There are no rule sets or rules matching your search."
 msgstr "検索条件に一致するルールセットまたはルールは存在しません。"
@@ -80346,7 +80456,7 @@ msgstr "このルールは無効になっています"
 msgid ""
 "This rule is for the CloudFront service of a piggyback host named as the "
 "distribution ID. For the CloudFront services on the AWS account host or on "
-"an origin domain host, use the rule 'AWS v2/CloudFront'."
+"an origin domain host, use the rule 'AWS/CloudFront'."
 msgstr ""
 
 msgid ""
@@ -93562,6 +93672,11 @@ msgstr "使用されるワークグループまたはドメイン(デフォル�
 msgid "Workplace"
 msgstr "ワークプレース"
 
+msgid ""
+"Workspaces — Enter attach to its session · x release · g open the change · "
+"Esc close"
+msgstr ""
+
 msgid "Worst - take worst of all node states"
 msgstr "最悪 - すべてのノード状態の中で最悪を取ります"
 
@@ -96741,6 +96856,10 @@ msgstr "エントリ"
 msgid "entry number"
 msgstr "エントリーナンバー"
 
+#, fuzzy
+msgid "error-label"
+msgstr "ユーザーラベル"
+
 msgid "established"
 msgstr "確立された"
 
@@ -97811,6 +97930,9 @@ msgstr "範囲"
 msgid "range in the middle"
 msgstr "真ん中の範囲"
 
+msgid "rebase-busy"
+msgstr ""
+
 msgid "received message has been acknowledged"
 msgid_plural "received messages have been acknowledged"
 msgstr[0] "受信メッセージが承認されました"
@@ -98028,6 +98150,9 @@ msgstr "ロック"
 msgid "socks5h"
 msgstr "ロック"
 
+msgid "space toggles · s saves · esc cancels"
+msgstr ""
+
 msgid "specify manually ->"
 msgstr "手動で指定 ->"
 
@@ -98049,6 +98174,10 @@ msgstr "制限"
 
 msgid "sub categories"
 msgstr "サブカテゴリ"
+
+#, python-brace-format
+msgid "sudo password (for sites/versions/deploy){again}"
+msgstr ""
 
 msgid "sum"
 msgstr "合計"
@@ -98158,6 +98287,9 @@ msgstr "スレッド"
 
 msgid "three levels"
 msgstr "3つのレベル"
+
+msgid "tick playbooks - several merge, in the order ticked"
+msgstr ""
 
 msgid "timeout"
 msgstr "タイムアウト"
@@ -98465,6 +98597,12 @@ msgstr "{actual}が低すぎます。最小許容値は {bound} です。"
 msgid "{checkname} - {check['title']}"
 msgstr "{checkname} - {check['title']}"
 
+msgid "{lbl}   [dim]{ell(val, 50)}[/]"
+msgstr ""
+
+msgid "{len(self.nums)} selected changes  ·  "
+msgstr ""
+
 msgid "{property.capitalize()} "
 msgstr "{property.capitalize()} "
 
@@ -98477,6 +98615,10 @@ msgstr "{property.capitalize()} Podman ポッド"
 #, python-brace-format
 msgid "{region} ({id_})"
 msgstr "{region} ({id_})"
+
+#, python-brace-format
+msgid "{scope} — Enter toggles reviewer in/out of attention"
+msgstr ""
 
 msgid "{timePeriodName} - {timePeriodSpec['alias']}"
 msgstr "{timePeriodName} - {timePeriodSpec['alias']}"
@@ -98497,6 +98639,10 @@ msgid ""
 msgstr ""
 "サービス制限を下回るまで、「変更を有効にする」はブロックされます。利用限度額"
 "を上げたい場合、 "
+
+#, python-brace-format
+msgid "🔍 {self._label}"
+msgstr ""
 
 msgid ""
 "Flamegraph of %1 functions, total time %2 — see hotspots table for details."
@@ -100096,6 +100242,11 @@ msgid ""
 "folder."
 msgstr ""
 
+msgid ""
+"Choose the filter type only. Its value is taken from the clicked item in the "
+"widget."
+msgstr ""
+
 #, fuzzy
 msgid "Search filters ..."
 msgstr "検索フィルター"
@@ -100112,7 +100263,7 @@ msgstr "ユーザ―メッセージを送信する"
 msgid "Show filters and time range"
 msgstr "グラフの時間範囲を表示する"
 
-msgid "In the link menu, each target page also lists what it passes on."
+msgid "Shows the filters and time range each link passes to its target page."
 msgstr ""
 
 #, fuzzy
@@ -101840,6 +101991,9 @@ msgstr "選択したサービスの散布図と平均線を表示します。"
 msgid "Display of maximum values for each selected metric over time."
 msgstr "選択した各メトリックの経時的な最大値の表示。"
 
+msgid "Pinned date: %{date}"
+msgstr ""
+
 #, fuzzy
 msgid "Graph menu"
 msgstr "グラフの凡例"
@@ -101913,6 +102067,10 @@ msgid "%{visible} of %{total} metric is visible"
 msgid_plural "%{visible} of %{total} metrics are visible"
 msgstr[0] "%{selected} 件中 %{total} 件を選択しました"
 
+#, fuzzy
+msgid "Pinned: %{date} %{time}"
+msgstr "%{selected} 件中 %{total} 件を選択しました"
+
 msgid "Show all"
 msgstr "すべて表示する"
 
@@ -101927,6 +102085,10 @@ msgstr "全てのトピックを表示"
 #, fuzzy
 msgid "Hide all metrics"
 msgstr "全てのトピックを表示"
+
+#, fuzzy
+msgid "Remove pin"
+msgstr "名前を削除する"
 
 #, fuzzy
 msgid "Toggle attributes of %{metric}"
@@ -101978,10 +102140,6 @@ msgstr "メトリクス：%(metric_title)s"
 #, fuzzy
 msgid "Add pin"
 msgstr "プラグインを追加"
-
-#, fuzzy
-msgid "Remove pin"
-msgstr "名前を削除する"
 
 #, fuzzy
 msgid "Hold to zoom the value axis"
@@ -102732,6 +102890,69 @@ msgstr "ドキュメント"
 #, fuzzy
 msgid "Loading content..."
 msgstr "読み込んでいます..."
+
+#, fuzzy
+msgid "Login with %{connection} failed"
+msgstr "Checkmkエージェント接続モード"
+
+#, fuzzy
+msgid "%{message} Please contact your administrator."
+msgstr "管理者にお問い合わせください。"
+
+#, fuzzy
+msgid "Login failed"
+msgstr "ログインが無効です"
+
+#, fuzzy
+msgid "Checkmk could not be reached. Try again, or reload the page."
+msgstr ""
+"ダッシュレットタイプ %s が見つかりませんでした。ダッシュボード構成から削除し"
+"てください。"
+
+#, fuzzy
+msgid "The identity provider could not be reached."
+msgstr "グループベースDNが見つかりませんでした。"
+
+#, fuzzy
+msgid "Further steps are required to log in"
+msgstr "データを読み込むにはランタイムフィルターが必要です。"
+
+msgid ""
+"Checkmk asks you to change your password or to set up two-factor "
+"authentication before you continue."
+msgstr ""
+
+#, fuzzy
+msgid "Further steps required"
+msgstr "タイトルは必須です"
+
+msgid ""
+"Your login needs a step that this dialog cannot show, such as a second "
+"factor or a new password. Continue on the login page."
+msgstr ""
+
+#, fuzzy
+msgid "Go to login page"
+msgstr "メインページに移動"
+
+#, fuzzy
+msgid "Login with %{connection}"
+msgstr "この接続を編集する"
+
+#, fuzzy
+msgid "Log in again"
+msgstr "二度は表示しない"
+
+#, fuzzy
+msgid "Logging in..."
+msgstr "読み込んでいます..."
+
+#, fuzzy
+msgid "Verifying..."
+msgstr "待機..."
+
+msgid "Try again"
+msgstr "もう一度試す"
 
 #, fuzzy
 msgid "Activation of changes failed"
@@ -105909,6 +106130,34 @@ msgstr "値のレンダリングに失敗しました:"
 msgid "Failed to create the alert."
 msgstr "値のレンダリングに失敗しました:"
 
+msgid "%{group} is %{tag}"
+msgstr ""
+
+msgid "%{group} is not %{tag}"
+msgstr ""
+
+#, fuzzy
+msgid "%{group} is one of %{tags}"
+msgstr "%{selected} 件中 %{total} 件を選択しました"
+
+#, fuzzy
+msgid "%{group} is none of %{tags}"
+msgstr "%{selected} 件中 %{total} 件を選択しました"
+
+#, fuzzy
+msgid "%{n} condition"
+msgid_plural "%{n} conditions"
+msgstr[0] "%d条件"
+
+#, fuzzy
+msgid "%{n} label"
+msgid_plural "%{n} labels"
+msgstr[0] "%{count} %{ラベル}"
+
+#, fuzzy
+msgid "All except %{hosts}"
+msgstr "すべてのホスト"
+
 #, fuzzy
 msgid "Unknown error"
 msgstr "不明なエラー: %s"
@@ -105958,6 +106207,10 @@ msgid ""
 "The selected services have different units: %{units}. You must select "
 "services with the same units to set levels on them."
 msgstr ""
+
+#, fuzzy
+msgid "Matching services"
+msgstr "サービスと一致する"
 
 #, fuzzy
 msgid "Select services"
@@ -107143,9 +107396,6 @@ msgstr "ワンタイムトークンの生成"
 #, fuzzy
 msgid "Error generating one-time token: %{message}"
 msgstr "ワンタイムトークンの生成中にエラーが発生しました：${ottError.message}"
-
-msgid "Try again"
-msgstr "もう一度試す"
 
 #, fuzzy
 msgid "Generate new token"
@@ -109690,6 +109940,21 @@ msgid "No data could be retrieved from site %{sites}."
 msgid_plural "No data could be retrieved from sites %{sites}."
 msgstr[0] ""
 
+#, fuzzy
+msgid "1 site runs an unsupported version"
+msgid_plural "%{count} sites run an unsupported version"
+msgstr[0] "ライセンスおよびサポートの有効期限"
+
+msgid ""
+"Site %{sites} runs an older version than the central site and is not shown "
+"here. Update it to the version of the central site, or use the classic "
+"views, which still show it."
+msgid_plural ""
+"Sites %{sites} run an older version than the central site and are not shown "
+"here. Update them to the version of the central site, or use the classic "
+"views, which still show them."
+msgstr[0] ""
+
 msgid "Open the menu of the element in focus"
 msgstr ""
 
@@ -110441,6 +110706,37 @@ msgstr "30日後にリマインドする"
 #, fuzzy
 msgid "Save actions"
 msgstr "セクション"
+
+msgid ""
+"If you close this dialog instead, the page keeps showing what it showed "
+"before. It may be outdated, and the page cannot save changes until you "
+"reload it."
+msgstr ""
+
+msgid ""
+"Your session has expired, so the data on this page may be outdated. Log in "
+"again and reload the page to continue working, or close this dialog to stay "
+"on the page."
+msgstr ""
+
+#, fuzzy
+msgid "Session expired"
+msgstr "セッションレート"
+
+#, fuzzy
+msgid "You are logged in again"
+msgstr "リモートサイトにログインしていません。"
+
+msgid "Reload the page to see current data and continue working."
+msgstr ""
+
+#, fuzzy
+msgid "Reload page"
+msgstr "パッケージをアップロード"
+
+#, fuzzy
+msgid "Close and stay on page"
+msgstr "ステータスページ"
 
 #, fuzzy
 msgid "Agent communication failed during service discovery"
@@ -111199,6 +111495,10 @@ msgid "WebAuthn Error"
 msgstr "エージェントエラー"
 
 #, fuzzy
+msgid "Please try again."
+msgstr "名前を入力してください。"
+
+#, fuzzy
 msgid "Incorrect or expired authenticator code"
 msgstr "認証コードを入力"
 
@@ -111215,14 +111515,6 @@ msgid ""
 msgstr ""
 "別のバックアップコードを試すか、Checkmkの管理者に連絡してアカウントを復元して"
 "ください。"
-
-#, fuzzy
-msgid "Please try again."
-msgstr "名前を入力してください。"
-
-#, fuzzy
-msgid "Verifying..."
-msgstr "待機..."
 
 msgid "Your authenticator has been registered successfully."
 msgstr "Authenticatorが正常に登録されました。"
@@ -111278,10 +111570,6 @@ msgstr "成功したベーキング"
 
 msgid "You have been authenticated successfully."
 msgstr "認証が正常に完了しました。"
-
-#, fuzzy
-msgid "Login failed"
-msgstr "ログインが無効です"
 
 msgid "Your WebAuthn authentication could not be verified."
 msgstr "WebAuthnによる認証を確認できませんでした。"
@@ -112053,6 +112341,155 @@ msgstr ""
 msgid "To explore"
 msgstr "取り上げるトピック"
 
+#~ msgid "AWS v2/CE costs and usage"
+#~ msgstr "AWS v2/CE のコストと使用状況"
+
+#~ msgid "AWS v2/CE total reservation utilization"
+#~ msgstr "AWS v2/CE 総予約利用率"
+
+#~ msgid "AWS v2/CloudFront"
+#~ msgstr "AWS v2/CloudFront"
+
+#~ msgid "AWS v2/CloudWatch alarms limits"
+#~ msgstr "AWS v2/CloudWatch アラームの制限"
+
+#~ msgid "AWS v2/DynamoDB latency"
+#~ msgstr "AWS v2/DynamoDBのレイテンシー"
+
+#~ msgid "AWS v2/DynamoDB limits"
+#~ msgstr "AWS v2/DynamoDB の制限"
+
+#~ msgid "AWS v2/DynamoDB read/write capacity"
+#~ msgstr "AWS v2/DynamoDB の読込/書込容量"
+
+#~ msgid "AWS v2/EBS burst balance"
+#~ msgstr "AWS v2/EBS バーストバランス"
+
+#~ msgid "AWS v2/EBS limits"
+#~ msgstr "AWS v2/EBS の制限"
+
+#~ msgid "AWS v2/EC2 CPU credits"
+#~ msgstr "AWS v2/EC2 CPUクレジット"
+
+#~ msgid "AWS v2/EC2 limits"
+#~ msgstr "AWS v2/EC2 の制限"
+
+#~ msgid "AWS v2/ECS Limits"
+#~ msgstr "AWS v2/ECS の制限"
+
+#~ msgid "AWS v2/ELB HTTP errors"
+#~ msgstr "AWS v2/ELB HTTPエラー"
+
+#~ msgid "AWS v2/ELB application target errors"
+#~ msgstr "AWS/ELB application ターゲットエラー"
+
+#~ msgid "AWS v2/ELB backend connection errors"
+#~ msgstr "AWS v2/ELB バックエンド接続エラー"
+
+#~ msgid "AWS v2/ELB healthy hosts"
+#~ msgstr "AWS v2/ELB の正常なホスト"
+
+#~ msgid "AWS v2/ELB latency"
+#~ msgstr "AWS v2/ELBのレイテンシー"
+
+#~ msgid "AWS v2/ELB limits"
+#~ msgstr "AWS v2/ELBの制限"
+
+#~ msgid "AWS v2/ELB statistics"
+#~ msgstr "AWS v2/ELB 統計"
+
+#~ msgid "AWS v2/ELBv2 LCU"
+#~ msgstr "AWS v2/ELBv2 LCU"
+
+#~ msgid "AWS v2/ELBv2 Limits"
+#~ msgstr "AWS v2/ELBv2 の制限"
+
+#~ msgid "AWS v2/ElastiCache CPU utilization"
+#~ msgstr "AWS v2/ElastiCache CPU利用率"
+
+#~ msgid "AWS v2/ElastiCache Memory"
+#~ msgstr "AWS v2/ElastiCacheメモリ"
+
+#~ msgid "AWS v2/ElastiCache connections"
+#~ msgstr "AWS v2/ElastiCache 接続"
+
+#~ msgid "AWS v2/ElastiCache limits"
+#~ msgstr "AWS v2/ElastiCacherの制限"
+
+#~ msgid "AWS v2/Glacier limits"
+#~ msgstr "AWS v2/Glacierの制限"
+
+#~ msgid "AWS v2/Glacier vault objects"
+#~ msgstr "AWS v2/Glacier Vaultオブジェクト"
+
+#~ msgid "AWS v2/Glacier vaults"
+#~ msgstr "AWS v2/Glacierボールト"
+
+#~ msgid "AWS v2/Lambda Concurrency"
+#~ msgstr "AWS v2/Lambda並行処理"
+
+#~ msgid "AWS v2/Lambda Memory"
+#~ msgstr "AWS v2/Lambda メモリー"
+
+#~ msgid "AWS v2/Lambda Performance"
+#~ msgstr "AWS v2/Lambda パフォーマンス"
+
+#~ msgid "AWS v2/RDS CPU credits"
+#~ msgstr "AWS v2/RDS CPUクレジット"
+
+#~ msgid "AWS v2/RDS connections"
+#~ msgstr "AWS v2/RDS接続"
+
+#~ msgid "AWS v2/RDS disk usage"
+#~ msgstr "AWS v2/RDSディスクの使用量"
+
+#~ msgid "AWS v2/RDS limits"
+#~ msgstr "AWS v2/RDSの制限"
+
+#~ msgid "AWS v2/RDS replica lag"
+#~ msgstr "AWS v2/RDSレプリカラグ"
+
+#, fuzzy
+#~ msgid "AWS v2/Route53"
+#~ msgstr "AWS v2/Route53"
+
+#~ msgid "AWS v2/S3 HTTP errors"
+#~ msgstr "AWS v2/S3 HTTPエラー"
+
+#~ msgid "AWS v2/S3 bucket objects"
+#~ msgstr "AWS v2/S3バケットオブジェクト"
+
+#~ msgid "AWS v2/S3 bucket requests"
+#~ msgstr "AWS v2/S3バケットリクエスト"
+
+#~ msgid "AWS v2/S3 buckets"
+#~ msgstr "AWSv2/S3 バケット"
+
+#~ msgid "AWS v2/S3 latency"
+#~ msgstr "AWS v2/S3のレイテンシー"
+
+#, fuzzy
+#~ msgid "AWS v2/S3 limits"
+#~ msgstr "AWS v2/S3 の制限"
+
+#~ msgid "AWS v2/SNS"
+#~ msgstr "AWS v2/SNS"
+
+#~ msgid "AWS v2/SNS Limits"
+#~ msgstr "AWS v2/SNS の制限"
+
+#~ msgid "AWS v2/WAFV2 limits"
+#~ msgstr "AWS v2/WAFV2 の制限事項"
+
+#~ msgid "AWS v2/WAFV2 web ACL requests"
+#~ msgstr "AWS v2/WAFV2 web ACL リクエスト"
+
+#~ msgid "Amazon Web Services (AWS) v2"
+#~ msgstr "Amazon Web サービス(AWS) v2"
+
+#~ msgid "There are no passwords defined for this selection yet."
+#~ msgstr "この選択項目には、まだパスワードが設定されていません。"
+
 #~ msgid "HW/SW inventory label picker"
 #~ msgstr "HW/SWインベントリラベルピッカー"
 
@@ -112101,10 +112538,6 @@ msgstr "取り上げるトピック"
 
 #~ msgid "Alt + k"
 #~ msgstr "Alt + k"
-
-#, fuzzy
-#~ msgid "Matching services"
-#~ msgstr "サービスと一致する"
 
 #, fuzzy
 #~ msgid "Press [Enter] on a host name to open its details"
@@ -112575,13 +113008,6 @@ msgstr "取り上げるトピック"
 #, fuzzy
 #~ msgid "Applied dashboard & widget filters"
 #~ msgstr "ダッシュボードにフォルダー %{n} を準備しました"
-
-#, fuzzy
-#~ msgid ""
-#~ "Some hosts could not be created. Try again, or verify your configuration."
-#~ msgstr ""
-#~ "ダッシュレットタイプ %s が見つかりませんでした。ダッシュボード構成から削除"
-#~ "してください。"
 
 #~ msgid "Built-in images cannot be overwritten."
 #~ msgstr "ビルトインの画像は削除できません。"
@@ -113378,10 +113804,6 @@ msgstr "取り上げるトピック"
 #, fuzzy
 #~ msgid "edit failed"
 #~ msgstr "フェッチに失敗しました"
-
-#, fuzzy
-#~ msgid "Stay on page"
-#~ msgstr "ステータスページ"
 
 #~ msgid "Do not deploy the Redis plug-in"
 #~ msgstr "Redisプラグインをデプロイしないでください"
@@ -114404,9 +114826,6 @@ msgstr "取り上げるトピック"
 #~ "Checkmk 2.1 に同梱されているエージェントコントローラにのみ関連します。"
 #~ "Checkmk エージェントと監視サイトのペアリング。このステップは、エージェント"
 #~ "と監視サイト間の信頼を確立します。"
-
-#~ msgid "SNAT usage (deprecated)"
-#~ msgstr "SNAT使用状況（非推奨）"
 
 #~ msgid "vs. %{previousValue} prev. window"
 #~ msgstr "vs. %{previousValue} プレビューウィンドウ"
@@ -117842,10 +118261,6 @@ msgstr "取り上げるトピック"
 #~ msgstr "%d の変更"
 
 #, python-format
-#~ msgid "%d conditions"
-#~ msgstr "%d条件"
-
-#, python-format
 #~ msgid "%d rows"
 #~ msgstr "%d行"
 
@@ -120723,10 +121138,6 @@ msgstr "取り上げるトピック"
 #~ msgid "A Multisite view"
 #~ msgstr "マルチサイトビュー"
 
-#, fuzzy, python-format
-#~ msgid "Add %s (deprecated)"
-#~ msgstr "RCC(非推奨)"
-
 #~ msgid "Allocate Requests Exceeding Port Limit"
 #~ msgstr "ポート制限を超えるリクエストを割り当てる"
 
@@ -121512,10 +121923,6 @@ msgstr "取り上げるトピック"
 #~ msgstr "サービス状態タイプ"
 
 #, fuzzy
-#~ msgid "Do not ask again"
-#~ msgstr "二度は表示しない"
-
-#, fuzzy
 #~ msgid "Confirm & proceed"
 #~ msgstr "上書きを確認する"
 
@@ -122108,9 +122515,6 @@ msgstr "取り上げるトピック"
 
 #~ msgid "Special States"
 #~ msgstr "特別なステート"
-
-#~ msgid "GUI extensions (deprecated)"
-#~ msgstr "GUI拡張機能（非推奨）"
 
 #~ msgid "Legacy GUI extensions (deprecated)"
 #~ msgstr "レガシーGUI拡張機能（非推奨）"

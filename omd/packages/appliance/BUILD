@@ -45,7 +45,7 @@ write_file(
     content = select(
         {
             "@cmk//distro:debian-12": [
-                "MIN_VERSION=1.7.0",
+                "MIN_VERSION=1.7.29",
                 "",
             ],
             "//conditions:default": [""],

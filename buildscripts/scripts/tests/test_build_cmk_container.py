@@ -92,13 +92,17 @@ def fixture_docker_client(monkeypatch: pytest.MonkeyPatch) -> _FakeDockerClient:
 @pytest.fixture(name="docker_cli")
 def fixture_docker_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A stand-in for the docker CLI on PATH that records its arguments, one per line.
-    It exits with $FAKE_DOCKER_EXIT_CODE (default 0)."""
+    It exits with $FAKE_DOCKER_EXIT_CODE (default 0). "docker run" lists two packages and
+    records its arguments in docker-run-calls."""
     bin_path = tmp_path / "bin"
     bin_path.mkdir()
     calls = tmp_path / "docker-calls"
+    run_calls = tmp_path / "docker-run-calls"
     script = bin_path / "docker"
     script.write_text(
-        f'#!/bin/sh\nprintf "%s\\n" "$@" > "{calls}"\necho "#1 DONE" >&2\n'
+        f'#!/bin/sh\nif [ "$1" = run ]; then printf "%s\\n" "$@" > "{run_calls}"; '
+        'printf "libc6 2.39-0ubuntu8.4\\nopenssl 3.0.13-0ubuntu3.5\\n"; exit 0; fi\n'
+        f'printf "%s\\n" "$@" > "{calls}"\necho "#1 DONE" >&2\n'
         'exit "${FAKE_DOCKER_EXIT_CODE:-0}"\n'
     )
     script.chmod(0o755)
@@ -565,3 +569,24 @@ def test_cleanup_removes_the_working_directory(script: ModuleType) -> None:
     script.cleanup()
 
     assert not Path(script.tmp_path).exists()
+
+
+@pytest.mark.usefixtures("docker_cli")
+def test_build_logs_installed_packages(
+    script: ModuleType,
+    docker_client: _FakeDockerClient,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    docker_path = tmp_path / "docker_image"
+    docker_path.mkdir()
+    docker_client.images.add("checkmk/check-mk-pro:2.4.0p1")
+    caplog.set_level(logging.INFO, logger=script.LOG.name)
+
+    script.build_tar_gz(_args(), "2.4.0p1", str(docker_path), "checkmk", BUILD_DATE)
+
+    assert "libc6 2.39-0ubuntu8.4" in caplog.messages
+    assert "openssl 3.0.13-0ubuntu3.5" in caplog.messages
+    run_call = (tmp_path / "docker-run-calls").read_text().splitlines()
+    assert "checkmk/check-mk-pro:2.4.0p1" in run_call
+    assert "--entrypoint=dpkg-query" in run_call

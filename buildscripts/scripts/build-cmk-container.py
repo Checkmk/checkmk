@@ -388,6 +388,27 @@ def check_for_local_image(
         return False
 
 
+def log_installed_packages(image_ref: str) -> list[str]:
+    """Log the OS packages of an image with their versions, one per line"""
+    output: str = run_cmd(
+        cmd=[
+            "docker",
+            "run",
+            "--rm",
+            "--entrypoint=dpkg-query",
+            image_ref,
+            "--show",
+            "--showformat=${Package} ${Version}\n",
+        ],
+        print_stdout=False,
+    ).stdout
+    packages = output.splitlines()
+    LOG.info("Installed packages of %s:", image_ref)
+    for package in packages:
+        LOG.info(package)
+    return packages
+
+
 def build_tar_gz(
     args: argparse.Namespace,
     version_tag: str,
@@ -447,6 +468,7 @@ def build_tar_gz(
             LOG.debug(line)
         image = docker_client.images.get(this_tag)
         LOG.debug("Built image: %s", image)
+        log_installed_packages(this_tag)
 
         LOG.info("Creating Image-Tarball %s ...", tar_name)
         if "-rc" in version_tag:

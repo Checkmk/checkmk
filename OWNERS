@@ -29,6 +29,14 @@ per-file editions.yml=set noparent
 per-file package_versions.bzl=file:/component_owners/ci_platform/OWNERS_DEFINITION
 per-file package_versions.bzl=set noparent
 
+# the lock files of the site's Python dependencies
+per-file community-requirements.txt=file:/component_owners/basic_python_functionality/OWNERS_DEFINITION
+per-file community-requirements.txt=set noparent
+per-file requirements.txt=file:/component_owners/basic_python_functionality/OWNERS_DEFINITION
+per-file requirements.txt=set noparent
+per-file runtime-requirements.txt=file:/component_owners/basic_python_functionality/OWNERS_DEFINITION
+per-file runtime-requirements.txt=set noparent
+
 per-file go.mod=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION
 per-file go.mod=set noparent
 per-file go.sum=file:/component_owners/opentelemetry_collector/OWNERS_DEFINITION

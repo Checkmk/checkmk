@@ -13,6 +13,7 @@ import shutil
 import sys
 import tarfile
 from collections.abc import Iterator, Sequence
+from datetime import datetime, UTC
 from pathlib import Path
 from types import ModuleType
 
@@ -22,8 +23,9 @@ import pytest
 
 
 class _FakeImage:
-    def __init__(self, tags: list[str]) -> None:
+    def __init__(self, tags: list[str], labels: dict[str, str] | None = None) -> None:
         self.tags = tags
+        self.labels = labels or {}
 
     def tag(self, repository: str, tag: str) -> bool:
         self.tags.append(f"{repository}:{tag}")
@@ -44,8 +46,8 @@ class _FakeImages:
         self.removed: list[str] = []
         self.loaded: list[bytes] = []
 
-    def add(self, *tags: str) -> _FakeImage:
-        image = _FakeImage(list(tags))
+    def add(self, *tags: str, labels: dict[str, str] | None = None) -> _FakeImage:
+        image = _FakeImage(list(tags), labels)
         self.images.append(image)
         return image
 
@@ -139,6 +141,8 @@ def _args(**overrides: object) -> argparse.Namespace:
         "set_branch_latest_tag": False,
         "no_cache": False,
         "image_cmk_base": "base-image:1",
+        "build_number": None,
+        "push_tag": None,
         "verbose": 0,
     }
     return argparse.Namespace(**{**defaults, **overrides})
@@ -538,7 +542,11 @@ def test_main_push_of_ultimate_targets_both_registries(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    docker_client.images.add("checkmk/check-mk-ultimate:2.4.0p1")
+    # The build tagged the image for both registries
+    docker_client.images.add(
+        "checkmk/check-mk-ultimate:2.4.0p1",
+        "int-registry.lan.checkmk.net/ci-build-images/check-mk-ultimate:2.4.0p1",
+    )
 
     _run_main(
         script,
@@ -590,3 +598,332 @@ def test_build_logs_installed_packages(
     run_call = (tmp_path / "docker-run-calls").read_text().splitlines()
     assert "checkmk/check-mk-pro:2.4.0p1" in run_call
     assert "--entrypoint=dpkg-query" in run_call
+
+
+def test_build_passes_the_build_number(
+    script: ModuleType, docker_client: _FakeDockerClient, docker_cli: Path, tmp_path: Path
+) -> None:
+    docker_path = tmp_path / "docker_image"
+    docker_path.mkdir()
+    docker_client.images.add("checkmk/check-mk-pro:2.4.0p1")
+
+    script.build_tar_gz(_args(build_number=17), "2.4.0p1", str(docker_path), "checkmk", BUILD_DATE)
+
+    assert "--build-arg=BUILD_NUMBER=17" in docker_cli.read_text().splitlines()
+
+
+def _write_release_sources(source_path: Path, architecture: str, edition: str = "pro") -> None:
+    """Source tarball and package of a release, with the build inputs of that release"""
+    source_path.mkdir()
+    files = {
+        "docker_image/Dockerfile": b"FROM scratch\n",
+        "omd/distros/UBUNTU_26.04.mk": b"OS_PACKAGES += from-release\n",
+        "buildscripts/docker_image_aliases/resolve.py": b"print('release-base:7')\n",
+    }
+    with tarfile.open(source_path / f"check-mk-{edition}-2.4.0p1.tar.gz", "w:gz") as archive:
+        for name, content in files.items():
+            info = tarfile.TarInfo(f"check-mk-{edition}-2.4.0p1/{name}")
+            info.size = len(content)
+            archive.addfile(info, io.BytesIO(content))
+    (source_path / f"check-mk-{edition}-2.4.0p1_0.resolute_{architecture}.deb").write_bytes(b"deb")
+
+
+def test_rebuild_uses_release_tarball_inputs(
+    script: ModuleType, docker_client: _FakeDockerClient, docker_cli: Path, tmp_path: Path
+) -> None:
+    if shutil.which("dpkg") is None:
+        pytest.skip("build_image determines the architecture via dpkg")
+    architecture = script.run_cmd(["dpkg", "--print-architecture"]).stdout.strip()
+    source_path = tmp_path / "download"
+    _write_release_sources(source_path, architecture)
+    # The build inputs of the branch must not be used
+    (tmp_path / "omd/distros").mkdir(parents=True)
+    (tmp_path / "omd/distros/UBUNTU_26.04.mk").write_text("OS_PACKAGES += from-branch\n")
+    docker_client.images.add("checkmk/check-mk-pro:2.4.0p1_20261215.17")
+
+    script.build_image(
+        _args(source_path=str(source_path), image_cmk_base=None, no_cache=True),
+        "",
+        "checkmk",
+        "2.4.0p1_20261215.17",
+        rebuild=True,
+    )
+
+    docker_path = Path(script.tmp_path) / "check-mk-pro-2.4.0p1/docker_image"
+    assert (docker_path / "needed-packages").read_text() == "from-release"
+    build_call = docker_cli.read_text().splitlines()
+    assert "--build-arg=IMAGE_CMK_BASE=release-base:7" in build_call
+    assert "--no-cache" in build_call
+    assert "--tag=checkmk/check-mk-pro:2.4.0p1_20261215.17" in build_call
+    assert build_call[-1] == str(docker_path)
+
+
+def test_rebuild_tarball_name(
+    script: ModuleType, docker_client: _FakeDockerClient, docker_cli: Path, tmp_path: Path
+) -> None:
+    if shutil.which("dpkg") is None:
+        pytest.skip("build_image determines the architecture via dpkg")
+    del docker_cli
+    architecture = script.run_cmd(["dpkg", "--print-architecture"]).stdout.strip()
+    source_path = tmp_path / "download"
+    _write_release_sources(source_path, architecture)
+    docker_client.images.add("checkmk/check-mk-pro:2.4.0p1_20261215.17")
+
+    script.build_image(
+        _args(source_path=str(source_path), image_cmk_base=None, no_cache=True),
+        "",
+        "checkmk",
+        "2.4.0p1_20261215.17",
+        rebuild=True,
+    )
+
+    assert (source_path / "check-mk-pro-docker-2.4.0p1_20261215.17.tar.gz").exists()
+    assert not (source_path / "check-mk-pro-docker-2.4.0p1.tar.gz").exists()
+    assert "checkmk/check-mk-pro:2.4.0-daily" not in docker_client.images.images[-1].tags
+
+
+@pytest.mark.usefixtures("registry_env")
+def test_release_push_adds_build_tag_zero(
+    script: ModuleType, docker_client: _FakeDockerClient
+) -> None:
+    docker_client.images.add(
+        "checkmk/check-mk-pro:2.5.0p23",
+        labels={
+            "org.opencontainers.image.created": "2026-12-15T10:00:00Z",
+            "com.checkmk.image.build-number": "17",
+        },
+    )
+
+    script.docker_push(
+        _args(branch="2.5.0", version="2.5.0p23", set_branch_latest_tag=True),
+        "2.5.0p23",
+        script.RegistryConfig("", "checkmk", "DOCKER_USERNAME", "DOCKER_PASSPHRASE"),
+    )
+
+    assert docker_client.images.pushed == [
+        "checkmk/check-mk-pro:2.5.0p23",
+        "checkmk/check-mk-pro:2.5.0p23_20261215.0",
+        "checkmk/check-mk-pro:2.5.0-latest",
+    ]
+
+
+@pytest.mark.usefixtures("registry_env")
+def test_daily_push_adds_no_suffixed_tag(
+    script: ModuleType, docker_client: _FakeDockerClient
+) -> None:
+    docker_client.images.add(
+        "checkmk/check-mk-pro:3.0.2-daily.20261215",
+        labels={
+            "org.opencontainers.image.created": "2026-12-15T10:00:00Z",
+            "com.checkmk.image.build-number": "17",
+        },
+    )
+
+    script.docker_push(
+        _args(branch="master", version="3.0.2-daily.20261215"),
+        "3.0.2-daily.20261215",
+        script.RegistryConfig("", "checkmk", "DOCKER_USERNAME", "DOCKER_PASSPHRASE"),
+    )
+
+    assert docker_client.images.pushed == [
+        "checkmk/check-mk-pro:3.0.2-daily.20261215",
+        "checkmk/check-mk-pro:master-daily",
+    ]
+
+
+@pytest.mark.usefixtures("registry_env")
+def test_release_push_without_label_unchanged(
+    script: ModuleType, docker_client: _FakeDockerClient
+) -> None:
+    docker_client.images.add(
+        "checkmk/check-mk-pro:2.5.0p23",
+        labels={
+            "org.opencontainers.image.created": "2026-12-15T10:00:00Z",
+            "com.checkmk.image.build-number": "",
+        },
+    )
+
+    script.docker_push(
+        _args(branch="2.5.0", version="2.5.0p23", set_branch_latest_tag=True),
+        "2.5.0p23",
+        script.RegistryConfig("", "checkmk", "DOCKER_USERNAME", "DOCKER_PASSPHRASE"),
+    )
+
+    assert docker_client.images.pushed == [
+        "checkmk/check-mk-pro:2.5.0p23",
+        "checkmk/check-mk-pro:2.5.0-latest",
+    ]
+
+
+@pytest.mark.usefixtures("registry_env")
+def test_rebuild_push_moves_branch_latest_only_when_set(
+    script: ModuleType, docker_client: _FakeDockerClient
+) -> None:
+    published = docker_client.images.add("checkmk/check-mk-pro:2.5.0-latest")
+    rebuilt = docker_client.images.add("checkmk/check-mk-pro:2.5.0p23_20261215.17")
+    registry = script.RegistryConfig("", "checkmk", "DOCKER_USERNAME", "DOCKER_PASSPHRASE")
+
+    script.docker_push(
+        _args(branch="2.5.0", version="2.5.0p23", push_tag="2.5.0p23_20261215.17"),
+        "2.5.0p23_20261215.17",
+        registry,
+    )
+    assert docker_client.images.pushed == ["checkmk/check-mk-pro:2.5.0p23_20261215.17"]
+
+    script.docker_push(
+        _args(
+            branch="2.5.0",
+            version="2.5.0p23",
+            push_tag="2.5.0p23_20261215.17",
+            set_branch_latest_tag=True,
+        ),
+        "2.5.0p23_20261215.17",
+        registry,
+    )
+    assert docker_client.images.pushed[1:] == [
+        "checkmk/check-mk-pro:2.5.0p23_20261215.17",
+        "checkmk/check-mk-pro:2.5.0-latest",
+    ]
+    # The pushed moving tag is the rebuilt image, not the one pulled for the comparison
+    assert "checkmk/check-mk-pro:2.5.0-latest" in rebuilt.tags
+    assert "checkmk/check-mk-pro:2.5.0p23" not in docker_client.images.pushed
+    del published
+
+
+@pytest.mark.usefixtures("registry_env")
+def test_main_push_uses_push_tag(
+    script: ModuleType,
+    docker_client: _FakeDockerClient,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    docker_client.images.add("checkmk/check-mk-pro:2.5.0p23_20261215.17")
+
+    _run_main(
+        script,
+        [
+            "--branch=2.5.0",
+            "--edition=pro",
+            "--version=2.5.0p23",
+            f"--source_path={tmp_path}/2.5.0p23",
+            "--action=push",
+            "--push_tag=2.5.0p23_20261215.17",
+        ],
+        monkeypatch,
+    )
+
+    assert docker_client.images.pushed == ["checkmk/check-mk-pro:2.5.0p23_20261215.17"]
+
+
+def test_help_lists_the_rebuild_options(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        _run_main(script, ["--help"], monkeypatch)
+
+    help_text = capsys.readouterr().out
+    assert "--build_number" in help_text
+    assert "--push_tag" in help_text
+
+
+def test_main_rebuild_requires_build_number(
+    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with pytest.raises(SystemExit):
+        _run_main(
+            script,
+            [
+                "--branch=2.5.0",
+                "--edition=pro",
+                "--version=2.5.0p23",
+                f"--source_path={tmp_path}/2.5.0p23",
+                "--action=rebuild",
+            ],
+            monkeypatch,
+        )
+
+
+def test_main_rebuild_rejects_build_number_zero(
+    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Build number 0 is the tag of the release build
+    with pytest.raises(SystemExit):
+        _run_main(
+            script,
+            [
+                "--branch=2.5.0",
+                "--edition=pro",
+                "--version=2.5.0p23",
+                f"--source_path={tmp_path}/2.5.0p23",
+                "--action=rebuild",
+                "--build_number=0",
+            ],
+            monkeypatch,
+        )
+
+
+def test_main_rebuild_builds_once_without_cache_for_all_registries(
+    script: ModuleType,
+    docker_client: _FakeDockerClient,
+    docker_cli: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    if shutil.which("dpkg") is None:
+        pytest.skip("build_image determines the architecture via dpkg")
+    architecture = script.run_cmd(["dpkg", "--print-architecture"]).stdout.strip()
+    source_path = tmp_path / "2.4.0p1-rc1"
+    _write_release_sources(source_path, architecture, "ultimate")
+    rebuild_tag = f"2.4.0p1_{datetime.now(UTC):%Y%m%d}.17"
+    image = docker_client.images.add(f"checkmk/check-mk-ultimate:{rebuild_tag}")
+
+    _run_main(
+        script,
+        [
+            "--branch=2.4.0",
+            "--edition=ultimate",
+            "--version=2.4.0p1",
+            f"--source_path={source_path}",
+            "--build_number=17",
+            "--action=rebuild",
+        ],
+        monkeypatch,
+    )
+
+    assert "--no-cache" in docker_cli.read_text().splitlines()
+    assert len(docker_client.images.images) == 1
+    assert set(image.tags) == {
+        f"checkmk/check-mk-ultimate:{rebuild_tag}",
+        f"int-registry.lan.checkmk.net/ci-build-images/check-mk-ultimate:{rebuild_tag}",
+    }
+    assert (source_path / f"check-mk-ultimate-docker-{rebuild_tag}.tar.gz").exists()
+
+
+def test_rebuild_sets_no_moving_tags_locally(
+    script: ModuleType, docker_client: _FakeDockerClient, docker_cli: Path, tmp_path: Path
+) -> None:
+    """A release push on the same daemon pushes the local moving tags, so a rebuild must not
+    move them before its own push"""
+    if shutil.which("dpkg") is None:
+        pytest.skip("build_image determines the architecture via dpkg")
+    del docker_cli
+    architecture = script.run_cmd(["dpkg", "--print-architecture"]).stdout.strip()
+    source_path = tmp_path / "download"
+    _write_release_sources(source_path, architecture)
+    image = docker_client.images.add("checkmk/check-mk-pro:2.4.0p1_20261215.17")
+
+    script.build_image(
+        _args(
+            source_path=str(source_path),
+            image_cmk_base=None,
+            no_cache=True,
+            set_branch_latest_tag=True,
+            set_latest_tag=True,
+        ),
+        "",
+        "checkmk",
+        "2.4.0p1_20261215.17",
+        rebuild=True,
+    )
+
+    assert set(image.tags) == {"checkmk/check-mk-pro:2.4.0p1_20261215.17"}

@@ -328,14 +328,16 @@ class Registry:
             raise ValueError(f"Please supply a tag as the target version, not {new_tag.strip()!r}")
 
         # We want to make sure that we have the path to the registry included,
-        # so that we have a proper FQIN.
+        # so that we have a proper FQIN. Not for Docker Hub: hub.docker.com is only its API,
+        # its images are named without a registry host.
         registry_addr = urlparse(self.url).netloc
-        if registry_addr not in source:
+        if registry_addr != "hub.docker.com" and registry_addr not in source:
             source = f"{registry_addr}/{source}"
 
         source_docker_image = DockerImage.from_str(source)
 
-        image = self.client.images.get(source_docker_image.full_name())
+        # The source image (e.g. the previous release) is usually not on this machine
+        image = self.client.images.pull(source_docker_image.image_name, tag=source_docker_image.tag)
         image.tag(
             repository=source_docker_image.image_name,
             tag=new_tag,
@@ -352,6 +354,10 @@ class Registry:
         )
         for line in resp:
             print(line)
+            if "error" in line:
+                raise RuntimeError(
+                    f"Could not push {source_docker_image.image_name}:{new_tag}: {line}"
+                )
 
     def __post_init__(self) -> None:
         self.client = (

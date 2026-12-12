@@ -122,9 +122,13 @@ RUN --mount=type=bind,from=package-source,target=/build-context \
 # Without this, the image would claim the base image's build date as its own. Declared this late
 # so the changing date does not invalidate the cache of the layers above.
 ARG BUILD_DATE
+# Number of the CI build. A rebuild is tagged <version>_<YYYYMMDD>.<build number>, a release build
+# <version>_<YYYYMMDD>.0.
+ARG BUILD_NUMBER
 
 LABEL \
     org.opencontainers.image.created="${BUILD_DATE}" \
+    com.checkmk.image.build-number="${BUILD_NUMBER}" \
     org.opencontainers.image.title="Checkmk" \
     org.opencontainers.image.version="${CMK_VERSION}" \
     org.opencontainers.image.description="Checkmk is a leading tool for Infrastructure & Application Monitoring" \

@@ -7,6 +7,7 @@
 
 
 import argparse
+import re
 import sys
 from collections.abc import Iterator, Sequence
 from pathlib import Path
@@ -47,7 +48,7 @@ def main() -> None:
             for image, edition, registry in get_docker_image_and_registry(
                 arguments.image_tag, editions, registries
             ):
-                delete_image_from_registry(image, edition, registry, arguments.dry_run)
+                delete_version_from_registry(image, edition, registry, arguments.dry_run)
         case _:
             raise RuntimeError("Unexpected action")
 
@@ -121,9 +122,44 @@ def get_container_namespace(edition: Edition) -> str:
             raise RuntimeError(f"Unknown edition {edition}")
 
 
-def delete_image_from_registry(
+def delete_version_from_registry(
     image: DockerImage, edition: Edition, registry: Registry, dry_run: bool
 ) -> None:
+    """Delete a version with its <version>_<YYYYMMDD>.<build number> tags: the one of the
+    release build and those of its rebuilds (see docker_rebuild.py). A rebuild may carry the
+    moving tags, they are moved to the previous release like for the version itself."""
+    build_tags = sorted(
+        tag for tag in registry.get_image_tags(image.image_name) if tag.startswith(f"{image.tag}_")
+    )
+    for tag in build_tags:
+        delete_image_from_registry(
+            DockerImage(image.image_name, tag), edition, registry, dry_run, release_tag=image.tag
+        )
+    delete_image_from_registry(image, edition, registry, dry_run)
+
+
+def newest_build_tag(registry: Registry, image_name: str, version: str) -> str | None:
+    """The newest <version>_<YYYYMMDD>.<build number> tag: the newest rebuild of the version,
+    else the one of its release build. None for images without such tags (e.g. dailies)."""
+    builds = [
+        match
+        for tag in registry.get_image_tags(image_name)
+        if (match := re.fullmatch(rf"{re.escape(version)}_(\d{{8}})\.(\d+)", tag))
+    ]
+    if not builds:
+        return None
+    return max(builds, key=lambda match: (match[1], int(match[2])))[0]
+
+
+def delete_image_from_registry(
+    image: DockerImage,
+    edition: Edition,
+    registry: Registry,
+    dry_run: bool,
+    *,
+    release_tag: str | None = None,
+) -> None:
+    """Delete one tag. release_tag: the version of a build tag, to find the previous release"""
     if not registry.image_exists(image, edition):
         print(f"Image {image.full_name()} does not exist on {registry.url} - ignoring")
         return
@@ -133,8 +169,15 @@ def delete_image_from_registry(
     # expecting such a version.
     # In such a case we will move the tag to the previous version found on the registry.
     if registry.is_latest_image(image):
-        previous_release_tag = registry.get_previous_release_tag(image, edition)
-        previous_release_image = DockerImage(image.image_name, tag=previous_release_tag)
+        previous_release_tag = registry.get_previous_release_tag(
+            DockerImage(image.image_name, release_tag or image.tag), edition
+        )
+        # A rebuild of the previous release has its current OS packages
+        previous_release_image = DockerImage(
+            image.image_name,
+            tag=newest_build_tag(registry, image.image_name, previous_release_tag)
+            or previous_release_tag,
+        )
         branch_latest_tag = get_branch_specific_tag(previous_release_tag, "latest")
 
         # The registry reports the tags fully qualified (e.g. "checkmk/check-mk-pro:2.3.0-latest"),

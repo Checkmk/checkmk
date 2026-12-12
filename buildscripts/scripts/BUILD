@@ -44,15 +44,22 @@ py_binary(
     name = "build_cmk_container",
     srcs = ["build_cmk_container.py"],
     deps = [
+        ":docker_rebuild_lib",
         ":lib",
         "//packages/cmk-ccc:tar-archive",
         requirement("docker"),
     ],
 )
 
+py_library(
+    name = "docker_rebuild_lib",
+    srcs = ["docker_rebuild.py"],
+    deps = [":artifact_names"],
+)
+
 py_binary(
     name = "docker_rebuild",
-    srcs = ["docker_rebuild.py"],
+    srcs = [":docker_rebuild_lib"],
     deps = [":artifact_names"],
 )
 
@@ -172,7 +179,7 @@ py_cmk_test(
         ":check_thirdparty_modules",
         ":collect_rust_tests_lib",
         ":collect_type_errors_lib",
-        ":docker_rebuild",
+        ":docker_rebuild_lib",
         ":get_distros",
         ":lib",
         ":publish_cloud_images",

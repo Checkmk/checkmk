@@ -27,6 +27,7 @@ class _FakeRegistry(Registry):
         existing: Sequence[str],
         tags: dict[str, Sequence[str]],
         previous_release: str = "2.3.0p23",
+        repository_tags: Sequence[str] = (),
     ) -> None:
         self.editions = editions
         self.url = "https://hub.docker.com/"
@@ -37,14 +38,16 @@ class _FakeRegistry(Registry):
         self.moved_tags: list[tuple[str, str]] = []
         self.deleted: list[str] = []
         self.image_exists = lambda image, _edition: image.full_name() in self.existing
-        self.get_image_tags = lambda _image_name: iter(())
+        self.get_image_tags = lambda _image_name: iter(repository_tags)
+        self.previous_release_asked_for: list[str] = []
 
     @override
     def get_all_image_tags(self, image: DockerImage) -> tuple[str, ...]:
         return tuple(self.tags.get(image.full_name(), ()))
 
     @override
-    def get_previous_release_tag(self, _image: DockerImage, _edition: str) -> str:
+    def get_previous_release_tag(self, image: DockerImage, _edition: str) -> str:
+        self.previous_release_asked_for.append(image.tag)
         return self.previous_release
 
     @override
@@ -236,3 +239,81 @@ def test_dry_run_changes_nothing(script: ModuleType, capsys: pytest.CaptureFixtu
     out = capsys.readouterr().out
     assert "Will be moving '2.3.0-latest' to point to 'pro/check-mk-pro:2.3.0p23'" in out
     assert "Would be deleting image pro/check-mk-pro:2.3.0p24" in out
+
+
+def test_build_tags_of_a_version_are_deleted_with_it(script: ModuleType) -> None:
+    images = [
+        "pro/check-mk-pro:2.3.0p24",
+        "pro/check-mk-pro:2.3.0p24_20261212.17",
+        "pro/check-mk-pro:2.3.0p24_20261214.3",
+    ]
+    registry = _FakeRegistry(
+        ["pro"],
+        existing=images,
+        tags={image: [image] for image in images},
+        repository_tags=[
+            "2.3.0p23",
+            "2.3.0p23_20261201.5",
+            "2.3.0p24",
+            "2.3.0p24_20261212.17",
+            "2.3.0p24_20261214.3",
+            "2.3.0p240",
+        ],
+    )
+
+    script.delete_version_from_registry(
+        DockerImage("pro/check-mk-pro", "2.3.0p24"), "pro", registry, dry_run=False
+    )
+
+    assert sorted(registry.deleted) == images
+
+
+def test_moving_tags_on_a_rebuild_are_moved_to_the_previous_release(script: ModuleType) -> None:
+    rebuild = "pro/check-mk-pro:2.3.0p24_20261214.3"
+    registry = _FakeRegistry(
+        ["pro"],
+        existing=["pro/check-mk-pro:2.3.0p24", rebuild],
+        tags={
+            "pro/check-mk-pro:2.3.0p24": ["pro/check-mk-pro:2.3.0p24"],
+            rebuild: [rebuild, "pro/check-mk-pro:2.3.0-latest", "pro/check-mk-pro:latest"],
+        },
+        previous_release="2.3.0p23",
+        repository_tags=["2.3.0p24", "2.3.0p24_20261214.3"],
+    )
+
+    script.delete_version_from_registry(
+        DockerImage("pro/check-mk-pro", "2.3.0p24"), "pro", registry, dry_run=False
+    )
+
+    assert registry.moved_tags == [
+        ("pro/check-mk-pro:2.3.0p23", "2.3.0-latest"),
+        ("pro/check-mk-pro:2.3.0p23", "latest"),
+    ]
+    assert registry.previous_release_asked_for == ["2.3.0p24"]
+
+
+def test_moving_tags_go_to_the_newest_build_of_the_previous_release(script: ModuleType) -> None:
+    registry = _FakeRegistry(
+        ["pro"],
+        existing=["pro/check-mk-pro:2.3.0p24"],
+        tags={
+            "pro/check-mk-pro:2.3.0p24": [
+                "pro/check-mk-pro:2.3.0p24",
+                "pro/check-mk-pro:2.3.0-latest",
+            ]
+        },
+        previous_release="2.3.0p23",
+        repository_tags=[
+            "2.3.0p23",
+            "2.3.0p23_20261201.950",
+            "2.3.0p23_20261212.9",
+            "2.3.0p23_20261212.17",
+            "2.3.0p24",
+        ],
+    )
+
+    script.delete_version_from_registry(
+        DockerImage("pro/check-mk-pro", "2.3.0p24"), "pro", registry, dry_run=False
+    )
+
+    assert registry.moved_tags == [("pro/check-mk-pro:2.3.0p23_20261212.17", "2.3.0-latest")]

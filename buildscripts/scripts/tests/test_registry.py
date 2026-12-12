@@ -37,7 +37,6 @@ class _FakeImage:
 class _FakeImages:
     def __init__(self) -> None:
         self.remote: dict[str, _FakeImage] = {}
-        self.local: dict[str, _FakeImage] = {}
         self.pushed: list[str] = []
 
     def pull(self, name: str, tag: str) -> _FakeImage:
@@ -47,9 +46,6 @@ class _FakeImages:
         if name not in self.remote:
             raise docker.errors.NotFound(f"{name} not found")
         return self.remote[name]
-
-    def get(self, name: str) -> _FakeImage:
-        return self.local[name]
 
     def push(self, repository: str, tag: str, **_kwargs: object) -> Iterator[dict[str, str]]:
         self.pushed.append(f"{repository}:{tag}")
@@ -343,17 +339,6 @@ def test_previous_release_lookup_gives_up_after_ten_attempts() -> None:
         registry.get_previous_release_tag(DockerImage("checkmk/check-mk-pro", "2.3.0p24"), "pro")
 
 
-def test_tagging_pushes_the_new_tag(docker_client: _FakeDockerClient) -> None:
-    image = _FakeImage(["hub.docker.com/checkmk/check-mk-pro:2.3.0p23"])
-    docker_client.images.local["hub.docker.com/checkmk/check-mk-pro:2.3.0p23"] = image
-    registry = Registry(editions=DOCKER_HUB_EDITIONS)
-
-    registry.tag("checkmk/check-mk-pro:2.3.0p23", "2.3.0-latest")
-
-    assert "hub.docker.com/checkmk/check-mk-pro:2.3.0-latest" in image.tags
-    assert docker_client.images.pushed == ["hub.docker.com/checkmk/check-mk-pro:2.3.0-latest"]
-
-
 @pytest.mark.usefixtures("docker_client")
 def test_tagging_rejects_empty_tag() -> None:
     registry = Registry(editions=DOCKER_HUB_EDITIONS)
@@ -436,3 +421,29 @@ def test_failed_deletion_is_raised(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(RuntimeError, match="Could not delete image tag"):
         registry.delete_image(DockerImage("checkmk/check-mk-pro", "2.3.0p24"))
+
+
+def test_docker_hub_tag_is_pushed_without_api_host(docker_client: _FakeDockerClient) -> None:
+    source = _FakeImage(["checkmk/check-mk-pro:2.3.0p23"])
+    docker_client.images.remote["checkmk/check-mk-pro:2.3.0p23"] = source
+    registry = Registry(editions=DOCKER_HUB_EDITIONS)
+
+    registry.tag(source="checkmk/check-mk-pro:2.3.0p23", new_tag="2.3.0-latest")
+
+    assert docker_client.images.pushed == ["checkmk/check-mk-pro:2.3.0-latest"]
+    assert "checkmk/check-mk-pro:2.3.0-latest" in source.tags
+
+
+def test_tag_push_error_is_raised(
+    docker_client: _FakeDockerClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    docker_client.images.remote["checkmk/check-mk-pro:2.3.0p23"] = _FakeImage([])
+    monkeypatch.setattr(
+        docker_client.images,
+        "push",
+        lambda **_kwargs: iter([{"error": "denied"}]),
+    )
+    registry = Registry(editions=DOCKER_HUB_EDITIONS)
+
+    with pytest.raises(RuntimeError, match="denied"):
+        registry.tag(source="checkmk/check-mk-pro:2.3.0p23", new_tag="2.3.0-latest")

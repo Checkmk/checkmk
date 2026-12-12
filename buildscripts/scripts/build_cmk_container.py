@@ -39,6 +39,19 @@ buildscripts/scripts/build_cmk_container.py \
 --source_path=$PWD/download/2.2.0p16-rc3 \
 --action=load \
 -vvvv
+
+Rebuild a released image with current OS packages, from the source tar.gz and deb file of
+the release in --source_path, tagged <version>_<YYYYMMDD>.<build number>
+
+scripts/run-uvenv python \
+buildscripts/scripts/build_cmk_container.py \
+--branch=2.5.0 \
+--edition=pro \
+--version=2.5.0p23 \
+--source_path=$PWD/download/2.5.0p23-rc1 \
+--build_number=17 \
+--action=rebuild \
+-vvvv
 """
 
 import argparse
@@ -55,10 +68,12 @@ from tempfile import mkdtemp
 from typing import NamedTuple
 
 import docker
+from docker.models.images import Image
 
 from cmk.ccc import tar_archive
 
 sys.path.insert(0, Path(__file__).parent.parent.parent.as_posix())
+from buildscripts.scripts.docker_rebuild import rebuild_file_names, suffixed_tag
 from buildscripts.scripts.lib.common import cwd, strtobool
 
 
@@ -97,13 +112,12 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--action",
         required=True,
-        choices=["build", "load", "push", "check_local"],
+        choices=["build", "rebuild", "load", "push", "check_local"],
         help="Action to perform",
     )
     parser.add_argument(
         "--version_rc_aware",
-        required=parser.parse_known_args()[0].action in ["load", "check_local"],
-        help="RC aware version to load or check e.g. '2.2.0p16-rc3'",
+        help="RC aware version to load or check e.g. '2.2.0p16-rc3', required for these actions",
     )
 
     parser.add_argument(
@@ -133,8 +147,24 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--image_cmk_base", help="Custom CMK base image, defaults to checked in IMAGE_CMK_BASE"
     )
+    parser.add_argument(
+        "--build_number",
+        type=int,
+        help="Number of the CI build, part of the tag <version>_<YYYYMMDD>.<build number> of a "
+        "rebuild (a release build is number 0), required for --action=rebuild",
+    )
+    parser.add_argument(
+        "--push_tag",
+        help="Push this tag of a rebuild instead of the version, never the version itself",
+    )
 
-    return parser.parse_args()
+    # Checked after parsing, so --help lists all options
+    args = parser.parse_args()
+    if args.action in ["load", "check_local"] and not args.version_rc_aware:
+        parser.error(f"--version_rc_aware is required for --action={args.action}")
+    if args.action == "rebuild" and (args.build_number is None or args.build_number < 1):
+        parser.error("--build_number of at least 1 is required for --action=rebuild")
+    return args
 
 
 def run_cmd(
@@ -162,6 +192,12 @@ LOG = logging.getLogger(__name__)
 
 # Release candidate suffix: 2.5.0p3-rc1, 3.0.1-rc.2, 3.0.0-beta.1.rc.2
 _RC_SUFFIX = re.compile(r"(?<=\d)(-rc\.?|\.rc\.)[0-9]+")
+# A release once the rc suffix is dropped: 2.5.0p23, 2.5.0b1, 3.0.0, 3.0.0-beta.1. Dailies
+# (3.0.2-daily.20261215, 2.5.0-2026.12.15) are no releases.
+_RELEASE_VERSION = re.compile(r"\d+\.\d+\.\d+([pbi]\d+|-beta\.\d+)?")
+
+LABEL_CREATED = "org.opencontainers.image.created"
+LABEL_BUILD_NUMBER = "com.checkmk.image.build-number"
 
 base_path = Path.cwd() / "tmp"
 base_path.mkdir(parents=True, exist_ok=True)
@@ -183,6 +219,9 @@ def docker_tag(
     registry: str,
     folder: str,
     target_version: str | None = None,
+    *,
+    daily_tag: bool = True,
+    moving_tags: bool = True,
 ) -> None:
     """Tag docker image"""
     source_tag = f"checkmk/check-mk-{args.edition}:{version_tag}"
@@ -215,7 +254,7 @@ def docker_tag(
     )
     LOG.debug("Done")
 
-    if args.set_branch_latest_tag:
+    if moving_tags and args.set_branch_latest_tag:
         LOG.info("Create '%(branch)s-latest' tag ...", {"branch": args.branch})
         LOG.debug(
             "placing new tag, repo: %(this_repository)s, tag: %(branch)s-latest",
@@ -226,7 +265,7 @@ def docker_tag(
             tag=f"{args.branch}-latest",
         )
         LOG.debug("Done")
-    else:
+    elif daily_tag:
         LOG.info("Create 'daily' tag ...")
         LOG.debug(
             "placing new tag, repo: %(this_repository)s, tag: %(branch)s-daily",
@@ -238,7 +277,7 @@ def docker_tag(
         )
         LOG.debug("Done")
 
-    if args.set_latest_tag:
+    if moving_tags and args.set_latest_tag:
         LOG.info("Create 'latest' tag ...")
 
         LOG.debug(
@@ -264,12 +303,62 @@ def docker_login(registry: str, docker_username: str, docker_passphrase: str) ->
     docker_client.login(registry=registry, username=docker_username, password=docker_passphrase)
 
 
+def _build_tag(image: Image, version_tag: str) -> str | None:
+    """The tag <version>_<YYYYMMDD>.0 of a release image. Release builds are number 0, rebuilds
+    count from 1 with the build number of the rebuild job: the tags of the two never collide and
+    sort in build order. The build-number label keeps the number of the CI build."""
+    labels = image.labels or {}
+    if not labels.get(LABEL_BUILD_NUMBER) or not (created := labels.get(LABEL_CREATED)):
+        return None
+    build_date = datetime.strptime(created, "%Y-%m-%dT%H:%M:%SZ").date()
+    return suffixed_tag(version_tag, build_date, 0)
+
+
+def _push_tag(repository: str, tag: str) -> None:
+    LOG.info("Pushing '%(repository)s' as '%(tag)s' ...", {"repository": repository, "tag": tag})
+    for line in docker_client.images.push(repository=repository, tag=tag, stream=True, decode=True):
+        LOG.debug(line)
+        if "error" in line:
+            raise ValueError(f"Some error occurred during upload: {line}")
+
+
+def docker_push_rebuild(
+    args: argparse.Namespace,
+    push_tag: str,
+    registry_config: RegistryConfig,
+) -> None:
+    """Push a rebuild: its own tag and the moving tags that are requested, never the
+    version tag of the release and never the daily tag"""
+    this_repository = _create_container_image_identifier(
+        registry_config.url, registry_config.namespace, f"check-mk-{args.edition}"
+    )
+    docker_login(
+        registry=registry_config.url,
+        docker_username=os.environ[registry_config.username_env_var],
+        docker_passphrase=os.environ[registry_config.password_env_var],
+    )
+    image = docker_client.images.get(f"{this_repository}:{push_tag}")
+    moving_tags = [
+        *([f"{args.branch}-latest"] if args.set_branch_latest_tag else []),
+        *(["latest"] if args.set_latest_tag else []),
+    ]
+    # The image of the moving tag may have been pulled meanwhile, e.g. for a comparison.
+    for tag in moving_tags:
+        image.tag(repository=this_repository, tag=tag)
+    for tag in [push_tag, *moving_tags]:
+        _push_tag(this_repository, tag)
+
+
 def docker_push(
     args: argparse.Namespace,
     version_tag: str,
     registry_config: RegistryConfig,
 ) -> None:
     """Push images to a registry"""
+    if args.push_tag:
+        docker_push_rebuild(args, args.push_tag, registry_config)
+        return
+
     this_repository = _create_container_image_identifier(
         registry_config.url, registry_config.namespace, f"check-mk-{args.edition}"
     )
@@ -307,6 +396,11 @@ def docker_push(
         LOG.debug(line)
         if "error" in line:
             raise ValueError(f"Some error occurred during upload: {line}")
+
+    image = docker_client.images.get(f"{this_repository}:{version_tag}")
+    if _RELEASE_VERSION.fullmatch(version_tag) and (build_tag := _build_tag(image, version_tag)):
+        image.tag(repository=this_repository, tag=build_tag)
+        _push_tag(this_repository, build_tag)
 
     if args.set_branch_latest_tag:
         LOG.info(
@@ -445,15 +539,15 @@ def build_tar_gz(
     docker_path: str,
     docker_repo_name: str,
     build_date: str,
+    *,
+    tar_name: str | None = None,
+    aliases_dir: Path = Path(__file__).parent.parent / "docker_image_aliases",
 ) -> None:
     """Build the check-mk-EDITION-docker-VERSION.tar.gz file"""
     if args.image_cmk_base in (None, "", "None", "null"):
         # make it more ugly and less professional if possible, still to good to maintain
         image_cmk_base = run_cmd(
-            cmd=[
-                f"{Path(__file__).parent.parent}/docker_image_aliases/resolve.py",
-                "IMAGE_CMK_BASE",
-            ]
+            cmd=[sys.executable, str(aliases_dir / "resolve.py"), "IMAGE_CMK_BASE"]
         ).stdout.strip()
     else:
         image_cmk_base = args.image_cmk_base
@@ -463,9 +557,11 @@ def build_tar_gz(
         "CMK_EDITION": args.edition,
         "IMAGE_CMK_BASE": image_cmk_base,
         "BUILD_DATE": build_date,
+        **({"BUILD_NUMBER": str(args.build_number)} if args.build_number is not None else {}),
     }
     this_tag = f"{docker_repo_name}/check-mk-{args.edition}:{version_tag}"
-    tar_name = f"check-mk-{args.edition}-docker-{args.version}.tar.gz"
+    if tar_name is None:
+        tar_name = f"check-mk-{args.edition}-docker-{args.version}.tar.gz"
 
     with cwd(docker_path):
         LOG.debug("Now at: %(cwd)s", {"cwd": os.getcwd()})
@@ -547,10 +643,20 @@ def build_image(
     folder: str,
     version_tag: str,
     docker_repo_name: str = "checkmk",
+    *,
+    rebuild: bool = False,
 ) -> None:
-    """Build an image, create a tar ball and tag the image"""
-    docker_path = f"{tmp_path}/check-mk-{args.edition}-{args.version}/docker_image"
-    docker_image_archive = f"check-mk-{args.edition}-docker-{args.version}.tar.gz"
+    """Build an image, create a tar ball and tag the image
+
+    A rebuild takes all build inputs from the source tar.gz of the release, not from this
+    checkout, and names the tar ball after its tag."""
+    source_dir = Path(f"{tmp_path}/check-mk-{args.edition}-{args.version}")
+    docker_path = f"{source_dir}/docker_image"
+    docker_image_archive = (
+        rebuild_file_names(args.edition, version_tag)[0]
+        if rebuild
+        else f"check-mk-{args.edition}-docker-{args.version}.tar.gz"
+    )
     pkg_name = f"check-mk-{args.edition}-{args.version}"
     architecture = run_cmd(cmd=["dpkg", "--print-architecture"]).stdout.strip()
     pkg_file = f"{pkg_name}_0.resolute_{architecture}.deb"
@@ -576,8 +682,10 @@ def build_image(
     LOG.info("Building container image ...")
     if version_tag is None:
         raise Exception("Required VERSION_TAG is not set.")
+    mk_file = "omd/distros/UBUNTU_26.04.mk"
     needed_packages(
-        mk_file="omd/distros/UBUNTU_26.04.mk", output_file=f"{docker_path}/needed-packages"
+        mk_file=str(source_dir / mk_file) if rebuild else mk_file,
+        output_file=f"{docker_path}/needed-packages",
     )
 
     build_tar_gz(
@@ -586,12 +694,22 @@ def build_image(
         docker_path=docker_path,
         docker_repo_name=docker_repo_name,
         build_date=datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        tar_name=docker_image_archive,
+        **({"aliases_dir": source_dir / "buildscripts/docker_image_aliases"} if rebuild else {}),
     )
 
     LOG.info("Move Image-Tarball ...")
     run_cmd(cmd=["mv", "-v", f"{docker_path}/{docker_image_archive}", args.source_path])
 
-    docker_tag(args=args, version_tag=version_tag, registry=registry, folder=folder)
+    docker_tag(
+        args=args,
+        version_tag=version_tag,
+        registry=registry,
+        folder=folder,
+        # A rebuild sets the moving tags right before pushing them, see docker_push_rebuild
+        daily_tag=not rebuild,
+        moving_tags=not rebuild,
+    )
 
 
 def main() -> None:
@@ -636,6 +754,30 @@ def main() -> None:
     LOG.debug("version_tag: %(version_tag)s", {"version_tag": version_tag})
     LOG.debug("registry: %(registries)s", {"registries": registries})
     LOG.debug("base_path: %(base_path)s", {"base_path": base_path})
+
+    if args.action == "rebuild":
+        # A rebuild is about current OS packages, so no layer may come from the cache. It is
+        # built once and tagged for every registry.
+        args.no_cache = True
+        rebuild_tag = suffixed_tag(args.version, datetime.now(UTC).date(), args.build_number)
+        LOG.info("Rebuilding as %(rebuild_tag)s", {"rebuild_tag": rebuild_tag})
+        build_image(
+            args=args,
+            registry=registries[0].url,
+            folder=registries[0].namespace,
+            version_tag=rebuild_tag,
+            rebuild=True,
+        )
+        for registry in registries[1:]:
+            docker_tag(
+                args=args,
+                version_tag=rebuild_tag,
+                registry=registry.url,
+                folder=registry.namespace,
+                daily_tag=False,
+                moving_tags=False,
+            )
+        return
 
     for registry in registries:
         match args.action:

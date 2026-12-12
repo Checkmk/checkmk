@@ -317,6 +317,8 @@ def build_checkmk(
         "maintainer": "feedback@checkmk.com",
         "org.opencontainers.image.description": "Checkmk is a leading tool for Infrastructure & Application Monitoring",
         "org.opencontainers.image.created": build_date,
+        # Only CI builds pass a build number
+        "com.checkmk.image.build-number": "",
         "org.opencontainers.image.source": "https://github.com/checkmk/checkmk",
         "org.opencontainers.image.title": "Checkmk",
         "org.opencontainers.image.url": "https://checkmk.com/",

@@ -203,6 +203,7 @@ void main() {
                             --set_branch_latest_tag=${params.SET_BRANCH_LATEST_TAG} \
                             --no_cache=${params.BUILD_IMAGE_WITHOUT_CACHE} \
                             --image_cmk_base=${params.CUSTOM_CMK_BASE_IMAGE} \
+                            --build_number=${env.BUILD_NUMBER} \
                             --action=build \
                             -vvv
                         """);

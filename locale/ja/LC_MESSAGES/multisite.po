@@ -96556,6 +96556,10 @@ msgstr ""
 msgid "Open in new tab"
 msgstr "オープン入力カウント"
 
+#, fuzzy
+msgid "%{service} on %{host}"
+msgstr "ホストのサービス"
+
 msgid "Image not loaded: %{url}"
 msgstr ""
 

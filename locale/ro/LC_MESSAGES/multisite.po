@@ -102025,6 +102025,10 @@ msgstr ""
 msgid "Open in new tab"
 msgstr "Numărătoarea de intrare deschisă"
 
+#, fuzzy
+msgid "%{service} on %{host}"
+msgstr "Servicii de gazdă"
+
 msgid "Image not loaded: %{url}"
 msgstr ""
 

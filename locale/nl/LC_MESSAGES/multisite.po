@@ -101491,6 +101491,10 @@ msgstr ""
 msgid "Open in new tab"
 msgstr "Open ingang tellen"
 
+#, fuzzy
+msgid "%{service} on %{host}"
+msgstr "Diensten van gastheer"
+
 msgid "Image not loaded: %{url}"
 msgstr ""
 

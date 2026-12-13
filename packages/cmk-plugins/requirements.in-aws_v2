@@ -1,3 +1,4 @@
 boto3
 botocore
 pydantic
+urllib3

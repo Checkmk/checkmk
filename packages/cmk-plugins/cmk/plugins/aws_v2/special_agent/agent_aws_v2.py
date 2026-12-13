@@ -22,6 +22,8 @@ from typing import NamedTuple
 
 import boto3
 import botocore
+from urllib3.exceptions import LocationParseError
+from urllib3.util import parse_url
 
 from cmk.password_store.v1 import parser_add_secret_option, resolve_secret_option
 from cmk.plugins.aws_v2.constants import AWS_REGIONS
@@ -551,6 +553,11 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         parser.error("--account-list-external-id requires --account-list-role-arn")
     if args.ec2_piggyback_name_tag_add_instance_id and args.ec2_piggyback_name_tag is None:
         parser.error("--ec2-piggyback-name-tag-add-instance-id requires --ec2-piggyback-name-tag")
+    if args.proxy not in ("FROM_ENVIRONMENT", "NO_PROXY"):
+        try:
+            parse_url(args.proxy)
+        except LocationParseError:
+            parser.error("--proxy URL did not parse")
     return args
 
 

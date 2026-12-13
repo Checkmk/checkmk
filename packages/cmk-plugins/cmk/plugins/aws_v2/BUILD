@@ -27,6 +27,7 @@ py_library(
         requirement("botocore"),
         requirement("mypy-boto3-logs"),
         requirement("pydantic"),
+        requirement("urllib3"),
     ],
 )
 

@@ -287,3 +287,20 @@ def test_parallel_jobs_default_to_the_constant() -> None:
 def test_parallel_jobs_below_one_are_rejected() -> None:
     with pytest.raises(SystemExit):
         parse_arguments([*REQUIRED_ARGS, "--parallel-jobs", "0"])
+
+
+def test_invalid_proxy_url_is_rejected_and_not_echoed(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """
+    Ensure invalid proxy URL is not echoed, it might contain proxy credentials.
+    """
+    with pytest.raises(SystemExit):
+        parse_arguments([*REQUIRED_ARGS, "--proxy", "http://theuser:invalid/with-slash@localhost"])
+
+    err = capsys.readouterr().err
+    assert "--proxy URL did not parse" in err
+    assert "invalid" not in err
+    assert "slash" not in err
+    assert "localhost" not in err
+    assert "theuser" not in err

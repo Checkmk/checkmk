@@ -7036,6 +7036,19 @@ msgid "Agent updates use the Agent Controller only."
 msgstr ""
 "Limitare l'accesso ai dati dell'agente locale al controllore dell'agente"
 
+msgid ""
+"Agent updates using the Agent Controller need the Agent Controller on Linux. "
+"Configure the \"Agent Controller\" and the \"Checkmk agent network service "
+"(Linux)\" rulesets for these hosts, or choose another activation in the "
+"\"Agent updater\" ruleset."
+msgstr ""
+
+msgid ""
+"Agent updates using the Agent Controller need the single-directory "
+"deployment on Linux. Remove the \"Use classic file deployment\" rule for "
+"these hosts, or choose another activation in the \"Agent updater\" ruleset."
+msgstr ""
+
 msgid "Agent user"
 msgstr "Utente dell'agente"
 
@@ -12004,6 +12017,12 @@ msgstr "Larghezza del confine"
 msgid "Both"
 msgstr "Entrambi"
 
+msgid ""
+"Both 'Oracle databases (Linux, Solaris, AIX, Windows)' and 'Oracle databases "
+"(Experimental)' are configured. These plugins cannot be deployed together. "
+"Please disable one of them."
+msgstr ""
+
 msgid "Both - display the information for both pod and container levels"
 msgstr ""
 "Entrambi - visualizza le informazioni sia per i livelli dei pod che per "
@@ -14326,6 +14345,11 @@ msgstr ""
 "Impossibile testare. Impossibile determinare il numero di CPU sul sistema di "
 "destinazione."
 
+msgid ""
+"Cannot use real-time checks with an empty pre-shared secret while encryption "
+"is enabled"
+msgstr ""
+
 #, fuzzy, python-format
 msgid "Cannot write configuration file \"%(path)s\": %(error)s"
 msgstr "Impossibile leggere il file di configurazione %(file_path)s: %(e)s"
@@ -15294,6 +15318,13 @@ msgstr "Checkmk"
 
 msgid "Checkmk $PERIODNAME$ '$TITLE$'"
 msgstr "Checkmk $PERIODNAME$ '$TITLE$'"
+
+msgid ""
+"Checkmk 3.1 removes the classic file deployment. Move the affected hosts to "
+"the single-directory deployment before you update to Checkmk 3.1. <a "
+"href=\"https://checkmk.com/werk/19234\" target=\"_blank\">Werk #19234</a> "
+"describes how."
+msgstr ""
 
 #, fuzzy
 msgid "Checkmk AI Router"
@@ -19356,6 +19387,28 @@ msgstr ""
 "crash sotto ~/var/check_mk/crashes e ha già cancellato il rapporto di crash "
 "richiesto."
 
+#, fuzzy
+msgid "Could not load certificate for the site to register with"
+msgstr "L'host/servizio deve avere uno dei contatti selezionati."
+
+#, fuzzy
+msgid "Could not load certificate of the site CA (etc/ssl/ca.pem)"
+msgstr "L'host/servizio deve avere uno dei contatti selezionati."
+
+msgid ""
+"Could not load certificate of the upcoming site CA (etc/ssl/"
+"pending_certificate_rotation/ca.pem)"
+msgstr ""
+
+#, fuzzy
+msgid "Could not load credentials for the selected automation user"
+msgstr "L'host/servizio deve avere uno dei contatti selezionati."
+
+msgid ""
+"Could not load credentials for the selected automation user. Ensure 'Store "
+"the secret in cleartext' is enabled for this user in Setup > Users."
+msgstr ""
+
 #, python-format
 msgid "Could not parse '%(file)s' as a cProfile file: %(error)s"
 msgstr ""
@@ -20571,6 +20624,10 @@ msgstr "Indirizzo personalizzato"
 
 msgid "Custom attributes"
 msgstr "Attributi personalizzati"
+
+#, fuzzy
+msgid "Custom certificate is not a valid PEM encoded certificate"
+msgstr "File di certificato non valido: %(e)s"
 
 #, fuzzy
 msgid "Custom certificates"
@@ -31054,6 +31111,11 @@ msgstr ""
 "%(existing_connection)s e %(connection)s usano entrambe il suffisso "
 "%(suffix)s che non è consentito."
 
+msgid ""
+"Found existing rule for \"Oracle databases\", but missing \"Activation\" "
+"entry. Please enable or disable the plug-in explicitly."
+msgstr ""
+
 #, python-format
 msgid ""
 "Found invalid characters in the %(title_str)s. Please ensure that only "
@@ -31093,6 +31155,12 @@ msgid ""
 msgstr ""
 "Non è stata trovata alcuna voce di cronologia al momento "
 "dell''%(timestamp)s' per l'host '%(hostname)s'"
+
+msgid ""
+"Found no login information in existing rule for \"Oracle databases\". Please "
+"provide at least one of \"Login Defaults\" or \"Login for selected "
+"databases\" rule entries."
+msgstr ""
 
 msgid "Found no matching alternative."
 msgstr "Non è stata trovata alcuna alternativa corrispondente."
@@ -35881,15 +35949,6 @@ msgstr "Host che hanno un agente aggiornato"
 msgid "Hosts that have not been checked for too long."
 msgstr "Host che non sono stati controllati per troppo tempo."
 
-#, python-format
-msgid ""
-"Hosts that match a rule <a href=\"%(rules_url)s\">Use classic file "
-"deployment</a> and no rule <i>Customize agent package</i> keep the classic "
-"file deployment. Checkmk 3.1 removes the classic file deployment. Move these "
-"hosts to the single-directory deployment before you update to Checkmk 3.1. "
-"<a href=\"%(werk_url)s\" target=\"_blank\">%(werk)s</a> describes how."
-msgstr ""
-
 msgid ""
 "Hosts that match this rule keep the classic file deployment. The classic "
 "file deployment distributes the agent files over several directories, such "
@@ -40552,6 +40611,10 @@ msgid "Invalid configuration bundle group type."
 msgstr "Errore di configurazione"
 
 msgid "Invalid configuration hash"
+msgstr "hash di configurazione non valido"
+
+#, fuzzy
+msgid "Invalid configuration of 'Oracle databases'"
 msgstr "hash di configurazione non valido"
 
 msgid "Invalid credentials"
@@ -48306,6 +48369,10 @@ msgstr "Durata non programmata (solo DaemonSet)"
 msgid "Misscheduled replicas"
 msgstr "Repliche non programmate"
 
+#, fuzzy
+msgid "Missing 'auth' configuration"
+msgstr "Configurazione del layout"
+
 #, fuzzy, python-format
 msgid "Missing config file for agent %(platform_prefix)s%(aghash)s"
 msgstr "File di configurazione mancante per l'agente %s%s"
@@ -54117,6 +54184,11 @@ msgstr "OpenHardwareMonitor (Windows)"
 
 msgid "OpenHardwareMonitor S.M.A.R.T."
 msgstr "OpenHardwareMonitor S.M.A.R.T."
+
+msgid ""
+"OpenHardwareMonitor files are missing due to security reasons, you may need "
+"to install it. Have a look at werk #18537 for further information."
+msgstr ""
 
 msgid "OpenLDAP"
 msgstr "OpenLDAP"
@@ -76401,6 +76473,10 @@ msgstr ""
 "L'utilizzo attuale dei checker è %(helper_usage_checker_percent).2f%%. I "
 "checker hanno una latenza media di %(average_latency_checker).3fs."
 
+#, fuzzy
+msgid "The current configuration raises these warnings:"
+msgstr "Nome esatto dell'utente del sistema operativo"
+
 #, python-format
 msgid ""
 "The current fetcher usage is %(fetcher_usage_perc).2f%%. The checks have an "
@@ -79130,6 +79206,11 @@ msgid ""
 "lists."
 msgstr ""
 
+msgid ""
+"The plug-in of the rule set \"Oracle databases (Experimental)\" does not "
+"support ARM (aarch64) systems. It will not work on ARM hosts."
+msgstr ""
+
 #, python-format
 msgid ""
 "The plug-in uses APIs which are deprecated or removed in Checkmk "
@@ -79812,6 +79893,16 @@ msgstr ""
 "Le regole e le aggregazioni in questo pacchetto possono essere modificate da "
 "tutti i membri dei gruppi di contatto qui specificati, anche se non hanno "
 "privilegi di amministratore."
+
+msgid ""
+"The rules for the unified Oracle plug-in do not say whether to deploy it. "
+"Please enable or disable it explicitly."
+msgstr ""
+
+msgid ""
+"The rules for the unified Oracle plug-in name no credentials. Please "
+"configure the authentication of the default connection."
+msgstr ""
 
 msgid ""
 "The rules of this rule pack changed meanwhile, so please move the rule again."
@@ -100742,6 +100833,12 @@ msgstr ""
 #, python-format
 msgid ""
 "You have a grace period of %(days)d days before your site will be deleted. "
+msgstr ""
+
+msgid ""
+"You have activated automatic agent updates, but some agents have no "
+"signature keys linked to them. Configure the \"Agent updater\" ruleset to "
+"accept at least one signature key for every agent configuration."
 msgstr ""
 
 msgid ""

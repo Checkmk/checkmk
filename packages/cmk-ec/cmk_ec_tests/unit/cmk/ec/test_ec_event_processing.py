@@ -190,7 +190,7 @@ def test_differing_messages_are_counted_separately(
         pytest.param({"text": "disk /home full"}, id="other match groups"),
     ],
 )
-def test_differing_messages_are_counted_together_by_default(
+def test_differing_messages_are_counted_together_unless_separated(
     event_server: EventServer, event_status: EventStatus, other_message: ec.Event
 ) -> None:
     count = new_count(3, period=HOUR)
@@ -224,6 +224,43 @@ def test_messages_are_counted_for_acknowledged_events_only_if_configured(
     process_message(event_server, ec.Event(text="disk full"))
 
     assert _phases_and_counts(event_status) == expected_phases_and_counts
+
+
+def _count_without_options(count: int, period: int) -> ec.Count:
+    """Like in a rule written by hand, without the options the GUI always sets"""
+    return ec.Count(count=count, period=period)
+
+
+@pytest.mark.parametrize(
+    "other_message",
+    [
+        pytest.param({"host": "nas"}, id="other host"),
+        pytest.param({"application": "smartd"}, id="other application"),
+        pytest.param({"text": "disk /home full"}, id="other match groups"),
+    ],
+)
+def test_differing_messages_are_counted_separately_without_the_options(
+    event_server: EventServer, event_status: EventStatus, other_message: ec.Event
+) -> None:
+    count = _count_without_options(3, period=HOUR)
+    use_rules(event_server, new_rule({"match": r"disk (\S+) full", "count": count}))
+    process_message(event_server, ec.Event(text="disk /var full"))
+
+    process_message(event_server, ec.Event(text="disk /var full") | other_message)
+
+    assert _phases_and_counts(event_status) == [("counting", 1), ("counting", 1)]
+
+
+def test_messages_are_not_counted_for_acknowledged_events_without_the_option(
+    event_server: EventServer, event_status: EventStatus, status_server: StatusServer
+) -> None:
+    use_rules(event_server, new_rule({"count": _count_without_options(1, period=HOUR)}))
+    process_message(event_server, ec.Event(text="disk full"))
+    query_status_server(status_server, "COMMAND UPDATE;1;harry;1;;")
+
+    process_message(event_server, ec.Event(text="disk full"))
+
+    assert _phases_and_counts(event_status) == [("ack", 1), ("open", 1)]
 
 
 def test_counting_starts_anew_after_the_count_duration(

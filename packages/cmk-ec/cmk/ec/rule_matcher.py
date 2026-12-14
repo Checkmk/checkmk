@@ -147,12 +147,26 @@ def compile_priority_range(rule: Rule, key: Literal["match_priority", "cancel_pr
             raise ValueError(f"invalid {key} {invalid!r} of rule {rule['id']}")
 
 
+def add_gui_defaults(rule: Rule) -> None:
+    """Adds the GUI's defaults for the options which the GUI always sets, but which rules written
+    otherwise, e.g. by hand or in an MKP, may lack."""
+    if "count" in rule:
+        count = rule["count"].copy()
+        count.setdefault("count_ack", False)
+        count.setdefault("separate_host", True)
+        count.setdefault("separate_application", True)
+        count.setdefault("separate_match_groups", True)
+        rule["count"] = count
+
+
 def compile_rule(rule: Rule) -> None:
-    """Tries to convert strings to compiled regex patterns and sorts the priority ranges.
+    """Tries to convert strings to compiled regex patterns, sorts the priority ranges and adds the
+    GUI's defaults for missing options.
 
     Only top-level values of the rule are replaced, so compiling a shallow copy of a rule keeps
     the original rule intact.
     """
+    add_gui_defaults(rule)
     compile_rule_attribute(rule, "match")
     compile_rule_attribute(rule, "match_ok")
     compile_rule_attribute(rule, "match_host")

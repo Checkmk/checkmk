@@ -7,7 +7,7 @@
 
 from collections.abc import Collection, Iterator, KeysView, Mapping, MutableMapping, Sequence
 from re import Pattern
-from typing import Any, Literal, NewType, override, TypedDict
+from typing import Any, Literal, NewType, NotRequired, override, TypedDict
 
 from cmk.ccc.exceptions import MKException
 from cmk.ccc.translations import TranslationOptions
@@ -137,12 +137,13 @@ State = Literal[-1, 0, 1, 2, 3] | tuple[Literal["text_pattern"], StatePatterns]
 class Count(TypedDict):
     count: int
     period: int  # seconds
-    algorithm: Literal["interval", "tokenbucket", "dynabucket"]
-    count_duration: int | None  # seconds
-    count_ack: bool
-    separate_host: bool
-    separate_application: bool
-    separate_match_groups: bool
+    # The GUI always sets these, but rules written otherwise may lack them.
+    algorithm: NotRequired[Literal["interval", "tokenbucket", "dynabucket"]]
+    count_duration: NotRequired[int | None]  # seconds
+    count_ack: NotRequired[bool]
+    separate_host: NotRequired[bool]
+    separate_application: NotRequired[bool]
+    separate_match_groups: NotRequired[bool]
 
 
 TimeperiodName = NewType("TimeperiodName", str)

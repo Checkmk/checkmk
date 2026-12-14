@@ -24,15 +24,6 @@ MypyCacheInfo = provider(
     },
 )
 
-def _extract_import_dir(import_):
-    # Remove first parent from the directory
-    if "/" in import_:
-        # "_main/path/to/package" -> "path/to/package"
-        return import_.split("/", 1)[-1]
-    else:
-        # "_main" -> ""
-        return ""
-
 def _imports(target):
     if RulesPythonPyInfo in target:
         return target[RulesPythonPyInfo].imports.to_list()
@@ -41,8 +32,18 @@ def _imports(target):
     else:
         return []
 
-def _extract_imports(target):
-    return [_extract_import_dir(i) for i in _imports(target)]
+def _repo_imports(target, repo):
+    """The target's import roots in one repository, relative to its root ("" for the root).
+
+    The imports of a target also hold those of its dependencies in other repositories, e.g. the
+    site-packages directories of pip packages: they are no directories of this repository.
+    """
+    prefix = repo + "/"
+    return [
+        "" if i == repo else i[len(prefix):]
+        for i in _imports(target)
+        if i == repo or i.startswith(prefix)
+    ]
 
 def _should_ignore_import(imp):
     return "typing-extensions" in imp or "mypy-extensions" in imp or "typing_extensions" in imp or "mypy_extensions" in imp
@@ -109,6 +110,10 @@ def _mypy_impl(target, ctx):
     # generated dirs
     generated_dirs = {}
 
+    # the output roots of first party deps, and the generated import roots of external deps
+    generated_roots = {}
+    external_generated_dirs = {}
+
     upstream_caches = []
 
     types = []
@@ -123,8 +128,11 @@ def _mypy_impl(target, ctx):
         if dep.label in type_mapping
     ]
 
-    for import_ in _extract_imports(target):
-        imports_dirs[import_] = 1
+    # Only the import roots below the repository root: "." is the root, and bin_dir holds its
+    # generated files.
+    for import_ in _repo_imports(target, ctx.workspace_name):
+        if import_:
+            imports_dirs[import_] = 1
 
     pyi_files = []
     pyi_dirs = {}
@@ -135,7 +143,7 @@ def _mypy_impl(target, ctx):
 
             # A stub directory for each import root that contains a stub file. The other import
             # roots of the dependency, e.g. those of its own dependencies, hold none of its stubs.
-            roots = [imp for imp in _extract_imports(dep) if imp != "site-packages"]
+            roots = _repo_imports(dep, ctx.workspace_name)
             for pyi_file in dep_pyi_files:
                 for root in roots:
                     if root == "" or pyi_file.short_path.startswith(root + "/"):
@@ -153,29 +161,42 @@ def _mypy_impl(target, ctx):
                 if path not in dep_with_stubs:
                     external_deps[path] = 1
         elif dep.label.workspace_name == "":
-            for import_ in _extract_imports(dep):
-                imports_dirs[import_] = 1
+            for import_ in _repo_imports(dep, ctx.workspace_name):
+                if import_:
+                    imports_dirs[import_] = 1
 
         if MypyCacheInfo in dep:
             upstream_caches.append(dep[MypyCacheInfo].directory)
 
+        dep_roots = {}
         for file in dep.default_runfiles.files.to_list():
             root = file.root.path
             if root:
-                if dep.label.workspace_root.startswith("external/"):
-                    generated_dirs[root + "/" + dep.label.workspace_root] = 1
-                else:
-                    generated_dirs[root] = 1
+                dep_roots[root] = None
+        for root in dep_roots:
+            if dep.label.workspace_root.startswith("external/"):
+                generated_dirs[root + "/" + dep.label.workspace_root] = 1
+
+                # Generated modules of an external dependency lie below its own import roots,
+                # e.g. the __init__.py files that rules_python adds to the namespace packages
+                # of a pip package.
+                for import_ in _repo_imports(dep, dep.label.workspace_name):
+                    if import_:
+                        external_generated_dirs["%s/%s/%s" % (root, dep.label.workspace_root, import_)] = 1
+            else:
+                generated_dirs[root] = 1
+                generated_roots[root] = 1
 
         # TODO: can we use `ctx.bin_dir.path` here to cover generated files
         # and as a way to skip iterating over depset contents to find generated
         # file roots?
 
     generated_dirs[ctx.bin_dir.path] = 1
-    generated_imports_dirs = []
-    for generated_dir in generated_dirs.keys():
+    generated_roots[ctx.bin_dir.path] = 1
+    generated_imports_dirs = list(external_generated_dirs)
+    for generated_root in generated_roots.keys():
         for import_ in imports_dirs.keys():
-            generated_imports_dirs.append("{}/{}".format(generated_dir, import_))
+            generated_imports_dirs.append("{}/{}".format(generated_root, import_))
 
     path_components = (
         # normally, mypy looks in the current directory last, but we explicitly want

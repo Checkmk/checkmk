@@ -48,6 +48,11 @@ In `mypy/private/mypy.bzl`:
   targets for other platforms (e.g. musl-aarch64) fails on pip aliases.
 - `MYPYPATH` always contains `bin_dir`, not only when a dependency brings
   generated files, so that generated modules are found (e.g. `cmc_proto`).
+- `MYPYPATH` has only the import roots of the main repository below its root,
+  and those of an external dependency below its generated directory. Upstream
+  cut the repository name off every import root, so the roots of other
+  repositories, e.g. `site-packages`, became paths of the main repository that
+  don't exist, and every generated directory got all of them.
 - `mypy_cli` takes `pyc_collection`, to ship mypy's bytecode.
 
 In `mypy/private/mypy_runner.py`:

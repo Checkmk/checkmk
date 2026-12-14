@@ -2676,8 +2676,10 @@ class StatusServer(ECServerThread):
 
     @override
     def _clean_up(self) -> None:
-        # Right away, so that clients get an error instead of waiting while the EC terminates
+        # Right away, so that clients get an error instead of waiting while the EC terminates, and
+        # the missing socket tells the self-monitoring that the EC terminates, not that it hangs
         self.close_unix_socket()
+        self.settings.paths.unix_socket.value.unlink(missing_ok=True)
         self.close_tcp_socket()
 
     def table(self, name: str) -> StatusTable:
@@ -4794,7 +4796,7 @@ def main() -> None:
             action_runner.stop(timeout=10)
 
             logger.log(VERBOSE, "Cleaning up sockets")
-            settings.paths.unix_socket.value.unlink()
+            settings.paths.unix_socket.value.unlink(missing_ok=True)  # see StatusServer._clean_up()
             settings.paths.event_socket.value.unlink()
 
             logger.log(VERBOSE, "Output hash stats")

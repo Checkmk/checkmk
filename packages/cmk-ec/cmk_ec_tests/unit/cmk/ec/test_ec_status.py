@@ -3,7 +3,6 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
-import socket
 import time
 
 import pytest
@@ -782,7 +781,7 @@ def test_several_queries_on_one_connection_are_answered_in_order(
     assert status_socket.get_raw_response() == b"[['rule_id'], ['disk']]\n[['rule_hits'], [1]]\n"
 
 
-def test_terminated_status_server_refuses_queries(
+def test_terminated_status_server_removes_its_socket(
     settings: ec.Settings, status_server: StatusServer
 ) -> None:
     # A daemon thread doesn't keep pytest from exiting if it doesn't terminate.
@@ -792,9 +791,6 @@ def test_terminated_status_server_refuses_queries(
     status_server.terminate()
     status_server.join(timeout=30)
 
-    # Instead of letting clients wait for an answer while the EC goes on terminating
-    with (
-        socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client,
-        pytest.raises(ConnectionRefusedError),
-    ):
-        client.connect(str(settings.paths.unix_socket.value))
+    # Instead of letting clients wait for an answer while the EC goes on terminating, and so that
+    # the self-monitoring doesn't take the terminating EC for a hanging one
+    assert not settings.paths.unix_socket.value.exists(follow_symlinks=False)

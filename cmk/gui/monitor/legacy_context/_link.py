@@ -18,6 +18,7 @@ from ._filters import FilterJSON, get_top_level_nodes, has_any_value
 from ._translate import ContextFilterTranslation
 
 _UNAPPLIED_FILTERS_VAR: Final = "unapplied"
+_DROPPED_FILTERS_VAR: Final = "dropped"
 
 # The two bounds of a range, sorted. A column filter shows them together as one range.
 _RANGE_OPS: Final = ("gte", "lte")
@@ -29,7 +30,13 @@ type FilterTitleLookup = Callable[[FilterName], str | None]
 def encode_unapplied_filters(unapplied: Sequence[FilterName]) -> list[tuple[str, str]]:
     """Encode the filters a link could not take over as URL variables. Return none if it took
     over all of them."""
-    return [(_UNAPPLIED_FILTERS_VAR, ",".join(unapplied))] if unapplied else []
+    return _encode_filter_names(_UNAPPLIED_FILTERS_VAR, unapplied)
+
+
+def encode_dropped_filters(dropped: Sequence[FilterName]) -> list[tuple[str, str]]:
+    """Encode the filters a dashboard's link left out as URL variables. Return none if it left
+    out none."""
+    return _encode_filter_names(_DROPPED_FILTERS_VAR, dropped)
 
 
 def read_unapplied_filter_titles(
@@ -38,9 +45,27 @@ def read_unapplied_filter_titles(
     """Read from the URL of ``request`` the filters a link could not take over, with their
     titles. Leave out a name that is no legacy filter: the page only ever names real filters,
     whatever the URL says."""
+    return _read_filter_titles(request, _UNAPPLIED_FILTERS_VAR, look_up_title)
+
+
+def read_dropped_filter_titles(
+    request: Request, look_up_title: FilterTitleLookup
+) -> list[tuple[FilterName, str]]:
+    """Read from the URL of ``request`` the filters a dashboard's link left out, with their
+    titles, as ``read_unapplied_filter_titles`` does."""
+    return _read_filter_titles(request, _DROPPED_FILTERS_VAR, look_up_title)
+
+
+def _encode_filter_names(var: str, names: Sequence[FilterName]) -> list[tuple[str, str]]:
+    return [(var, ",".join(names))] if names else []
+
+
+def _read_filter_titles(
+    request: Request, var: str, look_up_title: FilterTitleLookup
+) -> list[tuple[FilterName, str]]:
     return [
         (name, title)
-        for name in dict.fromkeys((request.var(_UNAPPLIED_FILTERS_VAR) or "").split(","))
+        for name in dict.fromkeys((request.var(var) or "").split(","))
         if name and (title := look_up_title(name)) is not None
     ]
 

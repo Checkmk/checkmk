@@ -179,6 +179,18 @@ def dropped_filters_warning(request: Request) -> str | None:
     ) % {"filters": "; ".join(dropped)}
 
 
+def dropped_filter_names(request: Request) -> list[FilterName]:
+    """The filters a drill-down to this page left out, each once, whatever the reason."""
+    variable = request.get_str_input(DROPPED_FILTERS_VAR) or ""
+    return list(
+        dict.fromkeys(
+            filter_name
+            for filter_name, _reason, _key in map(_dropped_entry, variable.split(","))
+            if _FILTER_ID.fullmatch(filter_name)
+        )
+    )
+
+
 def _dropped_entry(entry: str) -> tuple[str, str, str]:
     """The filter, the reason and the key, empty for a whole filter, of `filter:reason[:key]`."""
     filter_name, _sep, rest = entry.partition(":")

@@ -5,15 +5,22 @@
 from collections.abc import Sequence
 from dataclasses import asdict
 
+from cmk.gui.exceptions import HTTPRedirect
 from cmk.gui.htmllib.html import html
 from cmk.gui.http import request
 from cmk.gui.i18n import _
+from cmk.gui.logged_in import user
 from cmk.gui.monitor.legacy_context import build_link_url
+from cmk.gui.top_heading import requested_drill_up
 from cmk.gui.type_defs import FilterName, VisualContext
+from cmk.shared_typing.drill_up_button import DrillUpButton
 from cmk.shared_typing.monitoring.page_link_button import MonitoringPageLinkButton
 
-from ._access import LEGACY_ALL_SERVICES_VIEW_NAME, LEGACY_HOST_VIEW_NAME
-from ._api._filters import ServiceFilterNode
+from ._access import (
+    ALL_SERVICES_PERMISSION,
+    LEGACY_ALL_SERVICES_VIEW_NAME,
+    LEGACY_HOST_VIEW_NAME,
+)
 from .context_filters import (
     remove_host_picking_filters,
     translate_filters_for_all_services_link,
@@ -21,6 +28,8 @@ from .context_filters import (
 )
 from .page_url import all_services_url, host_services_url
 
+# The classic views that list services as All services does.
+_ALL_SERVICES_VIEW_NAMES = frozenset({LEGACY_ALL_SERVICES_VIEW_NAME, "searchsvc"})
 ALL_SERVICES_SURVEY_URL = "https://survey.checkmk.com/index.php/527348?lang=en"
 
 
@@ -39,18 +48,7 @@ class HostServicesLinkButton:
             "cmk-monitoring-page-link-button",
             data=asdict(
                 MonitoringPageLinkButton(
-                    url=build_link_url(
-                        # Also keeps the host filters out of what a failed translation reports.
-                        remove_host_picking_filters(context),
-                        translate_filters_for_host_services_link,
-                        lambda filter_node, unapplied: host_services_url(
-                            request,
-                            host_name=host_name,
-                            site_id=site_id,
-                            filter_node=filter_node,
-                            unapplied=unapplied,
-                        ),
-                    ),
+                    url=_host_services_link_url(context, host_name, site_id),
                     title=_('Try the new "Services of host" view'),
                     teleport_target=self._teleport_target,
                 )
@@ -71,9 +69,7 @@ class AllServicesLinkButton:
             "cmk-monitoring-page-link-button",
             data=asdict(
                 MonitoringPageLinkButton(
-                    url=build_link_url(
-                        context, translate_filters_for_all_services_link, _build_all_services_url
-                    ),
+                    url=_all_services_link_url(context),
                     title=_('Try the new "All services" view'),
                     teleport_target=self._teleport_target,
                     survey_url=ALL_SERVICES_SURVEY_URL,
@@ -82,7 +78,63 @@ class AllServicesLinkButton:
         )
 
 
-def _build_all_services_url(
-    filter_node: ServiceFilterNode | None, unapplied: Sequence[FilterName]
+def redirect_to_new_services_view(
+    view_name: str, context: VisualContext, dropped: Sequence[FilterName]
+) -> None:
+    """Open All services or Services of host in place of the classic view that lists the same.
+    ``dropped`` are the filters the dashboard's link left out. Services of host needs the host and
+    its site, and no permission beyond the classic view's."""
+    drill_up = requested_drill_up(request)
+    if view_name in _ALL_SERVICES_VIEW_NAMES and user.may(ALL_SERVICES_PERMISSION):
+        raise HTTPRedirect(_all_services_link_url(context, dropped=dropped, drill_up=drill_up))
+    if (
+        view_name == LEGACY_HOST_VIEW_NAME
+        and (host_name := request.var("host"))
+        and (site_id := request.var("site"))
+    ):
+        raise HTTPRedirect(
+            _host_services_link_url(context, host_name, site_id, dropped=dropped, drill_up=drill_up)
+        )
+
+
+def _all_services_link_url(
+    context: VisualContext,
+    *,
+    dropped: Sequence[FilterName] = (),
+    drill_up: DrillUpButton | None = None,
 ) -> str:
-    return all_services_url(request, filter_node=filter_node, unapplied=unapplied)
+    return build_link_url(
+        context,
+        translate_filters_for_all_services_link,
+        lambda filter_node, unapplied: all_services_url(
+            request,
+            filter_node=filter_node,
+            unapplied=unapplied,
+            dropped=dropped,
+            drill_up=drill_up,
+        ),
+    )
+
+
+def _host_services_link_url(
+    context: VisualContext,
+    host_name: str,
+    site_id: str,
+    *,
+    dropped: Sequence[FilterName] = (),
+    drill_up: DrillUpButton | None = None,
+) -> str:
+    return build_link_url(
+        # Also keeps the host filters out of what a failed translation reports.
+        remove_host_picking_filters(context),
+        translate_filters_for_host_services_link,
+        lambda filter_node, unapplied: host_services_url(
+            request,
+            host_name=host_name,
+            site_id=site_id,
+            filter_node=filter_node,
+            unapplied=unapplied,
+            dropped=dropped,
+            drill_up=drill_up,
+        ),
+    )

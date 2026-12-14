@@ -16,7 +16,11 @@ from cmk.gui.view_replacements import ViewReplacement, ViewReplacementRegistry
 
 from ._access import ALL_SERVICES_PERMISSION, LEGACY_ALL_SERVICES_VIEW_NAME
 from ._api._registration import register_endpoints
-from ._legacy_view_link import AllServicesLinkButton, HostServicesLinkButton
+from ._legacy_view_link import (
+    AllServicesLinkButton,
+    HostServicesLinkButton,
+    redirect_to_new_services_view,
+)
 from ._page_menu import HostMenus
 from ._pages._monitor_all_services import monitor_all_services_visual_spec
 from ._pages._registration import register_pages
@@ -46,6 +50,7 @@ def register(
     )
     register_builtin("experimental_view_button", HostServicesLinkButton(teleport_target))
     register_builtin("experimental_view_button", AllServicesLinkButton(teleport_target))
+    register_builtin("view_redirect", redirect_to_new_services_view)
     view_replacement_registry.register(
         ViewReplacement(
             LEGACY_ALL_SERVICES_VIEW_NAME,

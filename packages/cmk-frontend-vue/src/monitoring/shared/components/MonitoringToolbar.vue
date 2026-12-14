@@ -21,6 +21,8 @@ const props = defineProps<{
   searchPlaceholder: TranslatedString
   /** The filters of the legacy view the page was opened from that it does not apply. */
   unappliedFilters: UnappliedFilter[]
+  /** The filters of the dashboard the page was opened from that its link left out. */
+  droppedFilters: UnappliedFilter[]
 }>()
 
 const { _t } = usei18n()
@@ -65,6 +67,7 @@ defineExpose({
           class="monitoring-toolbar__hint"
           :service="service"
           :unapplied-filters="unappliedFilters"
+          :dropped-filters="droppedFilters"
         />
         <CmkButton
           variant="text"

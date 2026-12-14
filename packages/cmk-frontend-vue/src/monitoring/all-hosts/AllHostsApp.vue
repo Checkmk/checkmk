@@ -352,6 +352,7 @@ const { CmkErrorBoundary } = useCmkErrorBoundary()
         ref="toolbar"
         :service="hostService"
         :unapplied-filters="unapplied_filters"
+        :dropped-filters="dropped_filters"
         :search-placeholder="_t('Search hosts…')"
       />
       <MonitoringExportFeedback v-model="exportFeedback" />

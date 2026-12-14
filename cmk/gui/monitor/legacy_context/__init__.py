@@ -7,8 +7,10 @@ from ._filters import FieldsByRole
 from ._link import (
     build_column_filter_check,
     build_link_url,
+    encode_dropped_filters,
     encode_unapplied_filters,
     FilterTitleLookup,
+    read_dropped_filter_titles,
     read_unapplied_filter_titles,
 )
 from ._translate import (
@@ -25,12 +27,14 @@ __all__ = [
     "build_link_url",
     "check_and_keep_tree",
     "ContextFilterTranslation",
+    "encode_dropped_filters",
     "encode_unapplied_filters",
     "FieldsByRole",
     "FilterTitleLookup",
     "merge_contexts",
     "NestedField",
     "PageFilterModel",
+    "read_dropped_filter_titles",
     "read_unapplied_filter_titles",
     "translate_context",
 ]

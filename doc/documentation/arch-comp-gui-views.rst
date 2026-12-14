@@ -202,6 +202,18 @@ The link from a classic view carries the view's filters, translated into
 the filter tree of the page, and names the filters it could not take over,
 which the page lists as not applied.
 
+A request for a built-in view that carries the mark ``_dashboard_link`` opens
+the monitoring page that lists the same instead, when
+``default_monitoring_views`` selects the monitoring pages and the view is
+shown as HTML, not as availability: ``allhosts`` and ``searchhost`` open "All
+hosts", ``allservices`` and ``searchsvc`` "All services", and ``host`` with a
+host and its site "Services of host". ``page_show_view`` reaches the pages
+through the hook ``view_redirect``, an internal extension point of the
+monitoring pages, not one for plug-ins. The pages redirect only a user who may
+see the page, take over the view's filters as the link from a classic view
+does, and name the filters the dashboard's link left out in the page variable
+``dropped``, which the page lists apart from those in ``unapplied``.
+
 The global search (``packages/cmk-frontend-vue/src/unified-search``) is an
 entry point into the monitoring pages, too: pressing Enter with the
 monitoring or "all" search selected opens ``monitor_search.py`` with the
@@ -231,10 +243,11 @@ Risks and technical debts
   the page themselves: the host breadcrumb
   (``cmk/gui/view_breadcrumbs.py``), the sidebar snapin "Overview"
   (``cmk/gui/sidebar/_snapin/_tactical_overview.py``), the global search
-  (``cmk/gui/search/_pages.py``) and the router
-  (``cmk/gui/monitor/router/_page.py``). So the rule when a replacement is
-  active exists in the registered ``is_active`` and in each of these
-  checks, and changing it has to touch all of them. The registry is
+  (``cmk/gui/search/_pages.py``), the router
+  (``cmk/gui/monitor/router/_page.py``) and the redirect of dashboard links
+  to classic views (``cmk/gui/views/dashboard_link.py``). So the rule when a
+  replacement is active exists in the registered ``is_active`` and in each
+  of these checks, and changing it has to touch all of them. The registry is
   scaffolding, removed together with the classic views, so these callers
   are not moved to it.
 * The columns of the pages "All hosts" and "Services of host" and their

@@ -5,7 +5,9 @@
 
 
 from collections.abc import Iterable, Mapping
+from http import HTTPStatus
 from typing import override
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -22,6 +24,7 @@ from cmk.gui.views.store import get_all_views
 from cmk.gui.visuals.filter import Filter
 from cmk.gui.visuals.filter.components import FilterComponent
 from cmk.web.utils.request_cache import RequestCache
+from tests.testlib.unit.gui.web_test_app import WebTestAppForCMK
 from tests.unit.cmk.gui.helpers.painter_context_test_helper import make_painter_context
 
 
@@ -141,3 +144,20 @@ def test_a_filter_carried_by_a_link_wins_over_the_view_own_value() -> None:
     view = _view_opened_with("hostproblems", {"hst0": "on", "filled_in": "filter"})
 
     assert (view.context["hoststate"]["hst0"], view.context["hoststate"]["hst1"]) == ("on", "")
+
+
+@pytest.mark.parametrize(
+    "view_name, page",
+    [("allhosts", "monitor_all_hosts.py"), ("allservices", "monitor_all_services.py")],
+)
+def test_a_dashboard_link_to_a_classic_view_opens_the_new_page_naming_the_dropped_filters(
+    logged_in_admin_wsgi_app: WebTestAppForCMK, view_name: str, page: str
+) -> None:
+    response = logged_in_admin_wsgi_app.get(
+        f"/NO_SITE/check_mk/view.py?view_name={view_name}&_dashboard_link=1"
+        "&_dropped_filters=siteopt:no_value",
+        status=HTTPStatus.FOUND,
+    )
+
+    location = urlsplit(response.location)
+    assert (location.path, parse_qs(location.query)) == (page, {"dropped": ["siteopt"]})

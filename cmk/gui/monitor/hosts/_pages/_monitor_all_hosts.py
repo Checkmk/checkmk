@@ -29,7 +29,11 @@ from cmk.gui.monitor.command import (
     notification_rules_url,
 )
 from cmk.gui.monitor.export import EXPORT_EVENT, MonitorReportExportMenu
-from cmk.gui.monitor.legacy_context import FilterTitleLookup, read_unapplied_filter_titles
+from cmk.gui.monitor.legacy_context import (
+    FilterTitleLookup,
+    read_dropped_filter_titles,
+    read_unapplied_filter_titles,
+)
 from cmk.gui.monitor.shared import any_custom_icons
 from cmk.gui.page_menu import (
     make_simple_link,
@@ -40,6 +44,7 @@ from cmk.gui.page_menu import (
 )
 from cmk.gui.pages import Page, PageContext
 from cmk.gui.pagetypes import PagetypeTopics
+from cmk.gui.top_heading import requested_drill_up
 from cmk.gui.type_defs import Visual
 from cmk.gui.user_sites import sorted_sites
 from cmk.shared_typing.monitoring.all_hosts import (
@@ -124,6 +129,7 @@ class MonitorAllHostsPage(Page):
             inline_help_as_text=user.inline_help_as_text,
             hide_suggestions=not user.get_tree_state("suggestions", "all", True),
             user_role_ids=user.role_ids,
+            drill_up=requested_drill_up(ctx.request),
         )
 
         # The option states and durations the dialogs start from, as the settings the panes
@@ -200,6 +206,12 @@ class MonitorAllHostsPage(Page):
                     unapplied_filters=[
                         UnappliedFilter(id=name, title=title)
                         for name, title in read_unapplied_filter_titles(
+                            ctx.request, self._look_up_filter_title
+                        )
+                    ],
+                    dropped_filters=[
+                        UnappliedFilter(id=name, title=title)
+                        for name, title in read_dropped_filter_titles(
                             ctx.request, self._look_up_filter_title
                         )
                     ],

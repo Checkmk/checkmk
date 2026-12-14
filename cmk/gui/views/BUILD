@@ -74,6 +74,7 @@ py_library(
         "_row_extenders.py",
         "_search.py",
         "availability.py",
+        "dashboard_link.py",
         "datasource_selection.py",
         "drilldown_filters.py",
         "exporter.py",

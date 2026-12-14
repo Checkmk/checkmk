@@ -13,7 +13,9 @@ from cmk.gui.monitor.legacy_context import (
     build_column_filter_check,
     build_link_url,
     ContextFilterTranslation,
+    encode_dropped_filters,
     encode_unapplied_filters,
+    read_dropped_filter_titles,
     read_unapplied_filter_titles,
 )
 from cmk.gui.type_defs import FilterName, VisualContext
@@ -52,6 +54,17 @@ def test_the_page_names_a_filter_once() -> None:
 
 def test_a_page_opened_without_the_variable_names_no_filter() -> None:
     assert read_unapplied_filter_titles(_request([]), _TITLES.get) == []
+
+
+def test_the_page_names_the_filters_a_dashboard_link_left_out_apart_from_the_unapplied() -> None:
+    request = _request(
+        [*encode_unapplied_filters(["wato_folder"]), *encode_dropped_filters(["hostgroup"])]
+    )
+
+    assert (
+        read_unapplied_filter_titles(request, _TITLES.get),
+        read_dropped_filter_titles(request, _TITLES.get),
+    ) == ([("wato_folder", "Folder")], [("hostgroup", "Host group")])
 
 
 def _url(filter_node: str | None, unapplied: Sequence[FilterName]) -> str:

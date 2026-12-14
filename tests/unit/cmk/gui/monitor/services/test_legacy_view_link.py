@@ -4,19 +4,28 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import json
+from collections.abc import Sequence
 from html.parser import HTMLParser
 from typing import override
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from cmk.ccc.user import UserId
+from cmk.gui import visuals
+from cmk.gui.config import Config
+from cmk.gui.data_source import data_source_registry
+from cmk.gui.exceptions import HTTPRedirect
 from cmk.gui.htmllib.html import html
 from cmk.gui.http import request
 from cmk.gui.monitor.services._legacy_view_link import (
     AllServicesLinkButton,
     HostServicesLinkButton,
+    redirect_to_new_services_view,
 )
-from cmk.gui.type_defs import VisualContext
+from cmk.gui.type_defs import FilterName, VisualContext
+from cmk.gui.views.store import get_all_views
+from cmk.web.utils.request_cache import RequestCache
 
 SHORTCUTS = "#page_menu_bar .shortcuts"
 
@@ -156,3 +165,100 @@ def test_the_new_all_services_view_opens_with_the_filters_of_the_classic_one() -
             "unapplied": ["hostalias"],
         },
     )
+
+
+def _redirect_url(
+    view_name: str, context: VisualContext | None = None, dropped: Sequence[FilterName] = ()
+) -> str | None:
+    try:
+        redirect_to_new_services_view(view_name, context or {}, dropped)
+    except HTTPRedirect as redirect:
+        return redirect.url
+    return None
+
+
+def _view_context(view_name: str, url_vars: dict[str, str]) -> VisualContext:
+    """The context the view computes from a link with ``url_vars``."""
+    view_spec = get_all_views()[(UserId.builtin(), view_name)]
+    for var, value in url_vars.items():
+        request.set_var(var, value)
+    infos = data_source_registry[view_spec["datasource"]]().infos
+    return visuals.active_context_from_request(infos, view_spec["context"], RequestCache(Config()))
+
+
+@pytest.mark.usefixtures("request_context", "with_user_login")
+@pytest.mark.parametrize("view_name", ["allservices", "searchsvc"])
+def test_redirect_opens_all_services_in_place_of_a_classic_view_of_all_services(
+    view_name: str,
+) -> None:
+    assert _redirect_url(view_name) == "monitor_all_services.py"
+
+
+@pytest.mark.usefixtures("request_context", "with_user_login", "host_in_request")
+def test_redirect_opens_services_of_host_in_place_of_the_classic_one() -> None:
+    assert _redirect_url("host") == "monitor_host_services.py?host=heute&site=heute"
+
+
+@pytest.mark.usefixtures("request_context", "with_user_login")
+def test_redirect_keeps_the_classic_services_of_a_host_without_a_site() -> None:
+    request.set_var("host", "heute")
+
+    assert _redirect_url("host") is None
+
+
+@pytest.mark.usefixtures("request_context", "with_user_login")
+def test_redirect_leaves_another_view_alone() -> None:
+    assert _redirect_url("allhosts") is None
+
+
+@pytest.mark.usefixtures("request_context", "with_user_login")
+def test_redirect_takes_over_the_filters_of_a_service_statistics_part() -> None:
+    context = _view_context(
+        "searchsvc",
+        {"hst0": "on", "st2": "on", "is_in_downtime": "0", "filled_in": "filter"},
+    )
+
+    url = _redirect_url("searchsvc", context)
+
+    assert url is not None
+    query = parse_qs(urlsplit(url).query)
+    assert {**query, "filter": [json.loads(value) for value in query["filter"]]} == {
+        "filter": [
+            {
+                "type": "and",
+                "children": [
+                    {"type": "condition", "field": "state", "op": "one_of", "value": ["CRIT"]},
+                    {"type": "condition", "field": "in_downtime", "op": "eq", "value": False},
+                    {"type": "condition", "field": "host_in_downtime", "op": "eq", "value": False},
+                    {"type": "condition", "field": "host_state", "op": "one_of", "value": ["UP"]},
+                ],
+            }
+        ],
+    }
+
+
+@pytest.mark.usefixtures("request_context", "with_user_login", "host_in_request")
+def test_redirect_names_the_filters_the_link_dropped_apart_from_those_it_could_not_take_over() -> (
+    None
+):
+    url = _redirect_url("host", {"hoststate": {"hst1": "on"}}, ["host_labels"])
+
+    assert url is not None
+    query = parse_qs(urlsplit(url).query)
+    assert (query["unapplied"], query["dropped"]) == (["hoststate"], ["host_labels"])
+
+
+@pytest.mark.usefixtures("request_context", "with_user_login", "host_in_request")
+@pytest.mark.parametrize("view_name", ["allservices", "host"])
+def test_redirect_keeps_the_way_back_to_the_dashboard(view_name: str) -> None:
+    request.set_var("_drilled_from", "Main")
+
+    url = _redirect_url(view_name)
+
+    assert url is not None
+    assert parse_qs(urlsplit(url).query)["_drilled_from"] == ["Main"]
+
+
+@pytest.mark.usefixtures("request_context", "user_without_permissions")
+def test_redirect_keeps_the_classic_view_for_a_user_who_may_not_see_all_services() -> None:
+    assert _redirect_url("searchsvc") is None

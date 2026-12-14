@@ -65,6 +65,12 @@ def test_all_services_url_without_a_filter_names_the_unapplied_filters() -> None
     assert url == "monitor_all_services.py?unapplied=hoststate"
 
 
+def test_all_services_url_names_the_filters_a_dashboard_link_left_out() -> None:
+    url = all_services_url(Request(create_environ()), dropped=["siteopt"])
+
+    assert url == "monitor_all_services.py?dropped=siteopt"
+
+
 def test_host_service_panel_url_opens_the_service_panel_on_its_host() -> None:
     parts = urlsplit(
         host_service_panel_url(

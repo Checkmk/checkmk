@@ -430,6 +430,7 @@ const { CmkErrorBoundary } = useCmkErrorBoundary()
         ref="toolbar"
         :service="hostServicesService"
         :unapplied-filters="unapplied_filters"
+        :dropped-filters="dropped_filters"
         :search-placeholder="_t('Search services…')"
       >
         <template v-if="hostServicesService.hostEntry.value" #subject>

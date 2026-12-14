@@ -123,6 +123,7 @@ function renderApp(overrides: Partial<MonitoringHostServicesApp> = {}) {
       edition: 'pro',
       limit_tiers: [1000, 5000],
       unapplied_filters: [],
+      dropped_filters: [],
       export_event: EXPORT_EVENT,
       ...overrides
     } satisfies MonitoringHostServicesApp

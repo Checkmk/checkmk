@@ -81,6 +81,7 @@ function renderApp(
       edition,
       limit_tiers: [1000, 5000],
       unapplied_filters: [],
+      dropped_filters: [],
       export_event: EXPORT_EVENT,
       ...overrides
     } satisfies MonitoringAllHostsApp
@@ -736,6 +737,31 @@ test('names the unapplied filters next to the filter it applies from the classic
   await screen.findByText('Total rows: 1')
 
   expect(screen.getByText('Some filters not supported yet: Folder')).toBeVisible()
+})
+
+test('names the filters the dashboard link left out before those it does not apply', async () => {
+  mockHosts([makeHost()])
+  renderApp('community', {
+    unapplied_filters: [UNAPPLIED_FILTERS[0]!],
+    dropped_filters: [{ id: 'siteopt', title: 'Site' }]
+  })
+
+  expect(
+    await screen.findByText(
+      'Some filters could not be carried over from the clicked object: Site. ' +
+        'Some filters not supported yet: Folder'
+    )
+  ).toBeVisible()
+})
+
+test('drops the filters the dashboard link left out from the address bar', async () => {
+  window.history.replaceState(null, '', '/monitor_all_hosts.py?dropped=siteopt')
+  mockHosts([makeHost()])
+  renderApp('community', { dropped_filters: [{ id: 'siteopt', title: 'Site' }] })
+
+  await screen.findByText('Total rows: 1')
+
+  expect(new URLSearchParams(window.location.search).has('dropped')).toBe(false)
 })
 
 const ALIAS_FILTER = { type: 'condition', field: 'alias', op: 'contains', value: 'web' }

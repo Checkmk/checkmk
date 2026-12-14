@@ -33,7 +33,11 @@ from cmk.gui.monitor.command import (
 )
 from cmk.gui.monitor.export import EXPORT_EVENT, MonitorReportExportMenu
 from cmk.gui.monitor.hosts._pages._monitor_all_hosts import monitor_all_hosts_visual_spec
-from cmk.gui.monitor.legacy_context import FilterTitleLookup, read_unapplied_filter_titles
+from cmk.gui.monitor.legacy_context import (
+    FilterTitleLookup,
+    read_dropped_filter_titles,
+    read_unapplied_filter_titles,
+)
 from cmk.gui.monitor.services._access import HOST_SERVICES_PERMISSION, LEGACY_HOST_VIEW_NAME
 from cmk.gui.monitor.services._ai_explain import ai_explain
 from cmk.gui.monitor.services._api._limits import LIMIT_TIERS
@@ -236,6 +240,12 @@ class MonitorHostServicesPage(Page):
                     unapplied_filters=[
                         UnappliedFilter(id=name, title=title)
                         for name, title in read_unapplied_filter_titles(
+                            ctx.request, self._look_up_filter_title
+                        )
+                    ],
+                    dropped_filters=[
+                        UnappliedFilter(id=name, title=title)
+                        for name, title in read_dropped_filter_titles(
                             ctx.request, self._look_up_filter_title
                         )
                     ],

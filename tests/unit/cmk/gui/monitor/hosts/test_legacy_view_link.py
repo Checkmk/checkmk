@@ -4,15 +4,24 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import json
+from collections.abc import Sequence
 from html.parser import HTMLParser
 from typing import override
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
+from cmk.ccc.user import UserId
+from cmk.gui import visuals
+from cmk.gui.config import Config
+from cmk.gui.data_source import data_source_registry
+from cmk.gui.exceptions import HTTPRedirect
 from cmk.gui.htmllib.html import html
-from cmk.gui.monitor.hosts._legacy_view_link import AllHostsLinkButton
-from cmk.gui.type_defs import VisualContext
+from cmk.gui.http import request
+from cmk.gui.monitor.hosts._legacy_view_link import AllHostsLinkButton, redirect_to_all_hosts
+from cmk.gui.type_defs import FilterName, VisualContext
+from cmk.gui.views.store import get_all_views
+from cmk.web.utils.request_cache import RequestCache
 
 SHORTCUTS = "#page_menu_bar .shortcuts"
 
@@ -89,3 +98,83 @@ def test_the_new_view_opens_with_the_filters_of_the_classic_one() -> None:
         "filter": [{"type": "condition", "field": "name", "op": "contains", "value": "web"}],
         "unapplied": ["wato_folder"],
     }
+
+
+def _redirect_url(
+    view_name: str, context: VisualContext | None = None, dropped: Sequence[FilterName] = ()
+) -> str | None:
+    try:
+        redirect_to_all_hosts(view_name, context or {}, dropped)
+    except HTTPRedirect as redirect:
+        return redirect.url
+    return None
+
+
+def _view_context(view_name: str, url_vars: dict[str, str]) -> VisualContext:
+    """The context the view computes from a link with ``url_vars``."""
+    view_spec = get_all_views()[(UserId.builtin(), view_name)]
+    for var, value in url_vars.items():
+        request.set_var(var, value)
+    infos = data_source_registry[view_spec["datasource"]]().infos
+    return visuals.active_context_from_request(infos, view_spec["context"], RequestCache(Config()))
+
+
+@pytest.mark.usefixtures("request_context", "with_user_login")
+@pytest.mark.parametrize("view_name", ["allhosts", "searchhost"])
+def test_redirect_opens_all_hosts_in_place_of_a_classic_view_of_all_hosts(view_name: str) -> None:
+    assert _redirect_url(view_name) == "monitor_all_hosts.py"
+
+
+@pytest.mark.usefixtures("request_context", "with_user_login")
+def test_redirect_leaves_another_view_alone() -> None:
+    assert _redirect_url("allservices") is None
+
+
+@pytest.mark.usefixtures("request_context", "with_user_login")
+def test_redirect_takes_over_the_filters_of_a_host_statistics_part() -> None:
+    context = _view_context(
+        "searchhost",
+        {"hst1": "on", "is_host_scheduled_downtime_depth": "0", "filled_in": "filter"},
+    )
+
+    url = _redirect_url("searchhost", context)
+
+    assert url is not None
+    query = parse_qs(urlsplit(url).query)
+    assert {**query, "filter": [json.loads(value) for value in query["filter"]]} == {
+        "filter": [
+            {
+                "type": "and",
+                "children": [
+                    {"type": "condition", "field": "state", "op": "one_of", "value": ["DOWN"]},
+                    {"type": "condition", "field": "in_downtime", "op": "eq", "value": False},
+                ],
+            }
+        ]
+    }
+
+
+@pytest.mark.usefixtures("request_context", "with_user_login")
+def test_redirect_names_the_filters_the_link_dropped_apart_from_those_it_could_not_take_over() -> (
+    None
+):
+    url = _redirect_url("allhosts", {"wato_folder": {"wato_folder": "linux"}}, ["opthostgroup"])
+
+    assert url is not None
+    query = parse_qs(urlsplit(url).query)
+    assert (query["unapplied"], query["dropped"]) == (["wato_folder"], ["opthostgroup"])
+
+
+@pytest.mark.usefixtures("request_context", "with_user_login")
+def test_redirect_keeps_the_way_back_to_the_dashboard() -> None:
+    request.set_var("_drilled_from", "Main")
+
+    url = _redirect_url("allhosts")
+
+    assert url is not None
+    assert parse_qs(urlsplit(url).query)["_drilled_from"] == ["Main"]
+
+
+@pytest.mark.usefixtures("request_context", "user_without_permissions")
+def test_redirect_keeps_the_classic_view_for_a_user_who_may_not_see_all_hosts() -> None:
+    assert _redirect_url("searchhost") is None

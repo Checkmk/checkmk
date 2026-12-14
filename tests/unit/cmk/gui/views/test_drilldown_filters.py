@@ -14,6 +14,7 @@ from cmk.gui.utils.labels import parse_label_groups_from_http_vars
 from cmk.gui.views.drilldown_filters import (
     drilldown_filters,
     Dropped,
+    dropped_filter_names,
     dropped_filters_variable,
     dropped_filters_warning,
     row_drilldown,
@@ -846,3 +847,26 @@ def test_dropped_filters_warning_ignores_a_key_with_markup() -> None:
     request.set_var("_dropped_filters", "host_labels:no_such_key:<b>Call support</b>")
 
     assert dropped_filters_warning(request) is None
+
+
+@pytest.mark.usefixtures("request_context")
+def test_dropped_filter_names_names_each_filter_once() -> None:
+    request.set_var(
+        "_dropped_filters",
+        dropped_filters_variable(
+            [
+                Dropped("host_labels", "no_such_key", "env"),
+                Dropped("host_labels", "no_such_key", "os"),
+                Dropped("opthostgroup", "no_value"),
+            ]
+        ),
+    )
+
+    assert dropped_filter_names(request) == ["host_labels", "opthostgroup"]
+
+
+@pytest.mark.usefixtures("request_context")
+def test_dropped_filter_names_ignores_a_name_that_is_no_filter_id() -> None:
+    request.set_var("_dropped_filters", "<b>Call support</b>:no_value")
+
+    assert dropped_filter_names(request) == []

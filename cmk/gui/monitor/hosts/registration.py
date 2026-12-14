@@ -15,7 +15,7 @@ from cmk.gui.view_replacements import ViewReplacement, ViewReplacementRegistry
 
 from ._access import ALL_HOSTS_PERMISSION, LEGACY_ALL_HOSTS_VIEW_NAME
 from ._api._registration import register_endpoints
-from ._legacy_view_link import AllHostsLinkButton
+from ._legacy_view_link import AllHostsLinkButton, redirect_to_all_hosts
 from ._pages._monitor_all_hosts import monitor_all_hosts_visual_spec
 from ._pages._registration import register_pages
 
@@ -36,6 +36,7 @@ def register(
         page_registry, command_registry, downtime_recurrences, teleport_target, look_up_filter_title
     )
     register_builtin("experimental_view_button", AllHostsLinkButton(teleport_target))
+    register_builtin("view_redirect", redirect_to_all_hosts)
     view_replacement_registry.register(
         ViewReplacement(
             LEGACY_ALL_HOSTS_VIEW_NAME,

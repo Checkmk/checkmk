@@ -19,6 +19,7 @@ from cmk.gui.ctx_stack import g
 from cmk.gui.data_source import data_source_registry
 from cmk.gui.display_options import display_options
 from cmk.gui.exceptions import MKMissingDataError, MKUserError
+from cmk.gui.hooks import call as call_hooks
 from cmk.gui.htmllib.html import html
 from cmk.gui.http import Request, request, response
 from cmk.gui.i18n import _
@@ -51,7 +52,8 @@ from cmk.gui.visuals.filter import Filter
 from cmk.web.utils.request_cache import RequestCache
 
 from . import availability
-from .drilldown_filters import dropped_filters_warning
+from .dashboard_link import opens_monitoring_page
+from .drilldown_filters import dropped_filter_names, dropped_filters_warning
 from .exporter import exporter_registry
 from .row_post_processing import post_process_rows
 from .sorter import sorter_parameter_ident, SorterEntry, SorterProtocol
@@ -79,6 +81,13 @@ def page_show_view(
         context = visuals.active_context_from_request(
             datasource.infos, view_spec["context"], request_cache
         )
+        if opens_monitoring_page(
+            request,
+            view_spec,
+            default_views=ctx.config.default_monitoring_views,
+            output_format=html.output_format,
+        ):
+            call_hooks("view_redirect", view_name, context, dropped_filter_names(request))
 
         view = View(
             view_name,

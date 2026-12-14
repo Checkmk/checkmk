@@ -202,3 +202,16 @@ def test_invalid_regex_fails_before_replying(
         status_server.handle_client(status_socket, True, "127.0.0.1")
 
     assert status_socket.get_raw_response() == b""
+
+
+def test_terminated_status_server_removes_its_socket(
+    settings: ec.Settings, status_server: StatusServer
+) -> None:
+    status_server.terminate()  # So that run() only cleans up
+
+    status_server.start()
+    status_server.join()
+
+    # Instead of letting clients wait for an answer while the EC goes on terminating, and so that
+    # the self-monitoring doesn't take the terminating EC for a hanging one
+    assert not settings.paths.unix_socket.value.exists(follow_symlinks=False)

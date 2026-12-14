@@ -168,7 +168,7 @@ def test_deleting_events_for_one_limit_can_keep_the_event_from_reaching_another_
 ) -> None:
     event_status.new_event(new_event(ec.Event(text="of another rule")))
     # The rule keeps only its newest event.
-    rule = new_rule({"event_limit": ec.EventLimit(action="delete_oldest", limit=1)})
+    rule = new_rule({"event_limit": ec.RuleEventLimit(action="delete_oldest", limit=1)})
     _configure(
         event_server,
         config,
@@ -312,6 +312,29 @@ def test_reached_limit_notifies_although_too_many_actions_are_pending(
     released.touch()
     action_runner.stop(timeout=30)
 
+    assert notification.exists()
+
+
+def test_reached_rule_limit_without_an_action_notifies(
+    event_server: EventServer,
+    config: Config,
+    history: RecordingHistory,
+    core_connection: FakeConnection,
+    action_runner: ActionRunner,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    notification = tmp_path / "notification"
+    put_on_path(monkeypatch, tmp_path / "bin", "cmk", f"cat > {shlex.quote(str(notification))}")
+    core_connection.notifications_enabled = True
+    # Like in a rule written by hand, without the action the GUI always sets
+    rule = new_rule({"event_limit": ec.RuleEventLimit(limit=1)})
+    _configure(event_server, config, history, _NO_LIMITS, rule)
+
+    _process_messages(event_server, "1st")
+    action_runner.stop(timeout=30)
+
+    # Only the GUI's default action, "stop_overflow_notify", notifies.
     assert notification.exists()
 
 
@@ -502,7 +525,7 @@ def test_limit_does_not_act_on_an_event_which_a_further_limit_drops(
 def test_limit_of_a_rule_overrides_the_general_rule_limit(
     event_server: EventServer, event_status: EventStatus, config: Config, history: RecordingHistory
 ) -> None:
-    rule = new_rule({"event_limit": ec.EventLimit(action="stop", limit=1)})
+    rule = new_rule({"event_limit": ec.RuleEventLimit(action="stop", limit=1)})
     _configure(event_server, config, history, _NO_LIMITS, rule)
 
     _process_messages(event_server, "1st", "2nd")
@@ -628,7 +651,7 @@ def test_expected_message_counts_although_the_limit_of_its_rule_is_reached(
     rule = new_rule(
         {
             "expect": ec.Expect(interval=HOUR, count=1, merge="open"),
-            "event_limit": ec.EventLimit(action="stop", limit=1),
+            "event_limit": ec.RuleEventLimit(action="stop", limit=1),
         }
     )
     _configure(event_server, config, history, _NO_LIMITS, rule)
@@ -686,7 +709,7 @@ def test_failed_expectation_logs_no_errors_with_a_limit_deleting_the_oldest_even
     rule = new_rule(
         {
             "expect": ec.Expect(interval=HOUR, count=2, merge="open"),
-            "event_limit": ec.EventLimit(action="delete_oldest", limit=1),
+            "event_limit": ec.RuleEventLimit(action="delete_oldest", limit=1),
         }
     )
     _configure(event_server, config, history, _NO_LIMITS, rule)
@@ -707,7 +730,7 @@ def test_counting_event_of_a_failed_expectation_takes_up_no_room_within_the_limi
     rule = new_rule(
         {
             "expect": ec.Expect(interval=HOUR, count=2, merge="never"),
-            "event_limit": ec.EventLimit(action="delete_oldest", limit=2),
+            "event_limit": ec.RuleEventLimit(action="delete_oldest", limit=2),
         }
     )
     _configure(event_server, config, history, _NO_LIMITS, rule)

@@ -16,6 +16,7 @@ from .config import LogConfig as LogConfig
 from .config import MkpRulePackProxy as MkpRulePackProxy
 from .config import Replication as Replication
 from .config import Rule as Rule
+from .config import RuleEventLimit as RuleEventLimit
 from .config import ServiceLevel as ServiceLevel
 from .config import SNMPCredential as SNMPCredential
 from .config import SNMPTrapTranslation as SNMPTrapTranslation

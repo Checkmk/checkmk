@@ -176,6 +176,22 @@ def _activate_rules(settings: ec.Settings, *rules: ec.Rule) -> None:
     activate_config(settings, f"rule_packs = [{ec.default_rule_pack(list(rules))!r}]\n")
 
 
+def test_reloading_activates_a_rule_without_the_options(
+    settings: ec.Settings,
+    history: History,
+    event_status: EventStatus,
+    event_server: EventServer,
+    reload: _Reload,
+) -> None:
+    # Like a rule written by hand, without the options the GUI always sets, e.g. a service level
+    _activate_rules(settings, ec.Rule(id="without_options"))
+
+    reload(history)
+    process_message(event_server, ec.Event(sl=10))
+
+    assert [event["sl"] for event in event_status.events()] == [10]
+
+
 def test_reloading_forgets_the_hits_of_the_changed_rules(
     settings: ec.Settings, history: History, event_status: EventStatus, reload: _Reload
 ) -> None:

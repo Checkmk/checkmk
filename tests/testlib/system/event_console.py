@@ -12,8 +12,8 @@ from typing import Any
 from cmk.ccc.user import UserId
 from cmk.ec.config import (
     ECRulePackSpec,
-    EventLimit,
     Rule,
+    RuleEventLimit,
     ServiceLevel,
     State,
 )
@@ -84,7 +84,7 @@ def get_ec_rule_packs(
         invert_matching=False,
     )
     if limit is not None:
-        rule["event_limit"] = EventLimit(action="stop", limit=limit)
+        rule["event_limit"] = RuleEventLimit(action="stop", limit=limit)
     return [
         ECRulePackSpec(
             id=rule_id,

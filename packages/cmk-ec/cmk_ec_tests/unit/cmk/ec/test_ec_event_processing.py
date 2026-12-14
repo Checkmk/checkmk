@@ -123,6 +123,64 @@ def test_event_gets_the_contact_groups_of_its_rule(
     )
 
 
+def _rule_without_options() -> ec.Rule:
+    """Like a rule written by hand, without the options the GUI always sets"""
+    return ec.Rule(id="rule")
+
+
+def test_event_gets_its_state_from_the_priority_without_the_option(
+    event_server: EventServer, event_status: EventStatus
+) -> None:
+    use_rules(event_server, _rule_without_options())
+
+    process_message(event_server, ec.Event(priority=4))  # warning
+
+    assert [event["state"] for event in event_status.events()] == [1]
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        pytest.param(_rule_without_options(), id="without a service level"),
+        pytest.param(new_rule({"sl": ec.ServiceLevel(value=20)}), id="without a precedence"),
+    ],
+)
+def test_event_keeps_the_service_level_of_its_message_without_the_option(
+    event_server: EventServer, event_status: EventStatus, rule: ec.Rule
+) -> None:
+    use_rules(event_server, rule)
+
+    process_message(event_server, ec.Event(sl=10))
+
+    assert [event["sl"] for event in event_status.events()] == [10]
+
+
+def test_event_gets_no_service_level_without_the_option(
+    event_server: EventServer, event_status: EventStatus
+) -> None:
+    use_rules(event_server, _rule_without_options())
+
+    process_message(event_server, ec.Event())
+
+    assert [event["sl"] for event in event_status.events()] == [0]
+
+
+def test_event_gets_the_contact_groups_of_its_rule_without_the_options(
+    event_server: EventServer, event_status: EventStatus
+) -> None:
+    # Like in a rule written by hand, without the options the GUI always sets
+    use_rules(event_server, new_rule({"contact_groups": ec.ContactGroups(groups=["storage"])}))
+
+    process_message(event_server, ec.Event(text="disk full"))
+
+    assert (
+        ec.Event(
+            contact_groups=["storage"], contact_groups_notify=True, contact_groups_precedence="host"
+        ).items()
+        <= event_status.events()[0].items()
+    )
+
+
 def test_event_gets_its_host_in_the_core(
     event_server: EventServer, event_status: EventStatus, core_connection: FakeConnection
 ) -> None:

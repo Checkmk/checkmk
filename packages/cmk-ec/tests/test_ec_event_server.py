@@ -19,11 +19,12 @@ from cmk.ec.main import (
     create_history,
     EventServer,
     EventStatus,
+    StatusServer,
     StatusTableEvents,
     StatusTableHistory,
 )
 
-from .helpers import new_event
+from .helpers import FakeStatusSocket, new_event
 
 
 def _make_rule(state: ec.State) -> ec.Rule:
@@ -336,3 +337,56 @@ def test_a_spool_file_failing_to_be_processed_is_not_processed_again(
 
     _terminate_without_serving(event_server)
     assert list(spool_dir.iterdir()) == []
+
+
+def _counting_rule_without_options(count: int) -> ec.Rule:
+    """Like a counting rule written by hand, without the options the GUI always sets"""
+    rule = _rule("counting")
+    rule["match"] = r"disk (\S+) full"
+    rule["count"] = ec.Count(count=count, period=3600)
+    return rule
+
+
+def _phases_and_counts(event_status: EventStatus) -> list[tuple[str, int]]:
+    return [(event["phase"], event["count"]) for event in event_status.events()]
+
+
+@pytest.mark.parametrize(
+    "other_message",
+    [
+        pytest.param(ec.Event(host=HostName("nas")), id="other host"),
+        pytest.param(ec.Event(application="smartd"), id="other application"),
+        pytest.param(ec.Event(text="disk /home full"), id="other match groups"),
+    ],
+)
+def test_differing_messages_are_counted_separately_without_the_options(
+    event_server: EventServer,
+    event_status: EventStatus,
+    settings: ec.Settings,
+    config: Config,
+    other_message: ec.Event,
+) -> None:
+    rule_packs = [_rule_pack("pack", _counting_rule_without_options(3))]
+    _reload_configuration(event_server, settings, config, rule_packs)
+    event_server.process_potential_event(new_event(ec.Event(text="disk /var full")))
+
+    event_server.process_potential_event(new_event(ec.Event(text="disk /var full") | other_message))
+
+    assert _phases_and_counts(event_status) == [("counting", 1), ("counting", 1)]
+
+
+def test_messages_are_not_counted_for_acknowledged_events_without_the_option(
+    event_server: EventServer,
+    event_status: EventStatus,
+    status_server: StatusServer,
+    settings: ec.Settings,
+    config: Config,
+) -> None:
+    rule_packs = [_rule_pack("pack", _counting_rule_without_options(1))]
+    _reload_configuration(event_server, settings, config, rule_packs)
+    event_server.process_potential_event(new_event(ec.Event(text="disk /var full")))
+    status_server.handle_client(FakeStatusSocket(b"COMMAND UPDATE;1;harry;1;;"), True, "127.0.0.1")
+
+    event_server.process_potential_event(new_event(ec.Event(text="disk /var full")))
+
+    assert _phases_and_counts(event_status) == [("ack", 1), ("open", 1)]

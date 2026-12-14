@@ -233,11 +233,11 @@ def main() {
                 cp omd/bill-of-materials.json check-mk-${params.EDITION}-${cmk_version}-bill-of-materials.json
                 cp omd/bill-of-materials.csv check-mk-${params.EDITION}-${cmk_version}-bill-of-materials.csv
             """);
-            // The BOMs of what the agents bring to monitored hosts come from managed
+            // The BOMs of what the agents bring to monitored hosts come from enterprise
             // only, see build-cmk-source_tgz.groovy: all of them are published, so
             // that only the agent BOM build lists them. Faked artifacts come without
             // them.
-            if (params.EDITION == "managed" && !params.FAKE_ARTIFACTS) {
+            if (params.EDITION == "enterprise" && !params.FAKE_ARTIFACTS) {
                 sh("""
                     for bom in omd/*-bill-of-materials.json; do
                         name="\${bom#omd/}"

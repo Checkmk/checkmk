@@ -29,9 +29,11 @@ def main() {
     def cmk_version = versioning.strip_rc_number_from_version(cmk_version_rc_aware);
     // What the agents bring to monitored hosts, and so its BOMs, is the same for all
     // editions and distros: it is read here, once per deliverables run, from the agent
-    // binaries provided below. Only one edition publishes the BOMs: managed, the one
-    // the security team collects the site's BOMs from. Faked artifacts have none.
-    def create_agent_boms = !params.FAKE_ARTIFACTS && edition == "managed";
+    // binaries provided below. Only one edition publishes the BOMs: enterprise, which
+    // ships all of these agents, the agent updater included, and is built for every
+    // daily build and release (managed and raw are not built every day). Faked
+    // artifacts have none.
+    def create_agent_boms = !params.FAKE_ARTIFACTS && edition == "enterprise";
     // All of them, named <pseudo edition>-bill-of-materials.json: build-cmk-deliverables
     // publishes whatever BOM is archived here, assert_build_artifacts.py checks that
     // the expected ones are published.

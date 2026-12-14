@@ -2121,6 +2121,16 @@ class StatusServer(ECServerThread):
             self._tcp_allow_commands = False
             self._tcp_access_list = []
 
+    def run(self) -> None:
+        try:
+            super().run()
+        finally:
+            # Right away, so that clients get an error instead of waiting while the EC terminates,
+            # and the missing socket tells the self-monitoring that the EC terminates, not hangs
+            self.close_unix_socket()
+            self.settings.paths.unix_socket.value.unlink(missing_ok=True)
+            self.close_tcp_socket()
+
     def close_unix_socket(self) -> None:
         if self._socket:
             self._socket.close()
@@ -3628,7 +3638,7 @@ def main(omd_root: Path, argv: Sequence[str]) -> None:
         event_status.save_status()
 
         logger.log(VERBOSE, "Cleaning up sockets")
-        settings.paths.unix_socket.value.unlink()
+        settings.paths.unix_socket.value.unlink(missing_ok=True)  # see StatusServer.run()
         settings.paths.event_socket.value.unlink()
 
         logger.log(VERBOSE, "Output hash stats")

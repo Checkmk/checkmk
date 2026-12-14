@@ -797,8 +797,10 @@ class EventServer(ECServerThread):
             if spool_files := sorted(
                 self.settings.paths.spool_dir.value.glob("[!.]*"), key=lambda x: x.stat().st_mtime
             ):
-                self.process_syslog_messages(spool_files[0].read_bytes().splitlines(), None)
+                lines = spool_files[0].read_bytes().splitlines()
+                # Before processing it, so no error can make us process it again
                 spool_files[0].unlink()
+                self.process_syslog_messages(lines, None)
                 select_timeout = 0  # enable fast processing to process further files
             else:
                 select_timeout = 1  # restore default select timeout

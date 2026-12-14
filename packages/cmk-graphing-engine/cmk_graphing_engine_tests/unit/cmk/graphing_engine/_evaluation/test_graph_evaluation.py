@@ -42,8 +42,7 @@ from cmk.graphing_engine import (
     VerticalRangeKind,
 )
 from cmk.graphing_engine._evaluation._graph_evaluation import _evaluate_graph, _resolve_series_title
-
-from .._fixtures import (
+from cmk_graphing_engine_tests.unit._fixtures import (
     _TR,
     FakeRRDFetchData,
     make_data,

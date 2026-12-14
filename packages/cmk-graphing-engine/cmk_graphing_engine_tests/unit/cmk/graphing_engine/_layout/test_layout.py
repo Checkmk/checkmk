@@ -24,8 +24,7 @@ from cmk.graphing_engine import (
     QuantityProtocol,
     Unit,
 )
-
-from .._fixtures import _TR, FakeRRDFetchData, make_time_series
+from cmk_graphing_engine_tests.unit._fixtures import _TR, FakeRRDFetchData, make_time_series
 
 _UNIT = Unit(notation=DecimalNotation(""), precision=AutoPrecision(2))
 

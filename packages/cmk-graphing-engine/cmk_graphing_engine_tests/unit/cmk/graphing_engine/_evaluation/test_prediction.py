@@ -17,8 +17,7 @@ from cmk.graphing_engine import (
     SiteID,
     TimeSeries,
 )
-
-from .._fixtures import _TR, make_time_series
+from cmk_graphing_engine_tests.unit._fixtures import _TR, make_time_series
 
 
 def _prediction(curve_kind: PredictionCurveKind, valid_until: int = 86400) -> PredictionMetric:

@@ -26,8 +26,13 @@ from cmk.graphing_engine import (
     TimeRange,
     TimeSeries,
 )
-
-from .._fixtures import _TR, make_data, make_fetched, make_metric, make_time_series
+from cmk_graphing_engine_tests.unit._fixtures import (
+    _TR,
+    make_data,
+    make_fetched,
+    make_metric,
+    make_time_series,
+)
 
 
 def _evaluate_value(

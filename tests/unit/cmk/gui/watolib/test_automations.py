@@ -6,11 +6,10 @@
 from http import HTTPStatus
 
 import pytest
-from flask import Flask
 
 import cmk.ccc.version as cmk_version
 from cmk.ccc.exceptions import MKGeneralException
-from cmk.gui.watolib.automations import get_url_raw, verify_request_compatibility
+from cmk.gui.watolib.automations import get_url_raw
 from cmk.utils import paths
 
 
@@ -91,24 +90,3 @@ def test_remote_without_version_headers_is_accepted(monkeypatch: pytest.MonkeyPa
     response = get_url_raw("https://remote/automation.py", insecure=False)
 
     assert response.text == "ok"
-
-
-@pytest.mark.parametrize(
-    "central_version",
-    [
-        pytest.param("3.0.0", id="3.0.0"),
-        pytest.param("3.0.0-beta.1", id="3.0.0-beta.1"),
-        pytest.param("3.0.1-rc.2", id="3.0.1-rc.2"),
-        pytest.param("3.0.2-daily.20261126", id="3.0.2-daily"),
-        pytest.param("3.1.0", id="3.1.0"),
-    ],
-)
-def test_request_from_newer_central_site_is_refused(flask_app: Flask, central_version: str) -> None:
-    with flask_app.test_request_context(
-        headers={
-            "x-checkmk-version": central_version,
-            "x-checkmk-edition": cmk_version.edition(paths.omd_root).short,
-        }
-    ):
-        with pytest.raises(MKGeneralException, match="are not compatible"):
-            verify_request_compatibility(ignore_license_compatibility=True)

@@ -2357,7 +2357,7 @@ class ModeEventConsoleRulePacks(ABCEventConsoleMode):
                             % id_to_mkp[id_],
                         )
 
-                if rule_pack["disabled"]:
+                if ec.rule_pack_disabled(rule_pack):
                     html.static_icon(
                         StaticIcon(IconNames.disabled),
                         title=_(
@@ -2803,6 +2803,10 @@ class ModeEventConsoleRules(ABCEventConsoleMode):
                     else:
                         html.write_text_permissive(customer_api().get_customer_name(rule))
 
+                # With the defaults for options a rule written by hand may lack, like the Event
+                # Console applies it
+                shown_rule = rule.copy()
+                ec.add_gui_defaults(shown_rule)
                 if rule.get("drop"):
                     table.cell(_("State"), css=["state statep nowrap"])
                     if rule["drop"] == "skip_pack":
@@ -2810,10 +2814,10 @@ class ModeEventConsoleRules(ABCEventConsoleMode):
                     else:
                         html.write_text_permissive(_("DROP"))
                 else:
-                    if isinstance(rule["state"], tuple):
-                        stateval: Literal["text_pattern", 0, 1, 2, 3, -1] = rule["state"][0]
+                    if isinstance(shown_rule["state"], tuple):
+                        stateval: Literal["text_pattern", 0, 1, 2, 3, -1] = shown_rule["state"][0]
                     else:
-                        stateval = rule["state"]
+                        stateval = shown_rule["state"]
                     txt = {
                         0: _("OK"),
                         1: _("WARN"),
@@ -2845,10 +2849,8 @@ class ModeEventConsoleRules(ABCEventConsoleMode):
                     facnr = rule["match_facility"]
                     html.write_text_permissive(facilities[facnr])
 
-                table.cell(
-                    _("Service level"),
-                    dict(service_levels()).get(rule["sl"]["value"], rule["sl"]["value"]),
-                )
+                sl = shown_rule["sl"]["value"]
+                table.cell(_("Service level"), dict(service_levels()).get(sl, sl))
 
                 rh = hits.get(rule["id"], 0)
                 table.cell(_("Hits"), str(rh) if hits else "", css=["number"])

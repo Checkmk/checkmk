@@ -320,9 +320,9 @@ def test_deserialize_a_legacy_tree() -> None:
 @pytest.mark.parametrize(
     "raw_retention_interval, expected_retention_interval",
     [
-        ((1, 2, 3), RetentionInterval(1, 2, 3, "current")),
-        ((4, 5, 6, "previous"), RetentionInterval(4, 5, 6, "previous")),
-        ((7, 8, 9, "current"), RetentionInterval(7, 8, 9, "current")),
+        pytest.param((1, 2, 3), RetentionInterval(1, 2, 3, "current"), id="legacy"),
+        pytest.param((4, 5, 6, "previous"), RetentionInterval(4, 5, 6, "previous"), id="previous"),
+        pytest.param((7, 8, 9, "current"), RetentionInterval(7, 8, 9, "current"), id="current"),
     ],
 )
 def test_deserialize_retention_interval(
@@ -341,8 +341,8 @@ def test_deserialize_retention_interval(
 @pytest.mark.parametrize(
     "retention_interval, expected_raw_retention_interval",
     [
-        (RetentionInterval(1, 2, 3, "previous"), (1, 2, 3, "previous")),
-        (RetentionInterval(4, 5, 6, "current"), (4, 5, 6, "current")),
+        pytest.param(RetentionInterval(1, 2, 3, "previous"), (1, 2, 3, "previous"), id="previous"),
+        pytest.param(RetentionInterval(4, 5, 6, "current"), (4, 5, 6, "current"), id="current"),
     ],
 )
 def test_serialize_retention_interval(

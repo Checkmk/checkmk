@@ -38,28 +38,30 @@ def test_compare_trees_counts_new_changed_and_removed_entries(
 @pytest.mark.parametrize(
     "previous_pairs, current_pairs, result",
     [
-        ({}, {}, (0, 0, 0)),
-        ({"k0": "v0"}, {"k0": "v0"}, (0, 0, 0)),
-        ({"k0": "v0"}, {}, (0, 0, 1)),
-        ({}, {"k0": "v0"}, (1, 0, 0)),
-        ({"k0": "v00"}, {"k0": "v01"}, (0, 1, 0)),
-        (
+        pytest.param({}, {}, (0, 0, 0), id="both empty"),
+        pytest.param({"k0": "v0"}, {"k0": "v0"}, (0, 0, 0), id="unchanged"),
+        pytest.param({"k0": "v0"}, {}, (0, 0, 1), id="pair removed"),
+        pytest.param({}, {"k0": "v0"}, (1, 0, 0), id="pair new"),
+        pytest.param({"k0": "v00"}, {"k0": "v01"}, (0, 1, 0), id="value changed"),
+        pytest.param(
             {
                 "k0": "v0",
                 "k1": "v1",
             },
             {"k1": "v1"},
             (0, 0, 1),
+            id="one of two pairs removed",
         ),
-        (
+        pytest.param(
             {"k1": "v1"},
             {
                 "k0": "v0",
                 "k1": "v1",
             },
             (1, 0, 0),
+            id="second pair new",
         ),
-        (
+        pytest.param(
             {
                 "k0": "v00",
                 "k1": "v1",
@@ -69,6 +71,7 @@ def test_compare_trees_counts_new_changed_and_removed_entries(
                 "k1": "v1",
             },
             (0, 1, 0),
+            id="one of two values changed",
         ),
     ],
 )
@@ -90,41 +93,68 @@ def test_compare_trees_counts_pair_changes(
 @pytest.mark.parametrize(
     "previous_rows, current_rows, result",
     [
-        ([], [], (0, 0, 0)),
-        ([{"id": "1", "val": 0}], [], (0, 0, 2)),
-        ([], [{"id": "1", "val": 0}], (2, 0, 0)),
-        ([{"id": "1", "val": 0}], [{"id": "1", "val": 0}], (0, 0, 0)),
-        ([{"id": "1", "val": 0}, {"id": "2", "val": 1}], [{"id": "1", "val": 0}], (0, 0, 2)),
-        ([{"id": "1", "val": 0}], [{"id": "1", "val": 0}, {"id": "2", "val": 1}], (2, 0, 0)),
-        ([{"id": "1", "val1": 1}], [{"id": "1", "val1": 1, "val2": 1}], (1, 0, 0)),
-        ([{"id": "1", "val": 0}], [{"id": "1", "val": 1}], (0, 1, 0)),
-        ([{"id": "1", "val1": 1, "val2": -1}], [{"id": "1", "val1": 1}], (0, 0, 1)),
-        (
+        pytest.param([], [], (0, 0, 0), id="both empty"),
+        pytest.param([{"id": "1", "val": 0}], [], (0, 0, 2), id="row removed"),
+        pytest.param([], [{"id": "1", "val": 0}], (2, 0, 0), id="row new"),
+        pytest.param([{"id": "1", "val": 0}], [{"id": "1", "val": 0}], (0, 0, 0), id="unchanged"),
+        pytest.param(
+            [{"id": "1", "val": 0}, {"id": "2", "val": 1}],
+            [{"id": "1", "val": 0}],
+            (0, 0, 2),
+            id="one of two rows removed",
+        ),
+        pytest.param(
+            [{"id": "1", "val": 0}],
+            [{"id": "1", "val": 0}, {"id": "2", "val": 1}],
+            (2, 0, 0),
+            id="second row new",
+        ),
+        pytest.param(
+            [{"id": "1", "val1": 1}],
+            [{"id": "1", "val1": 1, "val2": 1}],
+            (1, 0, 0),
+            id="column new",
+        ),
+        pytest.param(
+            [{"id": "1", "val": 0}], [{"id": "1", "val": 1}], (0, 1, 0), id="value changed"
+        ),
+        pytest.param(
+            [{"id": "1", "val1": 1, "val2": -1}],
+            [{"id": "1", "val1": 1}],
+            (0, 0, 1),
+            id="column removed",
+        ),
+        pytest.param(
             [{"id": "1", "val1": 0}, {"id": "2", "val1": 0, "val2": 0}, {"id": "3", "val1": 0}],
             [{"id": "1", "val1": 1}, {"id": "2", "val1": 0}, {"id": "3", "val1": 0, "val2": 1}],
             (1, 1, 1),
+            id="new, changed and removed columns",
         ),
-        (
+        pytest.param(
             [{"id": "1", "val1": 1}, {"id": "2", "val1": 1}],
             [{"id": "1", "val1": 1, "val2": -1}, {"id": "2", "val1": 1, "val2": -1}],
             (2, 0, 0),
+            id="column new in each row",
         ),
-        (
+        pytest.param(
             [{"id": "1", "val": 1}, {"id": "2", "val": 3}],
             [{"id": "1", "val": 2}, {"id": "2", "val": 4}],
             (0, 2, 0),
+            id="value changed in each row",
         ),
-        (
+        pytest.param(
             [{"id": "1", "val1": 1, "val2": -1}, {"id": "2", "val1": 1, "val2": -1}],
             [{"id": "1", "val1": 1}, {"id": "2", "val1": 1}],
             (0, 0, 2),
+            id="column removed in each row",
         ),
-        (
+        pytest.param(
             [{"id": "2", "val": 1}, {"id": "3", "val": 3}, {"id": "1", "val": 0}],
             [{"id": "2", "val": 2}, {"id": "1", "val": 0}, {"id": "3", "val": 4}],
             (0, 2, 0),
+            id="values changed in reordered rows",
         ),
-        (
+        pytest.param(
             [{"id": "1", "val": 1}, {"id": "2", "val": 3}, {"id": "3", "val": 0}],
             [
                 {"id": "0", "val": 2},
@@ -133,6 +163,7 @@ def test_compare_trees_counts_pair_changes(
                 {"id": "3", "val": 1},
             ],
             (2, 3, 0),
+            id="rows new and changed",
         ),
     ],
 )
@@ -154,11 +185,16 @@ def test_compare_trees_counts_row_changes(
 @pytest.mark.parametrize(
     "previous_row, current_row, expected_keys",
     [
-        ({}, {}, set()),
-        ({"id": "id", "val": "val"}, {"id": "id", "val": "val"}, set()),
-        ({"id": "id", "val": "val"}, {"id": "id"}, {"id", "val"}),
-        ({"id": "id"}, {"id": "id", "val": "val"}, {"id", "val"}),
-        ({"id": "id1", "val": "val"}, {"id": "id2", "val": "val"}, {"id", "val"}),
+        pytest.param({}, {}, set(), id="both empty"),
+        pytest.param({"id": "id", "val": "val"}, {"id": "id", "val": "val"}, set(), id="unchanged"),
+        pytest.param({"id": "id", "val": "val"}, {"id": "id"}, {"id", "val"}, id="removed column"),
+        pytest.param({"id": "id"}, {"id": "id", "val": "val"}, {"id", "val"}, id="new column"),
+        pytest.param(
+            {"id": "id1", "val": "val"},
+            {"id": "id2", "val": "val"},
+            {"id", "val"},
+            id="different id",
+        ),
     ],
 )
 def test_compare_trees_lists_the_keys_of_changed_rows(

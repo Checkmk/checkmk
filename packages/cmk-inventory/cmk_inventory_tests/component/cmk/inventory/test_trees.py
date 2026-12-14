@@ -25,18 +25,22 @@ def test_real_tree_order(sample_tree_store: TreeStore) -> None:
 @pytest.mark.parametrize(
     "tree_name, result",
     [
-        (HostName("tree_old_addresses_arrays_memory"), 21),
-        (HostName("tree_old_addresses"), 9),
-        (HostName("tree_old_arrays"), 10),
-        (HostName("tree_old_interfaces"), 6284),
-        (HostName("tree_old_memory"), 2),
-        (HostName("tree_old_heute"), 16654),
-        (HostName("tree_new_addresses_arrays_memory"), 23),
-        (HostName("tree_new_addresses"), 8),
-        (HostName("tree_new_arrays"), 10),
-        (HostName("tree_new_interfaces"), 6185),
-        (HostName("tree_new_memory"), 2),
-        (HostName("tree_new_heute"), 16653),
+        pytest.param(
+            HostName("tree_old_addresses_arrays_memory"), 21, id="old_addresses_arrays_memory"
+        ),
+        pytest.param(HostName("tree_old_addresses"), 9, id="old_addresses"),
+        pytest.param(HostName("tree_old_arrays"), 10, id="old_arrays"),
+        pytest.param(HostName("tree_old_interfaces"), 6284, id="old_interfaces"),
+        pytest.param(HostName("tree_old_memory"), 2, id="old_memory"),
+        pytest.param(HostName("tree_old_heute"), 16654, id="old_heute"),
+        pytest.param(
+            HostName("tree_new_addresses_arrays_memory"), 23, id="new_addresses_arrays_memory"
+        ),
+        pytest.param(HostName("tree_new_addresses"), 8, id="new_addresses"),
+        pytest.param(HostName("tree_new_arrays"), 10, id="new_arrays"),
+        pytest.param(HostName("tree_new_interfaces"), 6185, id="new_interfaces"),
+        pytest.param(HostName("tree_new_memory"), 2, id="new_memory"),
+        pytest.param(HostName("tree_new_heute"), 16653, id="new_heute"),
     ],
 )
 def test_a_real_tree_counts_its_entries(
@@ -48,35 +52,41 @@ def test_a_real_tree_counts_its_entries(
 @pytest.mark.parametrize(
     "tree_name, edges_t, edges_f",
     [
-        (
+        pytest.param(
             HostName("tree_old_addresses_arrays_memory"),
             ["hardware", "networking"],
             ["", "foobar", "software"],
+            id="old_addresses_arrays_memory",
         ),
-        (
+        pytest.param(
             HostName("tree_old_addresses"),
             ["networking"],
             ["", "foobar", "hardware", "software"],
+            id="old_addresses",
         ),
-        (
+        pytest.param(
             HostName("tree_old_arrays"),
             ["hardware"],
             ["", "foobar", "software", "networking"],
+            id="old_arrays",
         ),
-        (
+        pytest.param(
             HostName("tree_old_interfaces"),
             ["hardware", "software", "networking"],
             ["", "foobar"],
+            id="old_interfaces",
         ),
-        (
+        pytest.param(
             HostName("tree_old_memory"),
             ["hardware"],
             ["", "foobar", "software", "networking"],
+            id="old_memory",
         ),
-        (
+        pytest.param(
             HostName("tree_old_heute"),
             ["hardware", "software", "networking"],
             ["", "foobar"],
+            id="old_heute",
         ),
     ],
 )

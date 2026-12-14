@@ -342,7 +342,15 @@ def test_load_history_reports_an_archive_file_with_an_unknown_name(tmp_path: Pat
     assert history.corrupted == ["inventory_archive/hostname/foo"]
 
 
-@pytest.mark.parametrize("content", ["{", "[]", "{}", "[1, 2]"])
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param("{", id="truncated JSON"),
+        pytest.param("[]", id="empty list"),
+        pytest.param("{}", id="empty object"),
+        pytest.param("[1, 2]", id="list of numbers"),
+    ],
+)
 def test_load_history_reports_a_corrupt_delta_cache_file(tmp_path: Path, content: str) -> None:
     cmk.ccc.store.save_text_to_file(
         tmp_path / "var/check_mk/inventory_delta_cache/hostname/None_123.json", content

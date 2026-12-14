@@ -24,7 +24,7 @@ def _size(tree: ImmutableTree | ImmutableDeltaTree, *names: str) -> int:
 @pytest.mark.parametrize(
     "filters, unavail",
     [
-        (
+        pytest.param(
             [
                 SDFilterChoice(
                     path=(SDNodeName("hardware"), SDNodeName("components")),
@@ -46,6 +46,7 @@ def _size(tree: ImmutableTree | ImmutableDeltaTree, *names: str) -> int:
                 ),
             ],
             [("hardware", "system"), ("software", "applications")],
+            id="components and interfaces",
         ),
     ],
 )
@@ -65,7 +66,7 @@ def test_filter_real_tree_drops_the_unchosen_nodes(
 @pytest.mark.parametrize(
     "filters, amount_if_entries",
     [
-        (
+        pytest.param(
             [
                 SDFilterChoice(
                     path=(SDNodeName("networking"),),
@@ -75,8 +76,9 @@ def test_filter_real_tree_drops_the_unchosen_nodes(
                 )
             ],
             3178,
+            id="whole networking",
         ),
-        (
+        pytest.param(
             [
                 SDFilterChoice(
                     path=(SDNodeName("networking"),),
@@ -98,8 +100,9 @@ def test_filter_real_tree_drops_the_unchosen_nodes(
                 ),
             ],
             0,
+            id="networking keys only",
         ),
-        (
+        pytest.param(
             [
                 SDFilterChoice(
                     path=(SDNodeName("networking"), SDNodeName("interfaces")),
@@ -109,8 +112,9 @@ def test_filter_real_tree_drops_the_unchosen_nodes(
                 ),
             ],
             3178,
+            id="whole interfaces",
         ),
-        (
+        pytest.param(
             [
                 SDFilterChoice(
                     path=(SDNodeName("networking"), SDNodeName("interfaces")),
@@ -120,8 +124,9 @@ def test_filter_real_tree_drops_the_unchosen_nodes(
                 ),
             ],
             326,
+            id="one interface key",
         ),
-        (
+        pytest.param(
             [
                 SDFilterChoice(
                     path=(SDNodeName("networking"), SDNodeName("interfaces")),
@@ -131,8 +136,9 @@ def test_filter_real_tree_drops_the_unchosen_nodes(
                 ),
             ],
             326,
+            id="one interface key and an unknown one",
         ),
-        (
+        pytest.param(
             [
                 SDFilterChoice(
                     path=(SDNodeName("networking"), SDNodeName("interfaces")),
@@ -142,8 +148,9 @@ def test_filter_real_tree_drops_the_unchosen_nodes(
                 ),
             ],
             652,
+            id="two interface keys",
         ),
-        (
+        pytest.param(
             [
                 SDFilterChoice(
                     path=(SDNodeName("networking"), SDNodeName("interfaces")),
@@ -153,6 +160,7 @@ def test_filter_real_tree_drops_the_unchosen_nodes(
                 ),
             ],
             652,
+            id="two interface keys and an unknown one",
         ),
     ],
 )

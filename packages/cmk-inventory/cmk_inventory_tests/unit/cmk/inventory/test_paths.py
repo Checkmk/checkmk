@@ -22,7 +22,13 @@ _OMD_ROOT = Path("/omd_root")
 
 
 @pytest.mark.parametrize(
-    "raw_host_name", ["hostname", "hostname.", "hostname.domain", "hostname.json"]
+    "raw_host_name",
+    [
+        pytest.param("hostname", id="plain"),
+        pytest.param("hostname.", id="trailing dot"),
+        pytest.param("hostname.domain", id="domain"),
+        pytest.param("hostname.json", id="json suffix"),
+    ],
 )
 def test_tree_paths(raw_host_name: str) -> None:
     host_name = HostName(raw_host_name)
@@ -58,12 +64,24 @@ def test_tree_paths(raw_host_name: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "raw_host_name", ["hostname", "hostname.", "hostname.domain", "hostname.json"]
+    "raw_host_name",
+    [
+        pytest.param("hostname", id="plain"),
+        pytest.param("hostname.", id="trailing dot"),
+        pytest.param("hostname.domain", id="domain"),
+        pytest.param("hostname.json", id="json suffix"),
+    ],
 )
 @pytest.mark.parametrize(
-    "directory, file_name", [("inventory_archive", "123"), ("inventory_delta_cache", "123_456")]
+    "directory, file_name",
+    [
+        pytest.param("inventory_archive", "123", id="archive"),
+        pytest.param("inventory_delta_cache", "123_456", id="delta cache"),
+    ],
 )
-@pytest.mark.parametrize("suffix", ["", ".json"])
+@pytest.mark.parametrize(
+    "suffix", [pytest.param("", id="legacy"), pytest.param(".json", id="json")]
+)
 def test_tree_path_from_archive_or_delta_cache_file_path(
     raw_host_name: str, directory: str, file_name: str, suffix: str
 ) -> None:
@@ -153,15 +171,19 @@ def test_tree_path_gz_rejects_a_misnamed_path(path: Path, legacy: Path) -> None:
 @pytest.mark.parametrize(
     "path_of",
     [
-        InventoryPaths.inventory_tree,
-        InventoryPaths.inventory_tree_gz,
-        InventoryPaths.status_data_tree,
-        InventoryPaths.archive_host,
-        InventoryPaths.delta_cache_host,
+        pytest.param(InventoryPaths.inventory_tree, id="inventory tree"),
+        pytest.param(InventoryPaths.inventory_tree_gz, id="gzipped inventory tree"),
+        pytest.param(InventoryPaths.status_data_tree, id="status data tree"),
+        pytest.param(InventoryPaths.archive_host, id="archive"),
+        pytest.param(InventoryPaths.delta_cache_host, id="delta cache"),
     ],
 )
 @pytest.mark.parametrize(
-    "host_name", [json.loads('".."'), HostName("")], ids=["parent directory", "empty"]
+    "host_name",
+    [
+        pytest.param(json.loads('".."'), id="parent directory"),
+        pytest.param(HostName(""), id="empty"),
+    ],
 )
 def test_tree_paths_refuse_a_host_name_leaving_their_directory(
     path_of: Callable[[InventoryPaths, HostName], object], host_name: HostName

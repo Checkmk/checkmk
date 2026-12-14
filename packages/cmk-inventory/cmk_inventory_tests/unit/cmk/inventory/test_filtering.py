@@ -296,7 +296,7 @@ def test_filter_tree_joins_choices_of_different_paths() -> None:
 @pytest.mark.parametrize(
     "entry, expected_filter_choice",
     [
-        (
+        pytest.param(
             ".path.to.node.",
             SDFilterChoice(
                 path=(SDNodeName("path"), SDNodeName("to"), SDNodeName("node")),
@@ -304,8 +304,9 @@ def test_filter_tree_joins_choices_of_different_paths() -> None:
                 columns="all",
                 nodes="all",
             ),
+            id="node",
         ),
-        (
+        pytest.param(
             ".path.to.node:",
             SDFilterChoice(
                 path=(SDNodeName("path"), SDNodeName("to"), SDNodeName("node")),
@@ -313,8 +314,9 @@ def test_filter_tree_joins_choices_of_different_paths() -> None:
                 columns="all",
                 nodes="all",
             ),
+            id="table",
         ),
-        (
+        pytest.param(
             ".path.to.node:*.key",
             SDFilterChoice(
                 path=(SDNodeName("path"), SDNodeName("to"), SDNodeName("node")),
@@ -322,8 +324,9 @@ def test_filter_tree_joins_choices_of_different_paths() -> None:
                 columns=[SDKey("key")],
                 nodes="nothing",
             ),
+            id="column",
         ),
-        (
+        pytest.param(
             ".path.to.node.key",
             SDFilterChoice(
                 path=(SDNodeName("path"), SDNodeName("to"), SDNodeName("node")),
@@ -331,6 +334,7 @@ def test_filter_tree_joins_choices_of_different_paths() -> None:
                 columns=[SDKey("key")],
                 nodes="nothing",
             ),
+            id="attribute",
         ),
     ],
 )
@@ -343,7 +347,7 @@ def test_make_filter_choices_from_api_request_paths(
 @pytest.mark.parametrize(
     "entry, expected_filter_choice",
     [
-        (
+        pytest.param(
             {
                 "visible_raw_path": "path.to.node",
             },
@@ -353,8 +357,9 @@ def test_make_filter_choices_from_api_request_paths(
                 columns="all",
                 nodes="all",
             ),
+            id="whole node",
         ),
-        (
+        pytest.param(
             {
                 "visible_raw_path": "path.to.node",
                 "nodes": ("choices", ["node"]),
@@ -365,8 +370,9 @@ def test_make_filter_choices_from_api_request_paths(
                 columns="all",
                 nodes=[SDNodeName("node")],
             ),
+            id="chosen nodes",
         ),
-        (
+        pytest.param(
             {
                 "visible_raw_path": "path.to.node",
                 "attributes": ("choices", ["key"]),
@@ -377,8 +383,9 @@ def test_make_filter_choices_from_api_request_paths(
                 columns="all",
                 nodes="all",
             ),
+            id="chosen attributes",
         ),
-        (
+        pytest.param(
             {
                 "visible_raw_path": "path.to.node",
                 "columns": ("choices", ["key"]),
@@ -389,8 +396,9 @@ def test_make_filter_choices_from_api_request_paths(
                 columns=[SDKey("key")],
                 nodes="all",
             ),
+            id="chosen columns",
         ),
-        (
+        pytest.param(
             {
                 "visible_raw_path": "path.to.node",
                 "nodes": "nothing",
@@ -401,8 +409,9 @@ def test_make_filter_choices_from_api_request_paths(
                 columns="all",
                 nodes="nothing",
             ),
+            id="no nodes",
         ),
-        (
+        pytest.param(
             {
                 "visible_raw_path": "path.to.node",
                 "attributes": "nothing",
@@ -413,8 +422,9 @@ def test_make_filter_choices_from_api_request_paths(
                 columns="all",
                 nodes="all",
             ),
+            id="no attributes",
         ),
-        (
+        pytest.param(
             {
                 "visible_raw_path": "path.to.node",
                 "columns": "nothing",
@@ -425,6 +435,7 @@ def test_make_filter_choices_from_api_request_paths(
                 columns="nothing",
                 nodes="all",
             ),
+            id="no columns",
         ),
     ],
 )

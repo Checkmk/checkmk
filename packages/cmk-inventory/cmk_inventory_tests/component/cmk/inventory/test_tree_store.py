@@ -213,25 +213,35 @@ def test_save_inventory_tree_writes_the_meta(tmp_path: Path, do_archive: bool) -
 @pytest.mark.parametrize(
     "tree_name",
     [
-        HostName("tree_addresses_ordered"),
-        HostName("tree_addresses_unordered"),
-        HostName("tree_inv"),
-        HostName("tree_new_addresses"),
-        HostName("tree_new_addresses_arrays_memory"),
-        HostName("tree_new_arrays"),
-        HostName("tree_new_heute"),
-        HostName("tree_new_interfaces"),
-        HostName("tree_new_large_ora_tablespaces_fixed_len"),
-        HostName("tree_new_large_ora_tablespaces_variable_len"),
-        HostName("tree_new_memory"),
-        HostName("tree_old_addresses"),
-        HostName("tree_old_addresses_arrays_memory"),
-        HostName("tree_old_arrays"),
-        HostName("tree_old_heute"),
-        HostName("tree_old_interfaces"),
-        HostName("tree_old_large_ora_tablespaces"),
-        HostName("tree_old_memory"),
-        HostName("tree_status"),
+        pytest.param(HostName("tree_addresses_ordered"), id="addresses_ordered"),
+        pytest.param(HostName("tree_addresses_unordered"), id="addresses_unordered"),
+        pytest.param(HostName("tree_inv"), id="inv"),
+        pytest.param(HostName("tree_new_addresses"), id="new_addresses"),
+        pytest.param(
+            HostName("tree_new_addresses_arrays_memory"), id="new_addresses_arrays_memory"
+        ),
+        pytest.param(HostName("tree_new_arrays"), id="new_arrays"),
+        pytest.param(HostName("tree_new_heute"), id="new_heute"),
+        pytest.param(HostName("tree_new_interfaces"), id="new_interfaces"),
+        pytest.param(
+            HostName("tree_new_large_ora_tablespaces_fixed_len"),
+            id="new_large_ora_tablespaces_fixed_len",
+        ),
+        pytest.param(
+            HostName("tree_new_large_ora_tablespaces_variable_len"),
+            id="new_large_ora_tablespaces_variable_len",
+        ),
+        pytest.param(HostName("tree_new_memory"), id="new_memory"),
+        pytest.param(HostName("tree_old_addresses"), id="old_addresses"),
+        pytest.param(
+            HostName("tree_old_addresses_arrays_memory"), id="old_addresses_arrays_memory"
+        ),
+        pytest.param(HostName("tree_old_arrays"), id="old_arrays"),
+        pytest.param(HostName("tree_old_heute"), id="old_heute"),
+        pytest.param(HostName("tree_old_interfaces"), id="old_interfaces"),
+        pytest.param(HostName("tree_old_large_ora_tablespaces"), id="old_large_ora_tablespaces"),
+        pytest.param(HostName("tree_old_memory"), id="old_memory"),
+        pytest.param(HostName("tree_status"), id="status"),
     ],
 )
 def test_save_and_load_real_tree(

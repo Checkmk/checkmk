@@ -13,36 +13,31 @@ from cmk.inventory.tree_store import TreeStore
 @pytest.mark.parametrize(
     "tree_name_old, tree_name_new, result",
     [
-        (
+        pytest.param(
             HostName("tree_old_addresses_arrays_memory"),
             HostName("tree_new_addresses_arrays_memory"),
             (3, 2, 1),
+            id="addresses_arrays_memory",
         ),
-        (
+        pytest.param(
             HostName("tree_old_addresses"),
             HostName("tree_new_addresses"),
             (5, 0, 6),
+            id="addresses",
         ),
-        (
-            HostName("tree_old_arrays"),
-            HostName("tree_new_arrays"),
-            (2, 0, 2),
+        pytest.param(
+            HostName("tree_old_arrays"), HostName("tree_new_arrays"), (2, 0, 2), id="arrays"
         ),
-        (
+        pytest.param(
             HostName("tree_old_interfaces"),
             HostName("tree_new_interfaces"),
             (17, 0, 116),
+            id="interfaces",
         ),
-        (
-            HostName("tree_old_memory"),
-            HostName("tree_new_memory"),
-            (1, 1, 1),
+        pytest.param(
+            HostName("tree_old_memory"), HostName("tree_new_memory"), (1, 1, 1), id="memory"
         ),
-        (
-            HostName("tree_old_heute"),
-            HostName("tree_new_heute"),
-            (1, 1, 2),
-        ),
+        pytest.param(HostName("tree_old_heute"), HostName("tree_new_heute"), (1, 1, 2), id="heute"),
     ],
 )
 def test_compare_real_trees(

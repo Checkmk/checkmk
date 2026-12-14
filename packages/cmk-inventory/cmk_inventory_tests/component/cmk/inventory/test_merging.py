@@ -27,7 +27,7 @@ def _is_filled(tree: ImmutableTree, kind: str, path: Sequence[str]) -> bool:
 @pytest.mark.parametrize(
     "tree_name, filled",
     [
-        (
+        pytest.param(
             HostName("tree_old_arrays"),
             [
                 ("node", ["hardware"]),
@@ -36,16 +36,18 @@ def _is_filled(tree: ImmutableTree, kind: str, path: Sequence[str]) -> bool:
                 ("table", ["hardware", "memory", "arrays", "0", "devices"]),
                 ("table", ["hardware", "memory", "arrays", "1", "others"]),
             ],
+            id="old arrays",
         ),
-        (
+        pytest.param(
             HostName("tree_new_memory"),
             [
                 ("node", ["hardware"]),
                 ("node", ["networking"]),
                 ("attributes", ["hardware", "memory"]),
             ],
+            id="new memory",
         ),
-        (
+        pytest.param(
             HostName("tree_new_interfaces"),
             [
                 ("node", ["hardware"]),
@@ -63,6 +65,7 @@ def _is_filled(tree: ImmutableTree, kind: str, path: Sequence[str]) -> bool:
                 ("attributes", ["software", "applications", "check_mk", "cluster"]),
                 ("attributes", ["software", "os"]),
             ],
+            id="new interfaces",
         ),
     ],
 )

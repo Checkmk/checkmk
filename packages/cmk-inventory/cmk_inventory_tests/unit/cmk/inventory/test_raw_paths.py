@@ -17,31 +17,34 @@ from cmk.inventory.trees import SDKey, SDNodeName, SDPath
 @pytest.mark.parametrize(
     "raw_path, expected_path, expected_node_name",
     [
-        (
+        pytest.param(
             "",
             InventoryPath(
                 path=(),
                 source=TreeSource.node,
             ),
             "",
+            id="empty",
         ),
-        (
+        pytest.param(
             ".",
             InventoryPath(
                 path=(),
                 source=TreeSource.node,
             ),
             "",
+            id="root",
         ),
-        (
+        pytest.param(
             ".hardware.",
             InventoryPath(
                 path=(SDNodeName("hardware"),),
                 source=TreeSource.node,
             ),
             "hardware",
+            id="node",
         ),
-        (
+        pytest.param(
             ".hardware",
             InventoryPath(
                 path=(),
@@ -49,16 +52,18 @@ from cmk.inventory.trees import SDKey, SDNodeName, SDPath
                 key=SDKey("hardware"),
             ),
             "",
+            id="attribute of the root",
         ),
-        (
+        pytest.param(
             ".hardware.cpu.",
             InventoryPath(
                 path=(SDNodeName("hardware"), SDNodeName("cpu")),
                 source=TreeSource.node,
             ),
             "cpu",
+            id="nested node",
         ),
-        (
+        pytest.param(
             ".hardware.cpu.model",
             InventoryPath(
                 path=(SDNodeName("hardware"), SDNodeName("cpu")),
@@ -66,16 +71,18 @@ from cmk.inventory.trees import SDKey, SDNodeName, SDPath
                 key=SDKey("model"),
             ),
             "cpu",
+            id="attribute",
         ),
-        (
+        pytest.param(
             ".software.packages:",
             InventoryPath(
                 path=(SDNodeName("software"), SDNodeName("packages")),
                 source=TreeSource.table,
             ),
             "packages",
+            id="table",
         ),
-        (
+        pytest.param(
             ".hardware.memory.arrays:*.",
             InventoryPath(
                 (
@@ -87,8 +94,9 @@ from cmk.inventory.trees import SDKey, SDNodeName, SDPath
                 source=TreeSource.node,
             ),
             "*",
+            id="node below a table",
         ),
-        (
+        pytest.param(
             ".software.packages:17.name",
             InventoryPath(
                 path=(SDNodeName("software"), SDNodeName("packages")),
@@ -96,8 +104,9 @@ from cmk.inventory.trees import SDKey, SDNodeName, SDPath
                 key=SDKey("name"),
             ),
             "packages",
+            id="column of a table row",
         ),
-        (
+        pytest.param(
             ".software.packages:*.name",
             InventoryPath(
                 path=(SDNodeName("software"), SDNodeName("packages")),
@@ -105,8 +114,9 @@ from cmk.inventory.trees import SDKey, SDNodeName, SDPath
                 key=SDKey("name"),
             ),
             "packages",
+            id="column of any table row",
         ),
-        (
+        pytest.param(
             ".hardware.memory.arrays:*.devices:*.speed",
             InventoryPath(
                 path=(
@@ -120,8 +130,9 @@ from cmk.inventory.trees import SDKey, SDNodeName, SDPath
                 key=SDKey("speed"),
             ),
             "devices",
+            id="column of a nested table",
         ),
-        (
+        pytest.param(
             ".path:*.to.node.key",
             InventoryPath(
                 path=(SDNodeName("path"), SDNodeName("*"), SDNodeName("to"), SDNodeName("node")),
@@ -129,6 +140,7 @@ from cmk.inventory.trees import SDKey, SDNodeName, SDPath
                 key=SDKey("key"),
             ),
             "node",
+            id="attribute below a table",
         ),
     ],
 )
@@ -142,8 +154,8 @@ def test_parse_internal_raw_path(
 @pytest.mark.parametrize(
     "raw_path, expected_path",
     [
-        ("", ()),
-        ("path-to.node_1", ("path-to", "node_1")),
+        pytest.param("", (), id="root"),
+        pytest.param("path-to.node_1", ("path-to", "node_1"), id="nested node"),
     ],
 )
 def test_parse_visible_tree_path(raw_path: str, expected_path: SDPath) -> None:

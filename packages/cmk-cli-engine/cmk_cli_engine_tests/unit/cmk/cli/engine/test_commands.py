@@ -18,8 +18,7 @@ from cmk.cli.internal import Flag as CLIFlag
 from cmk.cli.internal import no_options as cli_no_options
 from cmk.cli.internal import Reader as CLIReader
 from cmk.cli.internal import Value as CLIValue
-
-from ._commands import command_with, HANDED_IN
+from cmk_cli_engine_tests.unit._commands import command_with, HANDED_IN
 
 
 def _never(*_args: object, **_kwargs: object) -> NoReturn:

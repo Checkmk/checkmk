@@ -87,7 +87,7 @@ package_wheel(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["cmk_cli_engine_tests/**/*.py"]),
+    srcs = glob(["cmk_cli_engine_tests/unit/**/*.py"]),
     args = ["--random-order-bucket=global"],
     use_project_pytest_config = True,
     deps = [

@@ -25,8 +25,7 @@ from cmk.cli.internal import OptionalArgument as CLIOptionalArgument
 from cmk.cli.internal import Reader as CLIReader
 from cmk.cli.internal import Value as CLIValue
 from cmk.discover_plugins import PluginLocation
-
-from ._commands import command_reading, HANDED_IN
+from cmk_cli_engine_tests.unit._commands import command_reading, HANDED_IN
 
 _OID_VALUE: Final = CLIValue(
     long="oid",

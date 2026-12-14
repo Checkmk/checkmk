@@ -32,6 +32,7 @@ from .event import translate_event_host as translate_event_host
 from .mkp import mkp_callbacks as mkp_callbacks
 from .mkp import mkp_rule_pack_dir as mkp_rule_pack_dir
 from .mkp import rule_pack_dir as rule_pack_dir
+from .rule_matcher import add_gui_defaults as add_gui_defaults
 from .rule_matcher import compile_active_rule as compile_active_rule
 from .rule_matcher import compile_rule as compile_rule
 from .rule_matcher import match_outcome as match_outcome
@@ -39,6 +40,7 @@ from .rule_matcher import MatchFailure as MatchFailure
 from .rule_matcher import MatchOutcome as MatchOutcome
 from .rule_matcher import MatchResult as MatchResult
 from .rule_matcher import MatchSuccess as MatchSuccess
+from .rule_matcher import rule_pack_disabled as rule_pack_disabled
 from .rule_matcher import RuleMatcher as RuleMatcher
 from .rule_packs import export_rule_pack as export_rule_pack
 from .rule_packs import load_config as load_config

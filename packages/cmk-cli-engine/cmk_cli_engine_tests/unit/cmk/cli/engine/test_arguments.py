@@ -233,7 +233,10 @@ def test_a_commands_own_option_is_no_general_option() -> None:
     assert parsed.global_options == CLIEngineGlobalOptions()
 
 
-@pytest.mark.parametrize("option", ["--help", "-h"])
+@pytest.mark.parametrize(
+    "option",
+    [pytest.param("--help", id="long"), pytest.param("-h", id="short")],
+)
 def test_the_help_option_shows_the_help(option: str) -> None:
     assert isinstance(_parse(["cmk", option]), CLIShowHelp)
 

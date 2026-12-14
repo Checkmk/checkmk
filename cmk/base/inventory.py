@@ -7,7 +7,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 from cmk.base.errorhandling import create_section_crash_dump, serialize_fetched
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import Cluster, HostName
 from cmk.checkengine import inventory
 from cmk.checkengine.auto_queue import AutoQueue
 from cmk.checkengine.discovery import DiscoverySettings, is_inventorized
@@ -71,21 +71,20 @@ def _store_inventory_tree(
 
 
 def execute_active_check_inventory_of_cluster(
-    host_name: HostName,
+    cluster: Cluster,
     *,
     omd_root: Path,
-    nodes: Sequence[HostName],
     parameters: HWSWInventoryParameters,
 ) -> Sequence[ActiveCheckResult]:
     tree_store = TreeStore(omd_root)
-    previous_tree = tree_store.load_previous_inventory_tree(host_name=host_name)
+    previous_tree = tree_store.load_previous_inventory_tree(host_name=cluster.name)
     result = inventory.inventorize_cluster(
-        nodes,
+        cluster.nodes,
         parameters=parameters,
         previous_tree=previous_tree,
     )
     _store_inventory_tree(
-        host_name,
+        cluster.name,
         omd_root=omd_root,
         tree_store=tree_store,
         previous_tree=previous_tree,

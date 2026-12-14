@@ -271,9 +271,8 @@ def _inventory_of_cluster(
         ),
         lambda: (),
         lambda _fetched: execute_active_check_inventory_of_cluster(
-            cluster.name,
+            cluster,
             omd_root=omd_root,
-            nodes=cluster.nodes,
             parameters=parameters,
         ),
         perfdata_with_times=loading_result.loaded_config.check_mk_perfdata_with_times,

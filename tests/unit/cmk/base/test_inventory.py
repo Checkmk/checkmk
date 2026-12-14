@@ -19,7 +19,7 @@ from cmk.base.inventory import (
 )
 from cmk.ccc.cpu_tracking import Snapshot
 from cmk.ccc.exceptions import MKTimeout
-from cmk.ccc.hostaddress import HostName
+from cmk.ccc.hostaddress import Cluster, HostName
 from cmk.checkengine.auto_queue import AutoQueue
 from cmk.checkengine.discovery import DiscoverySettings
 from cmk.checkengine.fetcher_abc import FetchResult
@@ -1700,16 +1700,15 @@ def test_execute_active_check_inventory_schedules_rediscovery(tmp_path: Path) ->
 
 
 def test_execute_active_check_inventory_of_cluster_reports_changed_nodes(tmp_path: Path) -> None:
-    cluster = HostName("my-cluster")
+    cluster_name = HostName("my-cluster")
     parameters = HWSWInventoryParameters.from_raw({"sw_changes": 2})
     execute_active_check_inventory_of_cluster(
-        cluster, omd_root=tmp_path, nodes=[HostName("node-a")], parameters=parameters
+        Cluster(cluster_name, (HostName("node-a"),)), omd_root=tmp_path, parameters=parameters
     )
 
     results = execute_active_check_inventory_of_cluster(
-        cluster,
+        Cluster(cluster_name, (HostName("node-a"), HostName("node-b"))),
         omd_root=tmp_path,
-        nodes=[HostName("node-a"), HostName("node-b")],
         parameters=parameters,
     )
 

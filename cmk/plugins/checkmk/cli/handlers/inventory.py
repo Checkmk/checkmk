@@ -462,9 +462,8 @@ def _inventorize_marked_hosts(request: FetchRequest, *, omd_root: Path, debug: b
                         )
                     case Cluster():
                         execute_active_check_inventory_of_cluster(
-                            host_name,
+                            host,
                             omd_root=omd_root,
-                            nodes=host.nodes,
                             parameters=config_cache.inventory_config.hwsw_parameters(host_name),
                         )
     except (MKTimeout, TimeoutError) as exc:

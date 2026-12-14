@@ -2972,8 +2972,8 @@ class SiteFactory:
                 [
                     PExpectDialog(
                         # Only an update from a version before 3.0 asks this.
-                        expect="Keep the classic layout",
-                        send="k\r",
+                        expect="switch to the single-directory layout now",
+                        send="no\r",
                         optional=True,
                     )
                 ]

@@ -1835,6 +1835,19 @@ def test_rule_pack_list_reports_a_stopped_event_console(
 
 
 @_setup_page
+def test_rule_pack_list_shows_a_rule_pack_without_the_option_to_disable_it_as_enabled(
+    load_config: Config, test_edition: Edition, mock_livestatus: MockLiveStatusConnection
+) -> None:
+    # Like a rule pack written by hand, without the option the rule pack editor always saves
+    _save_rule_packs(ec.ECRulePackSpec(id="pack", title="Pack", rules=[]))
+
+    with _rule_pack_list_queries(mock_livestatus):
+        [row] = table_rows(_rule_pack_list(load_config, test_edition), "Rule packs")
+
+    assert _status_icon_titles(row) == []
+
+
+@_setup_page
 def test_rule_pack_list_marks_disabled_rule_packs(
     load_config: Config, test_edition: Edition, mock_livestatus: MockLiveStatusConnection
 ) -> None:
@@ -2679,6 +2692,29 @@ def test_rule_search_shows_the_found_rules_with_text_the_page_escapes(
 
 
 @pytest.mark.parametrize(
+    "column, text",
+    [
+        pytest.param("State", "(syslog)", id="state"),
+        pytest.param("Service level", "(no Service level)", id="service level"),
+    ],
+)
+@_setup_page
+def test_rule_list_shows_the_defaults_for_a_rule_without_the_options(
+    column: str,
+    text: str,
+    load_config: Config,
+    test_edition: Edition,
+    mock_livestatus: MockLiveStatusConnection,
+) -> None:
+    # Like a rule written by hand, without the options the rule editor always saves
+    _save_rule_packs(_rule_pack(ec.Rule(id="rule")))
+
+    [row] = _rule_list_rows(load_config, test_edition, mock_livestatus)
+
+    assert row[column].get_text(strip=True) == text
+
+
+@pytest.mark.parametrize(
     "rule, state",
     [
         pytest.param(ec.Rule(id="rule", state=2), "CRIT", id="fixed"),
@@ -2966,6 +3002,20 @@ def test_saving_an_unchanged_packaged_rule_pack_of_another_edition_keeps_it_the_
             ec.ECRulePackSpec(id="pack", title="Pack", disabled=False, rules=[], customer="c")
         )
     )
+    set_request_vars(rule_pack="pack")
+    _submit_rule_pack_form(load_config, Edition.PRO)
+
+    _rule_pack_editor(load_config, Edition.PRO).action(load_config)
+
+    assert isinstance(_stored_rule_pack(), ec.MkpRulePackProxy)
+
+
+@_setup_page
+def test_saving_an_unchanged_packaged_rule_pack_lacking_an_option_keeps_it_the_one_of_the_mkp(
+    load_config: Config,
+) -> None:
+    # Like a rule pack written by hand, without the option the editor always sets
+    _save_rule_packs(_packaged(ec.ECRulePackSpec(id="pack", title="Pack", rules=[])))
     set_request_vars(rule_pack="pack")
     _submit_rule_pack_form(load_config, Edition.PRO)
 

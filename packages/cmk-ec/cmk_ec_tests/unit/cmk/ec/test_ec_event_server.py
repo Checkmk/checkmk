@@ -182,6 +182,18 @@ def test_disabled_rule_packs_and_rules_are_ignored(
     assert _rule_ids_of_events(event_status) == ["enabled"]
 
 
+def test_rules_of_a_rule_pack_without_the_option_to_disable_it_are_applied(
+    event_server: EventServer, event_status: EventStatus, settings: ec.Settings, config: Config
+) -> None:
+    # Like a rule pack written by hand, without the option the GUI always sets
+    rule_pack = ec.ECRulePackSpec(id="pack", title="pack", rules=[_rule("rule")])
+    _reload_configuration(event_server, settings, config, [rule_pack])
+
+    process_message(event_server, ec.Event(text="Something happened"))
+
+    assert _rule_ids_of_events(event_status) == ["rule"]
+
+
 def test_a_rule_which_skips_its_rule_pack_skips_its_other_rules(
     event_server: EventServer, event_status: EventStatus, settings: ec.Settings, config: Config
 ) -> None:

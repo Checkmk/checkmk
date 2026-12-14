@@ -173,6 +173,12 @@ def add_gui_defaults(rule: Rule) -> None:
         rule["count"] = count
 
 
+def rule_pack_disabled(rule_pack: ECRulePack) -> bool:
+    """Tells whether the rule pack is disabled, with the GUI's default for rule packs written
+    otherwise, e.g. by hand or in an MKP."""
+    return bool(rule_pack.get("disabled", False))
+
+
 def compile_rule(rule: Rule) -> None:
     """Tries to convert strings to compiled regex patterns, sorts the priority ranges and adds the
     GUI's defaults for missing options.
@@ -201,7 +207,7 @@ def compile_active_rule(rule_pack: ECRulePack, rule: Rule) -> Rule | str:
     rule. The Event Console ignores rules which can't be compiled, e.g. because of an invalid regular
     expression, too: Compiling them raises an exception.
     """
-    if rule_pack["disabled"]:
+    if rule_pack_disabled(rule_pack):
         return "The rule pack is disabled."
     if rule.get("disabled"):
         return "The rule is disabled."

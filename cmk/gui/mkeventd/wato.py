@@ -2457,7 +2457,7 @@ class ModeEventConsoleRulePacks(ABCEventConsoleMode):
                             % {"mkp": id_to_mkp[id_]},
                         )
 
-                if rule_pack["disabled"]:
+                if ec.rule_pack_disabled(rule_pack):
                     html.static_icon(
                         StaticIcon(IconNames.disabled),
                         title=_(
@@ -2952,6 +2952,10 @@ class ModeEventConsoleRules(ABCEventConsoleMode):
                     else:
                         html.write_text_permissive(customer_api().get_customer_name(rule))
 
+                # With the defaults for options a rule written by hand may lack, like the Event
+                # Console applies it
+                shown_rule = rule.copy()
+                ec.add_gui_defaults(shown_rule)
                 if rule.get("drop"):
                     table.cell(_("State"), css=["state statep nowrap"])
                     if rule["drop"] == "skip_pack":
@@ -2959,10 +2963,10 @@ class ModeEventConsoleRules(ABCEventConsoleMode):
                     else:
                         html.write_text_permissive(_("DROP"))
                 else:
-                    if isinstance(rule["state"], tuple):
-                        stateval: Literal["text_pattern", 0, 1, 2, 3, -1] = rule["state"][0]
+                    if isinstance(shown_rule["state"], tuple):
+                        stateval: Literal["text_pattern", 0, 1, 2, 3, -1] = shown_rule["state"][0]
                     else:
-                        stateval = rule["state"]
+                        stateval = shown_rule["state"]
                     txt = {
                         0: _("OK"),
                         1: _("WARN"),
@@ -2999,10 +3003,8 @@ class ModeEventConsoleRules(ABCEventConsoleMode):
                     facnr = rule["match_facility"]
                     html.write_text_permissive(facilities[facnr])
 
-                table.cell(
-                    _("Service level"),
-                    dict(service_levels()).get(rule["sl"]["value"], rule["sl"]["value"]),
-                )
+                sl = shown_rule["sl"]["value"]
+                table.cell(_("Service level"), dict(service_levels()).get(sl, sl))
 
                 rh = hits.get(rule["id"], 0)
                 table.cell(_("Hits"), str(rh) if hits else "", css=["number"])
@@ -3180,9 +3182,11 @@ class ModeEventConsoleEditRulePack(ABCEventConsoleMode):
             rp = self._rule_packs[self._edit_nr]
             assert isinstance(rp, ec.MkpRulePackProxy)
             # Only the fields of the form count, e.g. not the customer of an MKP made with another
-            # edition.
+            # edition, and a missing option counts with the editor's default.
             form_keys = [key for key, _vs in elements]
-            if all(rule_pack_dict.get(key) == rp.get(key) for key in form_keys):
+            stored = {key: rp.get(key) for key in form_keys}
+            stored["disabled"] = ec.rule_pack_disabled(rp)
+            if all(rule_pack_dict.get(key) == stored[key] for key in form_keys):
                 # Unchanged, it stays the rule pack of the MKP instead of becoming a modified copy.
                 return redirect(mode_url("mkeventd_rule_packs"))
 

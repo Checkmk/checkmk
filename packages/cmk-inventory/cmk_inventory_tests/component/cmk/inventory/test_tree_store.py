@@ -358,11 +358,10 @@ def _save_if_changed(
     tmp_path: Path, previous_tree: ImmutableTree, tree: MutableTree
 ) -> Sequence[str]:
     tree_store = TreeStore(tmp_path)
-    if previous_tree:
-        tree_store.save_inventory_tree(
-            host_name=HostName("host"), tree=previous_tree, meta=make_meta(do_archive=False)
-        )
-        InventoryPaths(tmp_path).inventory_marker_file.unlink()
+    tree_store.save_inventory_tree(
+        host_name=HostName("host"), tree=previous_tree, meta=make_meta(do_archive=False)
+    )
+    InventoryPaths(tmp_path).inventory_marker_file.unlink()
     return tree_store.save_if_changed(
         host_name=HostName("host"), previous_tree=previous_tree, tree=tree
     )
@@ -372,7 +371,6 @@ def _save_if_changed(
     "previous_tree, tree, archived_and_saved",
     [
         pytest.param(_previous_tree("old"), MutableTree(), (True, False), id="no-tree"),
-        pytest.param(ImmutableTree(), _current_tree("new"), (False, True), id="new-tree"),
         pytest.param(_previous_tree("old"), _current_tree("new"), (True, True), id="changed"),
         pytest.param(_previous_tree("same"), _current_tree("same"), (False, False), id="unchanged"),
         pytest.param(
@@ -395,6 +393,18 @@ def test_save_if_changed(
         has_archive(inv_paths, HostName("host")),
         inv_paths.inventory_marker_file.exists(),
     ) == archived_and_saved
+
+
+def test_save_if_changed_saves_a_first_tree_without_archiving(tmp_path: Path) -> None:
+    TreeStore(tmp_path).save_if_changed(
+        host_name=HostName("host"), previous_tree=ImmutableTree(), tree=_current_tree("new")
+    )
+
+    inv_paths = InventoryPaths(tmp_path)
+    assert (
+        has_archive(inv_paths, HostName("host")),
+        inv_paths.inventory_marker_file.exists(),
+    ) == (False, True)
 
 
 def test_save_if_changed_reports_the_update_results(tmp_path: Path) -> None:

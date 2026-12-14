@@ -9770,6 +9770,67 @@ def test_detail_auto_moves_the_pane_below_on_a_narrow_window(monkeypatch):
     run(body)
 
 
+def test_toggling_the_detail_pane_gives_the_list_the_whole_row_on_every_tab(monkeypatch):
+    monkeypatch.setattr(gm, "LAYOUT", {})
+    saved = []
+    monkeypatch.setattr(gm, "save_layout", lambda: saved.append(dict(gm.LAYOUT)))
+
+    async def body(app, pilot):
+        tbl = app.query_one("#tbl-mine")
+        narrow = tbl.size.width
+        await pilot.press("I")
+        await pilot.pause()
+        for vid in ("mine", "review"):  # one state for every tab, not just this one
+            assert not app.query_one(f"#detpane-{vid}").display
+            assert not app.query_one(f"#split-{vid}").display
+        assert tbl.size.width > narrow
+        assert gm.LAYOUT["detail_hidden"] and saved[-1] == gm.LAYOUT  # remembered
+        await pilot.press("I")
+        await pilot.pause()
+        assert app.query_one("#detpane-mine").display and app.query_one("#split-mine").display
+        assert tbl.size.width == narrow
+        assert "detail_hidden" not in gm.LAYOUT and saved[-1] == gm.LAYOUT
+
+    run(body)
+
+
+def test_hiding_the_detail_pane_takes_the_keyboard_back_from_it(monkeypatch):
+    monkeypatch.setattr(gm, "LAYOUT", {})
+    monkeypatch.setattr(gm, "save_layout", lambda: None)
+
+    async def body(app, pilot):
+        app.query_one("#det-mine").focus()
+        await pilot.pause()
+        await pilot.press("I")
+        await pilot.pause()
+        assert app.focused is app.query_one("#tbl-mine")
+
+    run(body)
+
+
+def test_a_hidden_detail_pane_stays_hidden_after_a_restart(monkeypatch):
+    monkeypatch.setattr(gm, "LAYOUT", {"detail_hidden": 1})
+
+    async def body(app, pilot):
+        assert not app.query_one("#detpane-mine").display
+        assert app.query_one("#tbl-mine").size.width == app.query_one("#tbl-mine").parent.size.width
+
+    run(body)
+
+
+def test_a_hidden_detail_pane_also_frees_the_row_when_stacked_below(monkeypatch):
+    monkeypatch.setattr(gm, "UI_DETAIL_POS", "below")
+    monkeypatch.setattr(gm, "LAYOUT", {"detail_hidden": 1})
+
+    async def body(app, pilot):
+        tbl = app.query_one("#tbl-mine")
+        assert not app.query_one("#detpane-mine").display
+        assert not app.query_one("#split-mine").display
+        assert tbl.size.height == tbl.parent.size.height
+
+    run(body)
+
+
 def test_diff_view_has_a_handle_on_both_sides_of_the_diff(monkeypatch):
     # files | diff | comments — dragging either handle resizes the list it touches, in
     # cells (the unit diff_files_width / diff_comments_width use)

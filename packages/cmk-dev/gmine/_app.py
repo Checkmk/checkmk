@@ -240,6 +240,7 @@ from ._state import (
     gate_waits,
     gated_off,
     hands_off,
+    LAYOUT,
     load_gates,
     log_crash,
     log_event,
@@ -249,6 +250,7 @@ from ._state import (
     revision_marks,
     run_locked,
     save_gates,
+    save_layout,
     save_search_history,
     save_triage,
     save_watches,
@@ -311,6 +313,7 @@ class GmineApp(App):
     .detail {{ width: {UI_DETAIL_W}%; }}
     .panes.below > .detail {{ width: 1fr; height: {UI_DETAIL_H}%; }}
     .panes.below > Splitter {{ width: 1fr; height: 1; }}
+    .panes.no-detail > .detail, .panes.no-detail > Splitter {{ display: none; }}
     .hashbar {{ height: auto; padding: 0 1; color: $accent; background: $panel-darken-1; }}
     .det-hdr {{ max-height: 55%; padding: 0 1; border-bottom: solid $panel; }}
     #legend {{ height: 1; padding: 0 1; background: $panel-darken-1; }}
@@ -365,6 +368,7 @@ class GmineApp(App):
             Binding("ctrl+g", "gates", "Automation gates…", show=False),
             Binding("z", "snooze", "Snooze (pick: update/1h/4h/tomorrow/week)", show=False),
             Binding("Z", "toggle_snoozed", "Show/hide snoozed", show=False),
+            Binding("I", "toggle_detail", "Show/hide the detail pane", show=False),
             Binding("N", "arm_watch", "Notify me when…"),
             Binding("n", "event_log", "Events", show=False),
             Binding("ctrl+n", "dnd", "Do not notify", show=False),
@@ -405,8 +409,9 @@ class GmineApp(App):
             for vid, title, query, owner in VIEWS:
                 with TabPane(title, id=vid):
                     # side by side or stacked: the `below` class flips the layout (see
-                    # _place_detail), so switching never rebuilds a widget
-                    with Container(classes="panes below" if UI_DETAIL_POS == "below" else "panes"):
+                    # _place_detail), and `no-detail` hides the pane (action_toggle_detail),
+                    # so switching never rebuilds a widget
+                    with Container(classes=self._panes_classes()):
                         yield ChangeTable(
                             query,
                             show_owner=owner,
@@ -629,6 +634,35 @@ class GmineApp(App):
         if self._zoom is not None:  # a zoom resizes the grid: the cell size tells by how much
             self._zoom.update(cell_pixels())
         self._place_detail(event.size.width)
+
+    @staticmethod
+    def _panes_classes() -> str:
+        """The classes a tab's list + detail container starts with: where the detail pane
+        sits (`[ui] detail_position`), and hidden if it was when gmine last ran."""
+        classes = ["panes"]
+        if UI_DETAIL_POS == "below":
+            classes.append("below")
+        if LAYOUT.get("detail_hidden"):
+            classes.append("no-detail")
+        return " ".join(classes)
+
+    def action_toggle_detail(self) -> None:
+        """Hide the detail pane so the list gets the whole width, or show it again. One
+        state for every tab, remembered in layout.json like a dragged width."""
+        hide = not LAYOUT.get("detail_hidden")
+        for panes in self.query(".panes"):
+            panes.set_class(hide, "no-detail")
+        if hide:
+            LAYOUT["detail_hidden"] = 1
+            # a pane that is no longer displayed can't keep the keyboard
+            if self.focused is not None and any(
+                a.has_class("detail") for a in self.focused.ancestors_with_self
+            ):
+                self.active_table().focus()
+        else:
+            LAYOUT.pop("detail_hidden", None)
+        save_layout()
+        self.notify("detail pane hidden" if hide else "detail pane shown", timeout=1.5)
 
     def _place_detail(self, width: int) -> None:
         """Put the detail pane right of the list or below it (`[ui] detail_position`).

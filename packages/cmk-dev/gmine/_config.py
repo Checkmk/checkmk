@@ -491,7 +491,8 @@ age_red_days = 7
 # Textual's: single letters, "ctrl+x", "shift+space", "f5", "plus", ...
 # Main list actions: refresh open jenkins jira detail history vote owner_plus owner_clear
 #   add_reviewer publish_drafts submit trigger_ci rebase wip copy_menu
-#   edit_message move_jira gerrit_search toggle_select select_range clear_select ...
+#   edit_message move_jira gerrit_search toggle_select select_range clear_select
+#   toggle_detail ...
 # Diff view actions: vote toggle_sxs toggle_reviewed new_comment reply edit_comment
 #   toggle_resolved publish withdraw ps_next ps_prev ps_compare next_hunk prev_hunk
 # Other screens: toggle_jenkins (change log) · submit/save (comment & commit-msg
@@ -812,7 +813,7 @@ CACHE_FILE = os.path.expanduser("~/.cache/gmine/state.json")  # last reload, sho
 CRASH_LOG = os.path.expanduser("~/.cache/gmine/crash.log")  # unhandled-exception traces
 SEARCH_HIST = os.path.expanduser("~/.cache/gmine/searches.json")  # recent ctrl+f queries
 TRIAGE_FILE = os.path.expanduser("~/.cache/gmine/triage.json")  # pinned + snoozed changes
-LAYOUT_FILE = os.path.expanduser("~/.cache/gmine/layout.json")  # pane widths you dragged
+LAYOUT_FILE = os.path.expanduser("~/.cache/gmine/layout.json")  # dragged panes, hidden detail
 WATCH_FILE = os.path.expanduser("~/.cache/gmine/watches.json")  # armed event watches
 EVENTS_FILE = os.path.expanduser("~/.cache/gmine/events.jsonl")  # what fired (the n log)
 DND_FILE = os.path.expanduser("~/.cache/gmine/dnd.json")  # do-not-notify until

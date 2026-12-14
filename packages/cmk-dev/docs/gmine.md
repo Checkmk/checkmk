@@ -235,7 +235,8 @@ Press **`?`** or **`F1`** in the app for the always-current list. Highlights:
 **Navigation** — `↑↓` move · `Ctrl+↑/↓` jump commit chains · `Ctrl+Shift+↑/↓` top/bottom
 · `PgUp/PgDn` ±25 · `Shift+←/→` switch tab · `#` go to a change (searched in Gerrit
 when no tab has it) · `/` filter the list · `B` move between a 🍒 and its original
-(picker when the family is larger) · `b` on the Merged tab picks its branch.
+(picker when the family is larger) · `b` on the Merged tab picks its branch · `I` hides
+or shows the detail pane.
 `Esc` closes the filter, `Ctrl+Shift+C` copies marked text (list, detail pane and diff),
 `Ctrl+Q` quits.
 
@@ -680,6 +681,12 @@ halves too thin. `[ui] detail_position` chooses the layout:
 Stacked, the handle between the two is a row: drag it up or down to resize the detail
 pane's **height**, saved as `detail_height` in `layout.json` next to (not over) the
 side-by-side `detail_width`, so `auto` switching back and forth keeps both.
+
+**Hide the detail pane.** `I` takes the detail pane and its handle off the screen, so
+the list gets the whole row (side by side) or the whole height (stacked); press it again
+to bring them back. One state for all tabs, kept in `layout.json` as `detail_hidden` and
+so still in force after a restart. The pane's size is untouched: it comes back as wide
+as it was. If the detail pane had the keyboard when it went, the list takes it.
 
 **Long comments collapse.** A comment over `comment_md_limit` (1200) characters or 20
 lines — CI-bot logs, tracebacks — renders as plain text truncated to `comment_max_lines`

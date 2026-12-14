@@ -2507,7 +2507,7 @@ def test_the_deploy_log_keeps_its_height_and_the_site_log_takes_the_rest(
     assert log4 > log2
 
 
-def test_every_user_with_a_password_is_a_link_to_a_filled_login_form(tmp_path: Path) -> None:
+def test_every_user_with_a_password_is_a_login_link(tmp_path: Path) -> None:
     """The REST user first, then the playbook's users with a password who may log in."""
     spec = _spec(
         tmp_path,
@@ -2517,7 +2517,7 @@ def test_every_user_with_a_password_is_a_link_to_a_filled_login_form(tmp_path: P
     banner = cmk_up.site_banner("v300", "http://localhost/v300/", cmk_up.site_logins(spec))
     assert banner.plain.endswith("(creds: cmkadmin / cmk, red / pw-red)")
     links = {Style.parse(str(span.style)).link for span in banner.spans}
-    form = "http://localhost/v300/check_mk/login.py?_username="
+    form = "http://localhost/v300/check_mk/login.py?_login=1&_username="
     assert links == {  # the URL is the first login's link
         None,
         f"{form}cmkadmin&_password=cmk",
@@ -3619,6 +3619,74 @@ def test_global_settings_go_to_their_domains_file() -> None:
         runner, _rows, _setup = _settings_runner(settings, shell)
         with pytest.raises(cmk_up.PlaybookError, match=message):
             runner.apply_global_settings()
+
+
+@pytest.mark.parametrize(
+    ("preset", "privileged", "settings", "expected"),
+    [
+        pytest.param("development", True, {}, True, id="development"),
+        pytest.param("vanilla", True, {}, False, id="vanilla"),
+        pytest.param("development", False, {}, False, id="no-privileged"),
+        pytest.param(
+            "development", True, {cmk_up.LOGIN_VIA_GET: False}, False, id="playbook-decides"
+        ),
+    ],
+)
+def test_only_a_development_site_gets_login_via_get(
+    monkeypatch: pytest.MonkeyPatch,
+    preset: str,
+    privileged: bool,
+    settings: dict[str, object],
+    expected: bool,
+) -> None:
+    monkeypatch.setattr(cmk_up.SETTINGS, "privileged", privileged)
+    runner, _rows, _setup = _settings_runner(settings, FakeShell({}, {}))
+    runner.spec.preset = preset
+    assert runner.gets_login_via_get is expected
+
+
+@pytest.mark.parametrize(
+    ("gui_mk", "expected_mk", "row"),
+    [
+        pytest.param(
+            "other = 1\n",
+            {"other": 1, cmk_up.LOGIN_VIA_GET: True},
+            (cmk_up.LOGIN_VIA_GET, "set", "for the login links"),
+            id="missing",
+        ),
+        pytest.param(
+            f"{cmk_up.LOGIN_VIA_GET} = False\n",
+            {cmk_up.LOGIN_VIA_GET: False},
+            (cmk_up.LOGIN_VIA_GET, "kept", "already False"),
+            id="already-there",
+        ),
+    ],
+)
+def test_login_via_get_is_written_only_where_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    gui_mk: str,
+    expected_mk: dict[str, object],
+    row: tuple[str, str, str],
+) -> None:
+    monkeypatch.setattr(cmk_up.SETTINGS, "privileged", True)
+    shell = FakeShell({cmk_up.GUI_GLOBAL_MK: gui_mk}, {})
+    runner, rows, _setup = _settings_runner({}, shell)
+    runner.spec.preset = "development"
+    runner.enable_login_via_get()
+    assert cmk_up.parse_mk(shell.files[cmk_up.GUI_GLOBAL_MK], "gui") == expected_mk
+    assert rows == [row]
+
+
+def test_a_playbook_value_overwrites_login_via_get_left_by_an_earlier_run() -> None:
+    """Even with on_conflict fail: the True is cmk-up's own, not the site's."""
+    shell = FakeShell(
+        {cmk_up.GUI_GLOBAL_MK: f"{cmk_up.LOGIN_VIA_GET} = True\n"},
+        {cmk_up.LOGIN_VIA_GET: "multisite"},
+    )
+    runner, _rows, _setup = _settings_runner({cmk_up.LOGIN_VIA_GET: False}, shell, mode="fail")
+    runner.apply_global_settings()
+    gui = cmk_up.parse_mk(shell.files[cmk_up.GUI_GLOBAL_MK], "gui")
+    assert gui == {cmk_up.LOGIN_VIA_GET: False}
 
 
 def test_the_revert_puts_global_settings_back(monkeypatch: pytest.MonkeyPatch) -> None:

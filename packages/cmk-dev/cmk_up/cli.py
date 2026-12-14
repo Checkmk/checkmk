@@ -652,13 +652,14 @@ def site_logins(spec: SiteSpec) -> tuple[Login, ...]:
 
 
 def login_url(url: str, login: Login) -> str:
-    """The login page with the form filled in (logging in through GET would need the
-    global setting `enable_login_via_get`, werk 14261).
+    """The login page logging `login` in at once: a development site has the global
+    setting `enable_login_via_get` (werk 14261, see enable_login_via_get); any other site
+    shows its login form with "Method not allowed".
 
     >>> login_url("http://localhost/v300/", ("red", "a&b"))
-    'http://localhost/v300/check_mk/login.py?_username=red&_password=a%26b'
+    'http://localhost/v300/check_mk/login.py?_login=1&_username=red&_password=a%26b'
     """
-    query = urllib.parse.urlencode({"_username": login[0], "_password": login[1]})
+    query = urllib.parse.urlencode({"_login": "1", "_username": login[0], "_password": login[1]})
     return f"{url}check_mk/login.py?{query}"
 
 
@@ -666,8 +667,8 @@ def site_banner(
     name: str, url: str, logins: Sequence[Login], width: int = 0, *, hint: bool = False
 ) -> Text:
     """Where a site's GUI is and how to log in - the same in the outcome and its tab;
-    the URL and each login link to the filled-in login page (the URL for the first
-    login); `width` lines up several sites; `hint`: the UI, where a right click copies.
+    the URL and each login link to a login (the URL for the first one); `width` lines
+    up several sites; `hint`: the UI, where a right click copies.
 
     >>> site_banner("v300", "http://localhost/v300/", [("cmkadmin", "cmk")], 6).plain
     'open v300 in browser:   http://localhost/v300/ (creds: cmkadmin / cmk)'
@@ -1243,6 +1244,7 @@ DURATIONS: Final[dict[str, tuple[float, float]]] = {
     "writing agent data rules": (0.5, 0.5),
     "creating rules": (0.5, 0.5),
     "writing global settings": (2, 0),
+    "enabling login via GET": (2, 0),
     "staging dump and walk files": (2, 0.2),
     "activating changes": (10, 0),
     "discovering services": (5, 1),
@@ -8736,6 +8738,34 @@ class SiteRunner:
             )
             self.record("rule", label, action, note)
 
+    @property
+    def gets_login_via_get(self) -> bool:
+        """A development site, unless the playbook decides the setting itself."""
+        return (
+            self.spec.preset == "development"
+            and SETTINGS.privileged
+            and LOGIN_VIA_GET not in self.spec.global_settings
+        )
+
+    def enable_login_via_get(self) -> None:
+        """The outcome's login links log in through GET (werk 14261), on a site created now
+        or found: only where the GUI's global.mk does not have the setting yet. Kept on
+        revert, as the admin's language; a playbook value overwrites it (_merge_settings)."""
+        if not self.gets_login_via_get:
+            return
+        try:
+            current = parse_mk(self.shell.read(GUI_GLOBAL_MK) or "", GUI_GLOBAL_MK)
+        except ValueError as exc:
+            raise CmkUpError(f"cannot parse the site's {GUI_GLOBAL_MK}: {exc}") from exc
+        if LOGIN_VIA_GET in current:
+            self.record(
+                "global setting", LOGIN_VIA_GET, "kept", f"already {current[LOGIN_VIA_GET]}"
+            )
+            return
+        self.shell.add(GUI_GLOBAL_MK, mk_text({**current, LOGIN_VIA_GET: True}).encode("utf-8"))
+        self.shell.flush()
+        self.record("global setting", LOGIN_VIA_GET, "set", "for the login links")
+
     def apply_global_settings(self) -> None:
         """Merge each setting into the global.mk of its config domain (core or GUI).
 
@@ -8788,7 +8818,10 @@ class SiteRunner:
             raise CmkUpError(f"cannot parse the site's {path}: {exc}") from exc
         merged = {
             key: merged_setting(
-                current.get(key, MISSING), self.spec.global_settings[key], self.spec.on_conflict
+                current.get(key, MISSING),
+                self.spec.global_settings[key],
+                # cmk-up's own value from an earlier run gives way without a conflict
+                "overwrite" if key == LOGIN_VIA_GET else self.spec.on_conflict,
             )
             for key in sorted(routes)
         }
@@ -10084,6 +10117,7 @@ class SiteRunner:
         """Everything up to the verification; False with --no-activate (nothing to verify)."""
         spec = self.spec
         for what, count, apply in (
+            ("enabling login via GET", int(self.gets_login_via_get), self.enable_login_via_get),
             ("writing global settings", len(spec.global_settings), self.apply_global_settings),
             ("creating roles", len(spec.roles), self.apply_roles),
             ("creating contact groups", len(spec.contact_groups), self.apply_contact_groups),
@@ -10271,12 +10305,14 @@ SAMPLE_BI_RULES = frozenset(
     }
 )
 SAMPLE_BI_AGGREGATIONS = frozenset({"default_aggregation"})
+LOGIN_VIA_GET: Final = "enable_login_via_get"  # for the login links, see enable_login_via_get
 STOCK_GLOBAL_SETTINGS = frozenset(
     {
         "use_new_descriptions_for",
         "trusted_certificate_authorities",
         "inventory_cleanup",
         "snmp_backend_default",
+        LOGIN_VIA_GET,  # cmk-up's own, see enable_login_via_get
     }
 )
 GUI_GLOBAL_MK = "etc/check_mk/multisite.d/wato/global.mk"
@@ -13950,7 +13986,7 @@ class CmkUpApp(FramedApp):
         rows = [
             tipped(
                 Label(site_banner(site, url, logins, hint=True), classes="site-link"),
-                f"{site}'s GUI, login form filled in - Ctrl-click (or click) opens it in your "
+                f"{site}'s GUI, logged in - Ctrl-click (or click) opens it in your "
                 "browser, a right click copies the link",
             ),
             Horizontal(

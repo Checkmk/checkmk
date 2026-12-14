@@ -64,7 +64,7 @@ features out without clicking through the GUI. It started as one file,
 - Plain mode (`--no-tui`, or any redirect): coloured log with mm:ss stamps, child stdout and stderr never hidden, `--logs` tails the sites into the output.
 - Progress you can see: a ticker on every wait, countdowns on polls, a bar for the package download.
 - Errors before the screen: a broken playbook or an impossible plan is printed plainly, no full screen.
-- The outcome box: per site a link to the login page with the form filled in, for the REST user and every playbook user with a password; shown while the site is up, and at the top of the site's tab.
+- The outcome box: per site a link that logs in (login via GET, which a development site allows), for the REST user and every playbook user with a password; shown while the site is up, and at the top of the site's tab.
 - Tours for UI tickets: a `tour:` of GUI steps per phase (open as a user, caption, hover, click, type, keys, scroll, wait, screenshot, pause) runs in the `--demo` browser once the phase stands; `--tour-only` replays it.
 - Runtime state a view needs: acknowledgements, downtimes and comments on hosts and services, service groups and time periods; all reverted.
 - Findings on what Checkmk could do better (`--complain`, on by default): a missing endpoint, a workaround, a step slower than it should be; italic orange in the log and in a `findings` tab.
@@ -210,8 +210,10 @@ playbook, as above.
 4. Create sites (`omd create --no-autostart`), configure them as cmk-dev-site
    does (LIVESTATUS_TCP, MCP, tracing, `omd_config:`), start them, set the
    admin's language to `en`, connect remotes.
-5. Per site: `--purge`, global settings, roles, contact groups, host groups,
-   host tag groups, users, user profiles, hosts, host relations, agent-data
+5. Per site: `--purge`, `enable_login_via_get` on a development site (for the
+   login links, unless the playbook sets it), global settings, roles, contact
+   groups, host groups, host tag groups, users, user profiles, hosts, host
+   relations, agent-data
    rules, rules, staged files, activate, agent hosts (install and register
    the agent), discovery, activate, shadow states, BI, activate, verify,
    actions.
@@ -1229,8 +1231,10 @@ its buttons and deploy; its top line is the plain URL, since cmk-up knows no
 credentials for it (only in the full screen, not in a dry run or with
 `--no-privileged`). A playbook site's top line is the same as in the outcome box: `open v300 in browser: <url> (creds: cmkadmin / cmk, red / ...)
 (right-click to copy)` - the REST user, then every playbook user with a
-password and without `disable_login`. The URL and each login are links to the
-login page with the form filled in (`check_mk/login.py?_username=...&_password=...`;
+password and without `disable_login`. The URL and each login are links that log
+in (`check_mk/login.py?_login=1&_username=...&_password=...`: a development site
+gets the global setting `enable_login_via_get`, werk 14261; elsewhere the login
+form says "Method not allowed";
 the URL takes the first login); a click opens it, a right click copies it (OSC 52
 to the terminal, plus `wl-copy` or `xclip` when there is one). Its log is `sudo tail -n 20 -F`
 over `var/log/web.log`, `var/log/apache/access_log`,

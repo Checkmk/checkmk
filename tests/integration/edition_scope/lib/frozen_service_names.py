@@ -2357,6 +2357,8 @@ FROZEN_SERVICE_NAMES: Final[Mapping[str, str]] = {
     "wut_webtherm": "Temperature %s",
     "wut_webtherm_humidity": "Humidity %s",
     "wut_webtherm_pressure": "Pressure %s",
+    "xenserver_host": "XenServer Host %s",
+    "xenserver_pool": "XenServer Pool %s",
     "zebra_model": "Zebra Printer Model",
     "zebra_printer_status": "Zebra Printer Status",
     "zertificon_mail_queues": "Zertificon Mail Queues",

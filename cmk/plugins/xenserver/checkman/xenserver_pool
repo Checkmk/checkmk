@@ -1,0 +1,19 @@
+title: Citrix XenServer: Pool
+agents: xenserver
+catalog: app/citrix
+license: GPLv2
+distribution: check_mk
+description:
+ This check monitors a Citrix XenServer pool. It reports the number of hosts
+ in the pool and becomes {WARN} if the performance data of one or more hosts
+ could not be retrieved. It becomes {UNKNOWN} if the special agent could not
+ query the XenAPI, for example because of wrong credentials.
+
+ The data is retrieved by the special agent for Citrix XenServer, which has to
+ be configured with the rule "Citrix XenServer".
+
+item:
+ The name of the pool. If the pool has no name, its UUID is used.
+
+discovery:
+ One service is created for the pool.

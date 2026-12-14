@@ -209,6 +209,7 @@ SPECIAL_AGENTS = [
     SpecialAgent("agent_veeam"),
     SpecialAgent("agent_vnx_quotas"),
     SpecialAgent("agent_vsphere"),
+    SpecialAgent("agent_xenserver"),
     SpecialAgent("agent_zerto"),
 ]
 

@@ -31,7 +31,6 @@ class ServiceFiltersDedicated(TypedDict, total=False):
 class RediscoveryParameters(TypedDict, total=False):
     activation: bool  # not sure about the type
     excluded_time: Sequence[tuple[tuple[int, int], tuple[int, int]]]
-    keep_clustered_vanished_services: bool
     group_time: int
     mode: DiscoveryValueSpecModel  # we actually only need DiscoverySettingFlags
     service_whitelist: Sequence[str]

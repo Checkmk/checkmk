@@ -25,6 +25,7 @@ from cmk.gui.wato._check_mk_configuration import (
     ConfigVariableTableRowLimit,
     ConfigVariableTrustedCertificateAuthorities,
     make_snmp_backend_hosts_rulespec,
+    PeriodicDiscovery,
     Snmpv3Contexts,
 )
 from cmk.gui.watolib.config_domain_name import GlobalSettingsContext
@@ -429,3 +430,39 @@ def test_agent_encryption_migration(stored: object, expected: object) -> None:
 )
 def test_only_from_migration(stored: object, expected: object) -> None:
     assert AgentConfigOnlyFrom.valuespec.transform_value(stored) == expected
+
+
+def _periodic_discovery_rule(rediscovery: dict[str, object]) -> dict[str, object]:
+    return {
+        "check_interval": 120.0,
+        "severity_unmonitored": 2,
+        "severity_vanished": 1,
+        "severity_changed_service_labels": 1,
+        "severity_changed_service_params": 1,
+        "severity_new_host_label": 1,
+        "inventory_rediscovery": rediscovery,
+    }
+
+
+def test_update_removes_the_option_vanished_clustered_services_from_periodic_discovery() -> None:
+    rediscovery = {
+        "mode": (
+            "custom",
+            {
+                "add_new_services": True,
+                "remove_vanished_services": False,
+                "update_changed_service_labels": True,
+                "update_changed_service_parameters": True,
+                "update_host_labels": True,
+            },
+        ),
+        "group_time": 900,
+        "excluded_time": [((9, 0), (12, 0))],
+        "activation": False,
+    }
+
+    value = PeriodicDiscovery.valuespec.transform_value(
+        _periodic_discovery_rule({**rediscovery, "keep_clustered_vanished_services": True})
+    )
+
+    assert value == _periodic_discovery_rule(rediscovery)

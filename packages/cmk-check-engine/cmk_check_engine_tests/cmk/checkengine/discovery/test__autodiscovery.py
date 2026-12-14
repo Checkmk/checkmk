@@ -1443,8 +1443,6 @@ def test_cluster_discovery_does_not_list_a_service_of_a_node_whose_new_labels_as
 def test_periodic_discovery_of_a_cluster_removes_a_vanished_clustered_service_from_the_nodes(
     tmp_path: Path,
 ) -> None:
-    """The option "Vanished clustered services" doesn't protect the services of a cluster from
-    its own discovery"""
     _write_autochecks(tmp_path, NODE_1, [_service("cluster/Alpha"), _service("cluster/Beta")])
     _write_autochecks(tmp_path, NODE_2, [_service("cluster/Beta")])
 

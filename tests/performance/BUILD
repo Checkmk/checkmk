@@ -67,6 +67,7 @@ py_library(
     imports = ["../.."],
     visibility = [
         "//non-free/packages/cmk-data-backend:__pkg__",
+        "//packages/cmk-agent-receiver/cmk_agent_receiver_tests/performance:__pkg__",
         "//tests/performance:__subpackages__",
     ],
     deps = [
@@ -83,6 +84,7 @@ py_library(
     # Loaded by the Bazel-based performance suites with `-p tests.performance.benchmark_json`.
     visibility = [
         "//non-free/packages/cmk-data-backend:__pkg__",
+        "//packages/cmk-agent-receiver/cmk_agent_receiver_tests/performance:__pkg__",
         "//tests/performance:__subpackages__",
     ],
     deps = [
@@ -115,6 +117,7 @@ test_suite(
     tags = ["manual"],
     tests = [
         "//non-free/packages/cmk-data-backend:performance",
+        "//packages/cmk-agent-receiver/cmk_agent_receiver_tests/performance",
         "//tests/performance/component/monitoring_views",
     ],
 )

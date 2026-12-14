@@ -46,6 +46,13 @@ class AgentReceiverRunner:
         return self._port
 
     @property
+    def pid(self) -> int:
+        """The Gunicorn master's process id, to watch the receiver from the outside."""
+        if self._process is None:
+            raise RuntimeError("not started")
+        return self._process.pid
+
+    @property
     def base_url(self) -> str:
         return f"https://127.0.0.1:{self._port}"
 

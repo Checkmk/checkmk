@@ -154,6 +154,7 @@ py_library(
         "//packages/cmk-crypto",
         requirement("fastapi"),
         requirement("httpx2"),
+        requirement("psutil"),
         requirement("python-dateutil"),
         requirement("starlette"),
         requirement("tenacity"),

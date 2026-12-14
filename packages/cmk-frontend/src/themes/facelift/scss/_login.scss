@@ -19,7 +19,7 @@
 
 body.login {
   /* stylelint-disable-next-line at-rule-no-unknown */
-  @include pre-gui-frame-mixin;
+  @include pre-gui-frame-mixin($window-width: 520px);
 
   /* stylelint-disable-next-line selector-id-pattern */
   #login_window {
@@ -68,26 +68,6 @@ body.login {
         }
       }
     }
-
-    table {
-      /* stylelint-disable-next-line declaration-property-value-no-unknown */
-      margin: 1.3 * $spacing 0;
-      border-spacing: 0;
-
-      td {
-        /* stylelint-disable-next-line declaration-property-value-no-unknown */
-        padding-bottom: 1.3 * $spacing;
-
-        &.login_label {
-          padding-top: 2px;
-        }
-
-        &.login_input {
-          /* stylelint-disable-next-line declaration-property-value-no-unknown */
-          padding-left: 2.7 * $spacing;
-        }
-      }
-    }
   }
 
   #version {
@@ -97,110 +77,6 @@ body.login {
     width: 150px;
     letter-spacing: $letter-spacing-table;
     text-align: right;
-  }
-
-  /* stylelint-disable selector-id-pattern */
-  #label_user,
-  #label_pass {
-    letter-spacing: $letter-spacing-table;
-  }
-  /* stylelint-enable selector-id-pattern */
-
-  /* stylelint-disable selector-id-pattern */
-  #label_user,
-  #input_user,
-  #label_pass,
-  #input_backup,
-  #input_pass {
-    float: left;
-  }
-  /* stylelint-enable selector-id-pattern */
-
-  /* stylelint-disable selector-id-pattern */
-  #input_user,
-  #input_backup,
-  #input_pass {
-    width: 183px;
-    height: $input-field-height;
-    box-shadow: none;
-  }
-  /* stylelint-enable selector-id-pattern */
-
-  /* stylelint-disable selector-id-pattern */
-  #_login,
-  #_saml2_login_button,
-  #_use_totp_code,
-  #_use_backup_code,
-  input.mode_button {
-    width: 100%;
-    height: 29px;
-    padding: 7px 16px;
-    margin: 0;
-    font-weight: $font-weight-bold;
-    /* stylelint-disable-next-line declaration-property-value-no-unknown */
-    border: 1px solid $default-submit-button-border-color;
-    background-color: color.adjust($new-success, $lightness: -5%);
-  }
-  /* stylelint-enable selector-id-pattern */
-
-  /* stylelint-disable selector-id-pattern */
-  #_login:not(.hot),
-  #_saml2_login_button:not(.hot) {
-    background-color: color.adjust($input-button-hover-bg-color, $lightness: -5%);
-    /* stylelint-disable-next-line rule-empty-line-before */
-    &:hover {
-      background-color: $input-button-hover-bg-color;
-    }
-    /* stylelint-disable-next-line rule-empty-line-before */
-    &:active {
-      background-color: unset;
-    }
-  }
-  /* stylelint-enable selector-id-pattern */
-
-  /* stylelint-disable-next-line selector-id-pattern */
-  div#saml_button {
-    margin-top: 20px;
-  }
-
-  h2.login_separator {
-    margin: 26px 0;
-    text-align: center;
-    /* stylelint-disable-next-line declaration-property-value-no-unknown */
-    border-bottom: 1px solid $font-color-light-grey;
-    line-height: 0.1em;
-
-    span {
-      background-color: $navbar-color;
-      /* stylelint-disable-next-line declaration-property-value-no-unknown */
-      padding: 0 $spacing;
-    }
-  }
-
-  /* stylelint-disable selector-id-pattern */
-  #login_error,
-  #login_error_saml2 {
-    width: 100%;
-    height: auto;
-    margin: $spacing auto;
-
-    div.error {
-      padding: 7px;
-    }
-  }
-  /* stylelint-enable selector-id-pattern */
-
-  /* stylelint-disable-next-line selector-id-pattern */
-  #login_error_saml2 div.error {
-    padding-top: 7px;
-    padding-bottom: 7px;
-    font-weight: $font-weight-bold;
-    margin-bottom: 0;
-
-    p {
-      margin: 0;
-      font-weight: $font-weight-default;
-    }
   }
 
   #foot {

@@ -334,6 +334,7 @@ async function loginWithSaml(connection: SamlConnection): Promise<void> {
   box-sizing: border-box;
   background: var(--ux-theme-2);
   border-radius: 8px;
+  text-align: left;
 }
 
 .login-form__fields {

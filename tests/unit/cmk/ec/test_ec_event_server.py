@@ -312,3 +312,28 @@ def test_a_terminating_event_server_closes_the_event_pipe(
     _terminate_without_serving(event_server)
 
     assert _fds_open_on(settings.paths.event_pipe.value) == 0
+
+
+def test_a_spool_file_failing_to_be_processed_is_not_processed_again(
+    event_server: EventServer, settings: ec.Settings, config: Config
+) -> None:
+    # A file instead of the history directory makes adding the event's history entry fail.
+    settings.paths.history_dir.value.parent.mkdir(parents=True, exist_ok=True)
+    settings.paths.history_dir.value.touch()
+    _reload_configuration(
+        event_server,
+        settings,
+        config | {"archive_mode": "file"},
+        [_rule_pack("pack", _rule("matching"))],
+    )
+    settings.paths.event_pipe.value.parent.mkdir(parents=True)
+    event_server.create_pipe()
+    spool_dir = settings.paths.spool_dir.value
+    spool_dir.mkdir(parents=True)
+    (spool_dir / "spooled").write_bytes(b"Something happened\n")
+
+    with pytest.raises(OSError):
+        event_server.serve()
+
+    _terminate_without_serving(event_server)
+    assert list(spool_dir.iterdir()) == []

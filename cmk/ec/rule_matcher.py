@@ -128,12 +128,26 @@ def compile_state_pattern(state_patterns: StatePatterns, key: Literal["0", "1", 
         state_patterns[key] = compiled_value
 
 
+def add_gui_defaults(rule: Rule) -> None:
+    """Adds the GUI's defaults for the options which the GUI always sets, but which rules written
+    otherwise, e.g. by hand or in an MKP, may lack."""
+    if "count" in rule:
+        count = rule["count"].copy()
+        count.setdefault("count_ack", False)
+        count.setdefault("separate_host", True)
+        count.setdefault("separate_application", True)
+        count.setdefault("separate_match_groups", True)
+        rule["count"] = count
+
+
 def compile_rule(rule: Rule) -> None:
-    """Tries to convert strings to compiled regex patterns.
+    """Tries to convert strings to compiled regex patterns and adds the GUI's defaults for missing
+    options.
 
     Only top-level values of the rule are replaced, so compiling a shallow copy of a rule keeps
     the original rule intact.
     """
+    add_gui_defaults(rule)
     compile_rule_attribute(rule, "match")
     compile_rule_attribute(rule, "match_ok")
     compile_rule_attribute(rule, "match_host")

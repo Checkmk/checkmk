@@ -439,9 +439,9 @@ def _automation_service_discovery(
     )
     recording_fetcher = RecordingFetcher(fetcher)
     # sort clusters last, to have them operate with the new nodes host labels.
-    for host in (
-        resolve_host(hosts_config.clusters, h)
-        for h in sorted(hostnames, key=lambda h: (h in hosts_config.clusters, h))
+    for host in sorted(
+        (resolve_host(hosts_config.clusters, h) for h in hostnames),
+        key=lambda host: (isinstance(host, Cluster), host.name),
     ):
         hostname = host.name
 

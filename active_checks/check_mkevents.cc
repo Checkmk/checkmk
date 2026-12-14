@@ -258,7 +258,7 @@ std::vector<std::string_view> split_columns(std::string_view line) {
         " -H    connect via TCP, e.g. to myhost:6558 or [2001:db8::1]:6558.\n"
         " -p    connect to PORT if REMOTE has none, 6558 by default.\n"
         " -t    time out after SECONDS, 20 by default.\n"
-        " -a    do not take acknowledged events into account.\n"
+        " -a    ignore acknowledged events for the service state computation.\n"
         " -l    show last log message in summary/short output.\n"
         " -L    show last log message in details/long output.\n"
         " -q    take a backslash in HOST as quoting a following slash or backslash.\n"

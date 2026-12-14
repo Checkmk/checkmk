@@ -258,3 +258,46 @@
   }
   /* stylelint-enable nesting-selector-no-missing-scoping-root */
 }
+
+/* stylelint-disable-next-line at-rule-no-unknown */
+@mixin pre-gui-frame-mixin(
+  $window-width: 370px,
+  $window-background: $navigation-bg-color,
+  $text-align: center
+) {
+  display: flex;
+
+  /* Bound the height to the viewport so overflowing content scrolls inside
+     #main_page_content instead of scrolling the document. */
+  height: 100vh;
+  margin: 0;
+  text-align: $text-align;
+  vertical-align: middle;
+
+  /* stylelint-disable-next-line selector-id-pattern */
+  div#main_page_content {
+    display: flex;
+    overflow: auto;
+  }
+
+  div#login {
+    position: relative;
+    width: 770px;
+    padding: 20px 0;
+    margin: auto;
+    color: $font-color;
+    background: transparent;
+  }
+
+  /* stylelint-disable-next-line selector-id-pattern */
+  #login_window {
+    width: $window-width;
+    height: auto;
+    margin: 0 auto 10px;
+    background: $window-background;
+    border-radius: $theme-border-radius;
+    /* stylelint-disable-next-line declaration-property-value-no-unknown */
+    padding: 2.5 * $spacing 4 * $spacing;
+    box-sizing: border-box;
+  }
+}

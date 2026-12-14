@@ -1,0 +1,121 @@
+/* stylelint-disable-next-line at-rule-no-unknown */
+@use 'sass:color';
+@charset "UTF-8";
+/* stylelint-disable-next-line no-invalid-double-slash-comments */
+// Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+// This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+// conditions defined in the file COPYING, which is part of this source code package.
+
+body.oauth_authorize {
+  /* stylelint-disable-next-line at-rule-no-unknown */
+  @include pre-gui-frame-mixin($text-align: left);
+
+  /* stylelint-disable-next-line selector-id-pattern */
+  #login_window {
+    .login_window_logo_link {
+      display: block;
+      width: 120px;
+      height: auto;
+    }
+  }
+
+  h1 {
+    margin-left: 0;
+    /* stylelint-disable-next-line declaration-property-value-no-unknown */
+    padding-top: $spacing-double;
+  }
+
+  p {
+    text-align: left;
+  }
+
+  .grant_context {
+    /* stylelint-disable-next-line declaration-property-value-no-unknown */
+    padding: $spacing;
+    /* stylelint-disable-next-line declaration-property-value-no-unknown */
+    margin: $spacing-double 0;
+    color: $font-color-dimmed;
+    text-align: left;
+    background-color: $bg-color;
+    border-radius: $theme-border-radius;
+  }
+
+  .permissions_title {
+    margin-top: $spacing-double;
+    font-size: $font-size-small;
+    font-weight: $font-weight-bold;
+    color: $font-color-dimmed;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: $letter-spacing-table;
+  }
+
+  .permissions {
+    /* stylelint-disable-next-line declaration-property-value-no-unknown */
+    margin: $spacing 0;
+
+    input[type='radio'] {
+      flex: none;
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      accent-color: color.adjust($new-success, $lightness: -5%);
+    }
+  }
+
+  .permission_row {
+    display: flex;
+    align-items: center;
+    /* stylelint-disable-next-line declaration-property-value-no-unknown */
+    gap: $spacing;
+    padding: $spacing;
+    margin-bottom: $spacing-half;
+    text-align: left;
+    cursor: pointer;
+    background-color: $bg-color;
+    border-radius: $theme-border-radius;
+
+    &:has(input[type='radio']:checked) {
+      box-shadow: inset 0 0 0 1px color.adjust($new-success, $lightness: -5%);
+    }
+
+    .code {
+      display: inline-block;
+      padding: 1px 6px;
+      font-family: $font-family-monospace;
+      color: color.adjust($new-success, $lightness: -5%);
+      background-color: $navbar-color;
+      border-radius: $theme-border-radius;
+    }
+
+    .desc {
+      margin-top: 2px;
+      color: $font-color-dimmed;
+    }
+  }
+
+  .actions {
+    display: flex;
+    /* stylelint-disable-next-line declaration-property-value-no-unknown */
+    gap: $spacing;
+    justify-content: flex-end;
+    margin-top: $spacing-double;
+
+    input.button {
+      height: 29px;
+      padding: 7px 16px;
+      margin: 0;
+    }
+
+    /* stylelint-disable-next-line selector-id-pattern */
+    #_authorize {
+      height: 29px;
+      padding: 7px 16px;
+      margin: 0;
+      font-weight: $font-weight-bold;
+      /* stylelint-disable-next-line declaration-property-value-no-unknown */
+      border: 1px solid $default-submit-button-border-color;
+      background-color: color.adjust($new-success, $lightness: -5%);
+    }
+  }
+}

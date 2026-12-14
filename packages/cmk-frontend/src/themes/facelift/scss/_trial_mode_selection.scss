@@ -1,0 +1,15 @@
+@charset "UTF-8";
+/* stylelint-disable-next-line no-invalid-double-slash-comments */
+// Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+// This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+// conditions defined in the file COPYING, which is part of this source code package.
+
+body.trial_mode_selection {
+  /* stylelint-disable-next-line at-rule-no-unknown */
+  @include pre-gui-frame-mixin($window-width: 640px);
+
+  /* stylelint-disable-next-line selector-id-pattern */
+  #login_window {
+    text-align: left;
+  }
+}

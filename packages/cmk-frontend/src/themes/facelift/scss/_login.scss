@@ -18,41 +18,11 @@
 '-------------------------------------------------------------------------*/
 
 body.login {
-  display: flex;
-
-  /* Bound the height to the viewport so overflowing content scrolls inside
-     #main_page_content instead of scrolling the document. */
-  height: 100vh;
-  margin: 0;
-  text-align: center;
-  vertical-align: middle;
-
-  /* stylelint-disable-next-line selector-id-pattern */
-  div#main_page_content {
-    display: flex;
-    overflow: auto;
-  }
-
-  div#login {
-    position: relative;
-    width: 770px;
-    padding: 20px 0;
-    margin: auto;
-    color: $font-color;
-    background: transparent;
-  }
+  /* stylelint-disable-next-line at-rule-no-unknown */
+  @include pre-gui-frame-mixin;
 
   /* stylelint-disable-next-line selector-id-pattern */
   #login_window {
-    width: 370px;
-    height: auto;
-    margin: 0 auto 10px;
-    background: $navigation-bg-color;
-    border-radius: $theme-border-radius;
-    /* stylelint-disable-next-line declaration-property-value-no-unknown */
-    padding: 2.5 * $spacing 4 * $spacing;
-    box-sizing: border-box;
-
     .login_window_logo_link {
       display: block;
       width: 120px;
@@ -161,7 +131,6 @@ body.login {
   #_saml2_login_button,
   #_use_totp_code,
   #_use_backup_code,
-  #_authorize,
   input.mode_button {
     width: 100%;
     height: 29px;
@@ -245,151 +214,5 @@ body.login {
   div#login div#foot body.main .popup_menu span,
   body.main .popup_menu div#login div#foot span {
     color: $font-color-dimmed;
-  }
-
-  &.trial_mode_selection {
-    /* stylelint-disable-next-line selector-id-pattern */
-    #login_window {
-      width: 640px;
-      text-align: left;
-    }
-  }
-
-  &.two_factor {
-    /* stylelint-disable-next-line selector-id-pattern */
-    #login_window {
-      background: transparent;
-    }
-
-    h1 {
-      margin-left: 0;
-      text-align: left;
-      padding-top: $spacing-double;
-    }
-
-    p {
-      text-align: left;
-    }
-
-    .button_text {
-      padding-top: $spacing-double;
-    }
-
-    /* stylelint-disable-next-line selector-id-pattern */
-    #code_input {
-      text-align: left;
-      /* stylelint-disable-next-line rule-empty-line-before */
-      input {
-        height: $font-size-page-title;
-      }
-    }
-
-    a {
-      text-decoration: underline;
-    }
-
-    input.mode_button {
-      background-color: $ux-theme-6;
-    }
-  }
-
-  &.oauth_authorize {
-    text-align: left;
-
-    h1 {
-      margin-left: 0;
-      /* stylelint-disable-next-line declaration-property-value-no-unknown */
-      padding-top: $spacing-double;
-    }
-
-    p {
-      text-align: left;
-    }
-
-    .grant_context {
-      /* stylelint-disable-next-line declaration-property-value-no-unknown */
-      padding: $spacing;
-      /* stylelint-disable-next-line declaration-property-value-no-unknown */
-      margin: $spacing-double 0;
-      color: $font-color-dimmed;
-      text-align: left;
-      background-color: $bg-color;
-      border-radius: $theme-border-radius;
-    }
-
-    .permissions_title {
-      margin-top: $spacing-double;
-      font-size: $font-size-small;
-      font-weight: $font-weight-bold;
-      color: $font-color-dimmed;
-      text-align: left;
-      text-transform: uppercase;
-      letter-spacing: $letter-spacing-table;
-    }
-
-    .permissions {
-      /* stylelint-disable-next-line declaration-property-value-no-unknown */
-      margin: $spacing 0;
-
-      input[type='radio'] {
-        flex: none;
-        width: 16px;
-        height: 16px;
-        margin: 0;
-        accent-color: color.adjust($new-success, $lightness: -5%);
-      }
-    }
-
-    .permission_row {
-      display: flex;
-      align-items: center;
-      /* stylelint-disable-next-line declaration-property-value-no-unknown */
-      gap: $spacing;
-      padding: $spacing;
-      margin-bottom: $spacing-half;
-      text-align: left;
-      cursor: pointer;
-      background-color: $bg-color;
-      border-radius: $theme-border-radius;
-
-      &:has(input[type='radio']:checked) {
-        box-shadow: inset 0 0 0 1px color.adjust($new-success, $lightness: -5%);
-      }
-
-      .code {
-        display: inline-block;
-        padding: 1px 6px;
-        font-family: $font-family-monospace;
-        color: color.adjust($new-success, $lightness: -5%);
-        background-color: $navbar-color;
-        border-radius: $theme-border-radius;
-      }
-
-      .desc {
-        margin-top: 2px;
-        color: $font-color-dimmed;
-      }
-    }
-
-    .actions {
-      display: flex;
-      /* stylelint-disable-next-line declaration-property-value-no-unknown */
-      gap: $spacing;
-      justify-content: flex-end;
-      margin-top: $spacing-double;
-
-      input.button {
-        height: 29px;
-        padding: 7px 16px;
-        margin: 0;
-      }
-
-      /* stylelint-disable-next-line selector-id-pattern */
-      #_authorize {
-        /* Needs an ID selector: its own width: 100% (see above) outranks
-           any class-based override, however many classes it has. */
-        width: auto;
-      }
-    }
   }
 }

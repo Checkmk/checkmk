@@ -1485,7 +1485,6 @@ class UserLoginTwoFactor(Page):
         assert user.id is not None
 
         html.render_headfoot = False
-        html.add_body_css_class("login")
         html.add_body_css_class("two_factor")
         make_header(
             html,

@@ -231,10 +231,9 @@ class OAuthAuthorizePage(Page):
         self._issue_code(ctx, redirect_uri, client_id, code_challenge, parse_scopes(selection))
 
     def _open_center_frame(self, ctx: PageContext, title: str) -> None:
-        # Reuses the login/two-factor page chrome: this page is shown before
-        # the user reaches the normal, navigable GUI, just like those.
+        # Chrome-less like the login and two-factor pages: this page is shown
+        # before the user reaches the normal, navigable GUI.
         html.render_headfoot = False
-        html.add_body_css_class("login")
         html.add_body_css_class("oauth_authorize")
         make_header(
             html,

@@ -148,7 +148,14 @@ def test_a_graph_without_a_prediction_has_no_window_of_its_own() -> None:
     assert prediction_window_of(Graph(name="n", title="t", kind=_KIND)) is None
 
 
-@pytest.mark.parametrize("directions", [("upper",), ("lower",), ("upper", "lower")])
+@pytest.mark.parametrize(
+    "directions",
+    [
+        pytest.param(("upper",), id="upper"),
+        pytest.param(("lower",), id="lower"),
+        pytest.param(("upper", "lower"), id="both"),
+    ],
+)
 def test_a_zone_shades_the_graph_without_adding_a_curve_to_it(
     directions: Sequence[Direction],
 ) -> None:

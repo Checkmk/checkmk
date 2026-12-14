@@ -87,12 +87,12 @@ def test_evaluate_value_of_a_scalar_reference() -> None:
 @pytest.mark.parametrize(
     "scalar_kind, expected",
     [
-        (ScalarKind.WARNING, 80.0),
-        (ScalarKind.CRITICAL, 90.0),
-        (ScalarKind.LOWER_WARNING, 20.0),
-        (ScalarKind.LOWER_CRITICAL, 10.0),
-        (ScalarKind.MINIMUM, 0.0),
-        (ScalarKind.MAXIMUM, 100.0),
+        pytest.param(ScalarKind.WARNING, 80.0, id="warning"),
+        pytest.param(ScalarKind.CRITICAL, 90.0, id="critical"),
+        pytest.param(ScalarKind.LOWER_WARNING, 20.0, id="lower warning"),
+        pytest.param(ScalarKind.LOWER_CRITICAL, 10.0, id="lower critical"),
+        pytest.param(ScalarKind.MINIMUM, 0.0, id="minimum"),
+        pytest.param(ScalarKind.MAXIMUM, 100.0, id="maximum"),
     ],
 )
 def test_evaluate_value_of_a_scalar_reference_reads_its_own_bound(

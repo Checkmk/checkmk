@@ -17,12 +17,20 @@ from cmk.graphing_engine._plugins._types import ApiScalar
 @pytest.mark.parametrize(
     "scalar, expected",
     [
-        (metrics_v1.WarningOf("a"), ScalarKind.WARNING),
-        (metrics_v1.CriticalOf("a"), ScalarKind.CRITICAL),
-        (metrics_v2_unstable.LowerWarningOf("a"), ScalarKind.LOWER_WARNING),
-        (metrics_v2_unstable.LowerCriticalOf("a"), ScalarKind.LOWER_CRITICAL),
-        (metrics_v1.MinimumOf("a", color=metrics_v1.Color.BLUE), ScalarKind.MINIMUM),
-        (metrics_v1.MaximumOf("a", color=metrics_v1.Color.BLUE), ScalarKind.MAXIMUM),
+        pytest.param(metrics_v1.WarningOf("a"), ScalarKind.WARNING, id="warning"),
+        pytest.param(metrics_v1.CriticalOf("a"), ScalarKind.CRITICAL, id="critical"),
+        pytest.param(
+            metrics_v2_unstable.LowerWarningOf("a"), ScalarKind.LOWER_WARNING, id="lower warning"
+        ),
+        pytest.param(
+            metrics_v2_unstable.LowerCriticalOf("a"), ScalarKind.LOWER_CRITICAL, id="lower critical"
+        ),
+        pytest.param(
+            metrics_v1.MinimumOf("a", color=metrics_v1.Color.BLUE), ScalarKind.MINIMUM, id="minimum"
+        ),
+        pytest.param(
+            metrics_v1.MaximumOf("a", color=metrics_v1.Color.BLUE), ScalarKind.MAXIMUM, id="maximum"
+        ),
     ],
 )
 def test_scalar_kind_of(scalar: ApiScalar, expected: ScalarKind) -> None:

@@ -81,7 +81,7 @@ void usage() {
     reply_and_exit(
         State::unknown,
         "Usage: check_mkevents [-s SOCKETPATH] [-H REMOTE:PORT] [-a] [-l|-L] HOST [APPLICATION]\n"
-        " -a    do not take acknowledged events into account.\n"
+        " -a    ignore acknowledged events for the service state computation.\n"
         " -l    show last log message in summary/short output\n"
         " -L    show last log message in details/long output\n"
         " HOST  may be a hostname, and IP address or hostname/IP-address.");

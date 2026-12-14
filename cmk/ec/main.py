@@ -392,6 +392,16 @@ class EventServer(ECServerThread):
             profiling_enabled=settings.options.profile_event,
             profile_file=settings.paths.event_server_profile.value,
         )
+        # Opened by serve() only once, so it stays open when serve() restarts after an exception
+        self._pipe: FileDescr | None = None
+        # Kept for the next data from the pipe, also when serve() restarts, like the pipe itself
+        self._unprocessed_pipe_data = b""
+        # The connections to the event socket and to syslog via TCP, kept with their incomplete
+        # messages when serve() restarts, like the pipe
+        self._client_sockets: dict[
+            FileDescr, tuple[socket.socket, tuple[str, int] | None, bytes]
+        ] = {}
+        self._eventsocket: socket.socket | None = None
         self._syslog_udp: socket.socket | None = None
         self._syslog_tcp: socket.socket | None = None
         self._snmp_trap_socket: socket.socket | None = None
@@ -668,8 +678,22 @@ class EventServer(ECServerThread):
         # http://www.outflux.net/blog/archives/2008/03/09/using-select-on-a-fifo/
         return os.open(str(self.settings.paths.event_pipe.value), os.O_RDWR | os.O_NONBLOCK)
 
+    def run(self) -> None:
+        try:
+            super().run()
+        finally:
+            # Only now, as serve() keeps them open when it restarts
+            if self._pipe is not None:
+                os.close(self._pipe)
+                self._pipe = None
+            for client_socket, _address, _unprocessed in self._client_sockets.values():
+                client_socket.close()
+            self._client_sockets.clear()
+
     def serve(self) -> None:  # pylint: disable=too-many-branches
-        pipe = self.open_pipe()
+        if self._pipe is None:
+            self._pipe = self.open_pipe()
+        pipe = self._pipe
         # We just read()/recvfrom() these, so we create no new FDs via them.
         pipe_and_datagram_sockets = [
             f for f in (pipe, self._syslog_udp, self._snmp_trap_socket) if f is not None
@@ -680,15 +704,13 @@ class EventServer(ECServerThread):
         # queued in the OS queue then, and when that is full, a client will get an error, which is
         # the right thing here.
         stream_sockets = [f for f in (self._syslog_tcp, self._eventsocket) if f is not None]
-        client_sockets: dict[FileDescr, tuple[socket.socket, tuple[str, int] | None, bytes]] = {}
         select_timeout = 1
-        unprocessed_pipe_data = b""
         while not self._terminate_event.is_set():
             try:
                 readable: list[FileDescr | socket.socket] = select.select(
                     pipe_and_datagram_sockets
-                    + (stream_sockets if len(client_sockets) < 900 else [])
-                    + list(client_sockets.keys()),
+                    + (stream_sockets if len(self._client_sockets) < 900 else [])
+                    + list(self._client_sockets.keys()),
                     [],
                     [],
                     select_timeout,
@@ -700,27 +722,27 @@ class EventServer(ECServerThread):
             address: tuple[str, int] | None  # host/port
 
             # Accept new connection on event unix socket
-            if self._eventsocket in readable:
+            if self._eventsocket is not None and self._eventsocket in readable:
                 client_socket, remote_address = self._eventsocket.accept()
                 # We have a AF_UNIX socket, so the remote address is a str, which is always ''.
                 if not (isinstance(remote_address, str) and remote_address == ""):
                     raise ValueError(
                         f"Invalid remote address '{remote_address!r}' for event socket"
                     )
-                client_sockets[client_socket.fileno()] = (client_socket, None, b"")
+                self._client_sockets[client_socket.fileno()] = (client_socket, None, b"")
 
             # Same for the TCP syslog socket
             if self._syslog_tcp is not None and self._syslog_tcp in readable:
                 client_socket, address = self._syslog_tcp.accept()
-                client_sockets[client_socket.fileno()] = (
+                self._client_sockets[client_socket.fileno()] = (
                     client_socket,
                     parse_address("syslog socket (TCP)", address),
                     b"",
                 )
 
             # Read data from existing event unix socket connections
-            # NOTE: We modify client_socket in the loop, so we need to copy below!
-            for fd, (cs, address, previous_data) in list(client_sockets.items()):
+            # NOTE: We modify self._client_sockets in the loop, so we need to copy below!
+            for fd, (cs, address, previous_data) in list(self._client_sockets.items()):
                 if fd in readable:
                     try:
                         new_data = cs.recv(4096)
@@ -732,21 +754,23 @@ class EventServer(ECServerThread):
                         messages, unprocessed = parse_bytes_into_syslog_messages(
                             previous_data + new_data
                         )
+                        # Before processing the messages, so that a restart by an error goes on
+                        # right after them
+                        self._client_sockets[fd] = (cs, address, unprocessed)
                         self.process_syslog_messages(messages, address)
-                        client_sockets[fd] = (cs, address, unprocessed)
                     else:  # the other side is gone, no more data will ever come
-                        del client_sockets[fd]  # discarding previous_data is OK, it's incomplete
+                        del self._client_sockets[fd]  # dropping the incomplete rest is OK
                         cs.close()  # do this *after* the bookkeeping above, close() can throw
 
             # Read data from pipe
             if pipe in readable:
                 try:
-                    unprocessed_pipe_data += os.read(pipe, 4096)
+                    self._unprocessed_pipe_data += os.read(pipe, 4096)
                 except Exception:
                     self._logger.exception("General exception during pipe os.read")
 
-                messages, unprocessed_pipe_data = parse_bytes_into_syslog_messages(
-                    unprocessed_pipe_data
+                messages, self._unprocessed_pipe_data = parse_bytes_into_syslog_messages(
+                    self._unprocessed_pipe_data
                 )
                 self.process_syslog_messages(messages, None)
 
@@ -3532,6 +3556,10 @@ def main() -> None:
         signal.signal(signal.SIGQUIT, signal_handler)
         signal.signal(signal.SIGTERM, signal_handler)
 
+        # A reader of the event pipe until the clean-up below, as the event server closes its own
+        # when terminating, so that writers like the CREATE command don't block meanwhile
+        pipe = event_server.open_pipe()
+
         # Now let's go...
         run_eventd(
             terminate_main_event,
@@ -3557,7 +3585,6 @@ def main() -> None:
         # that processes (syslog, etc) will not hang when trying
         # to write into the pipe.
         logger.log(VERBOSE, "Cleaning up event pipe")
-        pipe = event_server.open_pipe()  # Open it
         settings.paths.event_pipe.value.unlink()  # Remove pipe
         drain_pipe(pipe)  # Drain any data
         os.close(pipe)  # Close pipe

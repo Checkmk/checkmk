@@ -3,8 +3,11 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import contextlib
 import logging
+import os
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Literal
 
 import pytest
@@ -233,3 +236,79 @@ def test_a_host_name_which_cannot_be_translated_is_empty(
     event_server.process_potential_event(new_event(ec.Event(text="Something happened")))
 
     assert [event["host"] for event in event_status.events()] == [""]
+
+
+def _fds_open_on(path: Path) -> int:
+    """Counts the file descriptors of this process which are open on the given file"""
+    targets = []
+    for fd in Path("/proc/self/fd").iterdir():
+        with contextlib.suppress(FileNotFoundError):  # closed in the meantime
+            targets.append(os.readlink(fd))
+    return targets.count(str(path.resolve()))
+
+
+def _make_serving_fail(event_server: EventServer, settings: ec.Settings) -> None:
+    """Creates the event pipe, and a directory in the spool directory, which makes serve() fail"""
+    settings.paths.event_pipe.value.parent.mkdir(parents=True)
+    event_server.create_pipe()
+    (settings.paths.spool_dir.value / "directory").mkdir(parents=True)
+
+
+def _serve_until_failing(event_server: EventServer) -> None:
+    with pytest.raises(IsADirectoryError):
+        event_server.serve()
+
+
+def _terminate_without_serving(event_server: EventServer) -> None:
+    """Lets run() only clean up, i.e. close the event pipe"""
+    event_server.terminate()
+    event_server.start()
+    event_server.join()
+
+
+def test_a_restarted_event_server_opens_the_event_pipe_only_once(
+    event_server: EventServer, settings: ec.Settings
+) -> None:
+    _make_serving_fail(event_server, settings)
+    _serve_until_failing(event_server)
+    event_server.terminate()  # So that the restarted serve() returns at once
+
+    event_server.serve()
+
+    fds = _fds_open_on(settings.paths.event_pipe.value)
+    _terminate_without_serving(event_server)
+    assert fds == 1
+
+
+def test_a_restarted_event_server_keeps_a_partly_read_message_from_the_event_pipe(
+    event_server: EventServer, event_status: EventStatus, settings: ec.Settings, config: Config
+) -> None:
+    _reload_configuration(event_server, settings, config, [_rule_pack("pack", _rule("matching"))])
+    _make_serving_fail(event_server, settings)
+    # Unlike one opened only for writing, it needs no reader to open it.
+    writer = os.open(settings.paths.event_pipe.value, os.O_RDWR | os.O_NONBLOCK)
+    try:
+        os.write(writer, b"before the restart\nthe start of a message")
+        _serve_until_failing(event_server)
+        os.write(writer, b" and its rest\n")
+
+        _serve_until_failing(event_server)
+    finally:
+        os.close(writer)
+        _terminate_without_serving(event_server)
+
+    assert [event["text"] for event in event_status.events()] == [
+        "before the restart",
+        "the start of a message and its rest",
+    ]
+
+
+def test_a_terminating_event_server_closes_the_event_pipe(
+    event_server: EventServer, settings: ec.Settings
+) -> None:
+    _make_serving_fail(event_server, settings)
+    _serve_until_failing(event_server)
+
+    _terminate_without_serving(event_server)
+
+    assert _fds_open_on(settings.paths.event_pipe.value) == 0

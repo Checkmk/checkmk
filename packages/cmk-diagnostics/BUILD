@@ -3,6 +3,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_python//python:packaging.bzl", "py_wheel")
 load("//bazel/rules:doctest.bzl", "py_doc_test")
 load("//bazel/rules:package_wheel.bzl", "package_wheel")
+load("//bazel/rules:py_cmk_test.bzl", "py_cmk_test")
 load("//bazel/rules:py_requirements_test.bzl", "py_requirements_test")
 
 exports_files([
@@ -39,6 +40,16 @@ py_doc_test(
     srcs = [
         ":automation_types",
         ":engine",
+    ],
+)
+
+py_cmk_test(
+    name = "unit",
+    size = "small",
+    srcs = glob(["cmk_diagnostics_tests/unit/**/*.py"]),
+    deps = [
+        ":engine",
+        "//packages/cmk-plugin-apis:diagnostics",
     ],
 )
 

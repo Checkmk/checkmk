@@ -6,6 +6,14 @@
 
 Checkmk is available in several editions, each suited to different operational needs. Please visit our [website](https://checkmk.com/) for more details, documentation, new releases, discussion forums, and more.
 
+> [!NOTE]
+> **Changes to GitHub synchronization and daily builds**
+>
+> To address security issues, we have temporarily reduced the public visibility of our internal development process.
+> This repository is currently synchronized only shortly after a Checkmk patch release is published, and daily builds are not available for the coming months.
+> Releases across all supported major versions are coordinated so that no security-related information is disclosed ahead of time.
+> Details are in the [forum announcement](https://forum.checkmk.com/t/changes-to-the-source-and-build-release-process-of-checkmk/61037).
+
 ### Checkmk Community
 
 Checkmk Community is completely free and open-source (licensed under the GNU GPL v2). It includes the core Checkmk monitoring engine, a web-based UI, agent-based and agentless monitoring, and support for hundreds of official and community-maintained plugins.

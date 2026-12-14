@@ -2181,7 +2181,10 @@ class ConfigCache:
             fetched_hosts = {
                 h
                 for host_name in hosts
-                for h in (host_name, *self._hosts_config.clusters.get(host_name, ()))
+                for h in (
+                    host_name,
+                    *resolve_host(self._hosts_config.clusters, host_name).data_hosts,
+                )
             }
 
             def _compose_ssc_rules(

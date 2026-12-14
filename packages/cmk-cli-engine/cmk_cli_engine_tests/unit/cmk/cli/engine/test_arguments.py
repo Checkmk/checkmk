@@ -162,15 +162,15 @@ _COMMANDS: Final = CLICommands(commands=[_PLAIN, _OTHER_PLAIN, _WITH_ARGUMENT, _
 
 _GENERAL_OPTIONS: Final = [option for option in CLI_ENGINE_OPTIONS if option is not CLI_HELP_OPTION]
 
+_GENERAL_FLAGS: Final = [option for option in _GENERAL_OPTIONS if cli_placeholder(option) is None]
+
+_GENERAL_OPTIONS_WITH_ARGUMENT: Final = [
+    option for option in _GENERAL_OPTIONS if cli_placeholder(option) is not None
+]
+
 
 def _parse(argv: Sequence[str]) -> CLIRunCommand | CLIShowHelp | CLIInvalidArguments:
     return cli_parse(_COMMANDS, argv)
-
-
-def _general_option_argv(option: CLIOption) -> Sequence[str]:
-    if cli_placeholder(option) is not None:
-        return [f"--{option.long}={_ARGUMENT_EVERY_CONVERSION_ACCEPTS}"]
-    return [f"--{option.long}"]
 
 
 def test_the_long_option_selects_its_command() -> None:
@@ -367,17 +367,35 @@ def test_the_rejection_names_the_program_as_it_was_called() -> None:
     assert "see `check_mk --help`" in parsed.message
 
 
-@pytest.mark.parametrize("option", _GENERAL_OPTIONS, ids=lambda option: option.long)
-def test_a_general_option_does_not_select_a_command(option: CLIOption) -> None:
-    parsed = _parse(["cmk", *_general_option_argv(option), "myhost"])
+@pytest.mark.parametrize("option", _GENERAL_FLAGS, ids=lambda option: option.long)
+def test_a_general_flag_does_not_select_a_command(option: CLIOption) -> None:
+    parsed = _parse(["cmk", f"--{option.long}", "myhost"])
 
     assert isinstance(parsed, CLIRunCommand)
     assert parsed.command is _DEFAULT
 
 
-@pytest.mark.parametrize("option", _GENERAL_OPTIONS, ids=lambda option: option.long)
-def test_a_general_option_is_read_into_the_global_options(option: CLIOption) -> None:
-    parsed = _parse(["cmk", *_general_option_argv(option), "myhost"])
+@pytest.mark.parametrize("option", _GENERAL_OPTIONS_WITH_ARGUMENT, ids=lambda option: option.long)
+def test_a_general_option_with_an_argument_does_not_select_a_command(option: CLIOption) -> None:
+    parsed = _parse(["cmk", f"--{option.long}={_ARGUMENT_EVERY_CONVERSION_ACCEPTS}", "myhost"])
+
+    assert isinstance(parsed, CLIRunCommand)
+    assert parsed.command is _DEFAULT
+
+
+@pytest.mark.parametrize("option", _GENERAL_FLAGS, ids=lambda option: option.long)
+def test_a_general_flag_is_read_into_the_global_options(option: CLIOption) -> None:
+    parsed = _parse(["cmk", f"--{option.long}", "myhost"])
+
+    assert isinstance(parsed, CLIRunCommand)
+    assert parsed.global_options != CLIEngineGlobalOptions()
+
+
+@pytest.mark.parametrize("option", _GENERAL_OPTIONS_WITH_ARGUMENT, ids=lambda option: option.long)
+def test_a_general_option_with_an_argument_is_read_into_the_global_options(
+    option: CLIOption,
+) -> None:
+    parsed = _parse(["cmk", f"--{option.long}={_ARGUMENT_EVERY_CONVERSION_ACCEPTS}", "myhost"])
 
     assert isinstance(parsed, CLIRunCommand)
     assert parsed.global_options != CLIEngineGlobalOptions()

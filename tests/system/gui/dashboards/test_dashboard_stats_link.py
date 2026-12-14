@@ -11,6 +11,7 @@ new tab the way back follows the referrer the redirect keeps. What the page valu
 redirects is covered by unit tests.
 """
 
+import json
 import re
 from collections.abc import Iterator
 from typing import Final
@@ -18,7 +19,7 @@ from typing import Final
 import pytest
 from playwright.sync_api import expect, Locator
 
-from tests.testlib.playwright.pom.monitor.all_hosts import AllHosts
+from tests.testlib.playwright.pom.monitor.all_hosts_experimental import AllHostsExperimental
 from tests.testlib.playwright.pom.monitor.custom_dashboard import CustomDashboard
 from tests.testlib.playwright.pom.monitor.dashboard import MainDashboard
 from tests.testlib.playwright.pom.monitor.drilldown_dashboards import (
@@ -38,8 +39,8 @@ _WIDGET_TITLE: Final = "Host statistics"
 
 _STATS_LINK_PAGE: Final = re.compile(r"^dashboard_stats_link\.py\?")
 _DASHBOARD_URL: Final = re.compile(rf"dashboard\.py\?name={_DASHBOARD_ID}(?:&|$)")
-# The page names the target last, after the filters.
-_ALL_HOSTS_URL: Final = re.compile(r"view\.py\?(?:.*&)?view_name=allhosts(?:&|$)")
+# The link to the classic All hosts view opens All hosts, the default monitoring view.
+_ALL_HOSTS_URL: Final = re.compile(r"monitor_all_hosts\.py\?")
 
 
 @pytest.fixture(name="stats_dashboard")
@@ -67,11 +68,18 @@ def _total_link(dashboard: CustomDashboard) -> Locator:
     return link
 
 
-def _expect_all_hosts_of_the_site(view: AllHosts, test_site: Site, host_name: str) -> None:
-    assert url_variables(view.page.url).get("sites") == test_site.id, (
-        f"The target lacks the sites of the clicked part's hosts: {view.page.url}"
-    )
-    view.check_host_is_present(host_name)
+def _expect_all_hosts_of_the_site(
+    view: AllHostsExperimental, test_site: Site, host_name: str
+) -> None:
+    assert json.loads(url_variables(view.page.url).get("filter", "null")) == {
+        "type": "condition",
+        "field": "site_id",
+        "op": "one_of",
+        "value": [test_site.id],
+    }, f"The target lacks the sites of the clicked part's hosts: {view.page.url}"
+    expect(
+        view.row_by_host(host_name), f"Host '{host_name}' is not listed on All hosts"
+    ).to_be_visible()
 
 
 def test_a_statistics_link_opened_in_a_new_tab_leads_back_to_the_dashboard(
@@ -86,7 +94,7 @@ def test_a_statistics_link_opened_in_a_new_tab_leads_back_to_the_dashboard(
     new_tab = new_tab_info.value
     try:
         new_tab.wait_for_url(_ALL_HOSTS_URL, wait_until="load")
-        view = AllHosts(new_tab, navigate_to_page=False)
+        view = AllHostsExperimental(new_tab, navigate_to_page=False)
         _expect_all_hosts_of_the_site(view, test_site, linux_hosts[0])
 
         view.click_and_wait_for_navigation(view.drill_up_button, _DASHBOARD_URL)

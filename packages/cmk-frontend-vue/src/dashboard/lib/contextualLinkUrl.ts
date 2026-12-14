@@ -22,6 +22,9 @@ const PAGE_BY_LOCATION_TYPE: Record<ResolvedLink['location']['type'], [string, s
   dashboards: ['dashboard.py', 'name']
 }
 
+/** Marks a dashboard's link to a view, which may then open a new monitoring page instead. */
+const DASHBOARD_LINK_PARAM = '_dashboard_link'
+
 /** The URL of a resolved link for one element, with the effective context underneath. */
 export function contextualLinkUrl(
   link: ResolvedLink,
@@ -73,6 +76,9 @@ export function contextualLinkUrl(
   }
   if (drilledFrom) {
     params.set(DRILLED_FROM_PARAM, drilledFrom)
+  }
+  if (link.location.type === 'views') {
+    params.set(DASHBOARD_LINK_PARAM, '1')
   }
   return `${page}?${params.toString()}`
 }

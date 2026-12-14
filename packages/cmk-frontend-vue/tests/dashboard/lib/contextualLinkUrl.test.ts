@@ -61,8 +61,27 @@ describe('contextualLinkUrl', () => {
       view_name: 'searchhost',
       hst1: 'on',
       filled_in: 'filter',
-      _show_filter_form: '1'
+      _show_filter_form: '1',
+      _dashboard_link: '1'
     })
+  })
+
+  it('marks a link to a view as a dashboard link', () => {
+    const url = contextualLinkUrl(SEARCHHOST, {}, {}, null, null)
+
+    expect(variablesOf(url)._dashboard_link).toBe('1')
+  })
+
+  it('leaves a link to a dashboard unmarked', () => {
+    const url = contextualLinkUrl(
+      { ...SEARCHHOST, location: { type: 'dashboards', name: 'site' } },
+      {},
+      {},
+      null,
+      null
+    )
+
+    expect(variablesOf(url)).not.toHaveProperty('_dashboard_link')
   })
 
   it('addresses a dashboard through dashboard.py with name', () => {
@@ -94,7 +113,8 @@ describe('contextualLinkUrl', () => {
       host: 'web01',
       hst1: 'on',
       filled_in: 'filter',
-      _show_filter_form: '1'
+      _show_filter_form: '1',
+      _dashboard_link: '1'
     })
   })
 
@@ -150,7 +170,8 @@ describe('contextualLinkUrl', () => {
       view_name: 'searchhost',
       opthost_group: 'linux',
       filled_in: 'filter',
-      _show_filter_form: '1'
+      _show_filter_form: '1',
+      _dashboard_link: '1'
     })
   })
 
@@ -175,7 +196,12 @@ describe('contextualLinkUrl', () => {
   it('leaves out the time range the link leaves out', () => {
     const url = contextualLinkUrl(SEARCHHOST, {}, {}, LAST_FOUR_HOURS, null)
 
-    expect(Object.keys(variablesOf(url))).toEqual(['view_name', 'filled_in', '_show_filter_form'])
+    expect(Object.keys(variablesOf(url))).toEqual([
+      'view_name',
+      'filled_in',
+      '_show_filter_form',
+      '_dashboard_link'
+    ])
   })
 })
 
@@ -206,7 +232,7 @@ describe('contextualLinkEntries', () => {
     )
 
     expect(entries.map((entry) => entry.href)).toEqual([
-      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1'
+      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1&_dashboard_link=1'
     ])
   })
 

@@ -441,7 +441,8 @@ ConfigVariableDefaultMonitoringViews = ConfigVariable(
             "Choose whether the classic or the new monitoring views introduced in Checkmk 3.0 "
             "are used by default on this site. For views that are already available in a new "
             "version, the setting determines which variant is opened from the Monitor menu, the "
-            "Views snap-in, the tactical overview, the host breadcrumb and the global search."
+            "Views snap-in, the tactical overview, the host breadcrumb, the global search and "
+            "the drill-down links of dashboard widgets."
         ),
         elements=[
             SingleChoiceElementExtended(name="new", title=Title("Views")),

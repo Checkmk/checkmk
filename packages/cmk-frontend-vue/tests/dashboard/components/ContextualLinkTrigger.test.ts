@@ -95,7 +95,7 @@ describe('ContextualLinkTrigger', () => {
 
     expect(screen.getByRole('link', { name: 'Down' })).toHaveAttribute(
       'href',
-      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1&_drilled_from=Overview'
+      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1&_drilled_from=Overview&_dashboard_link=1'
     )
   })
 
@@ -110,7 +110,7 @@ describe('ContextualLinkTrigger', () => {
 
     expect(screen.getByRole('link', { name: 'Down' })).toHaveAttribute(
       'href',
-      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1'
+      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1&_dashboard_link=1'
     )
   })
 
@@ -178,11 +178,11 @@ describe('ContextualLinkTrigger', () => {
 
     expect(screen.getByRole('link', { name: /^All hosts/ })).toHaveAttribute(
       'href',
-      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1'
+      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1&_dashboard_link=1'
     )
     expect(screen.getByRole('link', { name: /^All services/ })).toHaveAttribute(
       'href',
-      'view.py?view_name=searchsvc&filled_in=filter&_show_filter_form=1'
+      'view.py?view_name=searchsvc&filled_in=filter&_show_filter_form=1&_dashboard_link=1'
     )
   })
 
@@ -214,7 +214,7 @@ describe('ContextualLinkTrigger', () => {
 
     expect(screen.getByRole('link', { name: /^All hosts · Down hosts/ })).toHaveAttribute(
       'href',
-      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1'
+      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1&_dashboard_link=1'
     )
   })
 
@@ -334,7 +334,7 @@ describe('ContextualLinkTrigger', () => {
 
     expect(screen.getByRole('link', { name: /^All hosts/ })).toHaveAttribute(
       'href',
-      'view.py?view_name=searchhost&filled_in=filter&_show_filter_form=1'
+      'view.py?view_name=searchhost&filled_in=filter&_show_filter_form=1&_dashboard_link=1'
     )
     expect(screen.getByRole('link', { name: /^All services/ })).toHaveAttribute(
       'href',

@@ -163,6 +163,14 @@ class AllHostsExperimental(CmkPage):
             has=self.page.locator(f'.monitoring-string-cell__text[title="{name}"]')
         )
 
+    @property
+    def drill_up_button(self) -> Locator:
+        """The button back to the page a drill-down came from, shown only on a page a
+        drill-down opened. Its name is 'Back to <title of that page>'."""
+        return self.main_area.locator("#top_heading").get_by_role(
+            "button", name=re.compile(r"^Back to ")
+        )
+
     # --- navigation between the classic and the experimental view -------
 
     @property

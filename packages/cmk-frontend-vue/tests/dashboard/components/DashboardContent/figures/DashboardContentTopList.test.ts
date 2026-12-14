@@ -340,7 +340,7 @@ describe('DashboardContentTopList', () => {
 
     expect(screen.getByRole('link', { name: /^All hosts · Same OS/ })).toHaveAttribute(
       'href',
-      'view.py?view_name=allhosts&host_labels_1_vs_1_vs=os%3Alinux&filled_in=filter&_show_filter_form=0'
+      'view.py?view_name=allhosts&host_labels_1_vs_1_vs=os%3Alinux&filled_in=filter&_show_filter_form=0&_dashboard_link=1'
     )
     expect(screen.getByRole('link', { name: /^Linux · Linux dashboard/ })).toHaveAttribute(
       'href',

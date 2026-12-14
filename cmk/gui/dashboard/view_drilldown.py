@@ -24,6 +24,7 @@ from cmk.gui.type_defs import (
     VisualContext,
 )
 from cmk.gui.utils.roles import UserPermissions
+from cmk.gui.views.dashboard_link import DASHBOARD_LINK_VAR
 from cmk.gui.views.drilldown_filters import (
     drilldown_filters,
     Dropped,
@@ -348,4 +349,6 @@ def target_url(
         variables[DROPPED_FILTERS_VAR] = dropped_filters_variable(dropped)
     if drilled_from is not None:
         variables[DRILLED_FROM_VAR] = drilled_from.title
+    if location.type == "views":
+        variables[DASHBOARD_LINK_VAR] = "1"
     return makeuri_contextless(request, list(variables.items()), filename=page)

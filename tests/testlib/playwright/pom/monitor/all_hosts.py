@@ -70,14 +70,6 @@ class AllHosts(CmkPage):
         """The switch button as mounted inside the page menu bar's shortcut area."""
         return self.page_menu_shortcuts.locator(".monitoring-page-link-button button")
 
-    @property
-    def drill_up_button(self) -> Locator:
-        """The button back to the page a drill-down came from, shown only on a view a
-        drill-down opened. Its name is 'Back to <title of that page>'."""
-        return self.main_area.locator("#top_heading").get_by_role(
-            "button", name=re.compile(r"^Back to ")
-        )
-
     def get_host_link(self, host_name: str) -> Locator:
         """Get the link to a host in the 'All hosts' view.
 

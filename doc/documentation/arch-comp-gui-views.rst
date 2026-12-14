@@ -227,9 +227,12 @@ The global setting ``default_monitoring_views`` switches these entry points
 back to the classic views: the "All hosts" entry of the Monitor menu and of
 the sidebar snapin "Views", the unfiltered totals of the sidebar snapin
 "Overview", the "All hosts" level of the host breadcrumb, pressing Enter in
-the global search and the host and service results in its list. Links inside
-views and dashboards and the buttons between a new page and its classic view
-do not depend on it.
+the global search, the host and service results in its list, and the
+drill-down links of dashboard widgets to the classic views named above, which
+dashboards mark with ``_dashboard_link``. A widget's title link, the links
+built into the rows of the top list, the links of a classic view opened on its
+own and the buttons between a new page and its classic view do not depend on
+it.
 
 Risks and technical debts
 =========================

@@ -144,7 +144,7 @@ describe('DashboardContentSingleMetric', () => {
 
     expect(container.querySelector('a')).toHaveAttribute(
       'href',
-      'view.py?view_name=service&site=heute&host=myhost&service=CPU+load&filled_in=filter&_show_filter_form=0'
+      'view.py?view_name=service&site=heute&host=myhost&service=CPU+load&filled_in=filter&_show_filter_form=0&_dashboard_link=1'
     )
   })
 

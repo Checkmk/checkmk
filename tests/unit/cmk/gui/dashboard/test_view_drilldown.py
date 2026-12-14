@@ -125,6 +125,7 @@ def test_column_drilldowns_link_carries_the_context_and_the_clicked_host(
             "host": "heute",
             "filled_in": "filter",
             "_show_filter_form": "0",
+            "_dashboard_link": "1",
         },
     )
 
@@ -409,6 +410,7 @@ def test_column_drilldowns_custom_link_carries_only_its_filters_valued_from_the_
             "wato_folder": "servers",
             "filled_in": "filter",
             "_show_filter_form": "0",
+            "_dashboard_link": "1",
         },
     )
 

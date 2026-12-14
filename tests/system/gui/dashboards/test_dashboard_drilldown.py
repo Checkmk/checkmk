@@ -52,7 +52,8 @@ _DOWN_HOST: Final = "e2e-drilldown-down-host"
 _HOST_DOWN: Final = 1
 # The Views widget of the built-in problem dashboard whose host column links to the host's view.
 _HOST_PROBLEMS_WIDGET_TITLE: Final = "Host problems (unhandled)"
-_HOST_VIEW_URL: Final = re.compile(r"view\.py\?.*view_name=host(?:&|$)")
+# The link to the classic host view opens Services of host, the default monitoring view.
+_HOST_SERVICES_URL: Final = re.compile(r"monitor_host_services\.py\?")
 
 _LINUX_LABEL: Final = "cmk/os_family:linux"
 # The URL variable a host label filter of a single label carries the label in.
@@ -161,11 +162,11 @@ def test_a_views_widget_column_link_opens_its_target_in_the_whole_page(
 
     problems.click_and_wait_for_navigation(
         problems.get_widget_link(_HOST_PROBLEMS_WIDGET_TITLE, down_host, iframed=True),
-        _HOST_VIEW_URL,
+        _HOST_SERVICES_URL,
     )
 
     expect(problems.page, "The link opened its target inside the widget's iframe").to_have_url(
-        _HOST_VIEW_URL
+        _HOST_SERVICES_URL
     )
     assert url_variables(problems.page.url).get("host") == down_host, (
         f"The target did not receive the clicked host: {problems.page.url}"

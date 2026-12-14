@@ -112,7 +112,7 @@ describe('CmkStatsFigure', () => {
     renderFigure()
 
     expect(screen.getByRole('link', { name: /Down/ }).getAttribute('href')).toBe(
-      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1'
+      'view.py?view_name=searchhost&hst1=on&filled_in=filter&_show_filter_form=1&_dashboard_link=1'
     )
     expect(screen.getAllByRole('link')).toHaveLength(5)
   })

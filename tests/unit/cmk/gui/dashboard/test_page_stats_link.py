@@ -152,6 +152,7 @@ def test_a_click_opens_the_link_with_the_deferred_filters_valued_from_the_hosts_
         "hostgroups": "all|db-servers",
         "filled_in": "filter",
         "_show_filter_form": "0",
+        "_dashboard_link": "1",
     }
 
 

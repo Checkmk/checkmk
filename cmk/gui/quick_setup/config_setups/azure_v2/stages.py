@@ -408,7 +408,7 @@ def _otel_rules(
             condition=condition,
             bundle_id=bundle_id,
             site_id=site_id,
-            description="OpenTelemetry services",
+            description="OpenTelemetry services: Azure instead of generic",
         ),
     ]
 

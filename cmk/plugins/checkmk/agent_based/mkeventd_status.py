@@ -70,10 +70,11 @@ def check_mkeventd_status(item: str, section: Section) -> CheckResult:
 
     status = section[item]
 
-    # Ignore down sites. This happens on a regular basis due to restarts
-    # of the core. The availability of a site is monitored with 'omd_status'.
+    # No status within the agent plug-in's timeout, although the status socket exists, which a
+    # terminating Event Console removes first: It hangs, e.g. without free file descriptors, it is
+    # still starting, or it died without removing the socket.
     if status is None:
-        yield Result(state=State.OK, summary="Currently not running")
+        yield Result(state=State.CRIT, summary="Not answering")
         return
 
     yield Result(state=State.OK, summary=f"Current events: {status['num_open_events']}")

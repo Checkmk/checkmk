@@ -6,7 +6,8 @@ distribution: check_mk
 description:
  This checks retrieves various performance data from a Checkmk Event Console
  instance. The check warns you about active event limits and records performance
- metrics about the performance of the Event Console.
+ metrics about the performance of the Event Console. It is CRIT if the Event
+ Console doesn't answer within 3 seconds, e.g. because it hangs.
 
 item:
  The name of the Checkmk site.

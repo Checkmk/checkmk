@@ -13,8 +13,13 @@ def test_dump_selection_round_trip() -> None:
     assert DumpSelection.deserialize(selection.serialize()) == selection
 
 
-def test_dump_selection_rejects_garbage() -> None:
+@pytest.mark.parametrize(
+    "serialized",
+    [
+        pytest.param("not json", id="no JSON"),
+        pytest.param('{"v": 2, "plugins": []}', id="unknown version"),
+    ],
+)
+def test_dump_selection_rejects_garbage(serialized: str) -> None:
     with pytest.raises(ValueError):
-        DumpSelection.deserialize("not json")
-    with pytest.raises(ValueError):
-        DumpSelection.deserialize('{"v": 2, "plugins": []}')
+        DumpSelection.deserialize(serialized)

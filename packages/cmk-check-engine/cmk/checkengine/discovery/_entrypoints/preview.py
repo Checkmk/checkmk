@@ -16,7 +16,6 @@ from cmk.ccc.hostaddress import Cluster, HostAddress, HostName, MonitoredHost, R
 from cmk.checkengine.checkerplugin import CheckerPlugin, ConfiguredService
 from cmk.checkengine.discovery._autochecks import AutochecksConfig, AutochecksStore
 from cmk.checkengine.discovery._autodiscovery import (
-    discovery_by_host,
     get_host_services_by_host_name,
     Transition,
 )
@@ -25,6 +24,7 @@ from cmk.checkengine.discovery._discover.host_labels import (
     discover_host_labels,
     HostLabelPlugin,
 )
+from cmk.checkengine.discovery._discover.services import discovery_by_host
 from cmk.checkengine.discovery.types import QualifiedDiscovery
 from cmk.checkengine.fetcher_abc import FetcherFunction
 from cmk.checkengine.helper_interface import HostKey

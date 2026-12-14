@@ -11,7 +11,7 @@ from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Se
 from pathlib import Path
 from typing import assert_never, Literal
 
-from cmk.ccc.exceptions import MKGeneralException, MKTimeout, OnError
+from cmk.ccc.exceptions import MKTimeout, OnError
 from cmk.ccc.hostaddress import Cluster, HostName, MonitoredHost, RealHost
 from cmk.checkengine.auto_queue import AutoQueue
 from cmk.checkengine.fetcher_abc import FetcherFunction
@@ -26,7 +26,6 @@ from cmk.checkengine.plugins import (
 )
 from cmk.checkengine.sectionparser import (
     make_providers,
-    Provider,
     SectionPlugin,
     store_piggybacked_sections,
 )
@@ -45,12 +44,12 @@ from ._autochecks import (
     set_autochecks_of_real_hosts,
 )
 from ._discover.host_labels import discover_host_labels, HostLabelPlugin
-from ._discover.services import analyse_services, discover_services, find_plugins
+from ._discover.services import analyse_services, discovery_by_host
 from ._utils.filters import RediscoveryParameters, ServiceFilters
 from ._utils.params import DiscoveryCheckParameters
 from .types import DiscoveredItem, DiscoverySettings, QualifiedDiscovery
 
-__all__ = ["get_host_services_by_host_name", "discovery_by_host"]
+__all__ = ["get_host_services_by_host_name"]
 logger = logging.getLogger(__name__)
 
 
@@ -911,40 +910,6 @@ def get_host_services_by_host_name(
         h: _group_by_transition({k: v for k, v in s.items() if k not in enforced_services})
         for h, s in services_by_host_name.items()
     }
-
-
-def discovery_by_host(  # should go to a different file, I think.
-    host_names: Sequence[HostName],
-    providers: Mapping[HostKey, Provider],
-    plugins: Mapping[CheckPluginName, DiscoveryPlugin],
-    on_error: OnError,
-    debug: bool,
-) -> Mapping[HostName, Sequence[AutocheckEntry]]:
-    candidates = find_plugins(
-        providers,
-        [(plugin_name, plugin.sections) for plugin_name, plugin in plugins.items()],
-    )
-    logger.debug(
-        "Executing discovery plugins: %(plugins)s (total: %(total)d)",
-        {"plugins": candidates, "total": len(candidates)},
-    )
-
-    try:
-        discovered_services = {
-            host_name: discover_services(
-                host_name,
-                candidates,
-                providers=providers,
-                plugins=plugins,
-                on_error=on_error,
-                debug=debug,
-            )
-            for host_name in host_names
-        }
-    except KeyboardInterrupt:
-        raise MKGeneralException("Interrupted by Ctrl-C.")
-
-    return discovered_services
 
 
 def make_table(

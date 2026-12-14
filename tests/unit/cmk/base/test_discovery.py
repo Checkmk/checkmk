@@ -61,13 +61,13 @@ from cmk.checkengine.discovery import (
 from cmk.checkengine.discovery._autodiscovery import (
     _group_by_transition,
     _make_diff,
-    discovery_by_host,
     get_post_discovery_autocheck_services,
     make_table,
     ServicesByTransition,
     ServicesTable,
     ServicesTableEntry,
 )
+from cmk.checkengine.discovery._discover.services import discovery_by_host
 from cmk.checkengine.discovery._entrypoints.active_check import (
     _check_host_labels,
     _check_service_lists,

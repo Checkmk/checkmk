@@ -7,7 +7,7 @@ import itertools
 import logging
 from collections.abc import Container, Iterable, Iterator, Mapping, Sequence
 
-from cmk.ccc.exceptions import MKTimeout, OnError
+from cmk.ccc.exceptions import MKGeneralException, MKTimeout, OnError
 from cmk.ccc.hostaddress import HostName
 from cmk.checkengine.discovery.types import QualifiedDiscovery
 from cmk.checkengine.helper_interface import HostKey, SourceType
@@ -20,8 +20,9 @@ from cmk.checkengine.plugins import (
 )
 from cmk.checkengine.sectionparser import Provider
 from cmk.checkengine.sectionparserutils import get_section_kwargs
+from cmk.utils.everythingtype import EVERYTHING
 
-__all__ = ["analyse_services", "discover_services", "find_plugins"]
+__all__ = ["analyse_services", "discover_services", "discovery_by_host", "find_plugins"]
 logger = logging.getLogger(__name__)
 
 
@@ -110,6 +111,51 @@ def _find_mgmt_plugins(
         for (name, sections) in preliminary_candidates
         if any(section in available_parsed_sections for section in sections)
     }
+
+
+def discovery_by_host(
+    host_names: Sequence[HostName],
+    providers: Mapping[HostKey, Provider],
+    plugins: Mapping[CheckPluginName, DiscoveryPlugin],
+    on_error: OnError,
+    *,
+    debug: bool,
+    run_plugin_names: Container[CheckPluginName] = EVERYTHING,
+) -> Mapping[HostName, Sequence[AutocheckEntry]]:
+    """Discover the services of each host with the plugins in `run_plugin_names`
+
+    The discovery also looks up `plugins` under the names of the management variants of the
+    plugins. A copy of `plugins` that is filtered to `run_plugin_names` lacks these names, and the
+    management variants would not be discovered. Restrict the plugins with `run_plugin_names`
+    instead.
+    """
+    candidates = find_plugins(
+        providers,
+        [
+            (plugin_name, plugin.sections)
+            for plugin_name, plugin in plugins.items()
+            if plugin_name in run_plugin_names
+        ],
+    )
+    logger.debug(
+        "Executing discovery plugins: %(plugins)s (total: %(total)d)",
+        {"plugins": candidates, "total": len(candidates)},
+    )
+
+    try:
+        return {
+            host_name: discover_services(
+                host_name,
+                candidates,
+                providers=providers,
+                plugins=plugins,
+                on_error=on_error,
+                debug=debug,
+            )
+            for host_name in host_names
+        }
+    except KeyboardInterrupt:
+        raise MKGeneralException("Interrupted by Ctrl-C.")
 
 
 def discover_services(

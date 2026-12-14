@@ -20,7 +20,6 @@ from cmk.checkengine.discovery._autochecks import (
     AutocheckServiceWithNodes,
 )
 from cmk.checkengine.discovery._autodiscovery import (
-    discovery_by_host,
     get_host_services_by_host_name,
     ServicesByTransition,
 )
@@ -30,6 +29,7 @@ from cmk.checkengine.discovery._discover.host_labels import (
     HostLabelPlugin,
     is_inventorized,
 )
+from cmk.checkengine.discovery._discover.services import discovery_by_host
 from cmk.checkengine.discovery._utils.filters import ServiceFilter, ServiceFilters
 from cmk.checkengine.discovery._utils.params import DiscoveryCheckParameters
 from cmk.checkengine.discovery.types import DiscoverySettings, QualifiedDiscovery

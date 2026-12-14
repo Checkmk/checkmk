@@ -11,8 +11,8 @@ from pathlib import Path
 
 import cmk.ccc.cleanup
 from cmk.ccc import tty
-from cmk.ccc.exceptions import MKGeneralException, OnError
-from cmk.ccc.hostaddress import Cluster, HostName, MonitoredHost, RealHost
+from cmk.ccc.exceptions import OnError
+from cmk.ccc.hostaddress import Cluster, MonitoredHost, RealHost
 from cmk.checkengine.discovery._autochecks import AutochecksConfig, AutochecksStore
 from cmk.checkengine.discovery._autodiscovery import (
     apply_cluster_discovery,
@@ -22,17 +22,13 @@ from cmk.checkengine.discovery._autodiscovery import (
     ServicesByTransition,
 )
 from cmk.checkengine.discovery._discover.host_labels import discover_host_labels, HostLabelPlugin
-from cmk.checkengine.discovery._discover.services import (
-    discover_services,
-    find_plugins,
-)
+from cmk.checkengine.discovery._discover.services import discovery_by_host
 from cmk.checkengine.discovery._utils.filters import ServiceFilters
 from cmk.checkengine.discovery.types import DiscoverySettings, QualifiedDiscovery
 from cmk.checkengine.fetcher_abc import FetcherFunction
 from cmk.checkengine.helper_interface import HostKey
 from cmk.checkengine.parser import group_by_host, ParserFunction
 from cmk.checkengine.plugins import (
-    AutocheckEntry,
     CheckPluginName,
     DiscoveryPlugin,
     SectionName,
@@ -224,13 +220,14 @@ def _commandline_discovery_on_host(
     section.section_step("Analyse discovered services")
 
     autocheck_store = AutochecksStore(host.name, autochecks_dir)
-    discovered_services = _discover_services(
+    section.section_step("Executing discovery plugins")
+    discovered_services = discovery_by_host(
         (host.name,),
-        providers=providers,
-        plugins=plugins,
-        run_plugin_names=run_plugin_names,
-        on_error=on_error,
+        providers,
+        plugins,
+        on_error,
         debug=debug,
+        run_plugin_names=run_plugin_names,
     )
 
     # Route through the same transition-table layer the other discovery entrypoints use, so
@@ -277,17 +274,19 @@ def _commandline_discovery_on_cluster(
 ) -> None:
     section.section_step("Analyse discovered services")
 
+    section.section_step("Executing discovery plugins")
+    discovered_services = discovery_by_host(
+        cluster.nodes,
+        providers,
+        plugins,
+        on_error,
+        debug=debug,
+        run_plugin_names=run_plugin_names,
+    )
     discovery_report = DiscoveryReport()
     services_by_transition, post_discovery_services = apply_cluster_discovery(
         cluster,
-        discovered_services=_discover_services(
-            cluster.nodes,
-            providers=providers,
-            plugins=plugins,
-            run_plugin_names=run_plugin_names,
-            on_error=on_error,
-            debug=debug,
-        ),
+        discovered_services=discovered_services,
         autochecks_config=autochecks_config,
         enforced_services=enforced_services,
         run_plugin_names=run_plugin_names,
@@ -302,44 +301,6 @@ def _commandline_discovery_on_cluster(
         services_by_transition, discovery_report, len(post_discovery_services), only_new
     )
     _warn_about_parsing_errors(providers)
-
-
-def _discover_services(
-    host_names: Sequence[HostName],
-    *,
-    providers: Mapping[HostKey, Provider],
-    plugins: Mapping[CheckPluginName, DiscoveryPlugin],
-    run_plugin_names: Container[CheckPluginName],
-    on_error: OnError,
-    debug: bool,
-) -> Mapping[HostName, Sequence[AutocheckEntry]]:
-    candidates = find_plugins(
-        providers,
-        [
-            (plugin_name, plugin.sections)
-            for plugin_name, plugin in plugins.items()
-            if plugin_name in run_plugin_names
-        ],
-    )
-
-    section.section_step("Executing discovery plugins (%d)" % len(candidates))
-    console.debug(f"  Trying discovery with: {', '.join(str(n) for n in candidates)}")
-    # The host name must be set for the host_name() calls commonly used to determine the
-    # host name for get_host_values{_merged,} calls in the legacy checks.
-    try:
-        return {
-            host_name: discover_services(
-                host_name,
-                candidates,
-                providers=providers,
-                plugins=plugins,
-                on_error=on_error,
-                debug=debug,
-            )
-            for host_name in host_names
-        }
-    except KeyboardInterrupt:
-        raise MKGeneralException("Interrupted by Ctrl-C.")
 
 
 def _discovery_settings(only_new: bool) -> DiscoverySettings:

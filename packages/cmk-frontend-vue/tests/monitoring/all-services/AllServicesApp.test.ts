@@ -219,6 +219,19 @@ test('opens the slide-in of a service a link names by its site, host and name', 
   expect(await screen.findByText('Service details')).toBeInTheDocument()
 })
 
+test('shows a hidden column the filter of a drill-down narrows', async () => {
+  const filter = { type: 'condition', field: 'contacts', op: 'one_of', value: ['hh'] }
+  window.history.replaceState(
+    null,
+    '',
+    `/monitor_all_services.py?filter=${encodeURIComponent(JSON.stringify(filter))}&_drilled_from=Main`
+  )
+  mockServices([makeApiEntry()])
+  renderApp()
+
+  expect(await screen.findByRole('columnheader', { name: /Contacts/ })).toBeVisible()
+})
+
 describe('with the rows laid out', () => {
   layOutThePage({ slideIns: false })
 

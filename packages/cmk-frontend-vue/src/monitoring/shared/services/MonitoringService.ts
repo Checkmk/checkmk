@@ -128,6 +128,11 @@ export interface MonitoringServiceOptions<T> {
    * this narrows the result set, table state never does.
    */
   initialFilterState?: Partial<FilterUrlState>
+  /**
+   * Show the hidden columns {@link initialFilterState} filters, as a drill-down asks for. Like
+   * a URL's columns, this never writes to local storage.
+   */
+  showFilteredColumns?: boolean
 }
 
 export interface ColumnStorageScope {
@@ -347,7 +352,8 @@ export abstract class MonitoringService<T> extends ServiceBase {
       tableStateSchema,
       columnStorageKey,
       initialState,
-      initialFilterState
+      initialFilterState,
+      showFilteredColumns = false
     } = options
 
     if (tableStateSchema === undefined) {
@@ -424,6 +430,11 @@ export abstract class MonitoringService<T> extends ServiceBase {
           )
         )
     )
+    if (showFilteredColumns) {
+      for (const id of [...this.hiddenFilteredColumnIds.value]) {
+        this.columnVisibility.value[id] = true
+      }
+    }
     this.onColumnFiltersUpdate = bridge.onColumnFiltersUpdate
     this.stopFilterWatch = watch(this.filters.filterNode, (node) => {
       this.updateFilters(node)

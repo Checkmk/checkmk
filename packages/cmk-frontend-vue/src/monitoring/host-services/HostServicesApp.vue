@@ -63,7 +63,11 @@ import type { ActionOutcome } from '../shared/components/action/types'
 import { InstantReport } from '../shared/export/instantReport'
 import { useRowExport } from '../shared/export/useRowExport'
 import { buildFilterUrlSchema } from '../shared/filterState/schema'
-import { filterStateWriter, readFilterUrlState } from '../shared/filterState/urlState'
+import {
+  filterStateWriter,
+  openedByDrillDown,
+  readFilterUrlState
+} from '../shared/filterState/urlState'
 import { useTableKeyboardHelp } from '../shared/keyboardHints'
 import {
   buildColumnStorageKey,
@@ -165,6 +169,7 @@ const hostServicesService = new HostServicesService(
     columns,
     initialState,
     initialFilterState,
+    showFilteredColumns: openedByDrillDown(window.location.search),
     quickFilters: serviceListing.quickFilters,
     hostFields
   }

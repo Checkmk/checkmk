@@ -56,7 +56,11 @@ import {
 } from '@/monitoring/shared/displayOptionsState/urlState'
 import { useRowExport } from '@/monitoring/shared/export/useRowExport'
 import { buildFilterUrlSchema } from '@/monitoring/shared/filterState/schema'
-import { filterStateWriter, readFilterUrlState } from '@/monitoring/shared/filterState/urlState'
+import {
+  filterStateWriter,
+  openedByDrillDown,
+  readFilterUrlState
+} from '@/monitoring/shared/filterState/urlState'
 import { HOST_TAB_OVERVIEW } from '@/monitoring/shared/hostSlideInTabs'
 import { useTableKeyboardHelp } from '@/monitoring/shared/keyboardHints'
 import {
@@ -144,6 +148,7 @@ const allServicesService = new AllServicesService(servicesApi, getKeyShortcutSer
   columns,
   initialState,
   initialFilterState,
+  showFilteredColumns: openedByDrillDown(window.location.search),
   quickFilters: serviceListing.quickFilters
 })
 

@@ -8,6 +8,7 @@ import { computed } from 'vue'
 import type { MonitoringService } from '@/monitoring/shared/services/MonitoringService'
 import { readUrlState } from '@/monitoring/shared/urlState/readUrlState'
 import type { UrlStateFormat, UrlStateWriter } from '@/monitoring/shared/urlState/types'
+import { DRILLED_FROM_PARAM } from '@/page-header/drillUp'
 
 import { FILTER_STATE_KEYS, flatFilterUrlCodec } from './codec'
 import { reconcile } from './reconcile'
@@ -30,6 +31,14 @@ export function filterStateFormat(
 /** Decodes and reconciles the filter and applied-search state currently in the URL. */
 export function readFilterUrlState(search: string, schema: FilterUrlSchema): FilterUrlState {
   return readUrlState(filterStateFormat(schema), search)
+}
+
+/**
+ * Whether a drill-down opened the page: every link that offers a way back is one. Such a page
+ * shows the hidden columns its filter narrows.
+ */
+export function openedByDrillDown(search: string): boolean {
+  return new URLSearchParams(search).has(DRILLED_FROM_PARAM)
 }
 
 /**

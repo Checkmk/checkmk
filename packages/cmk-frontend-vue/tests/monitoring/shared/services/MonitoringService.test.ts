@@ -1611,6 +1611,54 @@ describe('MonitoringService', () => {
       service.stopPolling()
     })
 
+    describe('with the filtered columns to show', () => {
+      const STORAGE_KEY = 'test-service-filtered-columns'
+      const ALIAS_FILTER: FilterNode = {
+        type: 'condition',
+        field: 'alias',
+        op: 'contains',
+        value: 'web'
+      }
+      const COLUMNS: ColumnDef<TestItem>[] = [
+        {
+          accessorKey: 'alias',
+          header: 'Alias',
+          meta: { hidden: true, filter: { type: 'string-input', field: 'alias' } }
+        },
+        { accessorKey: 'value', header: 'Value', meta: { hidden: true } }
+      ]
+
+      afterEach(() => {
+        localStorage.clear()
+      })
+
+      it('shows a hidden column the filter narrows', () => {
+        const service = new TestService(vi.fn().mockResolvedValue(makeResponse([], 0, 0)), {
+          columns: COLUMNS,
+          initialFilterState: { filter: ALIAS_FILTER },
+          showFilteredColumns: true
+        })
+
+        expect(service.columnVisibility.value).toEqual({ alias: true, value: false })
+
+        service.stopPolling()
+      })
+
+      it('does not write the shown columns to storage', async () => {
+        const service = new TestService(vi.fn().mockResolvedValue(makeResponse([], 0, 0)), {
+          columns: COLUMNS,
+          columnStorageKey: STORAGE_KEY,
+          initialFilterState: { filter: ALIAS_FILTER },
+          showFilteredColumns: true
+        })
+        await nextTick()
+
+        expect(localStorage.getItem(STORAGE_KEY)).toBeNull()
+
+        service.stopPolling()
+      })
+    })
+
     it('shows a quick filter as active when the seed matches its conditions', () => {
       const filter: FilterNode = {
         type: 'and',

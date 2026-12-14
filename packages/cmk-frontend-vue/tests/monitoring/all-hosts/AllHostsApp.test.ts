@@ -792,6 +792,18 @@ test('does not point out a filter on a shown column', async () => {
   expect(screen.queryByText('Filters active in hidden columns')).toBeNull()
 })
 
+test('shows a hidden column the filter of a drill-down narrows', async () => {
+  window.history.replaceState(
+    null,
+    '',
+    `/monitor_all_hosts.py?filter=${encodeURIComponent(JSON.stringify(ALIAS_FILTER))}&_drilled_from=Main`
+  )
+  mockHosts([makeHost()])
+  renderApp('community')
+
+  expect(await screen.findByRole('columnheader', { name: /Host alias/ })).toBeVisible()
+})
+
 test('names the unapplied filters along with a filter on a hidden column', async () => {
   window.history.replaceState(
     null,

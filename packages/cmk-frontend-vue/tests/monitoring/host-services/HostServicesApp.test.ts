@@ -541,6 +541,21 @@ test('requests only the states the URL a link arrived on names', async () => {
   )
 })
 
+test('shows a hidden column the filter of a drill-down narrows', async () => {
+  const filter = { type: 'condition', field: 'contacts', op: 'one_of', value: ['hh'] }
+  window.history.replaceState(
+    null,
+    '',
+    `/monitor_host_services.py?host=web-1&site=local&filter=${encodeURIComponent(
+      JSON.stringify(filter)
+    )}&_drilled_from=Main`
+  )
+  mockServices([makeApiEntry()])
+  renderApp()
+
+  expect(await screen.findByRole('columnheader', { name: /Contacts/ })).toBeVisible()
+})
+
 test('shows the state filter a link arrived with as an active filter', async () => {
   window.history.replaceState(
     null,

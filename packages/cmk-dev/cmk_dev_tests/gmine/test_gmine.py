@@ -34,8 +34,12 @@ import inspect
 import json
 import os
 import re
+import shutil
+import stat
+import subprocess
 import threading
 import time
+import types
 import urllib.parse
 from collections.abc import Iterator
 
@@ -164,6 +168,7 @@ for _name in (
     "WORKSPACE_FILE",
     "WORKSPACE_STATE_DIR",
     "WORKSPACE_SETTINGS",
+    "WORKSPACE_TERMINAL_LOG",
 ):
     setattr(gm, _name, os.path.join(_TMP, os.path.basename(getattr(gm, _name))))
 # loaded from the real cache at import, like the watches below
@@ -11957,6 +11962,310 @@ def test_workspace_prompt_override_falls_back_on_a_bad_placeholder(monkeypatch):
     assert "never vote" in gm.prompt("review", fields)
     monkeypatch.setattr(gm, "WORKSPACE_PROMPTS", {"review": "Look at {nope}"})
     assert gm.prompt("review", fields).startswith(gm.PROMPTS["review"].format(**fields))
+
+
+_ATTACH = ["tmux", "attach", "-t", "gmine-ws"]
+
+
+def test_the_workspace_terminal_is_foot_unless_configured():
+    assert workspaces_mod.terminal_argv() == [
+        "foot",
+        "--app-id=gmine-ws",
+        "--title=gmine-ws",
+        *_ATTACH,
+    ]
+
+
+def test_the_workspace_terminal_can_be_another_terminal(monkeypatch):
+    monkeypatch.setattr(gm, "WORKSPACE_TERMINAL", "terminator --title={title} -x")
+
+    assert workspaces_mod.terminal_argv() == ["terminator", "--title=gmine-ws", "-x", *_ATTACH]
+
+
+def test_the_workspace_terminal_program_may_be_in_the_home_directory(monkeypatch):
+    monkeypatch.setattr(gm, "WORKSPACE_TERMINAL", "~/bin/myterm --title={title}")
+
+    assert workspaces_mod.terminal_argv()[0] == os.path.expanduser("~/bin/myterm")
+
+
+@pytest.mark.parametrize("setting", ["", "   ", "terminator --title='unclosed"])
+def test_an_unusable_workspace_terminal_gives_no_command(monkeypatch, setting):
+    monkeypatch.setattr(gm, "WORKSPACE_TERMINAL", setting)
+
+    assert workspaces_mod.terminal_argv() == []
+
+
+def _sh(script: str) -> list[str]:
+    """A terminal that is the shell running `script`."""
+    return ["sh", "-c", script, "terminal"]
+
+
+def test_a_terminal_that_exits_at_once_is_reported_with_what_it_said():
+    # Terminator 2.1.3 has no --classname: it prints a usage error and exits with 2, which
+    # used to be thrown away with the terminal reported as open
+    argv = _sh(
+        "echo 'usage: terminator [-h]' >&2; echo 'error: unrecognized arguments' >&2; exit 2"
+    )
+
+    why = workspaces_mod._start_terminal(argv)
+
+    assert why == "sh exited with 2: error: unrecognized arguments"
+
+
+def test_a_terminal_that_exits_at_once_without_a_word_is_reported_with_its_code():
+    assert workspaces_mod._start_terminal(_sh("exit 3")) == "sh exited with 3"
+
+
+def test_a_terminal_that_hands_over_to_a_running_instance_is_up():
+    # Terminator started again asks the one that runs for a window and exits with 0
+    assert workspaces_mod._start_terminal(_sh("exit 0")) == ""
+
+
+def test_a_terminal_that_cannot_be_executed_is_reported(tmp_path):
+    terminal = tmp_path / "terminal"
+    terminal.write_text("#!/no/such/interpreter\n")
+    terminal.chmod(0o755)
+
+    why = workspaces_mod._start_terminal([str(terminal)])
+
+    assert why.startswith(f"{terminal} didn't start: ")
+
+
+class _RunningTerminal:
+    """What Popen gives for a terminal that is still up when its startup time is over."""
+
+    def wait(self, timeout):
+        raise subprocess.TimeoutExpired("terminal", timeout)
+
+
+def test_a_terminal_that_keeps_running_is_up(monkeypatch):
+    # a real one would outlive the test
+    monkeypatch.setattr(subprocess, "Popen", lambda argv, **kw: _RunningTerminal())
+
+    assert workspaces_mod._start_terminal(["terminal"]) == ""
+
+
+def test_the_stderr_of_a_terminal_is_a_file_that_outlives_gmine(monkeypatch):
+    # a pipe would be closed with gmine, and the terminal killed by SIGPIPE on its next
+    # warning (for the terminals that leave SIGPIPE at its default)
+    seen = []
+
+    def popen(argv, **kw):
+        seen.append(stat.S_ISREG(os.fstat(kw["stderr"].fileno()).st_mode))
+        return _RunningTerminal()
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+
+    workspaces_mod._start_terminal(["terminal"])
+
+    assert seen == [True]
+
+
+def test_a_terminal_that_says_a_lot_before_it_fails_is_reported_with_its_last_line():
+    # more than a pipe holds: a pipe nobody reads would have stalled it
+    argv = _sh("head -c 300000 /dev/zero | tr '\\0' x >&2; echo >&2; echo the end >&2; exit 4")
+
+    assert workspaces_mod._start_terminal(argv) == "sh exited with 4: the end"
+
+
+def test_a_line_a_failed_terminal_said_is_cut_before_it_goes_in_a_toast():
+    argv = _sh("head -c 5000 /dev/zero | tr '\\0' x >&2; echo >&2; exit 4")
+
+    why = workspaces_mod._start_terminal(argv)
+
+    assert why == "sh exited with 4: " + "x" * workspaces_mod.TERMINAL_SAID_MAX
+
+
+def test_what_the_last_start_said_is_not_held_against_this_one():
+    workspaces_mod._start_terminal(_sh("echo first start >&2; exit 2"))
+
+    assert workspaces_mod._start_terminal(_sh("exit 3")) == "sh exited with 3"
+
+
+def _tmux_attached(monkeypatch, clients: str):
+    """tmux says `clients` are attached to the session (none: the list is empty)."""
+
+    async def fake_run(*cmd):
+        return (0, clients) if cmd[:2] == ("tmux", "list-clients") else (1, "")
+
+    monkeypatch.setattr(workspaces_mod, "_run", fake_run)
+
+
+def _show_terminal() -> str:
+    return asyncio.run(workspaces_mod.show_terminal())
+
+
+def test_a_workspace_without_a_terminal_opens_the_configured_one(monkeypatch):
+    monkeypatch.setattr(gm, "WORKSPACE_TERMINAL", "terminator --title={title} -x")
+    started = []
+    _tmux_attached(monkeypatch, "")
+    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(
+        subprocess, "Popen", lambda argv, **kw: started.append(argv) or _RunningTerminal()
+    )
+
+    why = _show_terminal()
+
+    assert why == ""
+    assert started == [["terminator", "--title=gmine-ws", "-x", *_ATTACH]]
+
+
+def test_a_workspace_terminal_that_is_not_installed_is_said_so(monkeypatch):
+    monkeypatch.setattr(gm, "WORKSPACE_TERMINAL", "no-such-terminal-xyz -x")
+    _tmux_attached(monkeypatch, "")
+
+    assert _show_terminal() == "no-such-terminal-xyz is not installed"
+
+
+def test_an_unusable_workspace_terminal_is_said_so(monkeypatch):
+    monkeypatch.setattr(gm, "WORKSPACE_TERMINAL", "")
+    _tmux_attached(monkeypatch, "")
+
+    assert "workspace_terminal" in _show_terminal()
+
+
+def test_a_workspace_terminal_that_fails_to_start_says_why(monkeypatch):
+    monkeypatch.setattr(
+        gm, "WORKSPACE_TERMINAL", "sh -c 'echo no such option >&2; exit 2' terminal"
+    )
+    _tmux_attached(monkeypatch, "")
+
+    assert _show_terminal() == "sh exited with 2: no such option"
+
+
+def _gdbus(monkeypatch, raises: dict[str, str]):
+    """gdbus as raise_window calls it: answers true for the (method, value) pairs in
+    `raises`. The calls it got are returned."""
+    calls: list[tuple[str, str]] = []
+
+    def fake_run(argv, **kw):
+        method = argv[argv.index("--method") + 1].rsplit(".", 1)[1]
+        value = argv[-1]
+        calls.append((method, value))
+        return types.SimpleNamespace(
+            stdout="(true,)" if raises.get(method) == value else "(false,)"
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    return calls
+
+
+def test_an_attached_workspace_terminal_is_raised_by_class_then_title(monkeypatch):
+    _tmux_attached(monkeypatch, "/dev/pts/3: gmine-ws\n")
+    calls = _gdbus(monkeypatch, {})
+
+    why = _show_terminal()
+
+    assert why == ""  # nothing to raise is not a failure, the window is selected in tmux
+    assert calls == [("activateByWmClass", "gmine-ws"), ("activateByTitle", "gmine-ws")]
+
+
+def test_a_window_without_a_matching_class_is_raised_by_its_title(monkeypatch):
+    calls = _gdbus(monkeypatch, {"activateByTitle": "gmine-ws"})
+
+    raised = gm.raise_window(["gmine-ws"], ["gmine-ws"])
+
+    assert raised
+    assert calls == [("activateByWmClass", "gmine-ws"), ("activateByTitle", "gmine-ws")]
+
+
+def test_a_window_raised_by_its_class_is_not_looked_up_by_title(monkeypatch):
+    calls = _gdbus(monkeypatch, {"activateByWmClass": "gmine-ws"})
+
+    raised = gm.raise_window(["gmine-ws"], ["gmine-ws"])
+
+    assert raised
+    assert calls == [("activateByWmClass", "gmine-ws")]
+
+
+def test_no_window_to_raise_is_false(monkeypatch):
+    _gdbus(monkeypatch, {})
+
+    assert not gm.raise_window(["gmine-ws"], ["gmine-ws"])
+
+
+def test_raising_a_window_gives_up_at_the_first_failure_of_gdbus(monkeypatch):
+    # a shell that doesn't answer costs one timeout, not one per class and title
+    calls = []
+
+    def hung(argv, **kw):
+        calls.append(argv)
+        raise subprocess.TimeoutExpired("gdbus", 5)
+
+    monkeypatch.setattr(subprocess, "run", hung)
+
+    raised = gm.raise_window(["one", "two"], ["title"])
+
+    assert not raised
+    assert len(calls) == 1
+
+
+def _press_enter_on_workspace_m1(monkeypatch, *, clients: str):
+    """Enter on the running workspace m1 in the Ctrl+E list, with `clients` attached to the
+    tmux session. Returns what went to the clipboard and the toasts that were shown."""
+    answers = {"list-windows": (0, "m1\n"), "select-window": (0, ""), "list-clients": (0, clients)}
+
+    async def fake_run(*cmd):
+        return answers.get(cmd[1], (1, ""))
+
+    monkeypatch.setattr(workspaces_mod, "_run", fake_run)
+    monkeypatch.setattr(workspaces_mod, "raise_window", lambda classes, titles=(): False)
+    copied: list[str] = []
+    toasts: list = []
+
+    async def body(app, pilot):
+        monkeypatch.setattr(app, "to_clipboard", lambda text: copied.append(text) or "clipboard")
+
+        app._ws_attach("m1")
+        await app.workers.wait_for_complete()
+
+        toasts.extend(app._notifications)
+
+    run(body)
+    return copied, toasts
+
+
+def test_a_workspace_terminal_that_cannot_open_puts_the_attach_command_on_the_clipboard(
+    monkeypatch,
+):
+    monkeypatch.setattr(gm, "WORKSPACE_TERMINAL", "no-such-terminal-xyz -x")
+
+    copied, toasts = _press_enter_on_workspace_m1(monkeypatch, clients="")
+
+    assert copied == ["tmux attach -t gmine-ws"]
+    warning = [n for n in toasts if "no-such-terminal-xyz" in n.message]
+    assert warning
+    assert warning[0].severity == "warning"
+
+
+def test_a_workspace_terminal_that_opens_leaves_the_clipboard_alone(monkeypatch):
+    monkeypatch.setattr(gm, "WORKSPACE_TERMINAL", "terminal")
+    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(subprocess, "Popen", lambda argv, **kw: _RunningTerminal())
+
+    copied, toasts = _press_enter_on_workspace_m1(monkeypatch, clients="")
+
+    assert copied == []
+    assert not [n for n in toasts if "can't open a terminal" in n.message]
+
+
+def test_a_workspace_terminal_that_is_already_attached_leaves_the_clipboard_alone(monkeypatch):
+    # even though nothing could be raised: the window is selected in the terminal it is in
+    copied, toasts = _press_enter_on_workspace_m1(monkeypatch, clients="/dev/pts/3: gmine-ws\n")
+
+    assert copied == []
+    assert not [n for n in toasts if "can't open a terminal" in n.message]
+
+
+def test_a_terminal_that_fails_is_reported_without_a_log_file(monkeypatch, tmp_path):
+    # a log below a file can't be made: stderr is dropped, and the failure still said
+    blocker = tmp_path / "file"
+    blocker.write_text("")
+    monkeypatch.setattr(gm, "WORKSPACE_TERMINAL_LOG", str(blocker / "terminal.log"))
+
+    why = workspaces_mod._start_terminal(_sh("echo said >&2; exit 2"))
+
+    assert why == "sh exited with 2"
 
 
 def test_a_workspace_pushes_without_marking_the_change_wip():

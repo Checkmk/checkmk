@@ -474,6 +474,18 @@ age_red_days = 7
 # open Claude Code to type your own).
 # workspace_claude = "claude"
 #
+# The terminal gmine opens to show the workspaces' tmux session (Enter on a workspace
+# in the Ctrl+E list): a command, with `tmux attach -t gmine-ws` appended to it, so it
+# must end where the terminal takes the command to run. Like every plain key it goes
+# above the first [table] or [[workspaces]] line of the file, or it lands inside that
+# table and is ignored. {title} is the window's title
+# and {app_id} its app id / WM class, for the terminals that can set one (foot:
+# --app-id, kitty and alacritty: --class); gmine raises an open window by the class,
+# then by the title. The default is foot; for Terminator, which sets a title but no
+# class and runs what follows -x:
+# workspace_terminal = "terminator --title={title} -x"
+# workspace_terminal = "foot --app-id={app_id} --title={title}"
+#
 # Override a task's prompt (comments, ci, rebase, review, backpick). Placeholders:
 # {url} {num} {ps} {branch} {subject} {jobs}; a backpick also has {source_url}
 # {source_branch} {sha} {local_branch}.
@@ -878,9 +890,11 @@ ROUTES = [r for r in CFG.get("routes", []) if isinstance(r, dict)]
 # Local clones that run a Claude Code session on a change (see _workspaces).
 WORKSPACES_CFG = [w for w in CFG.get("workspaces", []) if isinstance(w, dict)]
 WORKSPACE_CLAUDE = str(CFG.get("workspace_claude", "claude"))
+WORKSPACE_TERMINAL = str(CFG.get("workspace_terminal", "foot --app-id={app_id} --title={title}"))
 WORKSPACE_PROMPTS = {str(k): str(v) for k, v in CFG.get("workspace_prompts", {}).items()}
 WORKSPACE_FILE = os.path.expanduser("~/.cache/gmine/workspaces.json")  # who works on what
 WORKSPACE_STATE_DIR = os.path.expanduser("~/.cache/gmine/ws")  # written by Claude's hooks
+WORKSPACE_TERMINAL_LOG = os.path.expanduser("~/.cache/gmine/terminal.log")  # its stderr
 WORKSPACE_SETTINGS = os.path.expanduser("~/.cache/gmine/ws-claude-settings.json")
 
 

@@ -147,40 +147,48 @@ def desktop_command(path: str, url: str) -> list[str]:
     return argv
 
 
-def raise_window(candidates: Iterable[str]) -> bool:
-    """Focus an already-open window, trying each WM-class candidate in turn.
+def _activate(method: str, value: str) -> bool:
+    """One call of the ActivateWindowByTitle shell extension: True when it raised a window.
+    Raises when gdbus is missing or the shell doesn't answer in time."""
+    out = subprocess.run(
+        [
+            "gdbus",
+            "call",
+            "--session",
+            "--dest",
+            "org.gnome.Shell",
+            "--object-path",
+            "/de/lucaswerkmeister/ActivateWindowByTitle",
+            "--method",
+            f"de.lucaswerkmeister.ActivateWindowByTitle.{method}",
+            value,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=5,
+        stdin=subprocess.DEVNULL,
+        check=False,
+    ).stdout
+    return "true" in out
+
+
+def raise_window(candidates: Iterable[str], titles: Iterable[str] = ()) -> bool:
+    """Focus an already-open window: by WM class, trying each candidate in turn, then by
+    exact title for the terminals that can set a title but no class.
 
     True means one existed and was raised. Chrome PWAs need candidates because the
     class differs per session type: on Wayland it's the .desktop basename
     (`chrome-<app id>-Profile_N`), on X11 the StartupWMClass (`crx_<app id>`)."""
     if isinstance(candidates, str):
         candidates = [candidates]
-    for wmclass in [c for c in candidates if c]:
-        try:
-            out = subprocess.run(
-                [
-                    "gdbus",
-                    "call",
-                    "--session",
-                    "--dest",
-                    "org.gnome.Shell",
-                    "--object-path",
-                    "/de/lucaswerkmeister/ActivateWindowByTitle",
-                    "--method",
-                    "de.lucaswerkmeister.ActivateWindowByTitle.activateByWmClass",
-                    wmclass,
-                ],
-                capture_output=True,
-                text=True,
-                timeout=5,
-                stdin=subprocess.DEVNULL,
-                check=False,
-            ).stdout
-        except Exception:
-            return False
-        if "true" in out:
-            return True
-    return False
+    if isinstance(titles, str):
+        titles = [titles]
+    try:
+        return any(_activate("activateByWmClass", c) for c in candidates if c) or any(
+            _activate("activateByTitle", t) for t in titles if t
+        )
+    except Exception:  # no gdbus, or a shell that doesn't answer: asking again waits again
+        return False
 
 
 def route_for(url: str) -> dict | None:

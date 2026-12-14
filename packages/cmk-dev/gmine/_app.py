@@ -2840,9 +2840,13 @@ class GmineApp(App):
                 self.notify(f"{name} is free: press e on a change to send it there")
             return
         await ws.select_window(name)
-        if not await ws.show_terminal():
+        if why := await ws.show_terminal():
             self.to_clipboard(f"tmux attach -t {ws.SESSION}")
-            self.notify("no foot to open it in: the attach command is on the clipboard")
+            self.notify(
+                f"can't open a terminal ({why}); the attach command is on the clipboard",
+                severity="warning",
+                timeout=8,
+            )
 
     @work(exclusive=True, group="ws-poll")
     async def _ws_poll(self) -> None:

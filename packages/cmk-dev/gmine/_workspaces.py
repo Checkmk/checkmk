@@ -32,21 +32,28 @@ from ._config import (
     WORKSPACE_PROMPTS,
     WORKSPACE_SETTINGS,
     WORKSPACE_STATE_DIR,
+    WORKSPACE_TERMINAL,
+    WORKSPACE_TERMINAL_LOG,
     WORKSPACES_CFG,
 )
 from ._desktop import raise_window
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+    from typing import IO
 
 SESSION = "gmine-ws"  # the tmux session; one window per workspace, named after it
-TERMINAL_APP_ID = "gmine-ws"  # the foot window attached to it
+TERMINAL_APP_ID = "gmine-ws"  # the terminal window attached to it
 HOOK_SCRIPT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_ws_hook.py")
 # a tmux window name: a letter first (a number targets a window index), no "." (pane)
 # or ":" (window)
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 TARGET = f"={SESSION}"  # the session, matched exactly (not as a prefix)
 POLL = 2.0  # seconds between looks at the sessions (local files and one tmux call)
+# a terminal that can't start (an option it doesn't know) exits within this; one still
+# running after it is the window
+TERMINAL_STARTUP_SECONDS = 1.0
+TERMINAL_SAID_MAX = 300  # characters of what it said that are put in the toast
 
 
 @dataclass(frozen=True)
@@ -393,32 +400,87 @@ async def select_window(name: str) -> bool:
     return (await _run("tmux", "select-window", "-t", window(name)))[0] == 0
 
 
-async def show_terminal() -> bool:
-    """Bring the terminal attached to the tmux session to the front, or open one (foot);
-    False when there is none and foot is missing."""
+def terminal_argv() -> list[str]:
+    """The command that opens a terminal attached to the tmux session: `workspace_terminal`
+    with {app_id} and {title} filled in, then `tmux attach`. Empty when the setting is empty or
+    can't be parsed."""
+    try:
+        words = shlex.split(WORKSPACE_TERMINAL)
+    except ValueError:  # an unbalanced quote
+        return []
+    if not words:
+        return []
+    words = [w.replace("{app_id}", TERMINAL_APP_ID).replace("{title}", SESSION) for w in words]
+    words[0] = os.path.expanduser(words[0])  # the program: ~/bin/myterm
+    return [*words, "tmux", "attach", "-t", SESSION]
+
+
+def _open_terminal_log() -> IO[bytes] | None:
+    """The file the terminal's stderr goes to, emptied for this start; None if there is none."""
+    try:
+        os.makedirs(os.path.dirname(WORKSPACE_TERMINAL_LOG), exist_ok=True)
+        return open(WORKSPACE_TERMINAL_LOG, "w+b")
+    except OSError:
+        return None
+
+
+def _terminal_said(log: IO[bytes] | None) -> str:
+    """The last line the terminal wrote, as ": <line>"; empty when it wrote none."""
+    if log is None:
+        return ""
+    log.seek(0)
+    lines = [ln.strip() for ln in log.read().decode(errors="replace").splitlines() if ln.strip()]
+    return f": {lines[-1][:TERMINAL_SAID_MAX]}" if lines else ""  # it ends up in a toast
+
+
+def _start_terminal(argv: list[str]) -> str:
+    """Start the terminal; "" when it is up, else why it isn't. A terminal still running
+    after TERMINAL_STARTUP_SECONDS is the window; one that exited at once with an error
+    (an option it doesn't know) is reported with the last line it said.
+
+    Its stderr goes to a file, not a pipe: the terminal outlives gmine, and a pipe nobody
+    reads any more kills it on its next warning (the write raises SIGPIPE)."""
+    log = _open_terminal_log()
+    try:
+        try:
+            proc = subprocess.Popen(
+                argv,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=log or subprocess.DEVNULL,
+                start_new_session=True,
+                env={k: v for k, v in os.environ.items() if k != "TMUX"},  # gmine run in tmux
+            )
+        except OSError as e:
+            return f"{argv[0]} didn't start: {e}"
+        try:
+            code = proc.wait(timeout=TERMINAL_STARTUP_SECONDS)
+        except subprocess.TimeoutExpired:
+            return ""
+        if code == 0:  # e.g. Terminator, handing the window to the instance already running
+            return ""
+        return f"{argv[0]} exited with {code}" + _terminal_said(log)
+    finally:
+        if log:
+            log.close()  # the terminal has its own descriptor
+
+
+async def show_terminal() -> str:
+    """Bring the terminal attached to the tmux session to the front, or open one
+    (`workspace_terminal`). "" when it is showing, else why it can't be."""
     rc, clients = await _run("tmux", "list-clients", "-t", TARGET)
     if rc == 0 and clients.strip():
-        await asyncio.to_thread(raise_window, [TERMINAL_APP_ID])
-        return True
-    if not shutil.which("foot"):
-        return False
-    subprocess.Popen(
-        [
-            "foot",
-            f"--app-id={TERMINAL_APP_ID}",
-            f"--title={SESSION}",
-            "tmux",
-            "attach",
-            "-t",
-            SESSION,
-        ],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-        env={k: v for k, v in os.environ.items() if k != "TMUX"},  # gmine run inside tmux
-    )
-    return True
+        # by class, then by title (Terminator can't set a class); no window to raise is not
+        # an error: without the shell extension nothing can be raised, and the session's
+        # window is already selected in the terminal that is attached
+        await asyncio.to_thread(raise_window, [TERMINAL_APP_ID], [SESSION])
+        return ""
+    argv = terminal_argv()
+    if not argv:
+        return "workspace_terminal is empty or not a valid command"
+    if not shutil.which(argv[0]):
+        return f"{argv[0]} is not installed"
+    return await asyncio.to_thread(_start_terminal, argv)
 
 
 async def release(name: str) -> None:

@@ -904,9 +904,10 @@ state, and the header counts `🔔n 🔧m`. `Ctrl+E` lists every workspace:
 | ✓   | done      | through: look at what it did, then release it                                                              |
 
 In the list, Enter selects the workspace's tmux window and brings the terminal attached
-to `gmine-ws` to the front, or opens one (foot); without foot the attach command lands
-on the clipboard. `x` releases the workspace (ends its session; git status stays as
-is), `g` goes to its change. A session turning to _needs you_ or _done_ sends a desktop
+to `gmine-ws` to the front, or opens one (foot, or the terminal `workspace_terminal`
+names); if it can't be started, the toast says why and the attach command lands on the
+clipboard. `x` releases the workspace (ends its session; git status stays as is), `g`
+goes to its change. A session turning to _needs you_ or _done_ sends a desktop
 notification; clicking it opens the list. You can always attach by hand:
 `tmux attach -t gmine-ws`, and switch between the sessions with tmux's window keys.
 
@@ -921,7 +922,28 @@ Config: `workspace_claude` (default `claude`) is the command started, and
 `[workspace_prompts]` overrides a task's prompt (`comments`, `ci`, `rebase`, `review`,
 `backpick`; placeholders in `gmine --config-sample`).
 
-Needs `tmux` and `git`; foot to open the terminal from gmine.
+`workspace_terminal` is the terminal gmine opens for the session: a command that
+`tmux attach -t gmine-ws` is appended to, so it ends where the terminal takes the
+command to run. `{title}` is filled in with the window's title, and `{app_id}` with its
+app id or WM class for the terminals that can set one (foot `--app-id`, kitty and
+alacritty `--class`). To bring an open window to the front gmine tries the class, then
+the exact title, so a terminal that sets only a title works too. The default is
+`"foot --app-id={app_id} --title={title}"`. Terminator can set a title but no class, and
+runs what follows `-x`:
+
+```toml
+workspace_terminal = "terminator --title={title} -x"
+```
+
+Put it before the first `[table]` or `[[workspaces]]` line of the file: a key written
+below one belongs to that table and is ignored. The first word is the program (`~`
+works there); there is no shell, so set environment variables with `env VAR=value
+terminal …`. A terminal that exits at once, because of an option it doesn't know, is
+reported in a toast with the last line it printed; what it prints goes to
+`~/.cache/gmine/terminal.log`, emptied at each start.
+
+Needs `tmux` and `git`; foot (or the terminal `workspace_terminal` names) to open the
+terminal from gmine.
 
 ## Watches, the event log, and do-not-notify
 

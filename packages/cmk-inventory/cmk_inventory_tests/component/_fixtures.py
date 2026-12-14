@@ -14,16 +14,11 @@ from cmk.inventory.serialization import (
     SDMetaAndRawTree,
     SDRawTree,
 )
-from cmk.inventory.tree_store import TreeStore
-from cmk.inventory.trees import RetentionInterval, SDKey, SDNodeName
+from cmk.inventory.trees import SDKey, SDNodeName
 
 
 def file_names(directory: Path) -> Sequence[str]:
     return sorted(p.name for p in directory.iterdir())
-
-
-def sample_tree_store() -> TreeStore:
-    return TreeStore(Path(__file__).parent / "tree_test_data")
 
 
 def raw_tree(value: str) -> SDRawTree:
@@ -50,21 +45,6 @@ def raw_tree(value: str) -> SDRawTree:
             ),
         },
     )
-
-
-def tree_with_table_retentions() -> SDRawTree:
-    return SDRawTree(
-        Attributes={},
-        Table={
-            "KeyColumns": [SDKey("kc")],
-            "Rows": [{SDKey("kc"): "KC", SDKey("c1"): "C1"}],
-            "Retentions": {("KC",): {SDKey("c1"): (1, 2, 3, "current")}},
-        },
-        Nodes={},
-    )
-
-
-TABLE_RETENTIONS = {("KC",): {SDKey("c1"): RetentionInterval(1, 2, 3, "current")}}
 
 
 def gzipped_repr(raw_tree: SDRawTree) -> bytes:

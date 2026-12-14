@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import logging
 import os
 from collections.abc import Callable, Mapping, Sequence
 from operator import attrgetter
@@ -23,7 +24,6 @@ from cmk.inventory.config import (
 from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.paths import InventoryPaths, TreePath, TreePathGz
 from cmk.inventory.tree_store import TreeStore
-from cmk_inventory_tests.component._logger import null_logger
 
 type _FileOf = Callable[[TreePath | TreePathGz], Path]
 
@@ -66,12 +66,18 @@ def _combined(
     )
 
 
-def _run(omd_root: Path, params: InvCleanupParams, *, host_names: Sequence[HostName]) -> None:
+def _run(
+    omd_root: Path,
+    params: InvCleanupParams,
+    *,
+    host_names: Sequence[HostName],
+    logger: logging.Logger,
+) -> None:
     InventoryCleanup(
         tree_store=TreeStore(omd_root),
         archive_store=ArchiveStore(omd_root),
         delta_cache_store=DeltaCacheStore(omd_root),
-    ).run(params, collect_host_names=lambda: host_names, now=_NOW, logger=null_logger())
+    ).run(params, collect_host_names=lambda: host_names, now=_NOW, logger=logger)
 
 
 def _create(file_path: Path) -> Path:
@@ -137,7 +143,7 @@ def _removed(files: Mapping[str, Path]) -> Sequence[str]:
     ],
 )
 def test_cleanup_leaves_the_history_directories_as_they_are(
-    tmp_path: Path, created: Sequence[str]
+    tmp_path: Path, created: Sequence[str], null_logger: logging.Logger
 ) -> None:
     inv_paths = InventoryPaths(tmp_path)
     directories = {
@@ -147,7 +153,7 @@ def test_cleanup_leaves_the_history_directories_as_they_are(
     for name in created:
         directories[name].mkdir(parents=True)
 
-    _run(tmp_path, _abandoned_only(100), host_names=[HostName("hostname")])
+    _run(tmp_path, _abandoned_only(100), host_names=[HostName("hostname")], logger=null_logger)
 
     assert [name for name, directory in directories.items() if directory.exists()] == created
 
@@ -166,11 +172,15 @@ def test_cleanup_leaves_the_history_directories_as_they_are(
     ],
 )
 def test_cleanup_of_a_single_archive_file(
-    tmp_path: Path, file_of: _FileOf, params: InvCleanupParams, removed: Sequence[str]
+    tmp_path: Path,
+    file_of: _FileOf,
+    params: InvCleanupParams,
+    removed: Sequence[str],
+    null_logger: logging.Logger,
 ) -> None:
     files = _create_one_archive_file(tmp_path, file_of)
 
-    _run(tmp_path, params, host_names=[HostName("hostname")])
+    _run(tmp_path, params, host_names=[HostName("hostname")], logger=null_logger)
 
     assert _removed(files) == removed
 
@@ -194,35 +204,39 @@ _BEYOND_NUMBER = ["archive 96", "delta 95_96", "delta 96_97"]
     ],
 )
 def test_cleanup_of_a_history(
-    tmp_path: Path, file_of: _FileOf, params: InvCleanupParams, removed: Sequence[str]
+    tmp_path: Path,
+    file_of: _FileOf,
+    params: InvCleanupParams,
+    removed: Sequence[str],
+    null_logger: logging.Logger,
 ) -> None:
     files = _create_history_files(tmp_path, HostName("hostname"), file_of)
 
-    _run(tmp_path, params, host_names=[HostName("hostname")])
+    _run(tmp_path, params, host_names=[HostName("hostname")], logger=null_logger)
 
     assert _removed(files) == [*removed, "delta 99_100"]
 
 
 @_FILE_KINDS
 def test_cleanup_removes_an_abandoned_host_whose_youngest_file_is_too_old(
-    tmp_path: Path, file_of: _FileOf
+    tmp_path: Path, file_of: _FileOf, null_logger: logging.Logger
 ) -> None:
     known = _create_history_files(tmp_path, HostName("known"), file_of)
     unknown = _create_history_files(tmp_path, HostName("unknown"), file_of)
 
-    _run(tmp_path, _abandoned_only(1), host_names=[HostName("known")])
+    _run(tmp_path, _abandoned_only(1), host_names=[HostName("known")], logger=null_logger)
 
     assert (_removed(known), _removed(unknown)) == ([], list(unknown))
 
 
 @_FILE_KINDS
 def test_cleanup_keeps_an_abandoned_host_whose_youngest_file_is_not_too_old(
-    tmp_path: Path, file_of: _FileOf
+    tmp_path: Path, file_of: _FileOf, null_logger: logging.Logger
 ) -> None:
     known = _create_history_files(tmp_path, HostName("known"), file_of)
     unknown = _create_history_files(tmp_path, HostName("unknown"), file_of)
 
-    _run(tmp_path, _abandoned_only(2), host_names=[HostName("known")])
+    _run(tmp_path, _abandoned_only(2), host_names=[HostName("known")], logger=null_logger)
 
     assert (_removed(known), _removed(unknown)) == ([], [])
 
@@ -236,30 +250,43 @@ def test_cleanup_keeps_an_abandoned_host_whose_youngest_file_is_not_too_old(
     ],
 )
 def test_cleanup_of_the_tree_files_of_an_abandoned_host_without_history(
-    tmp_path: Path, file_of: _FileOf, mtime: int, removed: Sequence[str]
+    tmp_path: Path,
+    file_of: _FileOf,
+    mtime: int,
+    removed: Sequence[str],
+    null_logger: logging.Logger,
 ) -> None:
     _create_history_files(tmp_path, HostName("known"), file_of)
     _create_history_files(tmp_path, HostName("unknown"), file_of)
     files = _create_tree_files(tmp_path, HostName("unknown-no-history"), file_of, mtime=mtime)
 
-    _run(tmp_path, _abandoned_only(2), host_names=[HostName("known")])
+    _run(tmp_path, _abandoned_only(2), host_names=[HostName("known")], logger=null_logger)
 
     assert _removed(files) == removed
 
 
-def test_file_age_removes_an_archive_file_dated_at_the_epoch(tmp_path: Path) -> None:
+def test_file_age_removes_an_archive_file_dated_at_the_epoch(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     archive_file = _create(InventoryPaths(tmp_path).archive_tree(HostName("hostname"), 0).path)
 
-    _run(tmp_path, _for_hostname(("file_age", 3)), host_names=[HostName("hostname")])
+    _run(
+        tmp_path,
+        _for_hostname(("file_age", 3)),
+        host_names=[HostName("hostname")],
+        logger=null_logger,
+    )
 
     assert not archive_file.exists()
 
 
-def test_without_host_names_no_abandoned_file_is_removed(tmp_path: Path) -> None:
+def test_without_host_names_no_abandoned_file_is_removed(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     abandoned_file = _create(tmp_path / "var/check_mk/inventory/unknown-host.json")
     os.utime(abandoned_file, (0, 0))
 
-    _run(tmp_path, _abandoned_only(1), host_names=[])
+    _run(tmp_path, _abandoned_only(1), host_names=[], logger=null_logger)
 
     assert abandoned_file.exists()
 
@@ -271,9 +298,16 @@ def test_without_host_names_no_abandoned_file_is_removed(tmp_path: Path) -> None
         pytest.param("inventory_delta_cache/hostname/not-a-timestamp", id="delta-cache"),
     ],
 )
-def test_a_history_file_without_timestamps_is_kept(tmp_path: Path, file_name: str) -> None:
+def test_a_history_file_without_timestamps_is_kept(
+    tmp_path: Path, file_name: str, null_logger: logging.Logger
+) -> None:
     file_path = _create(tmp_path / "var/check_mk" / file_name)
 
-    _run(tmp_path, _for_hostname(("file_age", 1)), host_names=[HostName("hostname")])
+    _run(
+        tmp_path,
+        _for_hostname(("file_age", 1)),
+        host_names=[HostName("hostname")],
+        logger=null_logger,
+    )
 
     assert file_path.exists()

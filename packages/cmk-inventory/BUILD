@@ -163,7 +163,7 @@ py_doc_test(
 py_cmk_test(
     name = "unit",
     size = "small",
-    srcs = glob(["cmk_inventory_tests/unit/**/*.py"]),
+    srcs = ["cmk_inventory_tests/conftest.py"] + glob(["cmk_inventory_tests/unit/**/*.py"]),
     deps = [
         ":inventory",
         "//packages/cmk-ccc:hostaddress",
@@ -174,7 +174,7 @@ py_cmk_test(
 py_cmk_test(
     name = "component",
     size = "small",
-    srcs = glob(["cmk_inventory_tests/component/**/*.py"]),
+    srcs = ["cmk_inventory_tests/conftest.py"] + glob(["cmk_inventory_tests/component/**/*.py"]),
     data = glob(["cmk_inventory_tests/component/**/tree_test_data/**"]),
     deps = [
         ":inventory",

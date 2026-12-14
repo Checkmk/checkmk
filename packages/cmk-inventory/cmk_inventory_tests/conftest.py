@@ -5,8 +5,11 @@
 
 import logging
 
+import pytest
 
-def null_logger() -> logging.Logger:
+
+@pytest.fixture(name="null_logger")
+def _null_logger() -> logging.Logger:
     logger = logging.getLogger(__name__)
     logger.addHandler(logging.NullHandler())
     return logger

@@ -4,6 +4,7 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import json
+import logging
 from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
 
@@ -21,7 +22,6 @@ from cmk.inventory.tree_store import TreeStore
 from cmk.plugins.inventory.diagnostics.checkmk_overview import (
     diagnostics_plugin_checkmk_overview,
 )
-from cmk_inventory_tests.component._logger import null_logger
 
 
 def _make_context(
@@ -29,6 +29,7 @@ def _make_context(
     *,
     omd_config: Mapping[str, str] | None = None,
     checkmk_server_host: str = "checkmk_server",
+    logger: logging.Logger,
 ) -> CollectContext:
     return CollectContext(
         omd_root=omd_root,
@@ -38,22 +39,24 @@ def _make_context(
         base_config={},
         resolve_checkmk_server_host=lambda: checkmk_server_host,
         site_internal_auth_header=lambda: "InternalToken deadbeef",
-        log=null_logger(),
+        log=logger,
     )
 
 
-def test_checkmk_overview_no_inventory_tree(tmp_path: Path) -> None:
+def test_checkmk_overview_no_inventory_tree(tmp_path: Path, null_logger: logging.Logger) -> None:
     with pytest.raises(
         CollectWarning, match="No HW/SW Inventory node 'Software > Applications > Checkmk'"
     ):
         list(
             diagnostics_plugin_checkmk_overview.handler(
-                _make_context(tmp_path, checkmk_server_host="checkmk-server-name")
+                _make_context(
+                    tmp_path, checkmk_server_host="checkmk-server-name", logger=null_logger
+                )
             )
         )
 
 
-def test_checkmk_overview_no_checkmk_node(tmp_path: Path) -> None:
+def test_checkmk_overview_no_checkmk_node(tmp_path: Path, null_logger: logging.Logger) -> None:
     TreeStore(tmp_path).save_inventory_tree(
         host_name=HostName("checkmk-server-name"),
         tree=deserialize_tree(
@@ -73,12 +76,14 @@ def test_checkmk_overview_no_checkmk_node(tmp_path: Path) -> None:
     ):
         list(
             diagnostics_plugin_checkmk_overview.handler(
-                _make_context(tmp_path, checkmk_server_host="checkmk-server-name")
+                _make_context(
+                    tmp_path, checkmk_server_host="checkmk-server-name", logger=null_logger
+                )
             )
         )
 
 
-def _overview_items(tmp_path: Path) -> Sequence[DumpItem]:
+def _overview_items(tmp_path: Path, *, logger: logging.Logger) -> Sequence[DumpItem]:
     TreeStore(tmp_path).save_inventory_tree(
         host_name=HostName("checkmk-server-name"),
         tree=deserialize_tree(
@@ -125,7 +130,7 @@ def _overview_items(tmp_path: Path) -> Sequence[DumpItem]:
 
     return list(
         diagnostics_plugin_checkmk_overview.handler(
-            _make_context(tmp_path, checkmk_server_host="checkmk-server-name")
+            _make_context(tmp_path, checkmk_server_host="checkmk-server-name", logger=logger)
         )
     )
 
@@ -136,12 +141,16 @@ def _overview_content(item: DumpItem) -> object:
     return json.loads(item.content.data)
 
 
-def test_checkmk_overview_dumps_one_file(tmp_path: Path) -> None:
-    assert [item.path for item in _overview_items(tmp_path)] == [PurePosixPath("checkmk_overview")]
+def test_checkmk_overview_dumps_one_file(tmp_path: Path, null_logger: logging.Logger) -> None:
+    assert [item.path for item in _overview_items(tmp_path, logger=null_logger)] == [
+        PurePosixPath("checkmk_overview")
+    ]
 
 
-def test_checkmk_overview_dumps_the_checkmk_node(tmp_path: Path) -> None:
-    assert _overview_content(_overview_items(tmp_path)[0]) == {
+def test_checkmk_overview_dumps_the_checkmk_node(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
+    assert _overview_content(_overview_items(tmp_path, logger=null_logger)[0]) == {
         "Attributes": {
             "Pairs": {"agent_version": "1.7.0i1", "num_sites": 1, "num_versions": 2},
         },

@@ -8,14 +8,17 @@ from collections.abc import Iterable
 import pytest
 
 from cmk.ccc.hostaddress import HostName
+from cmk.inventory.tree_store import TreeStore
 from cmk.inventory.trees import SDNodeName
-from cmk_inventory_tests.component._fixtures import sample_tree_store
 
 
-def test_real_tree_order() -> None:
-    tree_store = sample_tree_store()
-    tree_ordered = tree_store.load_inventory_tree(host_name=HostName("tree_addresses_ordered"))
-    tree_unordered = tree_store.load_inventory_tree(host_name=HostName("tree_addresses_unordered"))
+def test_real_tree_order(sample_tree_store: TreeStore) -> None:
+    tree_ordered = sample_tree_store.load_inventory_tree(
+        host_name=HostName("tree_addresses_ordered")
+    )
+    tree_unordered = sample_tree_store.load_inventory_tree(
+        host_name=HostName("tree_addresses_unordered")
+    )
     assert tree_ordered == tree_unordered
 
 
@@ -36,8 +39,10 @@ def test_real_tree_order() -> None:
         (HostName("tree_new_heute"), 16653),
     ],
 )
-def test_a_real_tree_counts_its_entries(tree_name: HostName, result: int) -> None:
-    assert len(sample_tree_store().load_inventory_tree(host_name=tree_name)) == result
+def test_a_real_tree_counts_its_entries(
+    tree_name: HostName, result: int, sample_tree_store: TreeStore
+) -> None:
+    assert len(sample_tree_store.load_inventory_tree(host_name=tree_name)) == result
 
 
 @pytest.mark.parametrize(
@@ -76,9 +81,12 @@ def test_a_real_tree_counts_its_entries(tree_name: HostName, result: int) -> Non
     ],
 )
 def test_a_real_tree_has_content_only_below_its_known_nodes(
-    tree_name: HostName, edges_t: Iterable[SDNodeName], edges_f: Iterable[SDNodeName]
+    tree_name: HostName,
+    edges_t: Iterable[SDNodeName],
+    edges_f: Iterable[SDNodeName],
+    sample_tree_store: TreeStore,
 ) -> None:
-    tree = sample_tree_store().load_inventory_tree(host_name=tree_name)
+    tree = sample_tree_store.load_inventory_tree(host_name=tree_name)
     assert {e: len(tree.get_tree((e,))) > 0 for e in [*edges_t, *edges_f]} == {
         **dict.fromkeys(edges_t, True),
         **dict.fromkeys(edges_f, False),

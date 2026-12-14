@@ -4,7 +4,8 @@
 # conditions defined in the file COPYING, which is part of this source code package.
 
 import json
-from collections.abc import Sequence
+import logging
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from cmk.ccc.hostaddress import HostName
 from cmk.inventory.archive_store import ArchiveStore
 from cmk.inventory.delta_cache_store import DeltaCacheStore
 from cmk.inventory.history_store import HistoryStore
+from cmk.inventory.serialization import SDRawTree
 from cmk.inventory.transformation.tree_files import (
     count_legacy_trees,
     show_transformation_results,
@@ -22,14 +24,12 @@ from cmk.inventory.transformation.tree_files import (
     TransformationResultsStore,
 )
 from cmk.inventory.tree_store import TreeStore
+from cmk.inventory.trees import RetentionInterval, SDKey, SDRowIdent
 from cmk_inventory_tests.component._fixtures import (
     file_names,
     gzipped_repr,
     raw_tree,
-    TABLE_RETENTIONS,
-    tree_with_table_retentions,
 )
-from cmk_inventory_tests.component._logger import null_logger
 
 
 class FakeClock:
@@ -40,14 +40,16 @@ class FakeClock:
         return self._times.pop(0) if len(self._times) > 1 else self._times[0]
 
 
-def test_transform_replaces_the_legacy_inventory_trees(tmp_path: Path) -> None:
+def test_transform_replaces_the_legacy_inventory_trees(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     tree = raw_tree("val")
     gzipped = gzipped_repr(tree)
     cmk.ccc.store.save_object_to_file(tmp_path / "var/check_mk/inventory/hostname", tree)
     cmk.ccc.store.save_bytes_to_file(tmp_path / "var/check_mk/inventory/hostname.gz", gzipped)
 
     transform_inventory_trees(
-        logger=null_logger(),
+        logger=null_logger,
         omd_root=tmp_path,
         bundle_length=0,
         filter_host_names=["hostname"],
@@ -58,12 +60,14 @@ def test_transform_replaces_the_legacy_inventory_trees(tmp_path: Path) -> None:
     assert file_names(tmp_path / "var/check_mk/inventory") == ["hostname.json", "hostname.json.gz"]
 
 
-def test_transform_replaces_the_legacy_status_data_tree(tmp_path: Path) -> None:
+def test_transform_replaces_the_legacy_status_data_tree(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     tree = raw_tree("val")
     cmk.ccc.store.save_object_to_file(tmp_path / "tmp/check_mk/status_data/hostname", tree)
 
     transform_inventory_trees(
-        logger=null_logger(),
+        logger=null_logger,
         omd_root=tmp_path,
         bundle_length=0,
         filter_host_names=["hostname"],
@@ -74,14 +78,16 @@ def test_transform_replaces_the_legacy_status_data_tree(tmp_path: Path) -> None:
     assert file_names(tmp_path / "tmp/check_mk/status_data") == ["hostname.json"]
 
 
-def test_transform_replaces_the_legacy_archive_tree(tmp_path: Path) -> None:
+def test_transform_replaces_the_legacy_archive_tree(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     tree = raw_tree("val")
     cmk.ccc.store.save_object_to_file(
         tmp_path / "var/check_mk/inventory_archive/hostname/123", tree
     )
 
     transform_inventory_trees(
-        logger=null_logger(),
+        logger=null_logger,
         omd_root=tmp_path,
         bundle_length=0,
         filter_host_names=["hostname"],
@@ -92,14 +98,16 @@ def test_transform_replaces_the_legacy_archive_tree(tmp_path: Path) -> None:
     assert file_names(tmp_path / "var/check_mk/inventory_archive/hostname") == ["123.json"]
 
 
-def test_transform_replaces_the_legacy_delta_cache_tree(tmp_path: Path) -> None:
+def test_transform_replaces_the_legacy_delta_cache_tree(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     tree = raw_tree("val")
     cmk.ccc.store.save_object_to_file(
         tmp_path / "var/check_mk/inventory_delta_cache/hostname/123_456", tree
     )
 
     transform_inventory_trees(
-        logger=null_logger(),
+        logger=null_logger,
         omd_root=tmp_path,
         bundle_length=0,
         filter_host_names=["hostname"],
@@ -110,9 +118,9 @@ def test_transform_replaces_the_legacy_delta_cache_tree(tmp_path: Path) -> None:
     assert file_names(tmp_path / "var/check_mk/inventory_delta_cache/hostname") == ["123_456.json"]
 
 
-def _transform_all_trees_of_hostname(omd_root: Path) -> None:
+def _transform_all_trees_of_hostname(omd_root: Path, *, logger: logging.Logger) -> None:
     transform_inventory_trees(
-        logger=null_logger(),
+        logger=logger,
         omd_root=omd_root,
         bundle_length=0,
         filter_host_names=["hostname"],
@@ -121,25 +129,32 @@ def _transform_all_trees_of_hostname(omd_root: Path) -> None:
     )
 
 
-def test_transform_archive_tree_keeps_the_table_retentions(tmp_path: Path) -> None:
+def test_transform_archive_tree_keeps_the_table_retentions(
+    tmp_path: Path,
+    null_logger: logging.Logger,
+    tree_with_table_retentions: SDRawTree,
+    table_retentions: Mapping[SDRowIdent, Mapping[SDKey, RetentionInterval]],
+) -> None:
     cmk.ccc.store.save_object_to_file(
-        tmp_path / "var/check_mk/inventory_archive/hostname/123", tree_with_table_retentions()
+        tmp_path / "var/check_mk/inventory_archive/hostname/123", tree_with_table_retentions
     )
-    _transform_all_trees_of_hostname(tmp_path)
+    _transform_all_trees_of_hostname(tmp_path, logger=null_logger)
     assert (
         TreeStore(tmp_path)
         .load_previous_inventory_tree(host_name=HostName("hostname"))
         .table.retentions
-        == TABLE_RETENTIONS
+        == table_retentions
     )
 
 
-def test_transform_delta_cache_tree_keeps_the_delta(tmp_path: Path) -> None:
+def test_transform_delta_cache_tree_keeps_the_delta(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     cmk.ccc.store.save_object_to_file(
         tmp_path / "var/check_mk/inventory_delta_cache/hostname/123_456",
         (1, 0, 0, {"Attributes": {"Pairs": {"key": (None, "val")}}, "Table": {}, "Nodes": {}}),
     )
-    _transform_all_trees_of_hostname(tmp_path)
+    _transform_all_trees_of_hostname(tmp_path, logger=null_logger)
     assert [
         (e.new, e.changed, e.removed)
         for e in HistoryStore(
@@ -197,11 +212,13 @@ def _save_legacy_inventory_trees(omd_root: Path, host_names: Sequence[str]) -> N
         )
 
 
-def test_the_bundle_length_limits_the_transformed_trees(tmp_path: Path) -> None:
+def test_the_bundle_length_limits_the_transformed_trees(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     _save_legacy_inventory_trees(tmp_path, ["host1", "host2", "host3"])
 
     transform_inventory_trees(
-        logger=null_logger(),
+        logger=null_logger,
         omd_root=tmp_path,
         bundle_length=2,
         filter_host_names=[],
@@ -212,11 +229,13 @@ def test_the_bundle_length_limits_the_transformed_trees(tmp_path: Path) -> None:
     assert len(list((tmp_path / "var/check_mk/inventory").glob("*.json"))) == 2
 
 
-def test_without_a_bundle_length_at_least_one_tree_is_transformed(tmp_path: Path) -> None:
+def test_without_a_bundle_length_at_least_one_tree_is_transformed(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     _save_legacy_inventory_trees(tmp_path, ["host1", "host2"])
 
     transform_inventory_trees(
-        logger=null_logger(),
+        logger=null_logger,
         omd_root=tmp_path,
         bundle_length=0,
         filter_host_names=[],
@@ -227,11 +246,13 @@ def test_without_a_bundle_length_at_least_one_tree_is_transformed(tmp_path: Path
     assert len(list((tmp_path / "var/check_mk/inventory").glob("*.json"))) == 1
 
 
-def test_transform_leaves_the_legacy_trees_of_removed_hosts(tmp_path: Path) -> None:
+def test_transform_leaves_the_legacy_trees_of_removed_hosts(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     _save_legacy_inventory_trees(tmp_path, ["hostname", "removed"])
 
     transform_inventory_trees(
-        logger=null_logger(),
+        logger=null_logger,
         omd_root=tmp_path,
         bundle_length=2,
         filter_host_names=[],
@@ -242,7 +263,9 @@ def test_transform_leaves_the_legacy_trees_of_removed_hosts(tmp_path: Path) -> N
     assert file_names(tmp_path / "var/check_mk/inventory") == ["hostname.json", "removed"]
 
 
-def test_a_tree_failing_to_transform_leaves_its_slot_to_the_next_tree(tmp_path: Path) -> None:
+def test_a_tree_failing_to_transform_leaves_its_slot_to_the_next_tree(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     cmk.ccc.store.save_object_to_file(
         tmp_path / "var/check_mk/inventory/broken",
         {"not", "a", "tree"},
@@ -250,7 +273,7 @@ def test_a_tree_failing_to_transform_leaves_its_slot_to_the_next_tree(tmp_path: 
     _save_legacy_inventory_trees(tmp_path, ["hostname"])
 
     transform_inventory_trees(
-        logger=null_logger(),
+        logger=null_logger,
         omd_root=tmp_path,
         bundle_length=1,
         filter_host_names=[],
@@ -261,7 +284,9 @@ def test_a_tree_failing_to_transform_leaves_its_slot_to_the_next_tree(tmp_path: 
     assert (tmp_path / "var/check_mk/inventory/hostname.json").exists()
 
 
-def test_a_tree_failing_to_transform_fails_the_run(tmp_path: Path) -> None:
+def test_a_tree_failing_to_transform_fails_the_run(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     cmk.ccc.store.save_object_to_file(
         tmp_path / "var/check_mk/inventory/broken",
         {"not", "a", "tree"},
@@ -270,7 +295,7 @@ def test_a_tree_failing_to_transform_fails_the_run(tmp_path: Path) -> None:
 
     assert (
         transform_inventory_trees(
-            logger=null_logger(),
+            logger=null_logger,
             omd_root=tmp_path,
             bundle_length=0,
             filter_host_names=[],
@@ -281,14 +306,16 @@ def test_a_tree_failing_to_transform_fails_the_run(tmp_path: Path) -> None:
     )
 
 
-def test_a_transformed_tree_is_not_overwritten_by_its_legacy_tree(tmp_path: Path) -> None:
+def test_a_transformed_tree_is_not_overwritten_by_its_legacy_tree(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     cmk.ccc.store.save_object_to_file(tmp_path / "var/check_mk/inventory/hostname", raw_tree("old"))
     cmk.ccc.store.save_text_to_file(
         tmp_path / "var/check_mk/inventory/hostname.json", json.dumps(raw_tree("new"))
     )
 
     transform_inventory_trees(
-        logger=null_logger(),
+        logger=null_logger,
         omd_root=tmp_path,
         bundle_length=0,
         filter_host_names=["hostname"],
@@ -301,7 +328,9 @@ def test_a_transformed_tree_is_not_overwritten_by_its_legacy_tree(tmp_path: Path
     )
 
 
-def test_a_stray_file_in_the_archive_directory_is_skipped(tmp_path: Path) -> None:
+def test_a_stray_file_in_the_archive_directory_is_skipped(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     (tmp_path / "var/check_mk/inventory_archive").mkdir(parents=True)
     (tmp_path / "var/check_mk/inventory_archive/stray-file").touch()
     cmk.ccc.store.save_object_to_file(
@@ -309,7 +338,7 @@ def test_a_stray_file_in_the_archive_directory_is_skipped(tmp_path: Path) -> Non
     )
 
     transform_inventory_trees(
-        logger=null_logger(),
+        logger=null_logger,
         omd_root=tmp_path,
         bundle_length=0,
         filter_host_names=["hostname"],
@@ -364,11 +393,13 @@ def test_show_transformation_results_renders_no_duration_without_results(
     assert "Total duration: -\n" in capsys.readouterr().out
 
 
-def test_transform_records_the_precise_duration(tmp_path: Path) -> None:
+def test_transform_records_the_precise_duration(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     _save_legacy_inventory_trees(tmp_path, ["hostname"])
 
     transform_inventory_trees(
-        logger=null_logger(),
+        logger=null_logger,
         omd_root=tmp_path,
         bundle_length=0,
         filter_host_names=[],

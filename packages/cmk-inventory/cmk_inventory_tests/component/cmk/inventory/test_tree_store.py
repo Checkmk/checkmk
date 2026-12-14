@@ -5,7 +5,7 @@
 
 import json
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
@@ -31,17 +31,16 @@ from cmk.inventory.trees import (
     ImmutableAttributes,
     ImmutableTree,
     MutableTree,
+    RetentionInterval,
     SDKey,
     SDNodeName,
+    SDRowIdent,
 )
 from cmk_inventory_tests.component._fixtures import (
     file_names,
     gzipped_json,
     gzipped_repr,
     raw_tree,
-    sample_tree_store,
-    TABLE_RETENTIONS,
-    tree_with_table_retentions,
 )
 
 
@@ -235,8 +234,10 @@ def test_save_inventory_tree_writes_the_meta(tmp_path: Path, do_archive: bool) -
         HostName("tree_status"),
     ],
 )
-def test_save_and_load_real_tree(tree_name: HostName, tmp_path: Path) -> None:
-    orig_tree = sample_tree_store().load_inventory_tree(host_name=tree_name)
+def test_save_and_load_real_tree(
+    tree_name: HostName, tmp_path: Path, sample_tree_store: TreeStore
+) -> None:
+    orig_tree = sample_tree_store.load_inventory_tree(host_name=tree_name)
     tree_store = TreeStore(tmp_path)
     tree_store.save_inventory_tree(
         host_name=HostName("foo"),
@@ -540,13 +541,15 @@ def test_synced_tree_is_archived_dated_by_its_remote_timestamp(tmp_path: Path) -
 
 def test_save_synced_inventory_tree_keeps_the_table_retentions_of_a_legacy_tree(
     tmp_path: Path,
+    tree_with_table_retentions: SDRawTree,
+    table_retentions: Mapping[SDRowIdent, Mapping[SDKey, RetentionInterval]],
 ) -> None:
     TreeStore(tmp_path).save_synced_inventory_tree(
         host_name=HostName("hostname"),
-        meta_and_raw_tree=parse_from_gzipped(gzipped_repr(tree_with_table_retentions())),
+        meta_and_raw_tree=parse_from_gzipped(gzipped_repr(tree_with_table_retentions)),
         timestamp=123456,
     )
     assert (
         TreeStore(tmp_path).load_inventory_tree(host_name=HostName("hostname")).table.retentions
-        == TABLE_RETENTIONS
+        == table_retentions
     )

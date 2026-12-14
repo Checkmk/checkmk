@@ -14,7 +14,6 @@ import pytest
 import cmk.ccc.store
 from cmk.inventory.transformation.__main__ import run
 from cmk_inventory_tests.component._fixtures import raw_tree
-from cmk_inventory_tests.component._logger import null_logger
 
 
 @dataclass(frozen=True)
@@ -32,13 +31,15 @@ def _save_legacy_inventory_trees(omd_root: Path, host_names: Sequence[str]) -> N
         )
 
 
-def test_run_transforms_the_trees_of_the_given_host(tmp_path: Path) -> None:
+def test_run_transforms_the_trees_of_the_given_host(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     _save_legacy_inventory_trees(tmp_path, ["hostname"])
 
     run(
         ["cmk-transform-inventory-trees", "--host-name", "hostname"],
         omd_root=tmp_path,
-        logger=null_logger(),
+        logger=null_logger,
         clock=lambda: 0.0,
         collect_host_names=FakeCollectHosts(["hostname"]),
     )
@@ -46,13 +47,13 @@ def test_run_transforms_the_trees_of_the_given_host(tmp_path: Path) -> None:
     assert (tmp_path / "var/check_mk/inventory/hostname.json").exists()
 
 
-def test_run_applies_the_bundle_length(tmp_path: Path) -> None:
+def test_run_applies_the_bundle_length(tmp_path: Path, null_logger: logging.Logger) -> None:
     _save_legacy_inventory_trees(tmp_path, ["host1", "host2", "host3"])
 
     run(
         ["cmk-transform-inventory-trees", "--bundle-length", "2"],
         omd_root=tmp_path,
-        logger=null_logger(),
+        logger=null_logger,
         clock=lambda: 0.0,
         collect_host_names=FakeCollectHosts(["host1", "host2", "host3"]),
     )
@@ -60,13 +61,15 @@ def test_run_applies_the_bundle_length(tmp_path: Path) -> None:
     assert len(list((tmp_path / "var/check_mk/inventory").glob("*.json"))) == 2
 
 
-def test_run_transforms_all_trees_of_the_known_hosts(tmp_path: Path) -> None:
+def test_run_transforms_all_trees_of_the_known_hosts(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     _save_legacy_inventory_trees(tmp_path, ["host1", "host2", "host3"])
 
     run(
         ["cmk-transform-inventory-trees", "--all"],
         omd_root=tmp_path,
-        logger=null_logger(),
+        logger=null_logger,
         clock=lambda: 0.0,
         collect_host_names=FakeCollectHosts(["host1", "host2", "host3"]),
     )
@@ -74,13 +77,13 @@ def test_run_transforms_all_trees_of_the_known_hosts(tmp_path: Path) -> None:
     assert len(list((tmp_path / "var/check_mk/inventory").glob("*.json"))) == 3
 
 
-def test_run_only_shows_the_results(tmp_path: Path) -> None:
+def test_run_only_shows_the_results(tmp_path: Path, null_logger: logging.Logger) -> None:
     _save_legacy_inventory_trees(tmp_path, ["hostname"])
 
     run(
         ["cmk-transform-inventory-trees", "--show-results"],
         omd_root=tmp_path,
-        logger=null_logger(),
+        logger=null_logger,
         clock=lambda: 0.0,
         collect_host_names=FakeCollectHosts(["hostname"]),
     )
@@ -88,14 +91,16 @@ def test_run_only_shows_the_results(tmp_path: Path) -> None:
     assert (tmp_path / "var/check_mk/inventory/hostname").exists()
 
 
-def test_run_exits_with_1_when_the_transformation_fails(tmp_path: Path) -> None:
+def test_run_exits_with_1_when_the_transformation_fails(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     (tmp_path / "var/check_mk/inventory_transformation_results.json").mkdir(parents=True)
 
     assert (
         run(
             ["cmk-transform-inventory-trees"],
             omd_root=tmp_path,
-            logger=null_logger(),
+            logger=null_logger,
             clock=lambda: 0.0,
             collect_host_names=FakeCollectHosts(["hostname"]),
         )

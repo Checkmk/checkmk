@@ -3,6 +3,7 @@
 # This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
 # conditions defined in the file COPYING, which is part of this source code package.
 
+import logging
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -23,7 +24,6 @@ from cmk.inventory.config import (
     InvCleanupParamsOfHosts,
 )
 from cmk.inventory.host_names import HostNamesCollector
-from cmk_inventory_tests.unit._logger import null_logger
 
 
 def test_matches_the_host_name() -> None:
@@ -193,6 +193,8 @@ def _run_cleanup(
     archive_store: FakeArchiveStore,
     parameters: InvCleanupParamsChoice,
     collect_host_names: HostNamesCollector = _collect_the_host,
+    *,
+    logger: logging.Logger,
 ) -> Sequence[Path]:
     InventoryCleanup(
         tree_store=FakeTreeStore(),
@@ -206,31 +208,41 @@ def _run_cleanup(
         ),
         collect_host_names=collect_host_names,
         now=101,
-        logger=null_logger(),
+        logger=logger,
     )
     return archive_store.removed
 
 
-def test_run_removes_the_previous_archive_file_of_a_too_old_bundle(tmp_path: Path) -> None:
+def test_run_removes_the_previous_archive_file_of_a_too_old_bundle(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     archive_dir = tmp_path / "inventory_archive/host"
     assert _run_cleanup(
         FakeArchiveStore({"host": [archive_dir / "1.json", archive_dir / "2.json"]}),
         ("file_age", 10),
+        logger=null_logger,
     ) == [archive_dir / "1.json"]
 
 
-def test_run_removes_the_archive_of_an_abandoned_host(tmp_path: Path) -> None:
+def test_run_removes_the_archive_of_an_abandoned_host(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     archive_dir = tmp_path / "inventory_archive/gone"
-    assert _run_cleanup(FakeArchiveStore({"gone": [archive_dir / "5.json"]}), ("file_age", 10)) == [
+    assert _run_cleanup(
+        FakeArchiveStore({"gone": [archive_dir / "5.json"]}), ("file_age", 10), logger=null_logger
+    ) == [
         archive_dir / "5.json",
         archive_dir,
     ]
 
 
-def test_run_removes_nothing_if_the_host_names_cannot_be_collected(tmp_path: Path) -> None:
+def test_run_removes_nothing_if_the_host_names_cannot_be_collected(
+    tmp_path: Path, null_logger: logging.Logger
+) -> None:
     archive_dir = tmp_path / "inventory_archive/gone"
     assert not _run_cleanup(
         FakeArchiveStore({"gone": [archive_dir / "5.json"]}),
         ("file_age", 10),
         _fail_to_collect_host_names,
+        logger=null_logger,
     )

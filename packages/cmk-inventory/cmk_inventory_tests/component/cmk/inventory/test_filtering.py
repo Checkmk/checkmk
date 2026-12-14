@@ -13,8 +13,8 @@ from cmk.inventory.filtering import (
     filter_tree,
     SDFilterChoice,
 )
+from cmk.inventory.tree_store import TreeStore
 from cmk.inventory.trees import ImmutableTree, SDKey, SDNodeName
-from cmk_inventory_tests.component._fixtures import sample_tree_store
 
 
 def _size(tree: ImmutableTree | ImmutableDeltaTree, *names: str) -> int:
@@ -52,8 +52,9 @@ def _size(tree: ImmutableTree | ImmutableDeltaTree, *names: str) -> int:
 def test_filter_real_tree_drops_the_unchosen_nodes(
     filters: Sequence[SDFilterChoice],
     unavail: Sequence[tuple[str, str]],
+    sample_tree_store: TreeStore,
 ) -> None:
-    tree = sample_tree_store().load_inventory_tree(host_name=HostName("tree_new_interfaces"))
+    tree = sample_tree_store.load_inventory_tree(host_name=HostName("tree_new_interfaces"))
     filtered = filter_tree(tree, filters)
     assert (tree == filtered, [_size(filtered, *path) for path in unavail]) == (
         False,
@@ -156,11 +157,10 @@ def test_filter_real_tree_drops_the_unchosen_nodes(
     ],
 )
 def test_filter_networking_tree_keeps_only_networking(
-    filters: Sequence[SDFilterChoice],
-    amount_if_entries: int,
+    filters: Sequence[SDFilterChoice], amount_if_entries: int, sample_tree_store: TreeStore
 ) -> None:
     filtered = filter_tree(
-        sample_tree_store().load_inventory_tree(host_name=HostName("tree_new_interfaces")),
+        sample_tree_store.load_inventory_tree(host_name=HostName("tree_new_interfaces")),
         filters,
     )
     assert (
@@ -171,9 +171,9 @@ def test_filter_networking_tree_keeps_only_networking(
     ) == (True, 0, 0, amount_if_entries)
 
 
-def test_filter_networking_tree_with_nothing_chosen_is_empty() -> None:
+def test_filter_networking_tree_with_nothing_chosen_is_empty(sample_tree_store: TreeStore) -> None:
     filtered = filter_tree(
-        sample_tree_store().load_inventory_tree(host_name=HostName("tree_new_interfaces")),
+        sample_tree_store.load_inventory_tree(host_name=HostName("tree_new_interfaces")),
         [
             SDFilterChoice(
                 path=(SDNodeName("networking"),),

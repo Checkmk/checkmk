@@ -63,6 +63,12 @@ class EventLimit(TypedDict):
     limit: int
 
 
+class RuleEventLimit(TypedDict):
+    limit: int
+    # The GUI always sets it, but rules written otherwise may lack it, see add_gui_defaults().
+    action: NotRequired[str]
+
+
 class EventLimits(TypedDict):
     by_host: EventLimit
     by_rule: EventLimit
@@ -100,8 +106,9 @@ class Replication(ReplicationBase, total=False):
 
 class ContactGroups(TypedDict):
     groups: Collection[str]
-    notify: bool
-    precedence: Literal["host", "rule"]
+    # The GUI always sets these, but rules written otherwise may lack them, see add_gui_defaults().
+    notify: NotRequired[bool]
+    precedence: NotRequired[Literal["host", "rule"]]
 
 
 # number of second with an optional timzone offest from UTC in hours
@@ -116,7 +123,8 @@ class Expect(TypedDict):
 
 class ServiceLevel(TypedDict):
     value: int
-    precedence: Literal["message", "rule"]
+    # The GUI always sets it, but rules written otherwise may lack it, see add_gui_defaults().
+    precedence: NotRequired[Literal["message", "rule"]]
 
 
 StatePatterns = TypedDict(
@@ -164,7 +172,7 @@ class Rule(TypedDict, total=False):
     docu_url: str
     disabled: bool
     expect: Expect
-    event_limit: EventLimit
+    event_limit: RuleEventLimit
     hits: int
     id: str
     invert_matching: bool

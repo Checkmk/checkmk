@@ -146,8 +146,8 @@ def _load_config(
                     precedence="host",
                 )
             # Old configs only have a naked service level without a precedence.
-            if isinstance(rule["sl"], int):
-                rule["sl"] = ServiceLevel(value=rule["sl"], precedence="message")
+            if isinstance(sl := rule.get("sl"), int):
+                rule["sl"] = ServiceLevel(value=sl, precedence="message")
 
     # Convert old logging configurations
     levels: LogConfig = config["log_level"]

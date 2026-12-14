@@ -6,6 +6,7 @@
 import contextlib
 import logging
 import os
+import shlex
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Literal
@@ -23,6 +24,7 @@ from cmk.ec.main import (
     StatusTableEvents,
     StatusTableHistory,
 )
+from cmk.ec.rule_packs import load_active_config
 
 from .helpers import FakeStatusSocket, new_event
 
@@ -390,3 +392,110 @@ def test_messages_are_not_counted_for_acknowledged_events_without_the_option(
     event_server.process_potential_event(new_event(ec.Event(text="disk /var full")))
 
     assert _phases_and_counts(event_status) == [("ack", 1), ("open", 1)]
+
+
+def _rule_without_options() -> ec.Rule:
+    """Like a rule written by hand, without the options the GUI always sets"""
+    return ec.Rule(id="without_options")
+
+
+def test_a_loaded_rule_without_the_options_is_applied(
+    event_server: EventServer, event_status: EventStatus, settings: ec.Settings, config: Config
+) -> None:
+    # Like a rule written by hand, without the options the GUI always sets, e.g. a service level
+    rules_file = settings.paths.active_config_dir.value / "conf.d" / "rules.mk"
+    rules_file.parent.mkdir(parents=True)
+    rule_pack = ec.default_rule_pack([_rule_without_options()])
+    rules_file.write_text(f"rule_packs = [{rule_pack!r}]\n")
+    rule_packs = load_active_config(settings)["rule_packs"]
+    _reload_configuration(event_server, settings, config, rule_packs)
+
+    event_server.process_potential_event(new_event(ec.Event(sl=10)))
+
+    assert [event["sl"] for event in event_status.events()] == [10]
+
+
+def test_event_gets_its_state_from_the_priority_without_the_option(
+    event_server: EventServer, event_status: EventStatus, settings: ec.Settings, config: Config
+) -> None:
+    rule_packs = [_rule_pack("pack", _rule_without_options())]
+    _reload_configuration(event_server, settings, config, rule_packs)
+
+    event_server.process_potential_event(new_event(ec.Event(priority=4)))  # warning
+
+    assert [event["state"] for event in event_status.events()] == [1]
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        pytest.param(_rule_without_options(), id="without a service level"),
+        pytest.param(
+            _rule("sl") | ec.Rule(sl=ec.ServiceLevel(value=20)), id="without a precedence"
+        ),
+    ],
+)
+def test_event_keeps_the_service_level_of_its_message_without_the_option(
+    event_server: EventServer,
+    event_status: EventStatus,
+    settings: ec.Settings,
+    config: Config,
+    rule: ec.Rule,
+) -> None:
+    _reload_configuration(event_server, settings, config, [_rule_pack("pack", rule)])
+
+    event_server.process_potential_event(new_event(ec.Event(sl=10)))
+
+    assert [event["sl"] for event in event_status.events()] == [10]
+
+
+def test_event_gets_no_service_level_without_the_option(
+    event_server: EventServer, event_status: EventStatus, settings: ec.Settings, config: Config
+) -> None:
+    rule_packs = [_rule_pack("pack", _rule_without_options())]
+    _reload_configuration(event_server, settings, config, rule_packs)
+
+    event_server.process_potential_event(new_event(ec.Event()))
+
+    assert [event["sl"] for event in event_status.events()] == [0]
+
+
+def test_event_gets_the_contact_groups_of_its_rule_without_the_options(
+    event_server: EventServer, event_status: EventStatus, settings: ec.Settings, config: Config
+) -> None:
+    # Like in a rule written by hand, without the options the GUI always sets
+    contact_groups = ec.ContactGroups(groups=["storage"])
+    rule = _rule("contact_groups") | ec.Rule(contact_groups=contact_groups)
+    _reload_configuration(event_server, settings, config, [_rule_pack("pack", rule)])
+
+    event_server.process_potential_event(new_event(ec.Event(text="disk full")))
+
+    assert (
+        ec.Event(
+            contact_groups=["storage"], contact_groups_notify=True, contact_groups_precedence="host"
+        ).items()
+        <= event_status.events()[0].items()
+    )
+
+
+def test_reached_rule_limit_without_an_action_notifies(
+    event_server: EventServer,
+    settings: ec.Settings,
+    config: Config,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    notification = tmp_path / "notification"
+    fake_cmk = tmp_path / "bin" / "cmk"
+    fake_cmk.parent.mkdir()
+    fake_cmk.write_text(f"#!/bin/sh\ncat > {shlex.quote(str(notification))}\n")
+    fake_cmk.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake_cmk.parent}{os.pathsep}{os.environ['PATH']}")
+    # Like in a rule written by hand, without the action the GUI always sets
+    rule = _rule("limited") | ec.Rule(event_limit=ec.RuleEventLimit(limit=1))
+    _reload_configuration(event_server, settings, config, [_rule_pack("pack", rule)])
+
+    event_server.process_potential_event(new_event(ec.Event(text="disk full")))
+
+    # Only the GUI's default action, "stop_overflow_notify", notifies.
+    assert notification.exists()

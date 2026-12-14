@@ -19,8 +19,8 @@ import pytest
 
 from cmk.ec.config import (  # astrein: disable=cmk-module-layer-violation
     ECRulePackSpec,
-    EventLimit,
     Rule,
+    RuleEventLimit,
     ServiceLevel,
     State,
 )
@@ -84,7 +84,7 @@ def _get_ec_rule_packs(
         cancel_actions=[],
         cancel_action_phases="always",
         autodelete=False,
-        event_limit=EventLimit(action="None", limit=limit),
+        event_limit=RuleEventLimit(action="None", limit=limit),
         match=match,
         invert_matching=False,
     )

@@ -19,6 +19,7 @@ from .config import (
     ECRulePack,
     MatchGroups,
     Rule,
+    ServiceLevel,
     StatePatterns,
     TextMatchResult,
     TextPattern,
@@ -136,6 +137,19 @@ def compile_state_pattern(state_patterns: StatePatterns, key: Literal["0", "1", 
 def add_gui_defaults(rule: Rule) -> None:
     """Adds the GUI's defaults for the options which the GUI always sets, but which rules written
     otherwise, e.g. by hand or in an MKP, may lack."""
+    rule.setdefault("state", -1)  # from the syslog priority
+    sl = rule["sl"].copy() if "sl" in rule else ServiceLevel(value=0)
+    sl.setdefault("precedence", "message")
+    rule["sl"] = sl
+    if (contact_groups := rule.get("contact_groups")) is not None:
+        contact_groups = contact_groups.copy()
+        contact_groups.setdefault("notify", True)
+        contact_groups.setdefault("precedence", "host")
+        rule["contact_groups"] = contact_groups
+    if event_limit := rule.get("event_limit"):  # None for the global limit
+        event_limit = event_limit.copy()
+        event_limit.setdefault("action", "stop_overflow_notify")
+        rule["event_limit"] = event_limit
     if "count" in rule:
         count = rule["count"].copy()
         count.setdefault("count_ack", False)

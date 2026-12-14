@@ -5399,13 +5399,14 @@ def _valuespec_active_checks_mkevents() -> Dictionary:
                 "ignore_acknowledged",
                 FixedValue(
                     value=True,
-                    title=_("Ignore acknowledged events"),
+                    title=_("Ignore acknowledged events for the service state computation"),
                     help=_(
-                        "If you check this box then only open events are honored when "
-                        "determining the event state. Acknowledged events are displayed "
-                        "(i.e. their count) but not taken into account."
+                        "If you check this box, only open events determine the service state "
+                        "and the last log message shown. The service summary still counts "
+                        "both open and acknowledged events, e.g. "
+                        "<tt>3 events (1 unacknowledged)</tt>."
                     ),
-                    totext=_("acknowledged events will not be honored"),
+                    totext=_("only open events determine the service state"),
                 ),
             ),
             (

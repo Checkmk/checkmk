@@ -8,11 +8,12 @@ item:
  Name of the application
 
 description:
- Checks the Event Console for open events for a host - either for any events for
+ Checks the Event Console for open events for a host - either for any events or
  for those with certain application names. This check can be used for having the
  event status visible in the normal monitoring views. Note: only events of those
  hosts that are part of the monitoring can be checked that way.
 
- The service goes OK if all open events have OK state or if there are no open
- events. Otherwise the state will take the worst state of all open events. Optionally
- acknowledged events can be ignored.
+ The service state is the worst state of all open and acknowledged events, or OK
+ if there are none. Optionally, acknowledged events can be ignored for the
+ service state computation, so that only open events determine the state. The
+ summary always counts both open and acknowledged events.

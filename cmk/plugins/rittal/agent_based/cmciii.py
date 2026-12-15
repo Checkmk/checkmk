@@ -144,7 +144,7 @@ def sensor_value(
         elif int_scale > 0:
             value = float(value_int) * float(scale)
 
-    if var_unit in ["kW", "KWh", "kVA"]:
+    if var_unit.lower() in ["kw", "kwh", "kva"]:
         value *= 1000  # Convert from kW, kWh, kVA to W, Wh, VA
     return value
 

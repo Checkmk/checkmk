@@ -113,3 +113,8 @@ jobs:
             - name: Run unit tests
               if: ${{ !cancelled() }}
               run: tests/run_tests.sh test-unit
+            - name: Check Kubernetes chart
+              if: ${{ !cancelled() }}
+              run: |
+                  bazel test //deploy/helm:unit --test_output=errors
+                  bazel build //deploy/helm:package

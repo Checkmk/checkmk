@@ -1,0 +1,40 @@
+{{/*
+Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+conditions defined in the file COPYING, which is part of this source code package.
+*/}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "checkmk.name" . }}-http-test
+  labels:
+    app.kubernetes.io/name: checkmk-http-test
+    app.kubernetes.io/instance: {{ .Release.Name }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  {{- with .Values.imagePullSecrets }}
+  imagePullSecrets:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  containers:
+    - name: http
+      image: {{ include "checkmk.image" . | quote }}
+      command: [python3, -c]
+      args:
+        - |
+          import urllib.request
+          url = "http://{{ include "checkmk.name" . }}:5000/{{ .Values.site }}/check_mk/login.py"
+          with urllib.request.urlopen(url, timeout=30) as response:
+              if response.status != 200:
+                  raise RuntimeError("Checkmk login is unavailable")
+          print("Checkmk login responds through the Kubernetes Service")
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+        limits:
+          memory: 128Mi

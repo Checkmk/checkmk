@@ -1,0 +1,23 @@
+{{/*
+Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+conditions defined in the file COPYING, which is part of this source code package.
+*/}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "checkmk.name" . }}
+  labels:
+    {{- include "checkmk.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/name: checkmk
+  ports:
+    - name: http
+      port: 5000
+      targetPort: http
+      {{- if and (eq .Values.service.type "NodePort") .Values.service.nodePort }}
+      nodePort: {{ .Values.service.nodePort }}
+      {{- end }}

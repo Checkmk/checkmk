@@ -24,3 +24,6 @@ packages/cmk-frontend/src/js/modules/figures/cmk_stats.ts
 packages/cmk-frontend-vue/ui-component-library/public/mockServiceWorker.js
 packages/cmk-frontend-vue/dist-dev/
 packages/cmk-frontend-vue/*.md
+
+# Helm templates contain Go template expressions.
+deploy/helm/checkmk/templates/

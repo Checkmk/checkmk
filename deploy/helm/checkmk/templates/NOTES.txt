@@ -1,0 +1,10 @@
+Checkmk release {{ .Release.Name }} is installed in namespace {{ .Release.Namespace }}.
+{{- if .Values.ingress.enabled }}
+Open https://{{ .Values.ingress.host }}/{{ .Values.site }}/
+{{- else }}
+Run kubectl -n {{ .Release.Namespace }} port-forward service/{{ include "checkmk.name" . }} 5000:5000
+Open http://localhost:5000/{{ .Values.site }}/
+{{- end }}
+User: cmkadmin. Credentials are in Secret {{ .Values.admin.existingSecret }}.
+Use checkmk.sh backup before changing the Checkmk image.
+A single server pod provides persistence, not high availability.

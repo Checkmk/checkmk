@@ -1,0 +1,29 @@
+# Copyright (C) 2026 Checkmk GmbH - License: GNU General Public License v2
+# This file is part of Checkmk (https://checkmk.com). It is subject to the terms and
+# conditions defined in the file COPYING, which is part of this source code package.
+
+# Copy this file and supply the actual ingress host, class and TLS Secret.
+deploymentMode: production
+ingress:
+  enabled: true
+  className: nginx
+  host: checkmk.example.com
+  tlsSecret: checkmk-tls
+networkPolicy:
+  enabled: true
+  ingressNamespaceSelector:
+    kubernetes.io/metadata.name: ingress-nginx
+monitoring:
+  inventory:
+    enabled: true
+    intervalMinutes: 5
+    pruneAfterHours: 24
+# Size storage and memory for the monitored environment, not just the server pod.
+persistence:
+  size: 50Gi
+resources:
+  requests:
+    cpu: 500m
+    memory: 2Gi
+  limits:
+    memory: 4Gi

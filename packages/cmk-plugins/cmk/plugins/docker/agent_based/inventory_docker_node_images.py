@@ -6,6 +6,7 @@
 # mypy: disable-error-code="type-arg"
 
 import json
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 
 from cmk.agent_based.v2 import AgentSection, InventoryPlugin, InventoryResult, StringTable, TableRow
@@ -23,10 +24,10 @@ def parse_docker_node_images(string_table: StringTable) -> Section:
     i_containers = _load_json_rows(subsections.get("containers", []))
     containers = {c["Id"]: c for c in i_containers if c is not None}
 
-    running_images = [c["Image"] for c in containers.values()]
+    running_images = Counter(c["Image"] for c in containers.values())
 
     for image_id, image in images.items():
-        image["amount_containers"] = running_images.count(image_id)
+        image["amount_containers"] = running_images[image_id]
 
     return {"images": images, "containers": containers}
 

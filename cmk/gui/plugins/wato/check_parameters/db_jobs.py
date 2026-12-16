@@ -37,6 +37,18 @@ def get_consider_job_status_valuespec(
     )
 
 
+ignore_disabled_jobs = DropdownChoice(
+    read_only=True,
+    default_value="ignore",
+    choices=[("ignore", "Ignore the state of the disabled job")],
+    title=_("Ignore all failures on disabled jobs"),
+    help=_(
+        "It is possible that a job is disabled and broken. This means "
+        "that the job will be crit by default. "
+        "This parameter sets the service to ok for all job status if the job is disabled."
+    ),
+)
+
 status_disabled_jobs = MonitoringState(
     title=_("Status of service in case of disabled job"),
     default_value=0,

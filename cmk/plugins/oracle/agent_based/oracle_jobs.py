@@ -213,7 +213,9 @@ def _check_job(item: str, params: Mapping[str, Any], rows: _JobRows) -> CheckRes
     perfdata = []
 
     txt = "Job-State: %s" % job_state  # type: ignore[possibly-undefined]
-    if job_state == "BROKEN":
+    if params.get("ignore_disabled_jobs") == "ignore" and job_enabled != "TRUE":
+        txt += " (ignored)"
+    elif job_state == "BROKEN":
         txt += "(!!)"
         state = State.CRIT
     output.append(txt)

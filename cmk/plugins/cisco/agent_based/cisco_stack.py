@@ -80,6 +80,7 @@ snmp_section_cisco_stack = SimpleSNMPSection(
         startswith(".1.3.6.1.2.1.1.2.0", ".1.3.6.1.4.1.9.1.2695"),  # ciscoCat9200FixedSwitchStack
         startswith(".1.3.6.1.2.1.1.2.0", ".1.3.6.1.4.1.9.1.2494"),  # cisco9300FixedSwitchStack
         startswith(".1.3.6.1.2.1.1.2.0", ".1.3.6.1.4.1.9.1.2804"),  # ciscocat9300Lstack
+        startswith(".1.3.6.1.2.1.1.2.0", ".1.3.6.1.4.1.9.1.2593"),  # ciscoCat9500FixedSwitchStack
         startswith(".1.3.6.1.2.1.1.2.0", ".1.3.6.1.4.1.9.1.2688"),  # ciscoCat9500VirtualStack
     ),
 )

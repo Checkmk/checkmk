@@ -3309,7 +3309,7 @@ builtin_views.update(
             "packaged": False,
             "main_menu_search_terms": [],
         },
-        # Special views for NagStaMon
+        # Special views for Nagstamon
         "nagstamon_hosts": {
             "browser_reload": 30,
             "column_headers": "pergroup",
@@ -3343,6 +3343,7 @@ builtin_views.update(
                 ColumnSpec(name="host_flapping"),
                 ColumnSpec(name="host_is_active"),
                 ColumnSpec(name="host_notifications_enabled"),
+                ColumnSpec(name="alias"),
             ],
             "play_sounds": False,
             "public": True,
@@ -3402,6 +3403,7 @@ builtin_views.update(
                 ColumnSpec(name="sitename_plain"),
                 ColumnSpec(name="host_address"),
                 ColumnSpec(name="svc_check_command"),
+                ColumnSpec(name="alias"),
             ],
             "play_sounds": False,
             "public": True,

@@ -7,6 +7,8 @@ description:
  This service monitors the replication status of the Proxmox VE node.
  It checks the last synchronization time of all replication jobs and
  compares it to the configured thresholds.
+ If the cluster has replication jobs and an offline node reports no jobs,
+ the service returns {UNKNOWN} because the node's replication status is unavailable.
 
 discovery:
  One service is created.

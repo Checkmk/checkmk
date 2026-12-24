@@ -20,6 +20,7 @@ from cmk.agent_based.v2 import (
     State,
     StringTable,
 )
+from cmk.plugins.proxmox_ve.lib.node_info import NodeStatus, SectionNodeInfo
 from cmk.plugins.proxmox_ve.lib.replication import Replication, SectionReplication
 
 
@@ -38,8 +39,11 @@ agent_section_proxmox_ve_replication = AgentSection(
 )
 
 
-def discover_proxmox_ve_replication(section: SectionReplication) -> DiscoveryResult:
-    if not section.cluster:
+def discover_proxmox_ve_replication(
+    section_proxmox_ve_replication: SectionReplication | None,
+    section_proxmox_ve_node_info: SectionNodeInfo | None,  # noqa: ARG001
+) -> DiscoveryResult:
+    if section_proxmox_ve_replication is None or not section_proxmox_ve_replication.cluster:
         return
     yield Service()
 
@@ -61,7 +65,15 @@ def _check_replications_with_no_errors(
     )
 
 
-def check_proxmox_ve_replication(params: Params, section: SectionReplication) -> CheckResult:
+def check_proxmox_ve_replication(
+    params: Params,
+    section_proxmox_ve_replication: SectionReplication | None,
+    section_proxmox_ve_node_info: SectionNodeInfo | None,
+) -> CheckResult:
+    section = section_proxmox_ve_replication
+    if section is None:
+        return
+
     if not section.cluster_has_replications:
         yield Result(
             state=State(params["no_replications_state"]),
@@ -70,6 +82,14 @@ def check_proxmox_ve_replication(params: Params, section: SectionReplication) ->
         return
 
     if not section.replications:
+        if (
+            section_proxmox_ve_node_info is not None
+            and section_proxmox_ve_node_info.status == NodeStatus.OFFLINE
+        ):
+            yield Result(
+                state=State.UNKNOWN, summary="Node offline, replication status unavailable"
+            )
+            return
         yield Result(state=State.OK, summary="No replication jobs found")
         return
 
@@ -94,6 +114,7 @@ def check_proxmox_ve_replication(params: Params, section: SectionReplication) ->
 check_plugin_proxmox_ve_replication = CheckPlugin(
     name="proxmox_ve_replication",
     service_name="Proxmox VE Replication",
+    sections=["proxmox_ve_replication", "proxmox_ve_node_info"],
     discovery_function=discover_proxmox_ve_replication,
     check_function=check_proxmox_ve_replication,
     check_ruleset_name="proxmox_ve_replication",

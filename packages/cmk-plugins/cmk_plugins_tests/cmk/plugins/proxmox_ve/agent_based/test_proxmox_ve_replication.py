@@ -22,6 +22,7 @@ from cmk.plugins.proxmox_ve.agent_based.proxmox_ve_replication import (
     Params,
     parse_proxmox_ve_replication,
 )
+from cmk.plugins.proxmox_ve.lib.node_info import NodeStatus, SectionNodeInfo, SubscriptionInfo
 from cmk.plugins.proxmox_ve.lib.replication import Replication, SectionReplication
 
 
@@ -213,7 +214,7 @@ def test_discover_proxmox_ve_replication(
     section: SectionReplication,
     expected_discovery_result: DiscoveryResult,
 ) -> None:
-    assert list(discover_proxmox_ve_replication(section)) == expected_discovery_result
+    assert list(discover_proxmox_ve_replication(section, None)) == expected_discovery_result
 
 
 @pytest.mark.parametrize(
@@ -292,7 +293,7 @@ def test_check_proxmox_ve_replication(
     section: SectionReplication,
     expected_result: CheckResult,
 ) -> None:
-    assert list(check_proxmox_ve_replication(params, section)) == expected_result
+    assert list(check_proxmox_ve_replication(params, section, None)) == expected_result
 
 
 @pytest.mark.parametrize(
@@ -367,7 +368,78 @@ def test_a_replication_job_without_a_duration_is_checked() -> None:
                 no_replications_state=0,
             ),
             parse_proxmox_ve_replication([[json.dumps(raw)]]),
+            None,
         )
     )
 
     assert results[0] == Result(state=State.OK, summary="All replications OK")
+
+
+def _node_info(status: NodeStatus) -> SectionNodeInfo:
+    return SectionNodeInfo(
+        status=status, lxc=[], qemu=[], version="n/a", subscription=SubscriptionInfo()
+    )
+
+
+def test_empty_job_list_on_offline_node_is_unknown() -> None:
+    params = Params(time_since_last_replication=("no_levels", None), no_replications_state=0)
+    node = _node_info(NodeStatus.OFFLINE)
+
+    results = list(check_proxmox_ve_replication(params, SECTION_NO_REPLICATIONS, node))
+
+    assert results == [
+        Result(state=State.UNKNOWN, summary="Node offline, replication status unavailable")
+    ]
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        pytest.param(NodeStatus.ONLINE, id="online"),
+        pytest.param(NodeStatus.UNKNOWN, id="unknown"),
+    ],
+)
+def test_empty_job_list_is_ok_unless_node_is_explicitly_offline(status: NodeStatus) -> None:
+    params = Params(time_since_last_replication=("no_levels", None), no_replications_state=0)
+    node = _node_info(status)
+
+    results = list(check_proxmox_ve_replication(params, SECTION_NO_REPLICATIONS, node))
+
+    assert results == [Result(state=State.OK, summary="No replication jobs found")]
+
+
+def test_cluster_without_replication_keeps_configured_state_on_offline_node() -> None:
+    params = Params(time_since_last_replication=("no_levels", None), no_replications_state=2)
+    node = _node_info(NodeStatus.OFFLINE)
+
+    results = list(check_proxmox_ve_replication(params, SECTION_CLUSTER_NO_REPLICATIONS, node))
+
+    assert results == [Result(state=State.CRIT, summary="Replication jobs not configured")]
+
+
+def test_node_info_alone_does_not_discover_replication() -> None:
+    node = _node_info(NodeStatus.OFFLINE)
+
+    services = list(discover_proxmox_ve_replication(None, node))
+
+    assert services == []
+
+
+def test_node_info_alone_does_not_report_replication_status() -> None:
+    params = Params(time_since_last_replication=("no_levels", None), no_replications_state=0)
+    node = _node_info(NodeStatus.OFFLINE)
+
+    results = list(check_proxmox_ve_replication(params, None, node))
+
+    assert results == []
+
+
+def test_replication_error_is_still_critical_on_offline_node() -> None:
+    params = Params(time_since_last_replication=("no_levels", None), no_replications_state=0)
+    node = _node_info(NodeStatus.OFFLINE)
+
+    results = list(check_proxmox_ve_replication(params, SECTION_WITH_ONE_ERROR, node))
+
+    assert results == [
+        Result(state=State.CRIT, summary="Replication job: r1: Connection timed out")
+    ]

@@ -17,7 +17,6 @@ import logging
 from typing import Final, NewType
 
 import cmk.livestatus_client as livestatus
-from cmk.livestatus_client import LivestatusClient, Log
 
 from .notification_result import (
     NOTIFICATION_RESULT_OK,
@@ -46,8 +45,8 @@ def log_to_history(message: SanitizedLivestatusLogStr) -> None:
     try:
         connection = livestatus.LocalConnection()
         connection.set_timeout(timeout)
-        livestatus_client = LivestatusClient(connection)
-        livestatus_client.command(Log(message=message))
+        livestatus_client = livestatus.LivestatusClient(connection)
+        livestatus_client.command(livestatus.Log(message=message))
     except livestatus.MKLivestatusException:
         logger.exception(
             "Cannot send livestatus command (Timeout: %(timeout)d sec)", {"timeout": timeout}

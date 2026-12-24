@@ -5,16 +5,19 @@
 
 import json
 import os
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from contextlib import ExitStack
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
+import responses
 
 from cmk.plugins.proxmox_ve.special_agent.agent_proxmox_ve import (
     _backup_timezone,
     _create_vm_sections,
     _disk_config,
+    agent_proxmox_ve_main,
     hostname_matches_node,
     node_piggyback_host,
     parse_arguments,
@@ -738,3 +741,77 @@ def test_vm_config_forwards_only_disk_entries(
     vm_type: str, config: Mapping[str, object], expected: Mapping[str, str]
 ) -> None:
     assert _disk_config(vm_type, config) == expected
+
+
+_API = "https://pve1:8006/api2/json"
+
+
+@pytest.fixture(name="cluster")
+def fixture_cluster(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[responses.RequestsMock]:
+    monkeypatch.setenv("SERVER_SIDE_PROGRAM_STORAGE_PATH", str(tmp_path))
+    with responses.RequestsMock() as api:
+        api.post(
+            f"{_API}/access/ticket",
+            json={"data": {"ticket": "test", "CSRFPreventionToken": "test"}},
+        )
+        api.get(f"{_API}/", json={"data": [{"subdir": "cluster"}, {"subdir": "nodes"}]})
+        subdirs = ("backup", "resources", "replication", "status", "ha")
+        api.get(f"{_API}/cluster", json={"data": [{"subdir": key} for key in subdirs]})
+        for key in ("backup", "resources", "replication"):
+            api.get(f"{_API}/cluster/{key}", json={"data": []})
+        api.get(
+            f"{_API}/cluster/status",
+            json={"data": [{"type": "cluster", "name": "test"}, {"type": "node", "name": "pve2"}]},
+        )
+        api.get(f"{_API}/cluster/ha", json={"data": [{"subdir": "status"}]})
+        api.get(f"{_API}/cluster/ha/status", json={"data": [{"subdir": "current"}]})
+        api.get(f"{_API}/cluster/ha/status/current", json={"data": []})
+        yield api
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        pytest.param("online", id="online"),
+        pytest.param("unknown", id="unknown"),
+    ],
+)
+def test_offline_peer_keeps_its_piggyback_data_without_blocking_other_nodes(
+    cluster: responses.RequestsMock, capsys: pytest.CaptureFixture[str], status: str
+) -> None:
+    cluster.get(
+        f"{_API}/nodes",
+        json={
+            "data": [
+                {"type": "node", "node": "pve2", "status": "offline"},
+                {"type": "node", "node": "pve1", "status": status},
+            ]
+        },
+    )
+    cluster.get(
+        f"{_API}/nodes/pve1",
+        json={"data": [{"subdir": key} for key in ("version", "time", "subscription", "tasks")]},
+    )
+    cluster.get(f"{_API}/nodes/pve1/version", json={"data": {"version": "8.0"}})
+    cluster.get(f"{_API}/nodes/pve1/time", json={"data": {"timezone": "UTC"}})
+    cluster.get(f"{_API}/nodes/pve1/subscription", json={"data": {}})
+    cluster.get(f"{_API}/nodes/pve1/tasks", json={"data": []})
+
+    agent_proxmox_ve_main(parse_arguments(["pve1"]))
+
+    output = capsys.readouterr().out.splitlines()
+    assert "<<<<pve2>>>>" in output
+    peer, own_node = [
+        json.loads(content)
+        for header, content in pairwise(output)
+        if header == "<<<proxmox_ve_node_info:sep(0)>>>"
+    ]
+    assert peer == {
+        "status": "offline",
+        "version": {},
+        "subscription": {},
+        "vms": [],
+    }
+    assert own_node["version"] == {"version": "8.0"}

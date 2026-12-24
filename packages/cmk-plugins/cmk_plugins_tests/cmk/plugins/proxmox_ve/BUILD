@@ -8,6 +8,7 @@ py_cmk_test(
     data = glob(["**/files/**"]),
     deps = [
         "//packages/cmk-plugins/cmk/plugins/proxmox_ve",
+        requirement("responses"),
         requirement("time-machine"),
     ],
 )

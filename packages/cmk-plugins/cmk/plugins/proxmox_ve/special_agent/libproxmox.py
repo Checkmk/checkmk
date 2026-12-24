@@ -284,20 +284,28 @@ class ProxmoxVeAPI:
                         )  #
 
                     assert isinstance(requested_structure, Sequence)
-                    return [
-                        {
-                            **elem,
-                            **(
-                                rec_get_tree(
-                                    elem[variable["name"]],
-                                    variable["subtree"],
-                                    next_path,
-                                )
+                    expanded = []
+                    for elem in response:
+                        if (
+                            next_path == ["nodes"]
+                            and variable["name"] == "node"
+                            and elem.get("status") == "offline"
+                            and isinstance(variable["subtree"], Mapping)
+                        ):
+                            # The cluster still lists offline nodes. Keep their metadata
+                            # and the empty detail sections without waiting for each
+                            # proxied request to the unavailable node to fail.
+                            details: dict[str, object] = {
+                                name: {} if isinstance(request, Mapping) else []
+                                for name, request in variable["subtree"].items()
+                            }
+                        else:
+                            details = (
+                                rec_get_tree(elem[variable["name"]], variable["subtree"], next_path)
                                 or {}
-                            ),
-                        }
-                        for elem in response
-                    ]
+                            )
+                        expanded.append({**elem, **details})
+                    return expanded
 
             return response
 

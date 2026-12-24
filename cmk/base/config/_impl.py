@@ -2140,7 +2140,9 @@ class ConfigCache:
             secrets_config,
             executable_finder,
             for_relay=for_relay,
-            relay_compatible_families=relay_compatible_plugin_families(cmk.utils.paths.local_root),
+            relay_compatible_families=(
+                relay_compatible_plugin_families(cmk.utils.paths.local_root) if for_relay else ()
+            ),
         )
         for agentname, params_seq in host_special_agents:
             for params in params_seq:

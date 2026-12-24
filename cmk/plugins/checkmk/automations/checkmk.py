@@ -2839,6 +2839,7 @@ def get_special_agent_commandline(
     oauth2_connections: Mapping[str, config_processing.OAuth2Connection],
     debug: bool,
 ) -> Iterator[SpecialAgentCommandLine]:
+    for_relay = host_config.relay_id is not None
     special_agent = SpecialAgent(
         load_special_agents(raise_errors=debug),
         host_config.host_name,
@@ -2861,12 +2862,12 @@ def get_special_agent_commandline(
             # NOTE: we can't ignore these, they're an API promise.
             cmk.utils.paths.local_special_agents_dir,
             cmk.utils.paths.special_agents_dir,
-            prefix_map=(
-                () if host_config.relay_id is None else ((cmk.utils.paths.omd_root, Path()),)
-            ),
+            prefix_map=((cmk.utils.paths.omd_root, Path()),) if for_relay else (),
         ),
-        for_relay=host_config.relay_id is not None,
-        relay_compatible_families=relay_compatible_plugin_families(cmk.utils.paths.local_root),
+        for_relay=for_relay,
+        relay_compatible_families=(
+            relay_compatible_plugin_families(cmk.utils.paths.local_root) if for_relay else ()
+        ),
     )
 
     if not params:

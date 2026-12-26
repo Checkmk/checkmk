@@ -51,8 +51,15 @@ export function register_search_field(field: string) {
     oField.oninput = function () {
       session_state.remember_query(oField.value)
     }
+    // The focus event precedes the click event, so remember whether this click focuses the field
+    let click_focuses_field = false
+    oField.onmousedown = function () {
+      click_focuses_field = document.activeElement !== oField
+    }
     oField.onclick = function () {
-      close_popup()
+      // The click focusing the field opens the result list, further clicks close it
+      if (!click_focuses_field) close_popup()
+      click_focuses_field = false
       return true
     }
 
@@ -62,6 +69,12 @@ export function register_search_field(field: string) {
     }
 
     session_state.restore(oField)
+
+    // Registered after restoring the state: The autofocus after a navigation must not open the
+    // result list on top of the page the user just navigated to.
+    oField.onfocus = function () {
+      if (oField.value != '') mkSearch(oField)
+    }
   }
 }
 
@@ -135,9 +148,7 @@ function mkSearchKeyDown(e: KeyboardEvent, oField: HTMLInputElement): false | vo
 
     // Tab
     case 9:
-      if (mkSearchResultShown()) {
-        close_popup()
-      }
+      close_popup()
       return
 
     // Up/Down arrow (Must not be handled in onkeyup since this does not fire repeated events)
@@ -208,6 +219,9 @@ function toggle_popup(oField: HTMLInputElement) {
 
 // Close the result list
 export function close_popup() {
+  // A pending response would open the list again
+  kill_previous_quicksearch()
+
   const oContainer = document.getElementById('mk_search_results')
   if (oContainer) {
     oContainer.parentNode?.removeChild(oContainer)

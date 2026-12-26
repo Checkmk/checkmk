@@ -57,7 +57,12 @@ def query_hosts_infos(connection: Connection) -> Sequence[HostInfo]:
             alias=alias,
             address=address,
             custom_variables=custom_variables,
-            contacts={UserId(contact) for contact in contacts},
+            # "check-mk-notify" is an artificial contact used internally for rule
+            # based notifications and has no email address. It must not end up in
+            # the notification context, or notification plugins that join contact
+            # attributes (e.g. email addresses) by comma will produce broken,
+            # empty-looking entries.
+            contacts={UserId(contact) for contact in contacts if contact != "check-mk-notify"},
             contact_groups=set(contact_groups),
             host_groups=set(groups),
         )

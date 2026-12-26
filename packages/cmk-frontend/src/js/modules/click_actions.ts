@@ -273,8 +273,9 @@ const click_actions: Record<KnownClickAction, ClickAction> = {
       options.resizable === 'true'
     )
   },
-  quicksearch_close_popup: () => {
-    close_quicksearch_popup()
+  quicksearch_close_popup: (_element, _options, event) => {
+    // The search field handles clicks on itself
+    if (!(event?.target instanceof HTMLInputElement)) close_quicksearch_popup()
     // Clicks on the search results have to be followed
     return true
   },

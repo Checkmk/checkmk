@@ -29,6 +29,7 @@ from cmk.events.notify_types import (
     EventConsoleOption,
     ExplicitProxyAuthSpec,
     ExplicitProxySpec,
+    FarazSmsPluginName,
     GroupbyType,
     HostEventType,
     IlertPluginName,
@@ -3113,6 +3114,15 @@ class API_SignL4Data(TypedDict, total=False):
     http_proxy: HttpProxyAPIValueType
 
 
+class API_FarazSmsData(TypedDict, total=False):
+    plugin_name: Required[FarazSmsPluginName]
+    api_key: APISecret
+    line_number: str
+    url_prefix_for_links_to_checkmk: CheckboxURLPrefixAPIValueType
+    disable_ssl_cert_verification: CheckboxStateType
+    http_proxy: HttpProxyAPIValueType
+
+
 class API_SlackData(TypedDict, total=False):
     plugin_name: Required[SlackPluginName]
     webhook_url: API_WebhookURL
@@ -3192,6 +3202,7 @@ PluginType = (
     | API_PushOverData
     | API_ServiceNowData
     | API_SignL4Data
+    | API_FarazSmsData
     | API_SlackData
     | API_SmsAPIData
     | API_SpectrumData

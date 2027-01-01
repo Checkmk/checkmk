@@ -124,6 +124,7 @@ pkg_files(
         "notifications/pagerduty.py": "pagerduty",
         "notifications/pushover.py": "pushover",
         "notifications/signl4.py": "signl4",
+        "notifications/farazsms.py": "farazsms",
         "notifications/slack.py": "slack",
         "notifications/sms.py": "sms",
         "notifications/sms_api.py": "sms_api",

@@ -22,6 +22,7 @@ from cmk.shared_typing.configuration_entity import ConfigEntityType
         ("pagerduty", "PagerDuty parameter"),
         ("pushover", "Push Notifications (using Pushover) parameter"),
         ("signl4", "SIGNL4 Alerting parameter"),
+        ("farazsms", "Faraz SMS Alerting parameter"),
         ("slack", "Slack or Mattermost parameter"),
         ("sms", "SMS (using smstools) parameter"),
         ("sms_api", "SMS (using modem API) parameter"),

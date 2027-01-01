@@ -1019,11 +1019,34 @@ class SignL4TeamSecretResponse(ExplicitOrStoreOptions):
     )
 
 
+class FarazSmsApiKeyResponse(ExplicitOrStoreOptions):
+    store_id = PASSWORD_STORE_ID_SHOULD_EXIST
+    secret = fields.String(
+        example="******",
+        description="An explicitly entered value is returned as `******`.",
+    )
+
+
 class Signl4PluginResponse(PluginName):
     team_secret = fields.Nested(
         SignL4TeamSecretResponse,
         description="The password for SignL4 Plugin.",
         example={"option": "password", "password": "my_unique_password"},
+    )
+    url_prefix_for_links_to_checkmk = URL_PREFIX_FOR_LINKS_TO_CHECKMK_RESPONSE
+    disable_ssl_cert_verification = DISABLE_SSL_CERT_VERIFICATION
+    http_proxy = HTTP_PROXY_RESPONSE
+
+
+class FarazSmsPluginResponse(PluginName):
+    api_key = fields.Nested(
+        FarazSmsApiKeyResponse,
+        description="The API key for the Faraz SMS plug-in.",
+        example={"option": "password", "password": "my_unique_password"},
+    )
+    line_number = fields.String(
+        example="3000505",
+        description="The Faraz SMS sender line.",
     )
     url_prefix_for_links_to_checkmk = URL_PREFIX_FOR_LINKS_TO_CHECKMK_RESPONSE
     disable_ssl_cert_verification = DISABLE_SSL_CERT_VERIFICATION
@@ -1190,6 +1213,7 @@ class PluginBase(BaseSchema):
             "pushover": PushOverPluginResponse,
             "servicenow": ServiceNowPluginResponse,
             "signl4": Signl4PluginResponse,
+            "farazsms": FarazSmsPluginResponse,
             "slack": SlackPluginResponse,
             "sms_api": SMSAPIPluginResponse,
             "sms": SMSPluginResponse,

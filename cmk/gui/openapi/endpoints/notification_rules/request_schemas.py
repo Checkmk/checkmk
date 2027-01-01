@@ -2319,6 +2319,10 @@ class SignL4TeamSecretStoreID(ExplicitOrStoreOptions):
     store_id = PASSWORD_STORE_ID_SHOULD_EXIST
 
 
+class FarazSmsApiKeyStoreID(ExplicitOrStoreOptions):
+    store_id = PASSWORD_STORE_ID_SHOULD_EXIST
+
+
 class SignL4TeamSecret(ExplicitOrStoreOptions):
     secret = fields.String(
         required=True,
@@ -2326,10 +2330,24 @@ class SignL4TeamSecret(ExplicitOrStoreOptions):
     )
 
 
+class FarazSmsApiKey(ExplicitOrStoreOptions):
+    secret = fields.String(
+        required=True,
+        example="api_key_example",
+    )
+
+
 class SignL4ExplicitOrStoreSelector(OptionOneOfSchema):
     type_schemas = {  # type: ignore[mutable-override]
         "explicit": SignL4TeamSecret,
         "store": SignL4TeamSecretStoreID,
+    }
+
+
+class FarazSmsExplicitOrStoreSelector(OptionOneOfSchema):
+    type_schemas = {  # type: ignore[mutable-override]
+        "explicit": FarazSmsApiKey,
+        "store": FarazSmsApiKeyStoreID,
     }
 
 
@@ -2341,6 +2359,24 @@ class Signl4PluginCreate(BaseSchema):
         example="signl4",
     )
     team_secret = fields.Nested(SignL4ExplicitOrStoreSelector, required=True)
+    url_prefix_for_links_to_checkmk = URL_PREFIX_FOR_LINKS_TO_CHECKMK_CREATE
+    disable_ssl_cert_verification = DISABLE_SSL_CERT_VERIFICATION
+    http_proxy = HTTP_PROXY_CREATE
+
+
+class FarazSmsPluginCreate(BaseSchema):
+    plugin_name = fields.Constant(
+        "farazsms",
+        required=True,
+        description="The Faraz SMS plug-in.",
+        example="farazsms",
+    )
+    api_key = fields.Nested(FarazSmsExplicitOrStoreSelector, required=True)
+    line_number = fields.String(
+        required=True,
+        example="3000505",
+        description="The Faraz SMS sender line.",
+    )
     url_prefix_for_links_to_checkmk = URL_PREFIX_FOR_LINKS_TO_CHECKMK_CREATE
     disable_ssl_cert_verification = DISABLE_SSL_CERT_VERIFICATION
     http_proxy = HTTP_PROXY_CREATE
@@ -2624,6 +2660,7 @@ class PluginSelector(OneOfSchema):
         "pushover": PushOverPluginCreate,
         "servicenow": ServiceNowPluginCreate,
         "signl4": Signl4PluginCreate,
+        "farazsms": FarazSmsPluginCreate,
         "slack": SlackPluginCreate,
         "sms_api": SMSAPIPluginCreate,
         "sms": SMSPluginBase,

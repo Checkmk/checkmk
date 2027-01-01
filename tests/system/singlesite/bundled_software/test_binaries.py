@@ -57,6 +57,7 @@ NOTIFICATION_PLUGINS: Sequence[BinarySmoke] = [
     BinarySmoke("pagerduty", expected_stderr=r"KeyError.*NOTIF", path=_NOTIF_PATH),
     BinarySmoke("pushover", expected_stderr=r"KeyError.*NOTIF", path=_NOTIF_PATH),
     BinarySmoke("signl4", expected_stderr=r"IndexError.*list index out of range", path=_NOTIF_PATH),
+    BinarySmoke("farazsms", expected_stderr=r"Missing.*", path=_NOTIF_PATH),
     BinarySmoke("slack", expected_stderr=r"KeyError.*NOTIF", path=_NOTIF_PATH),
     BinarySmoke("sms", expected_stderr=r"(KeyError.*NOTIF|SMS Tools binaries)", path=_NOTIF_PATH),
     BinarySmoke("sms_api", expected_stderr=r"KeyError.*NOTIF", path=_NOTIF_PATH),

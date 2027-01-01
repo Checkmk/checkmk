@@ -18,6 +18,8 @@ from cmk.events.notify_types import (
     CiscoPluginName,
     CustomPluginName,
     CustomPluginParameters,
+    FarazSmsPluginModel,
+    FarazSmsPluginName,
     IlertPluginModel,
     IlertPluginName,
     is_known_plugin,
@@ -58,6 +60,7 @@ from cmk.events.notify_types import (
 from cmk.gui.rest_api_types.notifications_rule_types import (
     API_AsciiMailData,
     API_CiscoData,
+    API_FarazSmsData,
     API_HTMLMailData,
     API_IlertData,
     API_JiraData,
@@ -1502,6 +1505,87 @@ class SignL4Plugin:
 
 
 @dataclass
+class FarazSmsPlugin:
+    plugin_name: ClassVar[FarazSmsPluginName] = "farazsms"
+    option: PluginOptions = PluginOptions.CANCEL
+    api_key: APICheckmkPassword_FromSecret = field(default_factory=APICheckmkPassword_FromSecret)
+    line_number: str = ""
+    url_prefix_for_links_to_checkmk: CheckboxURLPrefix = field(default_factory=CheckboxURLPrefix)
+    disable_ssl_cert_verification: CheckboxTrueOrNone = field(default_factory=CheckboxTrueOrNone)
+    http_proxy: CheckboxHttpProxy = field(default_factory=CheckboxHttpProxy)
+
+    @classmethod
+    def from_mk_file_format(cls, pluginparams: FarazSmsPluginModel | None) -> FarazSmsPlugin:
+        if pluginparams is None:
+            return cls()
+
+        return cls(
+            option=PluginOptions.WITH_PARAMS,
+            api_key=APICheckmkPassword_FromSecret.from_mk_file_format(pluginparams["password"]),
+            line_number=pluginparams.get("line_number", ""),
+            url_prefix_for_links_to_checkmk=CheckboxURLPrefix.from_mk_file_format(
+                pluginparams.get("url_prefix")
+            ),
+            disable_ssl_cert_verification=CheckboxTrueOrNone.from_mk_file_format(
+                pluginparams.get("ignore_ssl")
+            ),
+            http_proxy=CheckboxHttpProxy.from_mk_file_format(
+                pluginparams.get("proxy_url"),
+            ),
+        )
+
+    @classmethod
+    def from_api_request(cls, incoming: APINotifyPlugin) -> FarazSmsPlugin:
+        if incoming["option"] == PluginOptions.CANCEL:
+            return cls()
+
+        params = cast(API_FarazSmsData, incoming["plugin_params"])
+
+        return cls(
+            option=PluginOptions.WITH_PARAMS,
+            api_key=APICheckmkPassword_FromSecret.from_api_request(params["api_key"]),
+            line_number=params["line_number"],
+            url_prefix_for_links_to_checkmk=CheckboxURLPrefix.from_api_request(
+                params["url_prefix_for_links_to_checkmk"]
+            ),
+            disable_ssl_cert_verification=CheckboxTrueOrNone.from_api_request(
+                params["disable_ssl_cert_verification"]
+            ),
+            http_proxy=CheckboxHttpProxy.from_api_request(params["http_proxy"]),
+        )
+
+    def api_response(self) -> APINotifyPlugin:
+        plugin_params: API_FarazSmsData = {"plugin_name": self.__class__.plugin_name}
+        if self.option == "create_notification_with_the_following_parameters":
+            plugin_params.update(
+                {
+                    "api_key": self.api_key.api_response(),
+                    "line_number": self.line_number,
+                    "url_prefix_for_links_to_checkmk": self.url_prefix_for_links_to_checkmk.api_response(),
+                    "disable_ssl_cert_verification": self.disable_ssl_cert_verification.api_response(),
+                    "http_proxy": self.http_proxy.api_response(),
+                }
+            )
+
+        return APINotifyPlugin(option=self.option, plugin_params=plugin_params)
+
+    def to_mk_file_format(self) -> PluginNameWithParameters:
+        if self.option == "cancel_previous_notifications":
+            return (self.__class__.plugin_name, None)
+        r = {
+            "password": self.api_key.to_mk_file_format(),
+            "line_number": self.line_number,
+            "url_prefix": self.url_prefix_for_links_to_checkmk.to_mk_file_format(),
+            "ignore_ssl": self.disable_ssl_cert_verification.to_mk_file_format(),
+            "proxy_url": self.http_proxy.to_mk_file_format(),
+        }
+        return (
+            self.__class__.plugin_name,
+            cast(FarazSmsPluginModel, {k: v for k, v in r.items() if v is not None}),
+        )
+
+
+@dataclass
 class SlackPlugin:
     plugin_name: ClassVar[SlackPluginName] = "slack"
     option: PluginOptions = PluginOptions.CANCEL
@@ -2116,6 +2200,8 @@ def get_plugin_from_mk_file(
 
         if notify_plugin[0] == "signl4":
             return SignL4Plugin.from_mk_file_format(notify_plugin[1])
+        if notify_plugin[0] == "farazsms":
+            return FarazSmsPlugin.from_mk_file_format(notify_plugin[1])
 
         if notify_plugin[0] == "slack":
             return SlackPlugin.from_mk_file_format(notify_plugin[1])
@@ -2161,6 +2247,8 @@ def get_plugin_from_api_request(incoming: APINotifyPlugin) -> PluginAdapter | Cu
             return ServiceNowPlugin.from_api_request(incoming)
         case "signl4":
             return SignL4Plugin.from_api_request(incoming)
+        case "farazsms":
+            return FarazSmsPlugin.from_api_request(incoming)
         case "slack":
             return SlackPlugin.from_api_request(incoming)
         case "sms_api":

@@ -229,6 +229,7 @@ _SECRET_BY_METHOD: Final[Mapping[str, _Secret]] = {
     "pushover": _Secret(("api_key",), migrate_text_to_password),
     "servicenow": _Secret(("auth",), _auth_with_password),
     "signl4": _Secret(("password",), migrate_to_password),
+    "farazsms": _Secret(("password",), migrate_to_password),
     "slack": _Secret(("webhook_url",), migrate_webhook_url_to_password),
     "sms_api": _Secret(("password",), migrate_to_password),
     "spectrum": _Secret(("community",), migrate_text_to_password),

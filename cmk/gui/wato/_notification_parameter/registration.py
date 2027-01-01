@@ -11,6 +11,7 @@ from cmk.gui.watolib.notification_parameter import (
 )
 
 from . import _cisco_webex_teams as cisco_webex_teams
+from . import _farazsms as farazsms
 from . import _ilert as ilert
 from . import _mail as mail
 from . import _ms_teams as ms_teams
@@ -61,6 +62,13 @@ def register(
             ident="signl4",
             spec=lambda: convert_dictionary_formspec_to_valuespec(signl4.form_spec),
             form_spec=signl4.form_spec,
+        )
+    )
+    notification_parameter_registry.register(
+        NotificationParameter(
+            ident="farazsms",
+            spec=lambda: convert_dictionary_formspec_to_valuespec(farazsms.form_spec),
+            form_spec=farazsms.form_spec,
         )
     )
     notification_parameter_registry.register(

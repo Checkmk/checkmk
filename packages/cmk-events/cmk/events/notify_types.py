@@ -677,6 +677,14 @@ class SignL4PluginModel(TypedDict):
     ignore_ssl: NotRequired[Literal[True]]
 
 
+class FarazSmsPluginModel(TypedDict):
+    password: CheckmkPassword
+    line_number: str
+    url_prefix: URLPrefix
+    proxy_url: NotRequired[ProxyUrl]
+    ignore_ssl: NotRequired[Literal[True]]
+
+
 class SlackPluginModel(TypedDict, total=False):
     webhook_url: Required[WebhookURL]
     ignore_ssl: Literal[True]
@@ -748,7 +756,15 @@ ServiceNowPluginName = Literal["servicenow"]
 ServiceNowNotify = tuple[ServiceNowPluginName, ServiceNowPluginModel | None]
 
 Signl4PluginName = Literal["signl4"]
+
+
+FarazSmsPluginName = Literal["farazsms"]
+
 SignL4Notify = tuple[Signl4PluginName, SignL4PluginModel | None]
+
+
+FarazSmsNotify = tuple[FarazSmsPluginName, FarazSmsPluginModel | None]
+
 
 SlackPluginName = Literal["slack"]
 SlackNotify = tuple[SlackPluginName, SlackPluginModel | None]
@@ -781,6 +797,7 @@ KnownPluginParameters = (
     | PushoverNotify
     | ServiceNowNotify
     | SignL4Notify
+    | FarazSmsNotify
     | SlackNotify
     | SmsApiNotify
     | SmsNotify
@@ -803,6 +820,7 @@ BuiltInPluginNames = (
     | PushoverPluginName
     | ServiceNowPluginName
     | Signl4PluginName
+    | FarazSmsPluginName
     | SlackPluginName
     | SmsApiPluginName
     | SmsPluginName
@@ -823,6 +841,7 @@ NotifyPluginParamsDict = (
     | PushoverPluginModel
     | ServiceNowPluginModel
     | SignL4PluginModel
+    | FarazSmsPluginModel
     | SlackPluginModel
     | SmsApiPluginModel
     | SmsPluginModel

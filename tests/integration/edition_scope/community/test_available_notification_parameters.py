@@ -21,6 +21,7 @@ def test_registered_notification_parameters() -> None:
         "pagerduty",
         "pushover",
         "signl4",
+        "farazsms",
         "slack",
         "sms_api",
         "spectrum",
